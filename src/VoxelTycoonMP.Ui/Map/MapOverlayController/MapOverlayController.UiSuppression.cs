@@ -304,7 +304,18 @@ internal static partial class MapOverlayController
 		try
 		{
 			var ui = UIManager.Current;
-			if (ui != null && _miniRoot != null && _uiFramesField?.GetValue(ui) is List<Frame> frames && frames.Count > 0)
+			bool settingsOpen = false;
+			if (ui != null && _miniRoot != null)
+			{
+				var settings = ui.FindWindow<MpSettingsWindow>();
+				settingsOpen = settings != null && settings.IsVisible;
+				if (settingsOpen)
+				{
+					hide = true;
+				}
+			}
+			if (!settingsOpen && ui != null && _miniRoot != null
+				&& _uiFramesField?.GetValue(ui) is List<Frame> frames && frames.Count > 0)
 			{
 				var mini = ScreenRectOf((RectTransform)_miniRoot.transform, null);
 				for (int i = 0; i < frames.Count && !hide; i++)
