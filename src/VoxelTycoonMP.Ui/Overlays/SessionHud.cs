@@ -87,7 +87,11 @@ public class SessionHud : Frame
 			LayoutHelper.MakeLayoutGroup(transform, LayoutHelper.Orientation.Vertical,
 				new RectOffset(0, 0, 0, 0), RefPx(5f), TextAnchor.UpperRight, LayoutHelper.ChildSizing.ChildControlsSize);
 			LayoutHelper.FitContent(transform, FitContentAxis.Both);
-			var pillGo = LayoutHelper.AddUIChild(transform, "SessionHudPill");
+			var topRowGo = LayoutHelper.AddUIChild(transform, "SessionHudTopRow");
+			LayoutHelper.MakeLayoutGroup(topRowGo.transform, LayoutHelper.Orientation.Horizontal,
+				new RectOffset(0, 0, 0, 0), RefPx(6f), TextAnchor.MiddleRight, LayoutHelper.ChildSizing.ChildControlsSize);
+			BuildChatButton(topRowGo.transform);
+			var pillGo = LayoutHelper.AddUIChild(topRowGo.transform, "SessionHudPill");
 			_pill = pillGo.transform;
 			var pillPanel = pillGo.AddComponent<Panel>();
 			pillPanel.color = new Color32(0x26, 0x26, 0x26, 0xe0);
@@ -99,7 +103,6 @@ public class SessionHud : Frame
 			button.targetGraphic = pillPanel;
 			button.onClick.AddListener(ToggleExpanded);
 			Tooltip.For(pillGo.transform, MpStrings.Get("mp_hud_open_hint"), null);
-			BuildChatButton();
 			var stackGo = LayoutHelper.AddUIChild(transform, "SessionHudStack");
 			_stack = stackGo.transform;
 			var card = stackGo.AddComponent<Panel>();
@@ -121,11 +124,11 @@ public class SessionHud : Frame
 		}
 	}
 
-	private void BuildChatButton()
+	private void BuildChatButton(Transform parent)
 	{
 		try
 		{
-			var go = LayoutHelper.AddUIChild(transform, "SessionHudChat");
+			var go = LayoutHelper.AddUIChild(parent, "SessionHudChat");
 			_chatButton = go.transform;
 			var panel = go.AddComponent<Panel>();
 			panel.color = new Color32(0x26, 0x26, 0x26, 0xe0);
