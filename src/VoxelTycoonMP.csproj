@@ -11,7 +11,7 @@
     <GameDir>$(MSBuildThisFileDirectory)..\..</GameDir>
     <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
     <DebugType>none</DebugType>
-    <!-- Срок действия сборки Мастерской (шаг 6.1 docs/RELEASE_PROTECTION_PLAN.md): в релизной
+    <!-- Срок действия сборки Мастерской (шаг 6.1 docs/RELEASE.md): в релизной
          сборке пустой слот срока — истёкшая копия, поэтому срок вписывается всегда — год с момента
          сборки; переопределяется -p:MpWorkshopExpiresOn=YYYY-MM-DD -->
     <MpWorkshopExpiresOn>$([System.DateTime]::UtcNow.AddDays(365).ToString('yyyy-MM-dd'))</MpWorkshopExpiresOn>
@@ -70,7 +70,7 @@
        PackFetcher игры не грузит локальный пак вовсе. Тест-запуск — лаунчером
        tools/launch/MpLaunch.cmd со штатным флагом игры "no-remote-mods".
 
-       Защита кода (docs/RELEASE_PROTECTION_PLAN.md, шаг 6.1): то, что игра загружает и что кнопка
+       Защита кода (docs/RELEASE.md, шаг 6.1): то, что игра загружает и что кнопка
        «Опубликовать» уносит в Мастерскую, — всегда РЕЛИЗНАЯ сборка (символ VTMP_RELEASE):
        обфусцированная, с общим сроком действия MpWorkshopExpiresOn и anti-tamper хэшем.
        В рабочей сборке (без символа) пустой слот anti-tamper означает «проверки нет»: обнуление
