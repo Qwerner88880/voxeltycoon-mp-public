@@ -484,7 +484,7 @@ internal static partial class MapOverlayController
 		ringObject.transform.SetParent(miniMapObject.transform, false);
 		var ringImage = ringObject.GetComponent<Image>();
 		ringImage.sprite = GetRingSprite();
-		ringImage.color = new Color(1f, 1f, 1f, 0.45f);
+		ringImage.color = new Color32(0xFB, 0xF9, 0xF0, 0xD9);
 		ringImage.raycastTarget = false;
 		var ringRect = ringObject.GetComponent<RectTransform>();
 		ringRect.anchorMin = Vector2.zero;
