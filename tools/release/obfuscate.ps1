@@ -10,7 +10,7 @@
        Мастерской (цель MpDeploy, шаг 6.1 плана): рабочая сборка без символа не выдаётся.
 
   Обфускатор ставится один раз:
-    dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool
+    dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool --version 2.2.50
 
   Пример:
     powershell -File tools\release\obfuscate.ps1 -Dll Content\multiplayer_poc\VoxelTycoonMP.dll -OutDir release\obf
@@ -30,7 +30,7 @@ if (-not $Managed) { $Managed = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScr
 # — поэтому вычисляем здесь, в теле скрипта, а не в самом param().
 if (-not $Obfuscar) { $Obfuscar = Join-Path $PSScriptRoot '.tool\obfuscar.console.exe' }
 if (-not (Test-Path $Obfuscar)) {
-  throw "Obfuscar не найден: $Obfuscar. Установить: dotnet tool install --tool-path `"$PSScriptRoot\.tool`" Obfuscar.GlobalTool"
+  throw "Obfuscar не найден: $Obfuscar. Установить: dotnet tool install --tool-path `"$PSScriptRoot\.tool`" Obfuscar.GlobalTool --version 2.2.50"
 }
 
 # Сборка Мастерской (цель MpDeploy, шаг 6.1 плана) обязана нести метку релизной сборки: только

@@ -13,7 +13,7 @@ Release-сборка - это не только компиляция. Цели `
 
 - Windows, установленная Voxel Tycoon, .NET SDK и Python 3.
 - Репозиторий лежит внутри папки игры (см. README) либо сборка запускается с `-p:GameDir=...`.
-- Obfuscar: `dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool`.
+- Obfuscar: `dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool --version 2.2.50`.
 
 ## Команды
 

@@ -98,7 +98,7 @@ tools\verify_all.cmd
 - `tools\verify_all.cmd` - Release build, localization checks, all `patchtest` and `protocoltest`
   suites, and the audit. It updates `Content\multiplayer_poc` of the installed game.
 - `verify_all` needs Obfuscar (install once):
-  `dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool`.
+  `dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool --version 2.2.50`.
 - The live harness in `tools\livetest\` needs running Steam and two copies of the game; it is not
   part of the production build.
 
