@@ -293,6 +293,11 @@ internal static partial class MapOverlayController
 	/// (Popup.Show при IsVisible выходит сразу). Теперь — опрос видимых окон раз в 0.5 с:
 	/// новое окно прячется мгновенно по FrameAttached (HideMiniWhileGameWindowOpen),
 	/// а опрос подтверждает/снимает скрытие по факту перекрытия.</summary>
+	internal static void InvalidateMiniWindowCheck()
+	{
+		_nextMiniWindowCheckAt = 0f;
+	}
+
 	private static void UpdateMiniHiddenByGameWindow()
 	{
 		if (Time.unscaledTime < _nextMiniWindowCheckAt)
@@ -304,17 +309,18 @@ internal static partial class MapOverlayController
 		try
 		{
 			var ui = UIManager.Current;
+			bool hudExpanded = SessionHud.IsExpanded;
 			bool settingsOpen = false;
 			if (ui != null && _miniRoot != null)
 			{
 				var settings = ui.FindWindow<MpSettingsWindow>();
 				settingsOpen = settings != null && settings.IsVisible;
-				if (settingsOpen)
+				if (hudExpanded || settingsOpen)
 				{
 					hide = true;
 				}
 			}
-			if (!settingsOpen && ui != null && _miniRoot != null
+			if (!hudExpanded && !settingsOpen && ui != null && _miniRoot != null
 				&& _uiFramesField?.GetValue(ui) is List<Frame> frames && frames.Count > 0)
 			{
 				var mini = ScreenRectOf((RectTransform)_miniRoot.transform, null);

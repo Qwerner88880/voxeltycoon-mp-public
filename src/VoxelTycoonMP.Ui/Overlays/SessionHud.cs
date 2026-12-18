@@ -21,6 +21,8 @@ public class SessionHud : Frame
 
 	private static float _nextRetryAt;
 
+	internal static bool IsExpanded => _current != null && _current._expanded;
+
 	private Transform _pill;
 
 	private Transform _stack;
@@ -240,6 +242,7 @@ public class SessionHud : Frame
 	private void ToggleExpanded()
 	{
 		_expanded = !_expanded;
+		MapOverlayController.InvalidateMiniWindowCheck();
 		Rebuild();
 	}
 
@@ -508,6 +511,7 @@ public class SessionHud : Frame
 	private void OpenSettings()
 	{
 		_expanded = false;
+		MapOverlayController.InvalidateMiniWindowCheck();
 		MpSettingsWindow.Open();
 		Rebuild();
 	}
@@ -600,6 +604,7 @@ public class SessionHud : Frame
 		if (_expanded && Input.GetMouseButtonDown(0) && !PointerInside(_pill) && !PointerInside(_stack))
 		{
 			_expanded = false;
+			MapOverlayController.InvalidateMiniWindowCheck();
 			Rebuild();
 		}
 		if (Time.unscaledTime < _nextRefresh)
