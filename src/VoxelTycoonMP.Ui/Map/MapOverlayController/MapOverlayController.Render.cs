@@ -20,7 +20,9 @@ internal static partial class MapOverlayController
 
 	private const float MiniMarginRight = 10f;
 
-	private const float MiniTopOffset = 156f;
+	// Верх HUD-строки: 46 + высота 36 = 82; круг мини-карты начинается с 174 - 80 = 94,
+	// то есть между панелью и картой остаётся 12 px.
+	private const float MiniTopOffset = 174f;
 
 	private const float MiniFollowHalfHeight = 96f;
 
