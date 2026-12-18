@@ -69,7 +69,8 @@ public partial class PlayersWindow
 		for (int i = 0; i < cities.Count; i++)
 		{
 			var city = cities[i];
-			if (city == null || city.Demands == null || city.Demands.Count == 0)
+			if (city == null || city.Region == null || city.Region.State != RegionState.Unlocked
+				|| city.Demands == null || city.Demands.Count == 0)
 			{
 				continue;
 			}
@@ -103,6 +104,46 @@ public partial class PlayersWindow
 		return result;
 	}
 
+	private bool CountContractCityTotals(out int accessibleCities, out int worldCities, out int accessibleDeals)
+	{
+		accessibleCities = 0;
+		worldCities = 0;
+		accessibleDeals = 0;
+		var manager = Manager<CityManager>.Current;
+		if (manager == null)
+		{
+			return false;
+		}
+		var cities = manager.Cities;
+		for (int i = 0; i < cities.Count; i++)
+		{
+			var city = cities[i];
+			if (city == null)
+			{
+				continue;
+			}
+			worldCities++;
+			if (city.Region == null || city.Region.State != RegionState.Unlocked)
+			{
+				continue;
+			}
+			accessibleCities++;
+			if (city.Demands == null)
+			{
+				continue;
+			}
+			for (int d = 0; d < city.Demands.Count; d++)
+			{
+				var demand = city.Demands[d];
+				if (demand != null && demand.Store != null && demand.Item != null)
+				{
+					accessibleDeals++;
+				}
+			}
+		}
+		return true;
+	}
+
 	private void CreateContractsTab(string name)
 	{
 		var rows = CreateRawTab(name);
@@ -116,7 +157,7 @@ public partial class PlayersWindow
 			new RectOffset(0, 0, 0, 0), MpUi.Scaled(8f), TextAnchor.MiddleLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize);
 		var headerLayout = header.AddComponent<LayoutElement>();
-		headerLayout.preferredHeight = MpUi.Scaled(30f);
+		headerLayout.preferredHeight = MpUi.Scaled(32f);
 		headerLayout.minHeight = headerLayout.preferredHeight;
 		var title = MpUi.MakeText(header.transform, MpStrings.Get("mp_tab_contracts"), 20, PartyText, bold: true);
 		title.alignment = TextAnchor.MiddleLeft;
@@ -132,7 +173,7 @@ public partial class PlayersWindow
 
 		_contractsRoot = LayoutHelper.AddUIChild(rows, "ContractsRows").transform;
 		LayoutHelper.MakeLayoutGroup(_contractsRoot, LayoutHelper.Orientation.Vertical,
-			new RectOffset(0, 0, 0, 0), MpUi.Scaled(3f), TextAnchor.MiddleLeft,
+			new RectOffset(0, 0, 0, 0), MpUi.Scaled(4f), TextAnchor.MiddleLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 	}
 
@@ -216,7 +257,7 @@ public partial class PlayersWindow
 		return panel;
 	}
 
-	private void AddContractsCityDealsHeader(Transform root, int deals, int cities)
+	private void AddContractsCityDealsHeader(Transform root, int deals, int accessibleCities, int worldCities)
 	{
 		var row = LayoutHelper.AddUIChild(root, "CityDealsHeading");
 		LayoutHelper.MakeLayoutGroup(row.transform, LayoutHelper.Orientation.Horizontal,
@@ -227,7 +268,10 @@ public partial class PlayersWindow
 		label.alignment = TextAnchor.MiddleLeft;
 		label.horizontalOverflow = HorizontalWrapMode.Overflow;
 		label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-		var cityCount = MpUi.MakeText(row.transform, MpStrings.Get("mp_ct_city_count", cities), 10, PartyMuted);
+		string cityCountText = accessibleCities == worldCities
+			? MpStrings.Get(accessibleCities == 1 ? "mp_ct_city_count_one" : "mp_ct_city_count", accessibleCities)
+			: MpStrings.Get("mp_ct_city_access_count", accessibleCities, worldCities);
+		var cityCount = MpUi.MakeText(row.transform, cityCountText, 10, PartyMuted);
 		cityCount.alignment = TextAnchor.MiddleRight;
 		cityCount.horizontalOverflow = HorizontalWrapMode.Overflow;
 	}
@@ -265,15 +309,6 @@ public partial class PlayersWindow
 		LayoutHelper.MakeLayoutGroup(meta.transform, LayoutHelper.Orientation.Horizontal,
 			new RectOffset(0, 0, 0, 0), MpUi.Scaled(4f), TextAnchor.MiddleLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize);
-		string region = RegionNameOf(group.City);
-		if (!string.IsNullOrEmpty(region))
-		{
-			var regionText = MpUi.MakeText(meta.transform, region, 9, PartyMuted);
-			regionText.alignment = TextAnchor.MiddleLeft;
-			regionText.horizontalOverflow = HorizontalWrapMode.Overflow;
-			regionText.raycastTarget = false;
-			AddCityMetaSeparator(meta.transform);
-		}
 		for (int i = 0; i < companyCounts.Count; i++)
 		{
 			var record = companyCounts[i].Record;
@@ -281,16 +316,26 @@ public partial class PlayersWindow
 			{
 				continue;
 			}
+			if (meta.transform.childCount > 0)
+			{
+				AddCityMetaSeparator(meta.transform);
+			}
 			AddCityCompanyToken(meta.transform, record.Name, companyCounts[i].Count,
 				MpUi.ColorOf(record.ColorHex, record.Name));
-			AddCityMetaSeparator(meta.transform);
 		}
 		if (unknownCount > 0)
 		{
+			if (meta.transform.childCount > 0)
+			{
+				AddCityMetaSeparator(meta.transform);
+			}
 			var unknown = MpUi.MakeText(meta.transform, MpStrings.Get("mp_ct_city_unknown_count", unknownCount), 9, PartyMuted);
 			unknown.alignment = TextAnchor.MiddleLeft;
 			unknown.horizontalOverflow = HorizontalWrapMode.Overflow;
 			unknown.raycastTarget = false;
+		}
+		if (meta.transform.childCount > 0)
+		{
 			AddCityMetaSeparator(meta.transform);
 		}
 		var free = MpUi.MakeText(meta.transform, MpStrings.Get("mp_ct_city_free", freeCount), 9,
@@ -355,7 +400,7 @@ public partial class PlayersWindow
 		cardPanel.CornersType = PanelCornerType.Round3;
 		cardPanel.color = PartyWhite;
 		LayoutHelper.MakeLayoutGroup(card.transform, LayoutHelper.Orientation.Vertical,
-			new RectOffset((int)MpUi.Scaled(10f), (int)MpUi.Scaled(10f), 0, 0), 0f, TextAnchor.UpperLeft,
+			new RectOffset((int)MpUi.Scaled(12f), (int)MpUi.Scaled(12f), 0, 0), 0f, TextAnchor.UpperLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 		var header = LayoutHelper.AddUIChild(card.transform, "CityHeader");
 		var hit = header.AddComponent<Panel>();
@@ -365,7 +410,7 @@ public partial class PlayersWindow
 			new RectOffset(0, 0, 0, 0), MpUi.Scaled(4f), TextAnchor.MiddleLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize);
 		var headerLayout = header.AddComponent<LayoutElement>();
-		headerLayout.preferredHeight = MpUi.Scaled(34f);
+		headerLayout.preferredHeight = MpUi.Scaled(36f);
 		headerLayout.minHeight = headerLayout.preferredHeight;
 		headerLayout.flexibleWidth = 1f;
 		int cityId = group.City.Id;
@@ -387,7 +432,10 @@ public partial class PlayersWindow
 		AddContractsButton(header.transform, "CityGo", MpStrings.Get("mp_ct_city_go"), () => GoToCity(group.City),
 			CityGreenSoft, CityGreen, bold: true, height: 24f, horizontalPadding: 8f);
 		var badge = AddContractsBadge(header.transform, "CityEnterpriseCount");
-		var badgeText = MpUi.MakeText(badge.transform, MpStrings.Get("mp_ct_city_enterprises", group.Demands.Count), 9, CityGreen, bold: true);
+		string enterpriseText = group.Demands.Count == 1
+			? MpStrings.Get("mp_ct_city_enterprise_one", group.Demands.Count)
+			: MpStrings.Get("mp_ct_city_enterprises", group.Demands.Count);
+		var badgeText = MpUi.MakeText(badge.transform, enterpriseText, 9, CityGreen, bold: true);
 		badgeText.alignment = TextAnchor.MiddleCenter;
 		badgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
 		badgeText.raycastTarget = false;
@@ -406,7 +454,7 @@ public partial class PlayersWindow
 	{
 		var grid = LayoutHelper.AddUIChild(parent, "CityEnterprises");
 		LayoutHelper.MakeLayoutGroup(grid.transform, LayoutHelper.Orientation.Vertical,
-			new RectOffset(0, 0, (int)MpUi.Scaled(4f), (int)MpUi.Scaled(6f)), MpUi.Scaled(4f), TextAnchor.UpperLeft,
+			new RectOffset(0, 0, (int)MpUi.Scaled(5f), (int)MpUi.Scaled(8f)), MpUi.Scaled(5f), TextAnchor.UpperLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 		for (int i = 0; i < group.Demands.Count; i += 2)
 		{
@@ -435,10 +483,10 @@ public partial class PlayersWindow
 		panel.color = CityTileBackground;
 		var layout = tile.AddComponent<LayoutElement>();
 		layout.flexibleWidth = 1f;
-		layout.preferredHeight = MpUi.Scaled(46f);
+		layout.preferredHeight = MpUi.Scaled(48f);
 		layout.minHeight = layout.preferredHeight;
 		LayoutHelper.MakeLayoutGroup(tile.transform, LayoutHelper.Orientation.Vertical,
-			new RectOffset((int)MpUi.Scaled(8f), (int)MpUi.Scaled(8f), (int)MpUi.Scaled(4f), (int)MpUi.Scaled(4f)),
+			new RectOffset((int)MpUi.Scaled(8f), (int)MpUi.Scaled(8f), (int)MpUi.Scaled(5f), (int)MpUi.Scaled(5f)),
 			MpUi.Scaled(2f), TextAnchor.UpperLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 
