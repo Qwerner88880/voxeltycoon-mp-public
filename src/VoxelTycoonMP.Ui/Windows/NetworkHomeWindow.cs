@@ -140,7 +140,8 @@ public class NetworkHomeWindow : TabbedRichWindow
 				? ((int)(reconnectMenuUntil - Time.realtimeSinceStartup))
 				: (-1);
 			return $"{(SessionController.HasHostIntent ? 1 : 0)}|{MpSettings.Data.RecentHosts.Count}|"
-				+ $"{reconnectLeft}|{peerList}|{MpSettings.DisplayName}|{(_recentExpanded ? 1 : 0)}|{FriendsSignature()}";
+				+ $"{reconnectLeft}|{peerList}|{MpSettings.DisplayName}|{(_recentExpanded ? 1 : 0)}|{FriendsSignature()}|"
+				+ $"{MpUpdateChecker.Revision}|{MpUpdateChecker.LatestVersion}|{MpUpdateChecker.LatestProtocol}";
 		}
 		catch (Exception ex)
 		{
@@ -164,12 +165,18 @@ public class NetworkHomeWindow : TabbedRichWindow
 			return;
 		}
 		_lastPageSignature = signature;
+		bool showUpdate = MpUpdateChecker.IsNewerAvailable(out bool protocolMismatch);
+		Height = Constraint.Fixed(MpUi.Scaled(showUpdate ? (protocolMismatch ? 415f : 395f) : 340f));
 		MpLog.Dbg("UI rebuild NetworkHome");
 		for (int i = rowsRoot.childCount - 1; i >= 0; i--)
 		{
 			Destroy(rowsRoot.GetChild(i).gameObject);
 		}
 		AddReconnectButton(rowsRoot);
+		if (showUpdate)
+		{
+			AddUpdateNotice(rowsRoot);
+		}
 		AddStartSection(rowsRoot);
 		AddFoundSessions(rowsRoot);
 		AddRecentHosts(rowsRoot);
@@ -202,6 +209,50 @@ public class NetworkHomeWindow : TabbedRichWindow
 		catch (Exception ex)
 		{
 			MpLog.Dbg($"NetworkHomeWindow.AddReconnectButton failed near AddMpButton: {ex.Message}");
+		}
+	}
+
+	private void AddUpdateNotice(Transform root)
+	{
+		try
+		{
+			string text = MpStrings.Get("mp_update_available", MpUpdateChecker.LatestVersion, MpLog.ModVersion);
+			if (MpUpdateChecker.IsNewerAvailable(out bool protocolMismatch) && protocolMismatch)
+			{
+				text += "\n" + MpStrings.Get("mp_update_protocol_note");
+			}
+			var go = LayoutHelper.AddUIChild(root, "HomeUpdateNotice");
+			var panel = go.AddComponent<Panel>();
+			panel.CornersType = PanelCornerType.Round10;
+			panel.color = new Color32(0xff, 0xf7, 0xe0, 0xff);
+			panel.raycastTarget = false;
+			go.AddComponent<LayoutElement>().flexibleWidth = 1f;
+			LayoutHelper.MakeLayoutGroup(go.transform, LayoutHelper.Orientation.Horizontal,
+				new RectOffset((int)MpUi.Scaled(16f), (int)MpUi.Scaled(12f), (int)MpUi.Scaled(9f), (int)MpUi.Scaled(9f)),
+				MpUi.Scaled(8f), TextAnchor.MiddleLeft, LayoutHelper.ChildSizing.ChildControlsSize);
+			var accentGo = LayoutHelper.AddUIChild(go.transform, "HomeUpdateAccent");
+			var accent = accentGo.AddComponent<Panel>();
+			accent.CornersType = PanelCornerType.Round3;
+			accent.color = new Color32(0xe0, 0xa4, 0x37, 0xff);
+			accent.raycastTarget = false;
+			var accentLayout = accentGo.AddComponent<LayoutElement>();
+			accentLayout.preferredWidth = MpUi.Scaled(4f);
+			accentLayout.minWidth = accentLayout.preferredWidth;
+			accentLayout.preferredHeight = MpUi.Scaled(28f);
+			accentLayout.minHeight = accentLayout.preferredHeight;
+			accentLayout.flexibleWidth = 0f;
+			var label = MpUi.MakeText(go.transform, text, 12, new Color32(0x42, 0x34, 0x19, 0xff), bold: true);
+			label.alignment = TextAnchor.MiddleLeft;
+			label.horizontalOverflow = HorizontalWrapMode.Wrap;
+			label.verticalOverflow = VerticalWrapMode.Overflow;
+			label.raycastTarget = false;
+			label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+			AddHomeButton(go.transform, "OpenUpdateWorkshop", MpStrings.Get("mp_update_open_workshop"),
+				PlayersWindow.PartyButtonKind.Secondary, () => Application.OpenURL(MpUpdateChecker.WorkshopUrl));
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"NetworkHomeWindow.AddUpdateNotice failed: {ex.Message}");
 		}
 	}
 
