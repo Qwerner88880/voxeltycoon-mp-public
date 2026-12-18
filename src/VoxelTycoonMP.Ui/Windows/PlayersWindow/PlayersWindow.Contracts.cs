@@ -68,7 +68,7 @@ public partial class PlayersWindow
 			? new List<(string CustomerGuid, int ItemId)>()
 			: ContractRegistry.SignableFor(myGuid);
 		var signature = new StringBuilder();
-		signature.Append(myGuid).Append('|').Append((int)now).Append('|');
+		signature.Append(myGuid).Append('|').Append(CompanyRegistry.Companies.Count).Append('|').Append((int)now).Append('|');
 		foreach (var contract in contracts)
 		{
 			signature.Append(contract.Id).Append(':').Append(contract.Active ? 1 : 0).Append(':')
@@ -158,7 +158,9 @@ public partial class PlayersWindow
 		if (!any)
 		{
 			AddSessionCaption(root, MpStrings.Get("mp_ct_none"));
-			AddSessionCaption(root, MpStrings.Get("mp_ct_available_none"));
+			AddSessionCaption(root, CompanyRegistry.Companies.Count <= 1
+				? MpStrings.Get("mp_ct_solo_hint")
+				: MpStrings.Get("mp_ct_available_none"));
 		}
 		_contractsSignature = sig;
 	}
