@@ -142,7 +142,7 @@ public partial class BuildPreviewSync
 			// а TextMesh стоял у мирового нуля. GhostCenter — bbox-центр плана
 			if (_label != null)
 			{
-				SetLabelText(BuildLabelText(msg, awaiting));
+				SetLabelText(BuildLabelText(msg, awaiting), ColorOf(_playerName), LabelStatusColor(msg, awaiting));
 				_label.transform.localPosition = new Vector3(msg.GhostCenterX, Mathf.Max(1.2f, msg.GhostCenterY + 1.2f), msg.GhostCenterZ);
 			}
 		}
@@ -377,12 +377,7 @@ public partial class BuildPreviewSync
 				var labelObject = new GameObject("VTMP_RoadPreviewLabel");
 				labelObject.transform.SetParent(_roadRoot.transform, false);
 				labelObject.transform.localScale = new Vector3(0.05f, 0.05f, 0.05f);
-				_label = labelObject.AddComponent<TextMesh>();
-				_label.fontSize = 48;
-				_label.characterSize = 0.5f;
-				_label.anchor = TextAnchor.LowerCenter;
-				_label.alignment = TextAlignment.Center;
-				_label.color = Color.white;
+				_label = labelObject.AddComponent<BuildPreviewLabelOverlay>();
 			}
 			catch (Exception swallowed)
 			{

@@ -52,7 +52,7 @@ public partial class BuildPreviewSync
 
 		private int _terminatedSeq;
 
-		private TextMesh _label;
+		private BuildPreviewLabelOverlay _label;
 
 		private readonly string _playerName;
 
@@ -201,7 +201,7 @@ public partial class BuildPreviewSync
 			UpdatePerimeter(msg, modelTint);
 			if (_label != null)
 			{
-				SetLabelText(BuildLabelText(msg, isAwaiting));
+				SetLabelText(BuildLabelText(msg, isAwaiting), ColorOf(_playerName), LabelStatusColor(msg, isAwaiting));
 			}
 		}
 
@@ -270,26 +270,28 @@ public partial class BuildPreviewSync
 			{
 				sb.Append(" · ≈").Append(FormatPrice(msg.BuildPrice));
 			}
-			sb.Append("\n").Append(awaiting ? MpStrings.Get("mp_preview_awaiting") : MpStrings.Get("mp_preview_choosing"));
-			if (msg.PlacementIllegal && !awaiting)
-			{
-				sb.Append("\n").Append(MpStrings.Get("mp_preview_illegal"));
-			}
+			sb.Append("\n").Append(awaiting ? MpStrings.Get("mp_preview_awaiting")
+				: msg.PlacementIllegal ? MpStrings.Get("mp_preview_illegal") : MpStrings.Get("mp_preview_choosing"));
 			return sb.ToString();
 		}
 
-		// Кадры превью идут каждые 0.15 с, а текст подписи почти всегда не меняется,
-		// но каждое присвоение .text заставляет TextMesh пересобрать меш — ставим
-		// только при изменении. Сравниваем с фактическим .text живой подписи, а не
-		// с кэш-полем: подпись пересоздаётся в нескольких местах (Create,
-		// EnsureRoadRoot), кэш было бы легко рассинхронизировать
-		private void SetLabelText(string text)
+		private static Color LabelStatusColor(NetMessage msg, bool awaiting)
 		{
-			if (_label.text == text)
+			if (awaiting)
 			{
-				return;
+				return new Color32(0x9F, 0x63, 0x12, 0xFF);
 			}
-			_label.text = text;
+			return msg.PlacementIllegal
+				? new Color32(0xAC, 0x37, 0x2F, 0xFF)
+				: new Color32(0x5E, 0x7D, 0x2E, 0xFF);
+		}
+
+		private void SetLabelText(string text, Color playerColor, Color statusColor)
+		{
+			if (_label != null)
+			{
+				_label.SetText(text, playerColor, statusColor);
+			}
 		}
 
 		private static string FormatPrice(double price)
@@ -329,12 +331,7 @@ public partial class BuildPreviewSync
 				labelObject.transform.SetParent(_root.transform, false);
 				labelObject.transform.localPosition = new Vector3(0f, 1.2f, 0f);
 				labelObject.transform.localScale = new Vector3(0.05f, 0.05f, 0.05f);
-				_label = labelObject.AddComponent<TextMesh>();
-				_label.fontSize = 48;
-				_label.characterSize = 0.5f;
-				_label.anchor = TextAnchor.LowerCenter;
-				_label.alignment = TextAlignment.Center;
-				_label.color = Color.white;
+				_label = labelObject.AddComponent<BuildPreviewLabelOverlay>();
 			}
 			catch (Exception swallowed)
 			{
