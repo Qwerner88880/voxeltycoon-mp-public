@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using VoxelTycoon;
+using VoxelTycoon.Buildings;
 using VoxelTycoon.Deposits;
 using VoxelTycoon.Game.UI;
 using VoxelTycoon.UI;
@@ -121,10 +122,11 @@ public class DepositWindow : RichWindow
 		string myGuid = CompanyClient.MyCompanyGuid ?? CompanyRegistry.MainRecord?.Guid;
 		var counts = deposit != null ? DepositRules.ExtractorsByCompany(deposit.Id) : new Dictionary<int, int>();
 		var mined = deposit != null ? DepositRules.MinedByCompany(deposit.Id) : new Dictionary<int, int>();
+		var stock = deposit != null ? ReadStock(deposit, myGuid) : default;
 		string signature = deposit == null
 			? "none"
 			: $"{deposit.Id}|{(int)deposit.Count}|{DepositClaims.SnapshotJson()}|{myGuid}|{DepositClaims.Active}|"
-				+ $"{string.Join(",", counts)}|{string.Join(",", mined)}";
+				+ $"{string.Join(",", counts)}|{string.Join(",", mined)}|{stock.Total}|{stock.HasWarehouse}|{stock.HasCompany}";
 		if (signature == _signature)
 		{
 			return;
@@ -137,7 +139,7 @@ public class DepositWindow : RichWindow
 			return;
 		}
 		Title = deposit.DisplayName;
-		BuildTop(deposit);
+		BuildTop(deposit, stock);
 		BuildProgress(deposit);
 		BuildStats(deposit);
 		BuildZoneNote();
@@ -165,17 +167,45 @@ public class DepositWindow : RichWindow
 		}
 	}
 
-	private void BuildTop(Deposit deposit)
+	private static (int Total, bool HasWarehouse, bool HasCompany) ReadStock(Deposit deposit, string myGuid)
+	{
+		var company = CompanyRegistry.GameCompany(CompanyRegistry.ByGuid(myGuid));
+		if (company == null)
+		{
+			return (0, false, false);
+		}
+		int total = 0;
+		bool hasWarehouse = false;
+		var warehouses = LazyManager<BuildingManager>.Current.GetAll<Warehouse>();
+		for (int i = 0; i < warehouses.Count; i++)
+		{
+			var warehouse = warehouses[i];
+			if (warehouse == null || warehouse.Company != company || warehouse.Storage == null
+				|| warehouse.Storage.Item == null || warehouse.Storage.Item.AssetId != deposit.Item.AssetId)
+			{
+				continue;
+			}
+			hasWarehouse = true;
+			total += warehouse.Storage.Count;
+		}
+		return (total, hasWarehouse, true);
+	}
+
+	private void BuildTop(Deposit deposit, (int Total, bool HasWarehouse, bool HasCompany) stock)
 	{
 		var top = LayoutHelper.AddUIChild(_body, "DepositTop");
 		LayoutHelper.MakeLayoutGroup(top.transform, LayoutHelper.Orientation.Horizontal,
 			new RectOffset((int)RefPx(26f), (int)RefPx(26f), (int)RefPx(20f), (int)RefPx(16f)), RefPx(16f),
 			TextAnchor.LowerLeft, LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 		AddFigure(top.transform, MpStrings.Get("mp_dep_left_cap"), 38f, ((int)deposit.Count).ToString("N0"), true);
-		AddFigure(top.transform, MpStrings.Get("mp_dep_storage_cap"), 20f, "—", false);
+		string storedText = !stock.HasCompany ? MpStrings.Get("mp_dep_no_data")
+			: stock.HasWarehouse ? stock.Total.ToString("N0")
+			: MpStrings.Get("mp_dep_no_storage");
+		var storedColumn = AddFigure(top.transform, MpStrings.Get("mp_dep_storage_cap"), 20f, storedText, false);
+		Tooltip.For(storedColumn, MpStrings.Get("mp_dep_storage_tip"), null);
 	}
 
-	private static void AddFigure(Transform parent, string caption, float numberSize, string number, bool flexible)
+	private static Transform AddFigure(Transform parent, string caption, float numberSize, string number, bool flexible)
 	{
 		var column = LayoutHelper.AddUIChild(parent, "DepositFigure");
 		LayoutHelper.MakeLayoutGroup(column.transform, LayoutHelper.Orientation.Vertical,
@@ -191,6 +221,7 @@ public class DepositWindow : RichWindow
 		var value = RefText(column.transform, number, numberSize, new Color32(0x33, 0x33, 0x33, 0xff));
 		value.alignment = TextAnchor.MiddleLeft;
 		value.horizontalOverflow = HorizontalWrapMode.Overflow;
+		return column.transform;
 	}
 
 	private void BuildProgress(Deposit deposit)
