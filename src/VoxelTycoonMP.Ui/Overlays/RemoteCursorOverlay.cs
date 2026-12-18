@@ -173,6 +173,27 @@ internal class RemoteCursorOverlay : MonoBehaviour
 		GUI.color = Color.white;
 	}
 
+	internal static void DrawRoundedRect(Rect rect, float radius, Color color)
+	{
+		var circle = CircleTexture();
+		if (circle == null)
+		{
+			return;
+		}
+		radius = Mathf.Min(radius, Mathf.Min(rect.width, rect.height) * 0.5f);
+		float d = radius * 2f;
+		GUI.color = color;
+		GUI.DrawTexture(new Rect(rect.x, rect.y, d, d), circle, 0, true);
+		GUI.DrawTexture(new Rect(rect.xMax - d, rect.y, d, d), circle, 0, true);
+		GUI.DrawTexture(new Rect(rect.x, rect.yMax - d, d, d), circle, 0, true);
+		GUI.DrawTexture(new Rect(rect.xMax - d, rect.yMax - d, d, d), circle, 0, true);
+		GUI.DrawTexture(new Rect(rect.x + radius, rect.y, Mathf.Max(0f, rect.width - d), rect.height),
+			Texture2D.whiteTexture);
+		GUI.DrawTexture(new Rect(rect.x, rect.y + radius, rect.width, Mathf.Max(0f, rect.height - d)),
+			Texture2D.whiteTexture);
+		GUI.color = Color.white;
+	}
+
 	private static Texture2D CursorTexture()
 	{
 		if (_cursorTexTried)
