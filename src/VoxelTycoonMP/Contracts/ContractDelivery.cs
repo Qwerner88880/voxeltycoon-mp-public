@@ -115,15 +115,20 @@ internal static class ContractDelivery
 	// приоритет у её компании, потому что узел станции принадлежит владельцу станции.
 	private static string SourceOwnerGuid(NodeStoragePair source)
 	{
+		return DepositRules.GuidOf(SourceCompany(source));
+	}
+
+	internal static Company SourceCompany(NodeStoragePair source)
+	{
 		if (source.Storage is VehicleUnit unit)
 		{
-			return DepositRules.GuidOf(unit.Vehicle?.Company);
+			return unit.Vehicle?.Company;
 		}
 		var building = source.Node?.Building;
 		if (building != null)
 		{
-			return DepositRules.GuidOf(building.Company);
+			return building.Company;
 		}
-		return source.Storage is Building sourceBuilding ? DepositRules.GuidOf(sourceBuilding.Company) : null;
+		return source.Storage is Building sourceBuilding ? sourceBuilding.Company : null;
 	}
 }
