@@ -1,5 +1,7 @@
 # VoxelTycoonMP
 
+**Русский | [English](README.en.md)**
+
 Неофициальный мультиплеер-мод для [Voxel Tycoon](https://store.steampowered.com/app/1092790/Voxel_Tycoon/).
 Позволяет играть в один мир вдвоём или компанией: через Steam или локальную сеть.
 
