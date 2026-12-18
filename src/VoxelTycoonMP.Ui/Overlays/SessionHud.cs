@@ -37,6 +37,10 @@ public class SessionHud : Frame
 
 	private Transform _chatButton;
 
+	private Transform _chatSeparatorBefore;
+
+	private Transform _chatSeparatorAfter;
+
 	private GameObject _chatBadge;
 
 	private Text _chatBadgeText;
@@ -91,20 +95,29 @@ public class SessionHud : Frame
 			LayoutHelper.FitContent(transform, FitContentAxis.Both);
 			var topRowGo = LayoutHelper.AddUIChild(transform, "SessionHudTopRow");
 			LayoutHelper.MakeLayoutGroup(topRowGo.transform, LayoutHelper.Orientation.Horizontal,
-				new RectOffset(0, 0, 0, 0), RefPx(6f), TextAnchor.MiddleRight, LayoutHelper.ChildSizing.ChildControlsSize);
+				new RectOffset(0, 0, 0, 0), 0f, TextAnchor.MiddleRight, LayoutHelper.ChildSizing.ChildControlsSize);
+			var topPanel = topRowGo.AddComponent<Panel>();
+			topPanel.color = new Color32(0xf9, 0xfc, 0xf8, 0xf8);
+			topPanel.CornersType = PanelCornerType.Round10;
+			topPanel.raycastTarget = false;
+			var topShadow = topRowGo.AddComponent<Shadow>();
+			topShadow.effectColor = new Color(0f, 0f, 0f, 0.22f);
+			topShadow.effectDistance = new Vector2(0f, -RefPx(2f));
 			BuildMultiplayerButton(topRowGo.transform);
+			_chatSeparatorBefore = AddTopRowSeparator(topRowGo.transform);
 			BuildChatButton(topRowGo.transform);
+			_chatSeparatorAfter = AddTopRowSeparator(topRowGo.transform);
 			var pillGo = LayoutHelper.AddUIChild(topRowGo.transform, "SessionHudPill");
 			_pill = pillGo.transform;
 			var pillPanel = pillGo.AddComponent<Panel>();
-			pillPanel.color = new Color32(0x26, 0x26, 0x26, 0xe0);
-			pillPanel.CornersType = PanelCornerType.Round5;
+			pillPanel.color = Color.white;
+			pillPanel.CornersType = PanelCornerType.Round10;
 			LayoutHelper.MakeLayoutGroup(_pill, LayoutHelper.Orientation.Horizontal,
 				new RectOffset(0, 0, 0, 0), 0f, TextAnchor.MiddleLeft, LayoutHelper.ChildSizing.ChildControlsSize);
 			pillGo.AddComponent<LayoutElement>().preferredHeight = RefPx(36f);
 			var button = pillGo.AddComponent<ButtonEx>();
-			button.targetGraphic = pillPanel;
 			button.onClick.AddListener(ToggleExpanded);
+			StyleHudButton(button, pillPanel);
 			Tooltip.For(pillGo.transform, MpStrings.Get("mp_hud_open_hint"), null);
 			var stackGo = LayoutHelper.AddUIChild(transform, "SessionHudStack");
 			_stack = stackGo.transform;
@@ -120,6 +133,7 @@ public class SessionHud : Frame
 			stackLayout.flexibleWidth = 0f;
 			stackGo.SetActive(false);
 			Rebuild();
+			TickChatBadge();
 		}
 		catch (Exception ex)
 		{
@@ -133,20 +147,23 @@ public class SessionHud : Frame
 		{
 			var go = LayoutHelper.AddUIChild(parent, "SessionHudMultiplayer");
 			var panel = go.AddComponent<Panel>();
-			panel.color = new Color32(0x26, 0x26, 0x26, 0xe0);
-			panel.CornersType = PanelCornerType.Round5;
+			panel.color = Color.white;
+			panel.CornersType = PanelCornerType.Round10;
 			LayoutHelper.MakeLayoutGroup(go.transform, LayoutHelper.Orientation.Horizontal,
-				new RectOffset((int)RefPx(12f), (int)RefPx(12f), 0, 0), 0f, TextAnchor.MiddleCenter,
+				new RectOffset((int)RefPx(12f), (int)RefPx(12f), 0, 0), RefPx(6f), TextAnchor.MiddleCenter,
 				LayoutHelper.ChildSizing.ChildControlsSize);
 			var layout = go.AddComponent<LayoutElement>();
-			layout.preferredHeight = RefPx(32f);
+			layout.preferredHeight = RefPx(36f);
 			layout.minHeight = layout.preferredHeight;
-			var label = RefText(go.transform, MpStrings.Get("mp_menu_item"), 13f, new Color32(0xee, 0xee, 0xee, 0xff));
+			Color ink = new Color32(0x21, 0x34, 0x2d, 0xff);
+			AddHudIcon(go.transform, FontIcon.Fa6Solid("\uf0c0"), ink);
+			var label = RefText(go.transform, MpStrings.Get("mp_menu_item"), 13f, ink);
 			label.alignment = TextAnchor.MiddleCenter;
 			label.horizontalOverflow = HorizontalWrapMode.Overflow;
+			label.raycastTarget = false;
 			var button = go.AddComponent<ButtonEx>();
-			button.targetGraphic = panel;
 			button.onClick.AddListener(PlayersWindow.Open);
+			StyleHudButton(button, panel);
 			Tooltip.For(go.transform, MpStrings.Get("mp_hud_open_hint"), null);
 		}
 		catch (Exception ex)
@@ -162,22 +179,26 @@ public class SessionHud : Frame
 			var go = LayoutHelper.AddUIChild(parent, "SessionHudChat");
 			_chatButton = go.transform;
 			var panel = go.AddComponent<Panel>();
-			panel.color = new Color32(0x26, 0x26, 0x26, 0xe0);
-			panel.CornersType = PanelCornerType.Round5;
+			panel.color = Color.white;
+			panel.CornersType = PanelCornerType.Round10;
 			LayoutHelper.MakeLayoutGroup(go.transform, LayoutHelper.Orientation.Horizontal,
-				new RectOffset((int)RefPx(12f), (int)RefPx(12f), 0, 0), RefPx(8f), TextAnchor.MiddleCenter,
+				new RectOffset((int)RefPx(12f), (int)RefPx(12f), 0, 0), RefPx(5f), TextAnchor.MiddleCenter,
 				LayoutHelper.ChildSizing.ChildControlsSize);
 			var layout = go.AddComponent<LayoutElement>();
-			layout.preferredHeight = RefPx(32f);
+			layout.preferredHeight = RefPx(36f);
 			layout.minHeight = layout.preferredHeight;
-			var label = RefText(go.transform, MpStrings.Get("mp_chat_toggle"), 13f, new Color32(0xee, 0xee, 0xee, 0xff));
+			Color ink = new Color32(0x21, 0x34, 0x2d, 0xff);
+			AddHudIcon(go.transform, FontIcon.Fa6Solid("\uf075"), ink);
+			var label = RefText(go.transform, MpStrings.Get("mp_chat_toggle"), 13f, ink);
 			label.alignment = TextAnchor.MiddleCenter;
 			label.horizontalOverflow = HorizontalWrapMode.Overflow;
+			label.raycastTarget = false;
 			var badgeGo = LayoutHelper.AddUIChild(go.transform, "SessionHudChatBadge");
 			_chatBadge = badgeGo;
 			var badgePanel = badgeGo.AddComponent<Panel>();
 			badgePanel.color = new Color32(0x84, 0xcc, 0x16, 0xff);
 			badgePanel.CornersType = PanelCornerType.Round3;
+			badgePanel.raycastTarget = false;
 			LayoutHelper.MakeLayoutGroup(badgeGo.transform, LayoutHelper.Orientation.Horizontal,
 				new RectOffset((int)RefPx(6f), (int)RefPx(6f), 0, 0), 0f, TextAnchor.MiddleCenter,
 				LayoutHelper.ChildSizing.ChildControlsSize);
@@ -187,10 +208,11 @@ public class SessionHud : Frame
 			_chatBadgeText = RefText(badgeGo.transform, "", 10f, new Color32(0x26, 0x26, 0x26, 0xff), bold: true);
 			_chatBadgeText.alignment = TextAnchor.MiddleCenter;
 			_chatBadgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
+			_chatBadgeText.raycastTarget = false;
 			badgeGo.SetActive(false);
 			var button = go.AddComponent<ButtonEx>();
-			button.targetGraphic = panel;
 			button.onClick.AddListener(ChatWindow.Toggle);
+			StyleHudButton(button, panel);
 			Tooltip.For(go.transform, MpStrings.Get("mp_chat_hud_hint"), null);
 			go.SetActive(MpSettings.Data.ShowChat);
 			ChatLog.LineAddedForOthers += OnChatLineForOthers;
@@ -217,6 +239,14 @@ public class SessionHud : Frame
 		if (_chatButton != null && _chatButton.gameObject.activeSelf != showChat)
 		{
 			_chatButton.gameObject.SetActive(showChat);
+		}
+		if (_chatSeparatorBefore != null && _chatSeparatorBefore.gameObject.activeSelf != showChat)
+		{
+			_chatSeparatorBefore.gameObject.SetActive(showChat);
+		}
+		if (_chatSeparatorAfter != null && _chatSeparatorAfter.gameObject.activeSelf != showChat)
+		{
+			_chatSeparatorAfter.gameObject.SetActive(showChat);
 		}
 		if (!showChat)
 		{
@@ -258,6 +288,48 @@ public class SessionHud : Frame
 	private static Text RefText(Transform parent, string text, float cssSize, Color color, bool bold = false)
 	{
 		return MpUi.MakeText(parent, text, Mathf.RoundToInt(cssSize), color, bold);
+	}
+
+	private static Text AddHudIcon(Transform parent, FontIcon icon, Color color)
+	{
+		var text = RefText(parent, "", 13f, color);
+		icon.SetTo(text);
+		text.alignment = TextAnchor.MiddleCenter;
+		text.horizontalOverflow = HorizontalWrapMode.Overflow;
+		text.raycastTarget = false;
+		return text;
+	}
+
+	private static Transform AddTopRowSeparator(Transform parent)
+	{
+		var go = LayoutHelper.AddUIChild(parent, "SessionHudTopSeparator");
+		var image = go.AddComponent<Image>();
+		image.color = new Color32(0x21, 0x36, 0x2f, 0x38);
+		image.raycastTarget = false;
+		var layout = go.AddComponent<LayoutElement>();
+		layout.preferredWidth = RefPx(1f);
+		layout.minWidth = layout.preferredWidth;
+		layout.preferredHeight = RefPx(18f);
+		layout.minHeight = layout.preferredHeight;
+		layout.flexibleWidth = 0f;
+		return go.transform;
+	}
+
+	// Сегменты светлой капсулы: подложка-хитбокс прозрачная в обычном состоянии,
+	// но Button красит её своим ColorBlock (обычный цвет — alpha 0, наведение/нажатие — тёмный).
+	private static void StyleHudButton(ButtonEx button, Panel panel)
+	{
+		panel.color = Color.white;
+		panel.raycastTarget = true;
+		var colors = button.colors;
+		colors.normalColor = new Color(1f, 1f, 1f, 0f);
+		colors.highlightedColor = new Color(0f, 0f, 0f, 0.07f);
+		colors.pressedColor = new Color(0f, 0f, 0f, 0.12f);
+		colors.selectedColor = colors.normalColor;
+		colors.disabledColor = new Color(1f, 1f, 1f, 0.06f);
+		button.colors = colors;
+		button.targetGraphic = panel;
+		panel.canvasRenderer.SetColor(colors.normalColor);
 	}
 
 	private static void Clear(Transform root)
@@ -302,7 +374,7 @@ public class SessionHud : Frame
 			: (PingSync.RttMs > 200 ? MpUi.BadColor : (PingSync.RttMs > 80 ? MpUi.WarnColor : new Color32(0x84, 0xcc, 0x16, 0xff)));
 		var left = CreateSegment(_pill, "SessionHudRole", 12, 12, RefPx(8f));
 		AddSquare(left, 8f, dotColor, PanelCornerType.Round3);
-		RefText(left, MpStrings.Get(net.IsHost ? "mp_hud_host" : "mp_hud_guest"), 14f, new Color32(0xee, 0xee, 0xee, 0xff));
+		RefText(left, MpStrings.Get(net.IsHost ? "mp_hud_host" : "mp_hud_guest"), 14f, new Color32(0x21, 0x34, 0x2d, 0xff));
 		var others = OtherPlayers(net.IsHost);
 		if (others.Count > 0)
 		{
@@ -321,10 +393,10 @@ public class SessionHud : Frame
 				Tooltip.For(panel.transform, string.IsNullOrEmpty(player.Name) ? "?" : player.Name, null);
 			}
 			AddSpacer(swatches, 2f);
-			RefText(swatches, others.Count.ToString(), 13f, new Color32(0xbb, 0xbb, 0xbb, 0xff));
+			RefText(swatches, others.Count.ToString(), 13f, new Color32(0x34, 0x47, 0x40, 0xff));
 		}
 		var caret = CreateSegment(_pill, "SessionHudCaret", 5, 10, 0f);
-		RefText(caret, "›", 13f, new Color32(0xbb, 0xbb, 0xbb, 0xff));
+		RefText(caret, "›", 13f, new Color32(0x34, 0x47, 0x40, 0xff));
 	}
 
 	private void BuildStack()
@@ -599,7 +671,7 @@ public class SessionHud : Frame
 	{
 		var go = LayoutHelper.AddUIChild(parent, "SessionHudBorder");
 		var image = go.AddComponent<Image>();
-		image.color = new Color(1f, 1f, 1f, 0.12f);
+		image.color = new Color(0f, 0f, 0f, 0.14f);
 		var layout = go.AddComponent<LayoutElement>();
 		layout.preferredWidth = RefPx(1f);
 		layout.minWidth = layout.preferredWidth;
