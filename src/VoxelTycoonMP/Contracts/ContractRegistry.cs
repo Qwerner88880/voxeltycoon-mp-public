@@ -151,20 +151,25 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
-			_all = new List<ContractRecord>();
-			_nextId = 1;
-			_deliverers = new Dictionary<string, Dictionary<string, double>>();
-			_firstRight = new Dictionary<string, FirstRight>();
-			_banUntil = new Dictionary<string, double>();
-			_cityClaims = new Dictionary<string, string>();
-			_dayGain.Clear();
-			_unitVisit.Clear();
-			_deliveryVisitAt.Clear();
-			_dirty = false;
-			_lastTickDay = -1.0;
+			ResetCoreState();
 			NowProvider = null;
 			StockProvider = null;
 		}
+	}
+
+	private static void ResetCoreState()
+	{
+		_all = new List<ContractRecord>();
+		_nextId = 1;
+		_deliverers = new Dictionary<string, Dictionary<string, double>>();
+		_firstRight = new Dictionary<string, FirstRight>();
+		_banUntil = new Dictionary<string, double>();
+		_cityClaims = new Dictionary<string, string>();
+		_dayGain.Clear();
+		_unitVisit.Clear();
+		_deliveryVisitAt.Clear();
+		_dirty = false;
+		_lastTickDay = -1.0;
 	}
 
 	internal static void SeedForTest(ContractRecord contract)
@@ -977,22 +982,7 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
-			_all = new List<ContractRecord>();
-			_nextId = 1;
-			_deliverers = new Dictionary<string, Dictionary<string, double>>();
-			_firstRight = new Dictionary<string, FirstRight>();
-			_banUntil = new Dictionary<string, double>();
-			_cityClaims = new Dictionary<string, string>();
-			_dayGain.Clear();
-			// кэш визитов — тоже состояние мира, как _dayGain/_lastTickDay: без сброса
-			// записи прошлого мира (дни их LastAt больше дней нового) проходят проверку
-			// «now - LastAt <= VisitGapDays» отрицательной разницей и возвращают
-			// заполненность прошлого мира; смена мира не всегда идёт через LoadFromJson
-			// (новая игра/легаси-сейв), который этот кэш чистит
-			_unitVisit.Clear();
-			_deliveryVisitAt.Clear();
-			_dirty = false;
-			_lastTickDay = -1.0;
+			ResetCoreState();
 		}
 	}
 }

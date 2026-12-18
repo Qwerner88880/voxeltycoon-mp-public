@@ -24,7 +24,8 @@ public static class Store_TryAcceptTransaction_Patch
 			__state = ScopedCompany.Push(payee ?? __instance.Company);
 			if (!preview && __instance.Demand != null
 				&& transaction is ItemTransaction itemTransaction
-				&& itemTransaction.Item == __instance.Demand.Item)
+				&& itemTransaction.Item == __instance.Demand.Item
+				&& __instance.Demand.SellClamped(1, preview: true) > 0)
 			{
 				ContractRegistry.RecordCitySupply(__instance.Demand, ContractDelivery.SourceCompany(source));
 			}
