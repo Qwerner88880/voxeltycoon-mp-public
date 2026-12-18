@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -77,9 +77,11 @@ public partial class PlayersWindow
 			? new List<(string CustomerGuid, int ItemId)>()
 			: ContractRegistry.SignableFor(myGuid);
 		var cityGroups = BuildContractsCityGroups(_contractsSearch);
+		CountContractCityTotals(out int accessibleCities, out int worldCities, out int accessibleDeals);
 		var signature = new StringBuilder();
 		signature.Append(myGuid).Append('|').Append(CompanyRegistry.Companies.Count).Append('|')
-			.Append((int)now).Append('|').Append(_contractsSearch).Append('|').Append(_contractsExpandedCityId).Append('|');
+			.Append((int)now).Append('|').Append(_contractsSearch).Append('|').Append(_contractsExpandedCityId).Append('|')
+			.Append(accessibleCities).Append(':').Append(worldCities).Append(':').Append(accessibleDeals).Append('|');
 		foreach (var company in CompanyRegistry.Companies)
 		{
 			signature.Append(company.Guid).Append(':').Append(company.Name).Append(':').Append(company.ColorHex).Append('|');
@@ -94,7 +96,6 @@ public partial class PlayersWindow
 		{
 			signature.Append(pair.CustomerGuid).Append(':').Append(pair.ItemId).Append('|');
 		}
-		int totalCityDeals = 0;
 		foreach (var group in cityGroups)
 		{
 			signature.Append("city:").Append(group.City.Id).Append(':').Append(group.City.Name).Append(':')
@@ -107,7 +108,6 @@ public partial class PlayersWindow
 					.Append(deal.Demand).Append(':').Append((int)(deal.Price * 100.0)).Append(':')
 					.Append(ContractRegistry.CityClaimCompany(deal.City.Id, deal.Item.AssetId) ?? "").Append(':')
 					.Append(deal.Store.DisplayName).Append('|');
-				totalCityDeals++;
 			}
 		}
 		string sig = signature.ToString();
@@ -128,9 +128,11 @@ public partial class PlayersWindow
 		}
 		if (_contractsCompanyCount != null)
 		{
-			_contractsCompanyCount.text = MpStrings.Get("mp_ct_world_companies", CompanyRegistry.Companies.Count);
+			int companyCount = CompanyRegistry.Companies.Count;
+			_contractsCompanyCount.text = MpStrings.Get(companyCount == 1
+				? "mp_ct_world_company_one" : "mp_ct_world_companies", companyCount);
 		}
-		AddContractsCityDealsHeader(root, totalCityDeals, cityGroups.Count);
+		AddContractsCityDealsHeader(root, accessibleDeals, accessibleCities, worldCities);
 		if (cityGroups.Count == 0)
 		{
 			AddContractsMutedCaption(root, MpStrings.Get(string.IsNullOrEmpty(_contractsSearch)
