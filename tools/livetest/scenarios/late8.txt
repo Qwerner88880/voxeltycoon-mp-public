@@ -1,0 +1,13 @@
+# Тот же цикл, что late5, но действия повторяются: две фабрики, две покупки, два маршрута,
+# снос последней фабрики. Оракул накапливает ожидания по каждой строке (kind -> дельта
+# счётчиков), поэтому повторные виды проверяются так же строго, как одиночные.
+# Порядок важен: депо до покупок (без депо покупка машины невозможна), assign_route берёт
+# последнюю купленную машину, demolish — последнюю построенную обычную постройку (фабрику).
+t=80 kind=build_factory role=host
+t=100 kind=build_depot role=host
+t=120 kind=buy_vehicle role=host
+t=140 kind=assign_route role=host
+t=160 kind=build_factory role=host
+t=180 kind=buy_vehicle role=host
+t=200 kind=assign_route role=host
+t=220 kind=demolish role=host

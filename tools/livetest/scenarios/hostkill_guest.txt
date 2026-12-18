@@ -1,0 +1,28 @@
+# Гость строит и сносит, хоста убивают, журнал повторяется (INGAME 12.4 по букве; стадия 2а плана).
+# Всё, что построил и снёс гость до гибели хоста, обязано пережить повтор журнала у хоста второй жизни:
+# депо, дорога и рельс гостя — на месте, снесённый гостем завод — снесён (его постройка и снос
+# оба повторены: потеря сноса вернула бы завод).
+# Пробы второй жизни читает гость: своё действие первой жизни помнит сам гость (файл роли),
+# хост целей гостя не знает — равенство миров показывает перепись (б).
+# Номера шагов — по порядку строк: 3 завод гостя, 4 его снос, 5 депо гостя, 6 дорога, 7 рельс.
+# Часы: хост H; гость первой жизни G ≈ H − 52; вторая жизнь хоста H2 ≈ 0 на 53-й секунде после
+# убийства; вторая жизнь гостя G2 ≈ 0 на 75–96-й секунде после убийства (G2 ≈ H2 − 22…− 43).
+# Шаги второй жизни гостя идут на своих t = G2.
+# Запуск только с -KillHostAt 285 (≈ хостовые часы 246).
+# ЧАСЫ: t=165 гостя ≈ 217 хоста — последний шаг гостя успевает отдать снимки доставки до гибели.
+t=60 kind=build_factory role=host
+t=80 kind=build_depot role=host
+t=90 kind=build_factory role=guest
+t=108 kind=demolish role=guest
+t=124 kind=build_depot role=guest
+t=145 kind=build_road role=guest
+t=165 kind=build_rail role=guest
+t=175 kind=players_window role=host
+t=100 kind=chat role=host life=2 name=after_host_return
+t=60 kind=probe role=guest life=2 step=5
+t=62 kind=probe role=guest life=2 step=6
+t=64 kind=probe role=guest life=2 step=7
+t=66 kind=probe role=guest life=2 step=4 expect=0
+t=68 kind=probe role=guest life=2 step=3 expect=0
+t=125 kind=read_chat role=guest life=2 from=chat
+t=140 kind=players_window role=guest life=2

@@ -1,0 +1,16 @@
+# Шахты и устройства: вкл/выкл и рецепт, сначала хостом, потом гостем. Часы: гость G ≈ H − 52.
+# Сейв: imkizygiv45.cloud.sav (карта в LiveTest.ps1) — на fixture-livetest.sav
+# у компании нет Device-зданий (device_not_found), хотя шахты там есть.
+# Шаги хоста через 30 с: далёкие от камеры гостя здания досылаются полным срезом раз в 20 с.
+t=80 kind=mine_off role=host
+t=110 kind=mine_on role=host
+t=140 kind=device_off role=host
+t=170 kind=device_on role=host
+t=200 kind=recipe_clear role=host
+t=230 kind=recipe_set role=host
+t=210 kind=mine_off role=guest
+t=225 kind=mine_on role=guest
+t=240 kind=device_off role=guest
+t=255 kind=device_on role=guest
+t=270 kind=recipe_clear role=guest
+t=285 kind=recipe_set role=guest

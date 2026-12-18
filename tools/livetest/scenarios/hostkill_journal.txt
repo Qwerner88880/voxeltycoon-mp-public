@@ -1,0 +1,29 @@
+# Журнал операций машин и маршрутов хоста: тот же прогон, что hostkill1 (запуск только с
+# -KillHostAt 285), но в первой жизни хост ПОКУПАЕТ два поезда и даёт первому маршрут ПОСЛЕ
+# контрольного сейва, а второй ПРОДАЁТ до падения. Хост-локальные покупка/продажа/маршрут
+# пишутся в OpJournal (патч AddVehicle, SendLifecycle-удаление, очередь дебаунса маршрутов)
+# и реплей восстанавливает: машина шага 3 жива, маршрут шага 4 жив, проданная машина шага 7
+# отсутствует (продажа повторилась игровым SellVehicle — с возвратом денег).
+# Пробы второй жизни: id 10, 11 (хост) и 16, 17 (гость) — машина шага 3 и маршрут шага 4
+# (expect=1); id 14, 20 — проданная машина шага 7 (expect=0). Линии: id 9, 15 (депо),
+# 12, 13, 18, 19 (линии тремя кусками).
+t=60 kind=build_factory role=host
+t=80 kind=build_depot role=host
+t=95 kind=buy_train role=host
+t=110 kind=assign_route role=host
+t=140 kind=build_road role=host
+t=150 kind=build_rail role=host
+t=175 kind=buy_train role=host
+t=205 kind=sell_vehicle role=host from=buy_train
+t=50 kind=probe role=host life=2 step=2
+t=52 kind=probe role=host life=2 step=3
+t=54 kind=probe role=host life=2 step=4
+t=56 kind=probe role=host life=2 step=5
+t=58 kind=probe role=host life=2 step=6
+t=60 kind=probe role=host life=2 step=8 expect=0
+t=60 kind=probe role=guest life=2 step=2
+t=62 kind=probe role=guest life=2 step=3
+t=64 kind=probe role=guest life=2 step=4
+t=66 kind=probe role=guest life=2 step=5
+t=68 kind=probe role=guest life=2 step=6
+t=70 kind=probe role=guest life=2 step=8 expect=0

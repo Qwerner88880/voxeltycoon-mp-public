@@ -1,0 +1,9 @@
+src VoxelTycoonMP.Ui/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs
+dir VoxelTycoonMP.Ui/BuildPreviewSync
+type RemotePreview
+file BuildPreviewSync.RemotePreview.Model.cs
+MakeGhostMaterial SetTransparentMode ModelHeight ApplyExtraToPreview CopyGhostVisibility FindChildByName TryAttachAssetModel
+CopyVisualHierarchy TintModel TintedFor ResetTintCache MakeTintedCopy GhostFor ApplyTintedMaterials
+file BuildPreviewSync.RemotePreview.Tracks.cs
+ShowTrackPlan UpdateRoadVisuals UpdateRoadLine LineMaterial CreateTrackVisual CreateBridgeVisual BuildPathCells AddCell EnsureRoadRoot
+SameTrackPlan StoreTrackPlan DestroyRoadVisuals

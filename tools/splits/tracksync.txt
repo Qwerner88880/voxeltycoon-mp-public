@@ -1,0 +1,10 @@
+src VoxelTycoonMP/TrackSync.cs
+dir VoxelTycoonMP/TrackSync
+file TrackSync.DepotRepair.cs
+RepairDepotJunctions IsSaneConnection FindNearbyDepotConnection RepairDepot FindNearbyConnection ResolveReplacementConnection
+FindBuiltTrackAt ClosestConnection AdoptByDepot
+file TrackSync.Segments.cs
+RemoveSegmentsPublic RemoveSegments SnapshotOf KindOfTrack FindAdjacentStorageBuilding RebuildSingleSegment RemoveTrackAtRef
+SegmentMatches SegmentDtoOf BuildSegments BuildSegmentsInner RemoveMismatchedSegment TryPlaceTrack BindConnectorToStorage
+file TrackSync.Bridges.cs
+BuildBridges InstantiateBridge InstantiateTunnel

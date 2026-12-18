@@ -1,0 +1,16 @@
+# late8 + остановочное действие: две остановки в расписание поезда (add_train_stops).
+# Повторные виды проверяют накопление ожиданий оракула, add_train_stops — доставку
+# расписания гостю: суд только по длине расписания цели (probe tasks= у обеих сторон),
+# пустое или укороченное гостевое расписание — ПРОВАЛ (а).
+# Порядок: депо до покупок; assign_route берёт последнюю купленную машину; demolish —
+# последнюю обычную постройку; add_train_stops сам выбирает поезд с маршрутом (мин. id)
+# и две построенные станции его типа из мира.
+t=80 kind=build_factory role=host
+t=100 kind=build_depot role=host
+t=120 kind=buy_vehicle role=host
+t=140 kind=assign_route role=host
+t=160 kind=build_factory role=host
+t=180 kind=buy_vehicle role=host
+t=200 kind=assign_route role=host
+t=220 kind=demolish role=host
+t=240 kind=add_train_stops role=host

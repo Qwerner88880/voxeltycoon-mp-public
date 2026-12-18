@@ -1,0 +1,8 @@
+src VoxelTycoonMP/TaskStateSync.cs
+dir VoxelTycoonMP/TaskStateSync
+file TaskStateSync.Apply.cs
+ApplyTaskStates ApplyOne ApplySubTask ApplyOperationFineWarning WriteActionEndTime CreateOverrideTask SafeExpectedTask SetInversed
+EnsureCurrentTask
+file TaskStateSync.Stats.cs
+SendStats StatsKeyOf FloatToDto CaptureIntCounter CaptureDoubleCounter ReadCounterInternals ApplyStats ApplyIntCounter
+ApplyDoubleCounter WriteCounterPosition WriteCounterLifetime

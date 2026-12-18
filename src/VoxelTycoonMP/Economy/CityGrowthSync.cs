@@ -1,0 +1,393 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using VoxelTycoon;
+using VoxelTycoon.Buildings;
+using VoxelTycoon.Electricity;
+using VoxelTycoon.Tracks.Roads;
+using VoxelTycoonMP.Net;
+
+namespace VoxelTycoonMP;
+
+// Рост городов: хост рассылает построенные городом здания и дороги, клиент строит то же самое.
+public static class CityGrowthSync
+{
+	public static bool SuppressRestore;
+
+	// (road, момент добавления): дедлайн считается от добавления КОНКРЕТНОЙ дороги,
+	// иначе дорога, добавленная в t=4,9с, дропалась в t=5,1с по чужой метке
+	private static readonly List<(Road road, float since)> _pendingRoads = new();
+
+	// (building, номер города хоста, момент добавления): привязка, не нашедшая город в карте
+	// (и здание из CityBuildingBuilt, и дорога из CityTrackBuilt). Оба идут полосой World и могут
+	// обогнать CitySync-батч с координатами нового города (полоса Bulk, порядок между полосами
+	// не гарантируется) — дожидаемся Learn на ретрае
+	private static readonly List<(Building building, int cityId, float since)> _pendingCityBindings = new();
+
+	// конец сессии/смена мира: ждущие позиции дороги прошлого мира уже не разрешатся (мир выгружен),
+	// без сброса список держал уничтоженные Road до первого тика следующего хостинга;
+	// отложенные привязки ждут города прошлого хоста — сбрасываем по той же причине
+	public static void Reset()
+	{
+		_pendingRoads.Clear();
+		_pendingCityBindings.Clear();
+	}
+
+	public static void OnBuildingBuilt(Building building)
+	{
+		// куски путей, поставленные перестройщиком игры (заглушки/повороты после сноса) — запасной путь рассылки
+		VoxelTycoonMP.Patches.TrackRebuildSync.OnTrackBuilt(building);
+		if (SuppressRestore)
+		{
+			return;
+		}
+		try
+		{
+			var net = ModEntry.Net;
+			if (net == null
+				|| !net.IsActive
+				|| !net.IsHost
+				|| !net.HasAudience()
+				|| building == null
+				|| building.Company != null
+				|| building.City == null && building is not Plant && building is not Pole)
+			{
+				return;
+			}
+			var road = building as Road;
+			if (road != null)
+			{
+				// IsBuilt — сигнал «дорога реально стоит», а не «позиция ещё не присвоена»
+				// (образец — TrackRebuildSync.FlushEventPending): (0,0,0) — валидная мировая
+				// координата, раньше такие дороги дропались по таймауту навсегда
+				if (road.Position.X != 0 || road.Position.Y != 0 || road.Position.Z != 0 || road.IsBuilt)
+				{
+					SendCityTrack(road, building.City?.Id ?? 0);
+				}
+				else
+				{
+					bool alreadyPending = false;
+					for (int pendingIndex = 0; pendingIndex < _pendingRoads.Count; pendingIndex++)
+					{
+						if (_pendingRoads[pendingIndex].road == road)
+						{
+							alreadyPending = true;
+							break;
+						}
+					}
+					if (!alreadyPending)
+					{
+						_pendingRoads.Add((road, Time.unscaledTime));
+					}
+				}
+			}
+			else
+			{
+				// постройки НЕ-дороги получают позицию при Build явно: origin-фильтр молча
+				// съедал реальные здания в (0,0,0), не имея оправдания «позиция не готова»
+				var message = new NetMessage
+				{
+					Type = MsgType.CityBuildingBuilt,
+					AssetId = building.AssetId,
+					X = building.Position.X,
+					Y = building.Position.Y,
+					Z = building.Position.Z,
+					Rotation = (int)building.Rotation,
+					CityId = building.City?.Id ?? 0
+				};
+				net.Broadcast(MpJson.Serialize(message));
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"CityGrowthSync.OnBuildingBuilt failed: {ex.Message}");
+		}
+	}
+
+	public static void Tick()
+	{
+		if (_pendingRoads.Count == 0)
+		{
+			return;
+		}
+		for (int index = _pendingRoads.Count - 1; index >= 0; index--)
+		{
+			var road = _pendingRoads[index].road;
+			bool timedOut = Time.unscaledTime - _pendingRoads[index].since > 5f;
+			bool resolved = false;
+			try
+			{
+				if (road == null || road.IsDestroyed)
+				{
+					resolved = true;
+				}
+				else if (road.Position.X != 0 || road.Position.Y != 0 || road.Position.Z != 0 || road.IsBuilt)
+				{
+					// IsBuilt: дорога стоит в origin — это её настоящая позиция, отправляем
+					SendCityTrack(road, road.City?.Id ?? 0);
+					resolved = true;
+				}
+			}
+			catch (Exception swallowed)
+			{
+				MpLog.Swallowed("CityGrowthSync.Tick", swallowed);
+				resolved = true;
+			}
+			if (resolved || timedOut)
+			{
+				if (timedOut && !resolved)
+				{
+					MpLog.Info($"CityTrack: дорога без позиции дольше 5с — дроп (asset {(road != null ? road.AssetId.ToString() : "?")})");
+				}
+				_pendingRoads.RemoveAt(index);
+			}
+		}
+	}
+
+	private static void SendCityTrack(Road road, int cityId)
+	{
+		var net = ModEntry.Net;
+		if (net == null || !net.IsActive || !net.IsHost || !net.HasAudience() || road == null)
+		{
+			return;
+		}
+		bool[] flipped = null;
+		try
+		{
+			if (road.PathCount > 0)
+			{
+				flipped = new bool[road.PathCount];
+				for (int i = 0; i < flipped.Length; i++)
+				{
+					flipped[i] = road.GetPath(i).IsFlipped;
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Dbg($"CityGrowthSync.SendCityTrack failed: {ex.Message}");
+		}
+		var message = new NetMessage
+		{
+			Type = MsgType.CityTrackBuilt,
+			CityId = cityId,
+			CityTrack = new TrackSegmentDto
+			{
+				AssetId = road.AssetId,
+				X = road.Position.X,
+				Y = road.Position.Y,
+				Z = road.Position.Z,
+				Rotation = (int)road.Rotation,
+				TrackType = (int)road.Type,
+				WithEmbankment = road.WithEmbankment,
+				Flipped = flipped
+			}
+		};
+		net.Broadcast(MpJson.Serialize(message));
+	}
+
+	public static void ApplyCityBuilding(NetMessage msg)
+	{
+		Building building = null;
+		try
+		{
+			// каждое входящее сообщение роста — заодно насос отложенных привязок города:
+			// дедуп-выход ниже не должен глушить ретрай зданий, ждущих карту
+			RetryPendingCityBindings();
+			if (BuildCapture.FindByRef(new BuildingRefDto
+			{
+				AssetId = msg.AssetId,
+				X = msg.X,
+				Y = msg.Y,
+				Z = msg.Z,
+				Rotation = msg.Rotation
+			}) != null)
+			{
+				return;
+			}
+			if (LazyManager<BuildingRecipeManager>.Current.TryGet(msg.AssetId, out var recipe))
+			{
+				building = recipe.Instantiate();
+			}
+			else
+			{
+				try
+				{
+					building = UnityEngine.Object.Instantiate(LazyManager<BuildingManager>.Current.GetRotatedAsset<Building>(msg.AssetId,
+						(BuildingRotation)msg.Rotation));
+				}
+				catch (Exception ex)
+				{
+					// клиент: ассет здания города не разрешён — здание пропускается, ресинк построек доставит
+					MpLog.Swallowed("CityGrowthSync.ApplyCityBuilding: asset resolve", ex);
+					return;
+				}
+			}
+			building.SetRotation((BuildingRotation)msg.Rotation);
+			if (msg.CityId != 0)
+			{
+				BindCity(building, msg.CityId);
+			}
+			// LiveTest-диагностика: население города до постройки — пересчёт делает игра внутри Build
+			// (City.Capture -> OnBuildingCollectionChanged), поэтому «до» берём до, а «после» — после
+			int popBefore = TracePopulation(msg.CityId);
+			// Build расчищает место (деревья, мусор) через Building.Remove: без подавления эти удаления копились
+			// в PendingRemovals клиента и уходили хосту «сносом» на десятки тысяч объектов (хост зависал)
+			bool suppressSend = DemolitionSync.SuppressSend;
+			DemolitionSync.SuppressSend = true;
+			try
+			{
+				building.Build(new Xyz(msg.X, msg.Y, msg.Z), null);
+			}
+			finally
+			{
+				DemolitionSync.SuppressSend = suppressSend;
+			}
+			TraceBuilt(msg, popBefore);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyCityBuilding failed: {ex.Message}");
+			// исключение после Instantiate оставляло осиротевшее полупостроенное здание
+			// на клиенте навсегда (образец отката — buildingToRollback в BuildApply)
+			try
+			{
+				if (building != null && !building.IsDestroyed)
+				{
+					building.Remove(true);
+				}
+			}
+			catch (Exception rollbackError)
+			{
+				MpLog.Error($"ApplyCityBuilding rollback failed: {rollbackError.Message}");
+			}
+		}
+	}
+
+	// Привязка города: карта может ещё не знать номер города хоста (CityBuildingBuilt/CityTrackBuilt
+	// обгоняет CitySync-батч с координатами). Раньше SetCityForSync в этом случае молча бросал
+	// привязку — постройка навсегда оставалась без города; теперь запоминаем и перепривязываем
+	// на первом же ретрае: входящем сообщении роста или CitySync-батче, выучившем номер (RetryPendingCityBindings).
+	private static void BindCity(Building building, int cityId)
+	{
+		if (CityIdMap.Find(cityId) != null)
+		{
+			BuildingExtraSync.SetCityForSync(building, cityId);
+			return;
+		}
+		MpLog.Dbg($"CityGrowth: город {cityId} ещё не в карте — привязка отложена (asset {building.AssetId})");
+		_pendingCityBindings.Add((building, cityId, Time.unscaledTime));
+	}
+
+	// Клиент: перепривязать здания, ждущие город в карте (образец — Tick над _pendingRoads:
+	// обход с конца, решённые снимаются, сбой одного не роняет остальные). Дёргают входящие
+	// сообщения роста (ApplyCityBuilding/ApplyCityTrack) и CitySync.ApplyBatch сразу после Learn —
+	// сам момент, когда карта выучивает номер, а не ближайшее сообщение роста. Карта учит города
+	// батчами CitySync (каждые 5с), поэтому дедлайн 60с — несколько периодов батча.
+	internal static void RetryPendingCityBindings()
+	{
+		if (_pendingCityBindings.Count == 0)
+		{
+			return;
+		}
+		for (int index = _pendingCityBindings.Count - 1; index >= 0; index--)
+		{
+			var pending = _pendingCityBindings[index];
+			bool resolved = false;
+			try
+			{
+				if (pending.building == null || pending.building.IsDestroyed)
+				{
+					resolved = true;
+				}
+				else if (CityIdMap.Find(pending.cityId) != null)
+				{
+					BuildingExtraSync.SetCityForSync(pending.building, pending.cityId);
+					resolved = true;
+				}
+			}
+			catch (Exception swallowed)
+			{
+				MpLog.Swallowed("CityGrowthSync.RetryPendingCityBindings", swallowed);
+				resolved = true;
+			}
+			bool timedOut = Time.unscaledTime - pending.since > 60f;
+			if (resolved || timedOut)
+			{
+				if (timedOut && !resolved)
+				{
+					MpLog.Info(
+						$"CityGrowth: город {pending.cityId} не появился в карте за 60с — привязка сброшена "
+							+ $"(asset {(pending.building != null ? pending.building.AssetId.ToString() : "?")})");
+				}
+				_pendingCityBindings.RemoveAt(index);
+			}
+		}
+	}
+
+	public static void ApplyCityTrack(NetMessage msg)
+	{
+		try
+		{
+			if (msg.CityTrack == null)
+			{
+				return;
+			}
+			// насос отложенных привязок — симметрично ApplyCityBuilding: каждое входящее
+			// сообщение роста ретраит ждущих карту (новый район начинается с дорог —
+			// следующего CityBuildingBuilt можно не дождаться за дедлайн 60с)
+			RetryPendingCityBindings();
+			// @ (0,0,0) больше не отсеивается: хост отправляет origin-дороги только
+			// по IsBuilt (реально стоящие), мусорных CityTrack @0,0,0 больше не бывает
+			var trackMessage = new NetMessage
+			{
+				Type = MsgType.TrackBuildConfirmed,
+				TrackKind = TrackKind.Road,
+				TrackSegments = new TrackSegmentDto[] { msg.CityTrack }
+			};
+			TrackSync.Apply(trackMessage, null);
+			if (msg.CityId != 0)
+			{
+				var building = BuildCapture.FindByRef(new BuildingRefDto
+				{
+					AssetId = msg.CityTrack.AssetId,
+					X = msg.CityTrack.X,
+					Y = msg.CityTrack.Y,
+					Z = msg.CityTrack.Z,
+					Rotation = msg.CityTrack.Rotation
+				});
+				if (building != null)
+				{
+					// BindCity, а не SetCityForSync: дорога, построенная до Learn, ждала бы город
+					// вечно (SetCityForSync молча бросает привязку) — откладываем, как здания
+					BindCity(building, msg.CityId);
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyCityTrack failed: {ex.Message}");
+		}
+	}
+
+	// LiveTest-диагностика: население города по его номеру хоста; -1 — диагностика выключена
+	// или города нет в карте (тогда «до/после» не интерпретируется)
+	private static int TracePopulation(int hostCityId)
+	{
+		if (!LiveTest.Active)
+		{
+			return -1;
+		}
+		var city = CityIdMap.Find(hostCityId);
+		return city != null ? city.Population : -1;
+	}
+
+	// LiveTest-диагностика: пересчёт населения города постройкой, построенной гостом (LIVETEST_PLAN, пункт 12)
+	private static void TraceBuilt(NetMessage msg, int popBefore)
+	{
+		if (LiveTest.Active)
+		{
+			MpLog.Info($"CITY-BUILD-POP: city={msg.CityId} pop={popBefore}->{TracePopulation(msg.CityId)} asset={msg.AssetId}");
+		}
+	}
+}

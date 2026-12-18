@@ -1,0 +1,497 @@
+using System;
+using System.Collections.Generic;
+using VoxelTycoon.Buildings;
+using VoxelTycoonMP.Net;
+
+namespace VoxelTycoonMP;
+// Снос с подтверждением, хост: анализ последствий, выдача плана, применение подтверждённого.
+public static partial class RemovalFlow
+{
+	internal static Action<NetMessage> ApplyDemolishPayload;
+
+	internal static Action<NetMessage> ApplyTrackRebuildPayload;
+
+	// максимум целей в одном запросе на анализ/снос; больше — отказ (клиент режет то же число на своей стороне)
+	private const int MaxRemovalTargets = 3000;
+
+	private const int MaxTrackPiecesPerRequest = 20000;
+
+	public static void OnAnalysisRequest(NetMessage msg, int peerKey)
+	{
+		try
+		{
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive || !net.IsHost)
+			{
+				return;
+			}
+			// nonce для исходов и планов — канонический из реестра пира по peerKey соединения,
+			// а не из сообщения: Complete при planId=0 не сверяет владение nonce (ключ
+			// «epoch:nonce:requestId» берётся как есть), и чужой nonce позволял подсунуть
+			// жертве ложный исход её ожидающего request'а. Честному клиенту неощутимо:
+			// его команды несут тот же ClientJoinNonce, что зарегистрирован за ним входом
+			var peerNonce = HostPeerRegistry.Find(peerKey)?.JoinNonce;
+			var payload = DeserializePayload(msg.PayloadJson);
+			if (payload == null)
+			{
+				SendRejectedPlan(net, peerKey, "bad payload", msg.RequestId, msg.RemovalKind);
+				return;
+			}
+			// защита хоста: снос десятков тысяч объектов за один запрос (88 тыс. в логе 15.10) считался на
+			// главном потоке минутами, и игра хоста зависала/закрывалась. Лимит — на размер запроса.
+			// сносимое — общий лимит; строящиеся куски пути — свой, повыше: у честного клиента они совпадают
+			// с уже стоящими и почти ничего не стоят, но каждый всё равно ищется на главном потоке
+			int requested = (payload.Obstacles?.Length ?? 0) + (payload.RemovedSegments?.Length ?? 0);
+			int trackPieces = payload.TrackSegments?.Length ?? 0;
+			if (RejectIfTooLarge(net, peerKey, msg.RequestId, msg.RemovalKind, requested > MaxRemovalTargets || trackPieces > MaxTrackPiecesPerRequest,
+				$"{requested} target(s), {trackPieces} track piece(s)"))
+			{
+				return;
+			}
+			byte kind = KindOf(payload);
+			string payloadJson = MpJson.Serialize(payload);
+			var actor = MpOpContext.ActorCompany();
+			var targets = CollectTargetsFromPayload(payload);
+			// дорогая часть — проверка каждой цели (~5 мс): лимит и на то, что реально собралось. Несовпавшие
+			// куски пути становятся целями, и подделанный запрос иначе мог набрать их десятки тысяч
+			if (RejectIfTooLarge(net, peerKey, msg.RequestId, msg.RemovalKind, targets.Count > MaxRemovalTargets, $"{targets.Count} collected target(s)"))
+			{
+				return;
+			}
+			if (CompanyRegistry.IsSeparate && actor == null
+				&& (targets.Count > 0 || RebuildCarriesMutations(kind, payload)))
+			{
+				// актор не резолвится: не отдавать отчёт как будто ограничений нет
+				MpLog.Info("REMOVAL-ANALYSIS: actor unresolved — reject");
+				// внешний msg.RequestId (по нему клиент нашёл PendingOp при отправке) —
+				// внутренний netMessage.RequestId у payload из ClientTick не заполнен,
+				// клиент не находил операцию и висел до таймаута
+				SendRejectedPlan(net, peerKey, "no_company_assignment", msg.RequestId, msg.RemovalKind);
+				return;
+			}
+			var report = OperationImpact.ValidateRemoval(targets, actor);
+			if (report.IsForbidden)
+			{
+				MpLog.Info($"REMOVAL-DENIED: {string.Join("; ", report.ForbiddenReasons.ToArray())}");
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce);
+				SendPlan(net, peerKey, 0, report, autoApplied: false, kind, msg.RequestId);
+			}
+			else if (!report.HasConsequences)
+			{
+				var applyResult = ApplyPayloadChecked(kind, payloadJson);
+				RemovalPlanStore.Complete(0, applyResult, msg.RequestId, peerNonce);
+				if (applyResult == ApplyResult.Applied)
+				{
+					JournalPayloadForReplay(payloadJson);
+					SendPlan(net, peerKey, 0, null, autoApplied: true, kind, msg.RequestId);
+					return;
+				}
+				MpLog.Info($"REMOVAL-AUTO-APPLY result {applyResult}");
+				report.IsForbidden = true;
+				report.ForbiddenReasons.Add($"apply {applyResult.ToString().ToLowerInvariant()}");
+				SendPlan(net, peerKey, 0, report, autoApplied: false, kind, msg.RequestId);
+			}
+			else
+			{
+				var plan = RemovalPlanStore.Create(peerKey, actor?.Guid, kind,
+					payloadJson, RefsOf(targets), report, msg.RequestId, peerNonce);
+				MpLog.Info($"REMOVAL-PLAN {plan.PlanId}: {report.Describe()}");
+				SendPlan(net, peerKey, plan.PlanId, report, autoApplied: false, kind, msg.RequestId);
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OnAnalysisRequest failed: {ex.Message}");
+			// без ответа pending op клиента висит до таймаута и поллов (~160 c),
+			// глуша весь контур сноса: честно отвечаем «исход неизвестен» —
+			// клиент откатит оптимистичную постройку и запросит сверку мира
+			try
+			{
+				var net = ModEntry.Net;
+				if (msg != null && net != null && net.IsActive && net.IsHost)
+				{
+					SendOutcomeUnknown(net, peerKey, msg.RequestId, msg.RemovalKind);
+				}
+			}
+			catch (Exception exSilent)
+			{
+				MpLog.Dbg($"OnAnalysisRequest: outcome-unknown send failed: {exSilent.Message}");
+			}
+		}
+	}
+
+	private static bool RejectIfTooLarge(NetSession net, int peerKey, int requestId, byte kind, bool tooLarge, string what)
+	{
+		if (!tooLarge)
+		{
+			return false;
+		}
+		MpLog.Info($"REMOVAL-ANALYSIS: {what} over the limit — reject");
+		SendRejectedPlan(net, peerKey, "too many objects in one removal request", requestId, kind);
+		return true;
+	}
+
+	// Ремоувал-перестройка путей при нерезолвленном акторе применителем не
+	// выполняется вовсе (ModEntry.Lifecycle только логирует отказ, без флагов),
+	// а auto-apply рапортует Applied — клиент не откатывает оптимистичную
+	// постройку. Считаем мутацию в payload требующей актора даже при пустых
+	// targets (несовпавших стоящих кусках). Демолиш без найденных целей —
+	// не мутация: сносить нечего, целевое состояние уже достигнуто.
+	private static bool RebuildCarriesMutations(byte kind, NetMessage payload)
+	{
+		return kind == RemovalPlanStore.KindTrackRebuild && payload != null
+			&& ((payload.TrackSegments?.Length ?? 0) + (payload.RemovedSegments?.Length ?? 0)) > 0;
+	}
+
+	private static void AddOnce(List<Building> buildings, HashSet<Building> added, Building building)
+	{
+		if (added.Add(building))
+		{
+			buildings.Add(building);
+		}
+	}
+
+	private static List<Building> CollectTargetsFromPayload(NetMessage payload)
+	{
+		var buildings = new List<Building>();
+		// проверка «уже добавлен» — по множеству, а не перебором растущего списка (O(n²) на подделанном запросе)
+		var added = new HashSet<Building>();
+		if (payload.Type == MsgType.DemolishConfirmed && payload.Obstacles != null)
+		{
+			for (int i = 0; i < payload.Obstacles.Length; i++)
+			{
+				var obstacleBuilding = payload.Obstacles[i] != null ? BuildCapture.FindByRef(payload.Obstacles[i]) : null;
+				if (obstacleBuilding != null)
+				{
+					AddOnce(buildings, added, obstacleBuilding);
+				}
+			}
+		}
+		else if (payload.Type == MsgType.TrackBuildConfirmed)
+		{
+			if (payload.RemovedSegments != null)
+			{
+				for (int i = 0; i < payload.RemovedSegments.Length; i++)
+				{
+					var segment = payload.RemovedSegments[i];
+					if (segment != null)
+					{
+						var dependencyBuilding = BuildCapture.FindByRef(new BuildingRefDto
+						{
+							AssetId = segment.AssetId,
+							X = segment.X,
+							Y = segment.Y,
+							Z = segment.Z,
+							Rotation = segment.Rotation
+						});
+						if (dependencyBuilding != null)
+						{
+							AddOnce(buildings, added, dependencyBuilding);
+						}
+					}
+				}
+			}
+			if (payload.TrackSegments != null)
+			{
+				for (int i = 0; i < payload.TrackSegments.Length; i++)
+				{
+					var segmentRef = payload.TrackSegments[i];
+					if (segmentRef != null)
+					{
+						var segmentBuilding = BuildCapture.FindByRef(new BuildingRefDto
+						{
+							AssetId = segmentRef.AssetId,
+							X = segmentRef.X,
+							Y = segmentRef.Y,
+							Z = segmentRef.Z,
+							Rotation = segmentRef.Rotation
+						});
+						if (segmentBuilding != null
+							&& !TrackSync.SegmentMatches(segmentBuilding, segmentRef))
+						{
+							AddOnce(buildings, added, segmentBuilding);
+						}
+					}
+				}
+			}
+		}
+		return buildings;
+	}
+
+	public static void OnConfirm(NetMessage msg, int peerKey)
+	{
+		try
+		{
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive || !net.IsHost)
+			{
+				return;
+			}
+			var plan = RemovalPlanStore.Get(msg.PlanId, peerKey);
+			if (plan == null)
+			{
+				if (RemovalPlanStore.TryGetOutcome(msg.PlanId, out var outcome))
+				{
+					if (outcome == ApplyResult.Applied)
+					{
+						MpLog.Info($"REMOVAL-CONFIRM duplicate of applied plan {msg.PlanId}, ignoring");
+					}
+					else
+					{
+						SendRejectedPlan(net, peerKey, $"apply {outcome.ToString().ToLowerInvariant()}", msg.RequestId);
+					}
+				}
+				else
+				{
+					SendOutcomeUnknown(net, peerKey, msg.RequestId);
+				}
+				return;
+			}
+			var actor = string.IsNullOrEmpty(plan.ActorGuid) ? null : CompanyRegistry.ByGuid(plan.ActorGuid);
+			var payload = DeserializePayload(plan.PayloadJson);
+			var targets = payload != null ? CollectTargetsFromPayload(payload) : new List<Building>();
+			if (CompanyRegistry.IsSeparate && actor == null
+				&& (targets.Count > 0 || RebuildCarriesMutations(plan.Kind, payload)))
+			{
+				MpLog.Info($"REMOVAL-CONFIRM: actor unresolved ({plan.ActorGuid ?? "<null>"}) — reject");
+				// раньше тихий return: клиент ждал исхода до таймаута, план занимал слот стора
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				SendRejectedPlan(net, peerKey, "no_company_assignment", msg.RequestId, plan.Kind);
+				MpOpContext.Reject("no_company_assignment");
+				return;
+			}
+			bool planChanged = !SameRefs(plan.Targets, RefsOf(targets));
+			var report = OperationImpact.ValidateRemoval(targets, actor);
+			if (report.IsForbidden)
+			{
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				MpLog.Info($"REMOVAL-CONFIRM-DENIED plan {plan.PlanId}: {string.Join("; ", report.ForbiddenReasons.ToArray())}");
+				SendPlan(net, peerKey, 0, report, autoApplied: false, plan.Kind, plan.RequestId);
+				return;
+			}
+			if (!planChanged && VersionsChanged(plan))
+			{
+				planChanged = true;
+			}
+			if (planChanged
+				|| !SameIds(plan.Report.AffectedRouteIds, report.AffectedRouteIds)
+				|| !SameStrings(plan.Report.IncompleteReasons, report.IncompleteReasons)
+				|| report.IsComplete != plan.Report.IsComplete)
+			{
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				var revisedPlan = RemovalPlanStore.Create(peerKey, plan.ActorGuid, plan.Kind, plan.PayloadJson, RefsOf(targets),
+					report, plan.RequestId, plan.JoinNonce);
+				MpLog.Info($"REMOVAL-CHANGED plan {plan.PlanId} -> {revisedPlan.PlanId}: {report.Describe()}");
+				SendPlan(net, peerKey, revisedPlan.PlanId, report, autoApplied: false, plan.Kind, plan.RequestId);
+			}
+			else
+			{
+				var applyResult = ApplyPayloadChecked(plan.Kind, plan.PayloadJson);
+				RemovalPlanStore.Complete(plan.PlanId, applyResult, plan.RequestId, plan.JoinNonce);
+				if (applyResult == ApplyResult.Applied)
+				{
+					JournalPayloadForReplay(plan.PayloadJson);
+					MpLog.Info($"REMOVAL-CONFIRMED plan {plan.PlanId} applied");
+					SendPlan(net, peerKey, 0, null, autoApplied: true, plan.Kind, plan.RequestId);
+					return;
+				}
+				MpLog.Info($"REMOVAL-CONFIRM plan {plan.PlanId} apply result {applyResult}");
+				report.IsForbidden = true;
+				report.ForbiddenReasons.Add($"apply {applyResult.ToString().ToLowerInvariant()}");
+				SendPlan(net, peerKey, 0, report, autoApplied: false, plan.Kind, plan.RequestId);
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OnConfirm failed: {ex.Message}");
+			// без ответа pending op клиента висит в AwaitingOutcome до таймаута и поллов
+			// (~160 c), глуша весь контур сноса: честно отвечаем «исход неизвестен» —
+			// клиент откатит оптимистичную постройку и запросит сверку мира (как в catch
+			// OnAnalysisRequest). Kind по умолчанию: RemovalConfirm вида не несёт, а
+			// outcome-unknown на клиенте диалога не открывает — kind берётся из PendingOp
+			try
+			{
+				var net = ModEntry.Net;
+				if (msg != null && net != null && net.IsActive && net.IsHost)
+				{
+					SendOutcomeUnknown(net, peerKey, msg.RequestId);
+				}
+			}
+			catch (Exception exSilent)
+			{
+				MpLog.Dbg($"OnConfirm: outcome-unknown send failed: {exSilent.Message}");
+			}
+		}
+	}
+
+	public static void OnStatusRequest(NetMessage msg, int peerKey)
+	{
+		try
+		{
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive || !net.IsHost || msg.RequestId == 0)
+			{
+				return;
+			}
+			var plan = RemovalPlanStore.FindByRequest(msg.JoinNonce, msg.RequestId);
+			if (plan != null && plan.PeerKey != 0 && plan.PeerKey != peerKey)
+			{
+				// чужой nonce+requestId не должен отдавать чужой отчёт о сносе
+				MpLog.Info(
+					$"REMOVAL-STATUS: request {msg.RequestId} plan {plan.PlanId} belongs to peer {plan.PeerKey}, not {peerKey} — rejected");
+				plan = null;
+			}
+			if (plan != null)
+			{
+				MpLog.Info($"REMOVAL-STATUS: request {msg.RequestId} plan {plan.PlanId} alive — resending report");
+				SendPlan(net, peerKey, plan.PlanId, plan.Report, autoApplied: false, plan.Kind, msg.RequestId);
+			}
+			else if (RemovalPlanStore.TryGetOutcomeByRequest(msg.JoinNonce, msg.RequestId, out var outcome))
+			{
+				MpLog.Info($"REMOVAL-STATUS: request {msg.RequestId} outcome {outcome}");
+				if (outcome == ApplyResult.Applied)
+				{
+					SendPlan(net, peerKey, 0, null, autoApplied: true, 0, msg.RequestId);
+				}
+				else
+				{
+					SendRejectedPlan(net, peerKey, $"apply {outcome.ToString().ToLowerInvariant()}", msg.RequestId);
+				}
+			}
+			else
+			{
+				MpLog.Info($"REMOVAL-STATUS: request {msg.RequestId} UNKNOWN outcome — world reconciliation requested");
+				SendOutcomeUnknown(net, peerKey, msg.RequestId);
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OnStatusRequest failed: {ex.Message}");
+		}
+	}
+
+	public static void OnCancel(NetMessage msg, int peerKey)
+	{
+		try
+		{
+			if (RemovalPlanStore.Get(msg.PlanId, peerKey) != null)
+			{
+				RemovalPlanStore.Complete(msg.PlanId, ApplyResult.Rejected, msg.RequestId, msg.JoinNonce);
+				MpLog.Info($"REMOVAL-CANCELED plan {msg.PlanId} by peer {peerKey}");
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OnCancel failed: {ex.Message}");
+		}
+	}
+
+	// Краш-реплей: команда анализа/подтверждения сама мутацию не несёт (план живёт в
+	// памяти хоста и после рестарта пуст), поэтому рядом с ней в журнал ложится сам
+	// payload — сообщение DemolishConfirmed/TrackBuildConfirmed, чьи хендлеры
+	// реплей-пригодны (HostApplySide). Seq — тот же, что присвоит команде
+	// OperationStreams.Complete (WorldSeq+1): payload встаёт в файл перед командой,
+	// реплей применяет payload, а команда тихо гасится нет-гардом. Без этой записи
+	// подтверждённый снос откатывался к последнему автосейву.
+	private static void JournalPayloadForReplay(string payloadJson)
+	{
+		if (ModEntry.ReplayingJournal || string.IsNullOrEmpty(payloadJson))
+		{
+			return;
+		}
+		OpJournal.Append(OperationStreams.WorldSeq + 1, payloadJson);
+	}
+
+	private static ApplyResult ApplyPayloadChecked(byte kind, string payloadJson)
+	{		if (string.IsNullOrEmpty(payloadJson))
+		{
+			return ApplyResult.Failed;
+		}
+		var payload = DeserializePayload(payloadJson);
+		if (payload == null)
+		{
+			MpLog.Error("ApplyPayloadChecked: bad payload json");
+			return ApplyResult.Failed;
+		}
+		var action = kind == RemovalPlanStore.KindTrackRebuild ? ApplyTrackRebuildPayload : ApplyDemolishPayload;
+		if (action == null)
+		{
+			MpLog.Error($"ApplyPayloadChecked: no applier wired for kind {kind}");
+			return ApplyResult.Failed;
+		}
+		bool handledOk = true;
+		try
+		{
+			action(payload);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyPayloadChecked: handler exception: {ex.Message}");
+			handledOk = false;
+			try
+			{
+				MpOpContext.NotePartialApply($"removal apply exception: {ex.Message}");
+			}
+			catch (Exception exSilent)
+			{
+				MpLog.Dbg($"RemovalFlow.ApplyPayloadChecked: MpOpContext.NotePartialApply failed: {exSilent.Message}");
+			}
+		}
+		return MpOpContext.ResolveResult(handledOk);
+	}
+
+	// PayloadJson в ответ не кладём: клиент пользуется своей копией payload из PendingOp
+	// (её сохранила SendAnalysis при отправке запроса), а план до 3000 целей — сотни КБ JSON,
+	// которые статус-поллинг повторял бы каждые 10 с без единого читателя
+	private static void SendPlan(NetSession net, int peerKey, int planId, OperationImpact.RemovalReport report, bool autoApplied,
+		byte kind, int requestId)
+	{
+		var message = new NetMessage
+		{
+			Type = MsgType.RemovalPlan,
+			PlanId = planId,
+			AutoApplied = autoApplied,
+			RemovalKind = kind,
+			RequestId = requestId,
+			ReportJson = report != null ? SerializeReport(report) : SerializeRejected(null)
+		};
+		NetSession.SendToPeerKey(peerKey, MpJson.Serialize(message));
+	}
+
+	// RemovalKind обязателен в каждом исходе: если op запроса на клиенте уже снят
+	// (таймаут/переподключение), вид диалога выбирается по msg.RemovalKind — без него
+	// отклонённая перестройка путей показывает титул обычного сноса. В OnAnalysisRequest
+	// kind возвращается эхом из конверта запроса (msg.RemovalKind клиента), в OnConfirm —
+	// из плана; где план и исход уже стёрты, остаётся KindDemolish
+	private static void SendOutcomeUnknown(NetSession net, int peerKey, int requestId,
+		byte kind = RemovalPlanStore.KindDemolish)
+	{
+		var report = new ReportView
+		{
+			OutcomeUnknown = true
+		};
+		var response = new NetMessage
+		{
+			Type = MsgType.RemovalPlan,
+			PlanId = 0,
+			RemovalKind = kind,
+			RequestId = requestId,
+			ReportJson = MpJson.Serialize(report)
+		};
+		NetSession.SendToPeerKey(peerKey, MpJson.Serialize(response));
+	}
+
+	private static void SendRejectedPlan(NetSession net, int peerKey, string reason, int requestId,
+		byte kind = RemovalPlanStore.KindDemolish)
+	{
+		var message = new NetMessage
+		{
+			Type = MsgType.RemovalPlan,
+			PlanId = 0,
+			RemovalKind = kind,
+			RequestId = requestId,
+			ReportJson = SerializeRejected(reason)
+		};
+		NetSession.SendToPeerKey(peerKey, MpJson.Serialize(message));
+	}
+}

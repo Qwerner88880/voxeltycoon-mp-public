@@ -1,0 +1,151 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+using VoxelTycoon;
+using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
+using UnityEngine;
+
+namespace VoxelTycoonMP.Patches;
+
+// Состояние синхронизации времени: скорость и пауза хоста, расхождение мировых часов клиента и плавная его компенсация.
+public static class TimeSyncState
+{
+	public static float? HostTimeScale;
+
+	public static bool? HostForcedPause;
+
+	public static bool ApplyingFromNetwork;
+
+	private static readonly FieldInfo OffsetField = typeof(TimeManager).GetField("_offset", BindingFlags.Instance | BindingFlags.NonPublic);
+
+	// FieldRefAccess при каждом вызове компилирует новый делегат — кешируем, как _elapsedRef
+	// в Device_Update_Patch. Строится лениво, а не в инициализаторе: если обновление игры
+	// переименует поле, исключение уйдёт в catch RefreshControls, а не уронит весь класс
+	private static AccessTools.FieldRef<VoxelTycoon.Game.UI.ModernUI.TimeControls,
+		VoxelTycoon.Game.UI.ModernUI.TimeControls.TimeScale> _timeScaleRef;
+
+	// Дрейф: шаг только при |err| > 1 мировой-секунды или force; между heartbeat'ами —
+	// плавная погоня с ограниченной скоростью (никогда не перелетает ноль).
+	private static readonly WorldClockDrift Drift = new();
+
+	public static void ResetClock()
+	{
+		Drift.Reset();
+	}
+
+	// Сброс между сессиями: несброшенные хостовые значения переживали сессию
+	// и доводились до клиента следующей сессии прямо во время загрузки мира.
+	// Дрейф сбрасываем по той же причине: при повторном заходе в тот же мир
+	// WorldInstanceId не меняется, ResetClock не вызывается, и протухшие
+	// baseline/EWMA входили бы в первую пробу новой сессии (elapsed между
+	// сессиями — простой, а не дрейф)
+	public static void Reset()
+	{
+		HostTimeScale = null;
+		HostForcedPause = null;
+		ApplyingFromNetwork = false;
+		ResetClock();
+	}
+
+	public static void ApplyWorldClock(double hostWorldTime, bool force = false)
+	{
+		// мир ещё не создал свой TimeManager — LazyManager.Current молча породил бы
+		// менеджер-призрак в сцене меню/загрузки (подробности в ApplyFromHost)
+		if (hostWorldTime == 0.0 || OffsetField == null || !LazyManager<TimeManager>.IsInitialized)
+		{
+			return;
+		}
+		try
+		{
+			var timeManager = LazyManager<TimeManager>.Current;
+			// хостовое WorldTime снято в момент отправки: пока кадр шёл до клиента (≈ RTT/2),
+			// часы хоста ушли вперёд ещё на задержку×скорость (скорость из этого же кадра уже
+			// применена выше через ApplyFromHost). Без проекции погоня сводит клиент не к «хосту
+			// сейчас», а к «хосту на момент отправки» — систематическое отставание ≈ latency×TimeScale.
+			// Пока пинг не измерен (RttMs=0) компенсации нет — поведение прежнее
+			double hostTimeNow = hostWorldTime + PingSync.RttMs / 2000.0 * timeManager.TimeScale;
+			double error = hostTimeNow - timeManager.WorldTimeAsDouble;
+			Drift.Observe(error, Time.realtimeSinceStartup);
+			double correction = Drift.Decide(error, force, Time.realtimeSinceStartup);
+			if (correction != 0.0)
+			{
+				OffsetField.SetValue(timeManager, (double)OffsetField.GetValue(timeManager) + correction);
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyWorldClock failed: {ex.Message}");
+		}
+	}
+
+	// Панель скорости хранит свой уровень (Turtle/Llama/Cheetah) отдельно от TimeManager и не следит
+	// за его событиями: без этого вызова скорость хоста применялась, а кнопка у клиента не менялась.
+	// Внимание: SetTimeScale панели пишет в TimeManager канонический ToFloat(level, paused) —
+	// вызывающая сторона обязана переложить точное хостовое значение поверх (см. ApplyFromHost).
+	private static void RefreshControls(float timeScale)
+	{
+		try
+		{
+			var controls = VoxelTycoon.Game.UI.ModernUI.TimeControls.Current;
+			if (controls == null)
+			{
+				return;
+			}
+			var level = VoxelTycoon.Game.UI.ModernUI.TimeControls.TimeScale.Turtle;
+			if (timeScale >= 7.5f)
+			{
+				level = VoxelTycoon.Game.UI.ModernUI.TimeControls.TimeScale.Cheetah;
+			}
+			else if (timeScale >= 3.5f)
+			{
+				level = VoxelTycoon.Game.UI.ModernUI.TimeControls.TimeScale.Llama;
+			}
+			bool paused = timeScale <= 0.01f;
+			if (paused)
+			{
+				// на паузе уровень остаётся прежним (как у самой панели)
+				_timeScaleRef ??= AccessTools.FieldRefAccess<VoxelTycoon.Game.UI.ModernUI.TimeControls,
+					VoxelTycoon.Game.UI.ModernUI.TimeControls.TimeScale>("_timeScale");
+				level = _timeScaleRef(controls);
+			}
+			controls.SetTimeScale(level, paused);
+		}
+		catch (System.Exception swallowed)
+		{
+			MpLog.Swallowed("TimeSyncState.RefreshControls", swallowed);
+		}
+	}
+
+	public static void ApplyFromHost(float timeScale, bool forcedPause)
+	{
+		HostTimeScale = timeScale;
+		HostForcedPause = forcedPause;
+		// TimeSync из парковки pump'а может прийти раньше, чем мир создаст свой TimeManager:
+		// LazyManager.Current молча создал бы менеджер-призрак в сцене меню/загрузки, чей
+		// OnUpdate крутит Time.timeScale. Применение подхватит ближайший heartbeat (раз в 3 с)
+		if (!LazyManager<TimeManager>.IsInitialized)
+		{
+			return;
+		}
+		ApplyingFromNetwork = true;
+		try
+		{
+			var timeManager = LazyManager<TimeManager>.Current;
+			// панель — до авторитетных записей: её SetTimeScale кладёт в TimeManager канонический
+			// ToFloat(level, paused) (TimeControls.cs:86), и неканоническая скорость хоста
+			// (консоль/мод/сейв со скоростью <1) обязана ложиться поверх, а не затираться канонической
+			RefreshControls(timeScale);
+			timeManager.TimeScale = timeScale;
+			timeManager.ForcedPause = forcedPause;
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyFromHost failed: {ex.Message}");
+		}
+		finally
+		{
+			ApplyingFromNetwork = false;
+		}
+	}
+}

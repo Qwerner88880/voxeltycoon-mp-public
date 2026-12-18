@@ -1,0 +1,16 @@
+# late10 + первое действие гостя: rename role=guest from=build_depot. Гость переименовывает
+# депо, построенное хостом, намерением RenameSync (тот же путь, что окно переименования игры):
+# цель берётся из строки действия хоста (LogShare-циклы ~1.5 реальные секунды, запас +30 игровых),
+# имя гость себе не присваивает — его доставит подтверждение хоста. name= одним токеном
+# (пробел разорвал бы строку сценария, проба несёт имя с подчёркиваниями вместо пробелов).
+# Суд — возвращённое имя в пробе цели у гостя: полный оборот намерение -> хост применил -> подтверждение.
+t=80 kind=build_factory role=host
+t=100 kind=build_depot role=host
+t=120 kind=buy_train role=host
+t=130 kind=rename role=guest from=build_depot name=LivetestRename1
+t=140 kind=assign_route role=host
+t=160 kind=build_factory role=host
+t=180 kind=buy_vehicle role=host
+t=200 kind=assign_route role=host
+t=220 kind=demolish role=host
+t=240 kind=add_train_stops role=host

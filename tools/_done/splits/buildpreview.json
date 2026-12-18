@@ -1,0 +1,27 @@
+{
+  "src": "src/VoxelTycoonMP.Ui/BuildPreviewSync.cs",
+  "out_dir": "src/VoxelTycoonMP.Ui/BuildPreviewSync",
+  "main_type": "BuildPreviewSync",
+  "files": [
+    {
+      "name": "BuildPreviewSync.cs",
+      "desc": "Ядро: поля-тайминги, словари удалённых превью, Dispose.",
+      "indices": ["2-22", "47"]
+    },
+    {
+      "name": "BuildPreviewSync.RemotePreview.cs",
+      "desc": "Вложенный класс RemotePreview: визуальное превью стройки одного удалённого игрока (дороги/здания/цена/стадии).",
+      "indices": ["0-1"]
+    },
+    {
+      "name": "BuildPreviewSync.Capture.cs",
+      "desc": "Локальный захват: превью своих строек/путей, отправка плана и стадий, цена тула.",
+      "indices": ["23-40"]
+    },
+    {
+      "name": "BuildPreviewSync.Remote.cs",
+      "desc": "Приём: HandleRemote, поиск/создание превью, тики, watchdog ожидания, экспирация.",
+      "indices": ["41-46", "48"]
+    }
+  ]
+}

@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using VoxelTycoonMP.Net;
+
+namespace VoxelTycoonMP;
+
+// Маршрутизатор сообщений Handle() и его обвязка: join-gate буфер, версионные снапшоты, релей.
+public partial class ModEntry
+{
+	private void Handle(NetMessage msg, int senderPeerKey = 0)
+	{
+		if (NetTrace.IsNoisy(msg.Type))
+		{
+			string noisyDescription = NetTrace.Describe(msg);
+			var net = Net;
+			MpLog.Dbg($"RX {noisyDescription}{((net != null && net.IsHost) ? " (host)" : " (client)")}");
+		}
+		else
+		{
+			string description = NetTrace.Describe(msg);
+			var session = Net;
+			MpLog.Info($"RX {description}{((session != null && session.IsHost) ? " (host)" : " (client)")}");
+		}
+		if (!DirectionAccepts(msg.Type))
+		{
+			NoteMisdirected(msg.Type, senderPeerKey);
+			return;
+		}
+		// Права гостей проверяются здесь один раз, по таблице MessageClassification —
+		// обработчики команд их не перепроверяют. В краш-реплее не проверяем: запись
+		// журнала уже прошла права до краха.
+		if (HostApplySide && !ReplayingJournal)
+		{
+			string deniedReason = PermissionDeniedReasonOf(msg.Type);
+			if (deniedReason != null)
+			{
+				MpLog.Info($"PERM-DENIED {msg.Type} seq={msg.OpSeq} peer={senderPeerKey} ({deniedReason})");
+				MpOpContext.Reject(deniedReason);
+				return;
+			}
+		}
+		EnsureMsgHandlers();
+		if (_msgHandlers.TryGetValue(msg.Type, out var handler))
+		{
+			handler(msg, senderPeerKey);
+		}
+		else
+		{
+			NoteUnhandled(msg.Type, senderPeerKey);
+		}
+	}
+
+	// Сообщение принимается только той стороной, которой оно адресовано по таблице
+	// (MsgDirection). Хостовая сторона — и краш-реплей (HostApplySide): он идёт до
+	// BeginHosting, когда Net ещё нет.
+	private static bool DirectionAccepts(MsgType type)
+	{
+		switch (MessageClassification.DirectionOf(type))
+		{
+			case MsgDirection.ToHost:
+				return HostApplySide || Net != null && Net.IsHost;
+			case MsgDirection.ToClient:
+				return Net != null && !Net.IsHost;
+			default:
+				return true;
+		}
+	}
+
+	private static readonly Dictionary<MsgType, float> _misdirectedLoggedAt = new();
+
+	// Исправный пир таких сообщений не шлёт: это либо ошибка в коде отправки, либо чужой клиент.
+	// В лог — не чаще раза в 30 с на тип.
+	private static void NoteMisdirected(MsgType type, int senderPeerKey)
+	{
+		float now = UnityEngine.Time.unscaledTime;
+		if (_misdirectedLoggedAt.TryGetValue(type, out var loggedAt) && now - loggedAt < 30f)
+		{
+			return;
+		}
+		_misdirectedLoggedAt[type] = now;
+		var net = Net;
+		MpLog.Info(
+			$"RX-MISDIRECTED: {type} ({MessageClassification.DirectionOf(type)}) от пира {senderPeerKey} пришло "
+				+ $"{((net != null && net.IsHost) ? "хосту" : "клиенту")} — отброшено");
+	}
+
+	private static readonly Dictionary<MsgType, float> _unhandledLoggedAt = new();
+
+	// Соединение без Hello прислало хосту не команду. В лог — не чаще раза в 30 с на тип
+	// (счётчик общий с NoteMisdirected: поток от одного соединения).
+	private static void NoteUnadmitted(MsgType type, int senderPeerKey)
+	{
+		float now = UnityEngine.Time.unscaledTime;
+		if (_misdirectedLoggedAt.TryGetValue(type, out var loggedAt) && now - loggedAt < 30f)
+		{
+			return;
+		}
+		_misdirectedLoggedAt[type] = now;
+		MpLog.Info($"RX-UNADMITTED: {type} от пира {senderPeerKey} без Hello — отброшено");
+	}
+
+	// Валидное значение enum без записи в _msgHandlers: сетевой фильтр Enum.IsDefined
+	// (TryDecodeInboxMessage) такое пропускает, а DISPATCH-COVERAGE в EnsureMsgHandlers
+	// проверяет таблицу только при её построении. Legacy/PumpFlow — осознанно без
+	// хендлера (контракт MessageClassification), их тихий пропуск — норма; для остальных
+	// это регресс таблицы. В лог — не чаще раза в 30 с на тип (как NoteMisdirected).
+	private static void NoteUnhandled(MsgType type, int senderPeerKey)
+	{
+		if (MessageClassification.IsLegacy(type) || MessageClassification.IsPumpFlow(type))
+		{
+			return;
+		}
+		float now = UnityEngine.Time.unscaledTime;
+		if (_unhandledLoggedAt.TryGetValue(type, out var loggedAt) && now - loggedAt < 30f)
+		{
+			return;
+		}
+		_unhandledLoggedAt[type] = now;
+		MpLog.Info(
+			$"RX-UNHANDLED: {type} от пира {senderPeerKey} без записи в _msgHandlers — отброшено (регресс EnsureMsgHandlers?)");
+	}
+
+	private static bool IsWorldConfirmation(NetMessage msg)
+	{
+		switch (msg.Type)
+		{
+			case MsgType.BuildConfirmed:
+			case MsgType.TrackBuildConfirmed:
+			case MsgType.DemolishConfirmed:
+			case MsgType.VehicleLifecycle:
+			case MsgType.RouteSyncMsg:
+			case MsgType.VehicleSetEnabledIntent:
+				return true;
+			default:
+				return false;
+		}
+	}
+
+	private static void ApplyVersionSnapshots(NetMessage msg)
+	{
+		if (msg.SnapshotKeys == null || msg.SnapshotRoutes == null)
+		{
+			return;
+		}
+		// Хост кладёт в SnapshotKeys только «S:»-ключи (CommandPipeline.BuildVersionSync):
+		// клиентской «C:»-ветки и применения SnapshotVehicles нет — машины поднимает
+		// miss-ресинк; ассоциативный проход по ключам оставлен только для расписаний
+		int routeIndex = 0;
+		for (int i = 0; i < msg.SnapshotKeys.Length; i++)
+		{
+			try
+			{
+				string key = msg.SnapshotKeys[i];
+				if (key.StartsWith("S:") && routeIndex < msg.SnapshotRoutes.Length)
+				{
+					var schedule = msg.SnapshotRoutes[routeIndex++];
+					if (schedule != null)
+					{
+						RouteSync.ApplyRoute(schedule);
+					}
+				}
+			}
+			catch (Exception ex)
+			{
+				MpLog.Error($"ApplyVersionSnapshots failed for {msg.SnapshotKeys[i]}: {ex.Message}");
+			}
+		}
+	}
+
+	private static void RelayToOthers(NetMessage msg, int senderPeerKey)
+	{
+		try
+		{
+			if (Net == null || !Net.IsHost)
+			{
+				return;
+			}
+			string json = MpJson.Serialize(msg);
+			foreach (var peerObject in NetSession.PeerObjects)
+			{
+				// состояние сессии — только допущенному соединению (после Hello)
+				if (peerObject.Key != senderPeerKey && NetSession.AcceptsSessionState(peerObject.Key))
+				{
+					NetSession.SendToPeerKey(peerObject.Key, json);
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Dbg($"RelayToOthers failed: {ex.Message}");
+		}
+	}
+
+	private static bool BufferJoinGateCommand(int peerKey, string json)
+	{
+		try
+		{
+			if (!_joinGateBuffer.TryGetValue(peerKey, out var buffered))
+			{
+				buffered = new List<string>();
+				_joinGateBuffer[peerKey] = buffered;
+			}
+			if (buffered.Count >= JoinGateBufferLimit)
+			{
+				return false;
+			}
+			buffered.Add(json);
+			return true;
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.Swallowed("ModEntry.BufferJoinGateCommand", swallowed);
+			return false;
+		}
+	}
+
+	private void FlushJoinGateBuffer(int peerKey)
+	{
+		try
+		{
+			if (!_joinGateBuffer.TryGetValue(peerKey, out var buffered) || buffered.Count == 0)
+			{
+				return;
+			}
+			_joinGateBuffer.Remove(peerKey);
+			MpLog.Info($"JOIN-GATE: возвращаю {buffered.Count} буферизованных команд пира {peerKey} в общий конвейер");
+			// Ре-инъекция в Inbox с тегом gen|peer, а не прямой Handle(): прямой вызов
+			// обходил OperationStreams/MpOpContext — команды атрибутировались компании
+			// хоста, не дедуплицировались и не получали ack. Через Inbox каждая
+			// пройдёт полный гейт (пир уже Ready, Begin назначит правильного актёра)
+			if (Net == null || !Net.IsActive)
+			{
+				MpLog.Info($"JOIN-GATE: сессия закрыта — буфер пира {peerKey} отброшен");
+				return;
+			}
+			foreach (string json in buffered)
+			{
+				try
+				{
+					Net.Inbox.Enqueue($"{NetSession.CurrentGeneration}|{peerKey}|{json}");
+				}
+				catch (Exception ex)
+				{
+					MpLog.Error($"JOIN-GATE flush: {ex.Message}");
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"FlushJoinGateBuffer: {ex.Message}");
+		}
+	}
+}
+

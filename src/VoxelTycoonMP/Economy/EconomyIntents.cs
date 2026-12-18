@@ -1,0 +1,577 @@
+using VoxelTycoonMP.Ui;
+using VoxelTycoon.Deposits;
+using System;
+using VoxelTycoon;
+using VoxelTycoon.Buildings;
+using VoxelTycoon.Researches;
+using VoxelTycoon.Tracks;
+using VoxelTycoonMP.Net;
+
+namespace VoxelTycoonMP;
+
+// Команды с деньгами и правами компании: исследование в лаборатории, покупка региона, отвязка машины от маршрута.
+public static class EconomyIntents
+{
+	public static bool Applying;
+
+	public static void SendUnlink(Vehicle vehicle)
+	{
+		SendIntent(new NetMessage
+		{
+			Type = MsgType.RouteUnlinkIntent,
+			VehicleId = vehicle.Id
+		}, Permissions.Vehicles, "mp_act_unassign_vehicle");
+	}
+
+	private static void ApplyUnlink(NetMessage msg)
+	{
+		try
+		{
+			var unit = LazyManager<TrackUnitManager>.Current.FindById(msg.VehicleId);
+			var vehicle = unit as Vehicle;
+			if (vehicle == null || vehicle.Route == null)
+			{
+				return;
+			}
+			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
+			{
+				// без IsSeparate: CanModify сначала проверяет PersonalAuthorshipOnly, и в coop
+				// проверка компании тривиальна — гард просто выключал личный режим в общем режиме
+				var actor = MpOpContext.ActorCompany();
+				if (!OwnershipPolicy.CanModify(actor, vehicle))
+				{
+					MpLog.Info($"OWNERSHIP-DENIED unlink: vehicle {vehicle.Id} is foreign to actor '{actor?.Name ?? "<unresolved>"}'");
+					MpOpContext.Reject(actor == null ? "no_company_assignment" : "no_rights_other_company");
+					return;
+				}
+			}
+			var route = vehicle.Route;
+			bool isHost = ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost;
+			route.Unset(vehicle);
+			if (isHost && !route.IsDead && route.Vehicles.Count > 0)
+			{
+				RouteSync.SendRoute(route, removed: false);
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyUnlink failed: {ex}");
+			MpOpContext.NotePartialApply($"route_apply_error: {ex.Message}");
+		}
+	}
+
+	public static void SendLabResearch(Lab lab, Research research)
+	{
+		SendIntent(new NetMessage
+		{
+			Type = MsgType.LabResearchIntent,
+			LabRef = BuildCapture.RefOf(lab),
+			ResearchId = research?.AssetId ?? 0
+		}, Permissions.Research, "mp_act_research");
+	}
+
+	private static void ApplyLabResearch(NetMessage msg)
+	{
+		try
+		{
+			var building = BuildCapture.FindByRef(msg.LabRef);
+			var lab = building as Lab;
+			if (lab == null)
+			{
+				MpOpContext.Reject("no_lab");
+				return;
+			}
+			// сверка через OwnershipPolicy: личный режим авторства проверяется ДО ветки coop,
+			// поэтому гард IsSeparate здесь просто отключал его в общем режиме.
+			// Только у ХОСТА: клиент применяет уже подтверждённое хостом исследование, а «актёр» у него — не автор
+			// действия. С проверкой клиент отказывал хосту в исследовании в СВОЕЙ лаборатории
+			// («OWNERSHIP-DENIED lab research: 'Company SalamandraYT' lab, actor 'Voxel Inc.'», плейтест 15.10).
+			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
+			{
+				var owner = CompanyRegistry.OwnerOf(lab);
+				var actor = MpOpContext.ActorCompany();
+				var byAuthorship = OwnershipPolicy.CanModify(actor, lab);
+				// fail-closed: владелец не разрешился (Company==null у здания или id нет
+				// в реестре) — отказ, а не «общая лаборатория»: вместе с Public-веткой
+				// CanModify бесхозную лабораторию в separate исследовал любой актор
+				var byCompany = owner != null && actor != null && string.Equals(owner.Guid, actor.Guid, StringComparison.Ordinal);
+				if (!byAuthorship || !byCompany)
+				{
+					MpLog.Info($"OWNERSHIP-DENIED lab research: '{owner?.Name ?? "?"}' lab, actor '{actor?.Name ?? "?"}'");
+					MpOpContext.Reject("no_rights_other_company");
+					return;
+				}
+			}
+			Research research = null;
+			if (msg.ResearchId != 0)
+			{
+				var researches = LazyManager<ResearchManager>.Current.GetAll();
+				for (int i = 0; i < researches.Count; i++)
+				{
+					if (researches[i].AssetId == msg.ResearchId)
+					{
+						research = researches[i];
+						break;
+					}
+				}
+			}
+			bool isHost = ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost;
+			// Неизвестный ResearchId не должен молча работать как «снять»: research=null
+			// проскакивал валидацию ниже, и lab.Research=null гасил текущее исследование
+			// вместо отказа. 0 — легитимное «снять». Как и валидация ниже, проверка только
+			// у живого хоста: клиент применяет подтверждённое хостом, реплей доверяет журналу.
+			if (isHost && !ModEntry.ReplayingJournal && msg.ResearchId != 0 && research == null)
+			{
+				MpLog.Info($"RESEARCH-DENIED: unknown research id {msg.ResearchId}");
+				MpOpContext.Reject("research_not_unlocked");
+				return;
+			}
+			// Доступность на хосте (клиент применяет уже подтверждённое): сеттер игры
+			// не валидирует, и изменённый клиент проводил ЛЮБОЙ ResearchId — минуя
+			// пререквизиты дерева и уже завершённые. Реплей доверяет журналу.
+			// Критерий — как в выборе UI игры (категория White): не завершено и все
+			// родители дерева завершены. ResearchHelper.IsUnlocked здесь не годится:
+			// это тот же IsCompleted (в separate — по компании актора), и повторная
+			// проверка тем же предикатом отвергала каждое НОВОЕ исследование.
+			if (isHost && research != null && !ModEntry.ReplayingJournal)
+			{
+				var actorCompany = MpOpContext.ActorCompany();
+				string actorGuid = actorCompany != null ? CompanyRegistry.ByGameId(actorCompany.CompanyId)?.Guid : null;
+				// coop: при неотдельном режиме CompanyResearch сам отвечает по общему списку игры
+				bool alreadyCompleted = CompanyResearch.IsCompleted(actorGuid, research.AssetId);
+				Research lockedParent = null;
+				if (!alreadyCompleted)
+				{
+					// незапатченный список родителей дерева: патч GetLockedParentResearches
+					// на хосте решает по компании MainRecord, а не актора
+					var parents = research.GetParentResearches();
+					for (int i = 0; i < parents.Count; i++)
+					{
+						if (!CompanyResearch.IsCompleted(actorGuid, parents[i].AssetId))
+						{
+							lockedParent = parents[i];
+							break;
+						}
+					}
+				}
+				if (alreadyCompleted || lockedParent != null)
+				{
+					string denyReason = alreadyCompleted ? "already completed" : $"locked parent {lockedParent.AssetId}";
+					MpLog.Info($"RESEARCH-DENIED: research {msg.ResearchId} ({denyReason}) for actor '{actorCompany?.Name ?? "?"}'");
+					MpOpContext.Reject("research_not_unlocked");
+					return;
+				}
+			}
+			Applying = true;
+			try
+			{
+				lab.Research = research;
+			}
+			finally
+			{
+				Applying = false;
+			}
+			if (isHost)
+			{
+				ModEntry.Net.Broadcast(MpJson.Serialize(new NetMessage
+				{
+					Type = MsgType.LabResearchIntent,
+					LabRef = msg.LabRef,
+					ResearchId = msg.ResearchId
+				}));
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyLabResearch failed: {ex}");
+			MpOpContext.NotePartialApply($"lab_research_error: {ex.Message}");
+		}
+	}
+
+	public static void SendAllLabResearch()
+	{
+		try
+		{
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive || !net.IsHost || !net.HasAudience())
+			{
+				return;
+			}
+			var buildings = LazyManager<BuildingManager>.Current.GetAll();
+			for (int i = 0; i < buildings.Count; i++)
+			{
+				var building = buildings[i];
+				var lab = building as Lab;
+				if (lab != null)
+				{
+					net.Broadcast(MpJson.Serialize(new NetMessage
+					{
+						Type = MsgType.LabResearchIntent,
+						LabRef = BuildCapture.RefOf(lab),
+						ResearchId = lab.Research?.AssetId ?? 0
+					}));
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"SendAllLabResearch failed: {ex.Message}");
+		}
+	}
+
+	public static void SendRegionUnlock(Region region)
+	{
+		SendIntent(new NetMessage
+		{
+			Type = MsgType.RegionUnlockIntent,
+			RegionId = region.Id,
+			// свою компанию — для краш-реплея хоста: там пир актора уже не резолвится,
+			// и запись журнала с этим полем — единственный источник плательщика
+			CompanyId = (byte)(Company.Current != null ? Company.Current.Id : 0)
+		}, Permissions.RegionLicense, "mp_act_unlock_region");
+	}
+
+	// Покупка региона. Регион ещё закрыт — хост списывает цену и открывает его всем. Регион уже
+	// открыт — в режиме раздельных компаний это покупка ещё одной лицензии на него.
+	private static void ApplyRegionUnlock(NetMessage msg)
+	{
+		try
+		{
+			var regionManager = Manager<RegionManager>.Current;
+			var region = FindRegion(regionManager.Regions, msg.RegionId);
+			if (region == null)
+			{
+				MpOpContext.Reject("no_region");
+				return;
+			}
+			if (region.State == RegionState.Unlocked)
+			{
+				ApplyExtraLicense(msg, region);
+				return;
+			}
+			// HostApplySide: краш-реплей идёт до BeginHosting и должен списывать
+			// лицензию как хост; бродкасты — только живому хосту с аудиторией
+		bool hostSide = ModEntry.HostApplySide;
+		if (hostSide && !ChargeRegionPrice(region, msg))
+		{
+			return;
+		}
+			if (!hostSide && CompanyRegions.IsSeparateActive && !string.IsNullOrEmpty(msg.CompanyGuid))
+			{
+				CompanyRegions.Grant(msg.CompanyGuid, msg.RegionId);
+			}
+			bool applying = Applying;
+			Applying = true;
+			try
+			{
+				regionManager.UnlockRegion(region);
+				// GenerateChunks() убран из публичного API игры (обновление игры
+				// UnlockRegion теперь сам помечает чанки через приватный
+				// MarkRegionChunksDirty — ручной вызов был избыточен и больше не компилируется
+			}
+			finally
+			{
+				Applying = applying;
+			}
+			if (!hostSide)
+			{
+				return;
+			}
+			string localGuid = null;
+			if (CompanyRegions.IsSeparateActive)
+			{
+				var localCompany = PayerCompanyOf(msg) ?? Company.Current;
+				localGuid = localCompany == null ? null : CompanyRegistry.ByGameId(localCompany.Id)?.Guid;
+				if (!string.IsNullOrEmpty(localGuid))
+				{
+					CompanyRegions.Grant(localGuid, msg.RegionId);
+				}
+			}
+			if (!ModEntry.ReplayingJournal && ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.HasAudience())
+			{
+				ModEntry.Net.Broadcast(MpJson.Serialize(new NetMessage
+				{
+					Type = MsgType.RegionUnlockIntent,
+					RegionId = msg.RegionId,
+					CompanyGuid = localGuid
+				}));
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyRegionUnlock failed: {ex}");
+			MpOpContext.NotePartialApply($"region_unlock_error: {ex.Message}");
+		}
+	}
+
+	private static Region FindRegion(ImmutableList<Region> regions, int regionId)
+	{
+		for (int i = 0; i < regions.Count; i++)
+		{
+			if (regions[i].Id == regionId)
+			{
+				return regions[i];
+			}
+		}
+		return null;
+	}
+
+	// Регион уже открыт. Клиент: запомнить лицензию компании из сообщения хоста.
+	// Хост (раздельные компании): продать компании актора ещё одну лицензию и разослать.
+	// Краш-реплей повторяет продажу как хост: раньше оба гарда требовали живой Net,
+	// и вторая лицензия не восстанавливалась — сейв возвращал деньги, Grant терялся.
+	private static void ApplyExtraLicense(NetMessage msg, Region region)
+	{
+		if (ModEntry.Net != null
+			&& ModEntry.Net.IsActive
+			&& !ModEntry.Net.IsHost
+			&& CompanyRegions.IsSeparateActive
+			&& !string.IsNullOrEmpty(msg.CompanyGuid))
+		{
+			CompanyRegions.Grant(msg.CompanyGuid, msg.RegionId);
+		}
+		// HostApplySide (не Net.IsHost): реплей идёт до BeginHosting и должен списывать
+		// и выдавать лицензию как хост; бродкаст ниже — только живому хосту с аудиторией
+		if (!ModEntry.HostApplySide || !CompanyRegions.IsSeparateActive)
+		{
+			return;
+		}
+		// PayerCompanyOf: в живом потоке это та же компания актора, а в реплее пир
+		// не резолвится — плательщик восстанавливается из журнального CompanyId
+		var company = PayerCompanyOf(msg);
+		if (company == null)
+		{
+			MpOpContext.Reject("no_company_assignment");
+			return;
+		}
+		// вторая лицензия уже выдана — не списываем повторно:
+		// дабл-клик по Unlock покупал одну и ту же лицензию дважды
+		string ownedGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
+		if (!string.IsNullOrEmpty(ownedGuid) && CompanyRegions.HasLicense(ownedGuid, msg.RegionId))
+		{
+			MpOpContext.Reject("already_licensed");
+			return;
+		}
+		if (ModEntry.BalanceChecked && !company.HasEnoughMoney(region.Price))
+		{
+			MpOpContext.Reject("no_money_region");
+			return;
+		}
+		company.AddMoney(0.0 - region.Price, 0, false);
+		MutationJournal.NoteMoney(region.Price, company.Id, 0);
+		string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
+		if (!string.IsNullOrEmpty(companyGuid))
+		{
+			CompanyRegions.Grant(companyGuid, msg.RegionId);
+		}
+		// в реплее Net отсутствует — бродкаст только живому хосту с аудиторией
+		if (!ModEntry.ReplayingJournal && ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.HasAudience())
+		{
+			ModEntry.Net.Broadcast(MpJson.Serialize(new NetMessage
+			{
+				Type = MsgType.RegionUnlockIntent,
+				RegionId = msg.RegionId,
+				CompanyGuid = companyGuid
+			}));
+		}
+		MpLog.Info($"REGION second license sold to {companyGuid ?? "?"}");
+	}
+
+	// Компания плательщика покупки. Живой поток — только MpOpContext.ActorCompany():
+	// пир авторитетен, а companyId из сообщения изменившийся клиент подделал бы, чтобы
+	// купить за чужую компанию. Краш-реплей — пир после рестарта не резолвится
+	// (ActorCompany fail-closed по непустому JoinNonce записи), и журнальный json —
+	// единственный источник актёра: там доверяем CompanyId, заштампованному клиентом
+	// при отправке (тот же приём, что CompanyOfActorOrFallback у BuildIntent).
+	private static Company PayerCompanyOf(NetMessage msg)
+	{
+		var actor = CompanyRegistry.GameCompany(MpOpContext.ActorCompany());
+		if (actor != null)
+		{
+			return actor;
+		}
+		if (ModEntry.ReplayingJournal && MpOpContext.ActorPeerKey == 0 && CompanyRegistry.IsSeparate && msg.CompanyId != 0)
+		{
+			return CompanyResolver.Resolve(msg.CompanyId);
+		}
+		return null;
+	}
+
+	// Хост: списать цену региона с компании актора (в общем режиме — с текущей компании).
+	// false = отказ (нет компании или денег).
+	private static bool ChargeRegionPrice(Region region, NetMessage msg)
+	{
+		Company payer;
+		if (CompanyRegistry.IsSeparate)
+		{
+			payer = PayerCompanyOf(msg);
+			if (payer == null)
+			{
+				MpOpContext.Reject("no_company_assignment");
+				return false;
+			}
+		}
+		else
+		{
+			payer = Company.Current;
+		}
+		if (payer == null || ModEntry.BalanceChecked && !payer.HasEnoughMoney(region.Price))
+		{
+			MpLog.Info($"REGION-DENIED: price {region.Price:F0} unaffordable");
+			MpOpContext.Reject("no_money_region");
+			return false;
+		}
+		payer.AddMoney(0.0 - region.Price, 0, false);
+		// журнал инверсий: UnlockRegion ниже может бросить — Rollback вернёт
+		// деньги за лицензию (раньше они терялись при откаченном регионе)
+		MutationJournal.NoteMoney(region.Price, payer.Id, 0);
+		return true;
+	}
+
+	/// <summary>Покупка места на месторождении: клиент шлёт хосту, хост применяет сам.</summary>
+	public static void PurchaseDepositSlot(int depositId)
+	{
+		var net = ModEntry.Net;
+		// ветка клиента — по роли (net.IsHost), а не по IsActive: в окне разрыва
+		// соединения (net есть, но !IsActive, до обнуления Net) локальное применение
+		// списывало бы деньги и писало DepositClaims в обход хоста. SendIntent в этом
+		// состоянии молча отбросит отправку — как у остальных интентов пакета
+		if (net != null && !net.IsHost)
+		{
+			SendIntent(new NetMessage
+			{
+				Type = MsgType.DepositSlotIntent,
+				DepositSlotDepositId = depositId,
+				// свою компанию — для краш-реплея хоста (как у RegionUnlockIntent)
+				CompanyId = (byte)(Company.Current != null ? Company.Current.Id : 0)
+			}, Permissions.RegionLicense, "mp_act_buy_deposit_slot");
+			return;
+		}
+		// хост (или соло): без сетевого контекста — своя компания
+		var company = Company.Current;
+		ApplyDepositSlotFor(depositId, company);
+	}
+
+	private static void ApplyDepositSlot(NetMessage msg)
+	{
+		if (!ModEntry.HostApplySide)
+		{
+			return;
+		}
+		var company = PayerCompanyOf(msg);
+		if (company == null)
+		{
+			MpOpContext.Reject("no_company_assignment");
+			return;
+		}
+		ApplyDepositSlotFor(msg.DepositSlotDepositId, company, rejectViaContext: true);
+	}
+
+	// Хост: проверка, списание, учёт покупки, рассылка. Цена — 500k × номер покупки этой
+	// компании на этом месторождении (внутренние деньги игры — доллары, показ конвертирует игра).
+	private static void ApplyDepositSlotFor(int depositId, Company company, bool rejectViaContext = false)
+	{
+		try
+		{
+			string guid = DepositRules.GuidOf(company);
+			Deposit deposit = null;
+			var depositManagerForSlot = Manager<DepositManager>.Current;
+			var all = depositManagerForSlot != null ? depositManagerForSlot.GetAll() : default;
+			for (int i = 0; depositManagerForSlot != null && i < all.Count; i++)
+			{
+				if (all[i] != null && all[i].Id == depositId)
+				{
+					deposit = all[i];
+					break;
+				}
+			}
+			string problem = null;
+			if (!DepositClaims.Active)
+			{
+				problem = "no_company_assignment";
+			}
+			else if (deposit == null)
+			{
+				problem = "deposit_gone";
+			}
+			else if (string.IsNullOrEmpty(guid))
+			{
+				problem = "no_company_assignment";
+			}
+			else if (!DepositClaims.CanPurchase(depositId, guid))
+			{
+				problem = "deposit_slots_max";
+			}
+			double price = problem == null ? DepositClaims.NextPrice(depositId, guid) : 0.0;
+			if (problem == null && (company == null || ModEntry.BalanceChecked && !company.HasEnoughMoney(price)))
+			{
+				problem = "no_money_deposit";
+			}
+			if (problem != null)
+			{
+				MpLog.Info($"DEPOSIT-SLOT denied: {problem} (deposit {depositId})");
+				if (rejectViaContext)
+				{
+					MpOpContext.Reject(problem);
+				}
+				else
+				{
+					ModEntry.ShowNotification(MpStrings.Reason(problem));
+				}
+				return;
+			}
+			company.AddMoney(0.0 - price, 0, false);
+			MutationJournal.NoteMoney(price, company.Id, 0);
+			DepositClaims.RecordPurchase(depositId, guid, price);
+			MpLog.Info($"DEPOSIT-SLOT bought: deposit {depositId} company {guid.Substring(0, 8)} price {price:F0}");
+			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
+			{
+				ResearchSync.SendCompanyResearchSync();
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ApplyDepositSlotFor failed: {ex}");
+			MpOpContext.NotePartialApply($"apply_error: deposit slot {ex.Message}");
+		}
+	}
+
+	private static void SendIntent(NetMessage msg, bool permission, string what)
+	{
+		var net = ModEntry.Net;
+		if (net == null || !net.IsActive || net.IsHost || !Permissions.Check(permission, what))
+		{
+			return;
+		}
+		try
+		{
+			net.SendToHost(MpJson.Serialize(msg));
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"SendIntent failed: {ex.Message}");
+		}
+	}
+
+	public static void Handle(NetMessage msg)
+	{
+		switch (msg.Type)
+		{
+			case MsgType.RouteUnlinkIntent:
+				ApplyUnlink(msg);
+				break;
+			case MsgType.LabResearchIntent:
+				ApplyLabResearch(msg);
+				break;
+			case MsgType.RegionUnlockIntent:
+				ApplyRegionUnlock(msg);
+				break;
+			case MsgType.DepositSlotIntent:
+				ApplyDepositSlot(msg);
+				break;
+			case MsgType.ContractIntent:
+				ContractSync.ApplyIntent(msg);
+				break;
+		}
+	}
+}

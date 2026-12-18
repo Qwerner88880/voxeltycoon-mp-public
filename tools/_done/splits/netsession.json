@@ -1,0 +1,47 @@
+{
+  "src": "src/VoxelTycoonMP.Net/NetSession.cs",
+  "out_dir": "src/VoxelTycoonMP.Net/NetSession",
+  "main_type": "NetSession",
+  "files": [
+    {
+      "name": "NetSession.cs",
+      "desc": "Ядро сессии: константы/ключи AppDomain-состояния, свойства роли, общие очереди и словари пиров, генерация сессии.",
+      "indices": ["0-41", "44-56", "59-60", "71-74", "77", "89-93", "176-178"]
+    },
+    {
+      "name": "NetSession.Peers.cs",
+      "desc": "Жизненный цикл соединений: регистрация делегатов пира, старт хоста/клиента, accept-loop, реконнект, Stop, отключения.",
+      "indices": ["94-96", "124-128", "134-141", "152-156"]
+    },
+    {
+      "name": "NetSession.Outbox.cs",
+      "desc": "Отправка: outbox-воркер с паркингом SNS-лимитов, пер-пировыми очередями, op-буфером и ретраями SendReliableWithRetry.",
+      "indices": ["42-43", "61-65", "97-102", "104-121", "170-171"]
+    },
+    {
+      "name": "NetSession.Send.cs",
+      "desc": "Отправочные API: SendToPeerKey/SendToHost/Broadcast, обёртка команд, маршрутизация бродкаста по аудитории.",
+      "indices": ["129", "157-167", "172-175"]
+    },
+    {
+      "name": "NetSession.Receive.cs",
+      "desc": "Приём: OnFrameReceived (диспетчер кадров) и разбор тега gen|peer.",
+      "indices": ["122-123", "142"]
+    },
+    {
+      "name": "NetSession.Positions.cs",
+      "desc": "Позиционный канал 10Гц: слияние фрагментов, слоты pending, бинарные бродкасты позиций/груза, статистика.",
+      "indices": ["66-70", "75-76", "85-88", "143-151"]
+    },
+    {
+      "name": "NetSession.Bulk.cs",
+      "desc": "Bulk-каналы передачи сейва поверх SNS в обход основной надёжной очереди.",
+      "indices": ["57-58", "103", "168-169"]
+    },
+    {
+      "name": "NetSession.Liveness.cs",
+      "desc": "Живость: RTT/простой пиров, счётчики трафика, детект потери хоста (link-lost).",
+      "indices": ["78-84", "130-133"]
+    }
+  ]
+}

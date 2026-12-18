@@ -1,0 +1,2453 @@
+## catch: с обработкой — 637
+  VoxelTycoonMP.Net/Company/CompanyRegions.cs:158
+  VoxelTycoonMP.Net/Company/CompanyRegions.cs:195
+  VoxelTycoonMP.Net/Company/CompanyRegistry.cs:245
+  VoxelTycoonMP.Net/Logging/MpLog.cs:41
+  VoxelTycoonMP.Net/Logging/MpLog.cs:140
+  VoxelTycoonMP.Net/NetSession/NetSession.Bulk.cs:46
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:398
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:728
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:294
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:325
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:700
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:869
+  VoxelTycoonMP.Net/NetSession/NetSession.Receive.cs:99
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:116
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:142
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:169
+  VoxelTycoonMP.Net/SaveSync/NetCopyMarker.cs:100
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Offer.cs:155
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:207
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:435
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:453
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:528
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:636
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:710
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:106
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:294
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:311
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:386
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:467
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:87
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:256
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:316
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:351
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:748
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:753
+  VoxelTycoonMP.Net/SaveSync/TransferCopies.cs:62
+  VoxelTycoonMP.Net/Session/MpMeta.cs:151
+  VoxelTycoonMP.Net/Session/MpMeta.cs:176
+  VoxelTycoonMP.Net/Session/MpMeta.cs:297
+  VoxelTycoonMP.Net/Session/MpMeta.cs:386
+  VoxelTycoonMP.Net/Session/MultiplayerState.cs:346
+  VoxelTycoonMP.Net/Session/PlayerRegistry.cs:443
+  VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:227
+  VoxelTycoonMP.Net/Transport/SteamPeerConnection.cs:160
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:124
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:263
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:529
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:584
+  VoxelTycoonMP.Net/Transport/TcpPeerConnection.cs:65
+  VoxelTycoonMP.Net/Transport/TcpPeerConnection.cs:206
+  VoxelTycoonMP.Net/Transport/TcpPeerConnection.cs:254
+  VoxelTycoonMP.Net/Wire/FrameCompression.cs:77
+  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:55
+  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:93
+  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:105
+  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_OnUpdate_Preview_Patch.cs:20
+  VoxelTycoonMP.Patches/Build/ConveyorFlipperTool_FlipAll_Patch.cs:140
+  VoxelTycoonMP.Patches/Build/ConveyorFlipperTool_FlipAll_Patch.cs:174
+  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:55
+  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:93
+  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:105
+  VoxelTycoonMP.Patches/Build/PipeBuilderTool_OnUpdate_Preview_Patch.cs:20
+  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:59
+  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:97
+  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:109
+  VoxelTycoonMP.Patches/Build/RailBuilderTool_OnUpdate_Preview_Patch.cs:20
+  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:43
+  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:73
+  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:165
+  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:55
+  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:93
+  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:105
+  VoxelTycoonMP.Patches/Build/RoadBuilderTool_OnUpdate_Preview_Patch.cs:20
+  VoxelTycoonMP.Patches/Build/TNT_Explode_Patch.cs:45
+  VoxelTycoonMP.Patches/Build/TNT_Explode_Patch.cs:100
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:102
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:119
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:232
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:399
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:636
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:715
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:750
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:841
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:106
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:163
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:193
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:259
+  VoxelTycoonMP.Patches/Economy/Company/Company_Borrow_Patch.cs:37
+  VoxelTycoonMP.Patches/Economy/Company/Company_Repay_Patch.cs:37
+  VoxelTycoonMP.Patches/Economy/Company/HqUpgradeIntentSender.cs:34
+  VoxelTycoonMP.Patches/Economy/Company/ReplacementSettingsIntentSender.cs:62
+  VoxelTycoonMP.Patches/Economy/Devices/Device_SetIsEnabled_Patch.cs:42
+  VoxelTycoonMP.Patches/Economy/Devices/Device_SetRecipe_Patch.cs:43
+  VoxelTycoonMP.Patches/Economy/Devices/Device_SwapConnections_Patch.cs:34
+  VoxelTycoonMP.Patches/Economy/Devices/ProductionControlIntent.cs:44
+  VoxelTycoonMP.Patches/Economy/Devices/ProductionControlIntent.cs:93
+  VoxelTycoonMP.Patches/Economy/Devices/ProductionControlIntent.cs:119
+  VoxelTycoonMP.Patches/Economy/Devices/ProductionControlIntent.cs:148
+  VoxelTycoonMP.Patches/Economy/Regions/RegionDetails_Unlock_Patch.cs:55
+  VoxelTycoonMP.Patches/Economy/Regions/RegionManager_UnlockRegion_Patch.cs:37
+  VoxelTycoonMP.Patches/Economy/Research/Lab_SetIsEnabled_Patch.cs:43
+  VoxelTycoonMP.Patches/Economy/Research/Lab_SetResearch_Patch.cs:71
+  VoxelTycoonMP.Patches/Economy/Time/TimeSyncState.cs:76
+  VoxelTycoonMP.Patches/Economy/Time/TimeSyncState.cs:142
+  VoxelTycoonMP.Patches/Save/Helper_GoToMainMenu_Patch.cs:26
+  VoxelTycoonMP.Patches/Save/SaveManager_Autosave_Patch.cs:28
+  VoxelTycoonMP.Patches/Save/SaveManager_Save_Patch.cs:37
+  VoxelTycoonMP.Patches/Save/SaveManager_StartNewGame_Patch.cs:80
+  VoxelTycoonMP.Patches/Storage/ConveyorConnector_Filter_Patch.cs:28
+  VoxelTycoonMP.Patches/Storage/ConveyorFilter_Filter_Patch.cs:28
+  VoxelTycoonMP.Patches/Storage/StorageHelper_Set_Patch.cs:45
+  VoxelTycoonMP.Patches/Storage/StorageHelper_Set_Patch.cs:92
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_SetIsEnabled_Patch.cs:61
+  VoxelTycoonMP.Patches/Vehicles/RouteView_Unlink_Patch.cs:43
+  VoxelTycoonMP.Patches/Vehicles/TowToDepotTool_OnPicked_Patch.cs:40
+  VoxelTycoonMP.Patches/Vehicles/VehicleDepot_Update_Patch.cs:38
+  VoxelTycoonMP.Patches/Vehicles/VehicleExtensions_SetIsEnabled_Patch.cs:52
+  VoxelTycoonMP.Patches/Vehicles/VehicleExtensions_SetIsEnabled_Patch.cs:77
+  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementManager_Create_Patch.cs:44
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_ExplodeUnits_Patch.cs:24
+  VoxelTycoonMP.Patches/Windows/Common/InGameMenuPopup_AddItems_Patch.cs:56
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:70
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:141
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:163
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:177
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:192
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:199
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:219
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:384
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:453
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:516
+  VoxelTycoonMP.Patches/Windows/Menu/SettingsWindow_InitializeFrame_Patch.cs:33
+  VoxelTycoonMP.Patches/Windows/Mines/MineWindow_ShowUnique_Patch.cs:28
+  VoxelTycoonMP.Patches/Windows/Vehicle/BuyVehicleWindow_DoPrimaryAction_Patch.cs:93
+  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindow_CopyVehicle_Patch.cs:33
+  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindow_CopyVehicle_Patch.cs:87
+  VoxelTycoonMP.Patches/Windows/Vehicle/EditVehicleWindow_DoPrimaryAction_Patch.cs:63
+  VoxelTycoonMP.Patches/Windows/Vehicle/VehicleEditorWindow_Complete_Patch.cs:30
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:109
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:223
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:265
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:286
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:306
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:161
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:297
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:344
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:397
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:454
+  VoxelTycoonMP.Ui/Common/MpStrings.cs:1422
+  VoxelTycoonMP.Ui/Common/MpUi.cs:100
+  VoxelTycoonMP.Ui/Common/MpUi.cs:137
+  VoxelTycoonMP.Ui/Common/MpUi.cs:195
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Input.cs:48
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Input.cs:92
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Input.cs:130
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Input.cs:167
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Input.cs:190
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.MiniCityBadges.cs:161
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:96
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:159
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:36
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:88
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:183
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:275
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:324
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:353
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.View.cs:193
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.View.cs:227
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:239
+  VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:84
+  VoxelTycoonMP.Ui/Overlays/AuthorBadgePresenter.cs:121
+  VoxelTycoonMP.Ui/Overlays/BadgeCommon.cs:45
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:348
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:406
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:445
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Model.cs:231
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:29
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:249
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:300
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:387
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:320
+  VoxelTycoonMP.Ui/Overlays/OwnerBadgePresenter.cs:121
+  VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:51
+  VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:83
+  VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:126
+  VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:171
+  VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:216
+  VoxelTycoonMP.Ui/Overlays/ReconnectOverlay.cs:53
+  VoxelTycoonMP.Ui/Overlays/RemoteCursorOverlay.cs:169
+  VoxelTycoonMP.Ui/Overlays/RemoteCursorOverlay.cs:185
+  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:49
+  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:135
+  VoxelTycoonMP.Ui/Social/ChatLog.cs:160
+  VoxelTycoonMP.Ui/Social/ChatLog.cs:208
+  VoxelTycoonMP.Ui/Social/ChatLog.cs:251
+  VoxelTycoonMP.Ui/Social/CursorSync.cs:347
+  VoxelTycoonMP.Ui/Social/PingSync.cs:157
+  VoxelTycoonMP.Ui/Windows/ChatWindow.cs:118
+  VoxelTycoonMP.Ui/Windows/ChatWindow.cs:136
+  VoxelTycoonMP.Ui/Windows/ChatWindow.cs:205
+  VoxelTycoonMP.Ui/Windows/ChatWindow.cs:267
+  VoxelTycoonMP.Ui/Windows/JoinFlowWindow.cs:146
+  VoxelTycoonMP.Ui/Windows/JoinFlowWindow.cs:283
+  VoxelTycoonMP.Ui/Windows/JoinFlowWindow.cs:335
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:37
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:172
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:228
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:261
+  VoxelTycoonMP.Ui/Windows/MpSettingsWindow.cs:414
+  VoxelTycoonMP.Ui/Windows/MpSettingsWindow.cs:437
+  VoxelTycoonMP.Ui/Windows/MpSettingsWindow.cs:476
+  VoxelTycoonMP.Ui/Windows/MpSettingsWindow.cs:531
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:313
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Chronicle.cs:202
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Company.cs:131
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Players.cs:71
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Players.cs:153
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Players.cs:294
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Session.cs:82
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Session.cs:262
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:162
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:175
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:186
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:197
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:333
+  VoxelTycoonMP.Ui/Windows/RemovalConfirmDialog.cs:194
+  VoxelTycoonMP/Contracts/ContractRegistry.cs:470
+  VoxelTycoonMP/Contracts/ContractRegistry.cs:740
+  VoxelTycoonMP/Contracts/ContractSync.cs:99
+  VoxelTycoonMP/Contracts/ContractSync.cs:133
+  VoxelTycoonMP/Contracts/ContractSync.cs:171
+  VoxelTycoonMP/Core/Dependencies/DependencyRecovery.cs:354
+  VoxelTycoonMP/Core/Dependencies/DependencyRecovery.cs:372
+  VoxelTycoonMP/Core/Dependencies/DependencyRegistry.cs:240
+  VoxelTycoonMP/Core/Dependencies/DependencyRegistry.cs:438
+  VoxelTycoonMP/Core/Journal/MutationJournal.cs:177
+  VoxelTycoonMP/Core/Journal/MutationJournal.cs:318
+  VoxelTycoonMP/Core/Journal/MutationJournal.cs:349
+  VoxelTycoonMP/Core/Journal/MutationJournal.cs:376
+  VoxelTycoonMP/Core/Journal/MutationJournal.cs:450
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:247
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:748
+  VoxelTycoonMP/Core/Pipeline/CommandPipeline.cs:24
+  VoxelTycoonMP/Core/Pipeline/CommandPipeline.cs:116
+  VoxelTycoonMP/Core/Pipeline/ObjectVersions.cs:42
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:133
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:193
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:238
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:318
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:346
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:561
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:100
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:111
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:120
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:170
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:197
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:299
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:85
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:315
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:432
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:455
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:143
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:596
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:613
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:621
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:845
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:854
+  VoxelTycoonMP/Core/Session/MpTaint.cs:57
+  VoxelTycoonMP/Core/Session/MpTaint.cs:93
+  VoxelTycoonMP/Core/Session/ReconnectDriver.cs:207
+  VoxelTycoonMP/Core/Util/ReflectionSmoke.cs:84
+  VoxelTycoonMP/Core/Util/ReflectionSmoke.cs:109
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:101
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:131
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:244
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:256
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:303
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:361
+  VoxelTycoonMP/Economy/CompanyResearchSync.cs:93
+  VoxelTycoonMP/Economy/CompanyResearchSync.cs:114
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:82
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:111
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:146
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:191
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:236
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:281
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:307
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:336
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:400
+  VoxelTycoonMP/Economy/DepositClaims.cs:212
+  VoxelTycoonMP/Economy/EconomyIntents.cs:56
+  VoxelTycoonMP/Economy/EconomyIntents.cs:184
+  VoxelTycoonMP/Economy/EconomyIntents.cs:216
+  VoxelTycoonMP/Economy/EconomyIntents.cs:300
+  VoxelTycoonMP/Economy/EconomyIntents.cs:522
+  VoxelTycoonMP/Economy/EconomyIntents.cs:540
+  VoxelTycoonMP/Economy/MoneySync.cs:253
+  VoxelTycoonMP/Economy/MoneySync.cs:285
+  VoxelTycoonMP/Economy/MoneySync.cs:329
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:118
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:240
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:275
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:449
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:476
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:711
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:751
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:822
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:864
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:125
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:129
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:550
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:631
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:750
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:780
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:168
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:276
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Vehicles.cs:70
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Vehicles.cs:91
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Vehicles.cs:155
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Vehicles.cs:317
+  VoxelTycoonMP/Economy/ResearchSync.cs:69
+  VoxelTycoonMP/Economy/ResearchSync.cs:89
+  VoxelTycoonMP/Economy/ResearchSync.cs:158
+  VoxelTycoonMP/Economy/ResearchSync.cs:186
+  VoxelTycoonMP/Economy/ResearchSync.cs:211
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:31
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:37
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:192
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:246
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:374
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:467
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:593
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:169
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:188
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:270
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:613
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:836
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:925
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:119
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:139
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:370
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:443
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:462
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:584
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:619
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:246
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:442
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:43
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:139
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:308
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:401
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:497
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:576
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:593
+  VoxelTycoonMP/ModEntry/ModEntry.DependencyRecovery.cs:112
+  VoxelTycoonMP/ModEntry/ModEntry.DependencyRecovery.cs:125
+  VoxelTycoonMP/ModEntry/ModEntry.DependencyRecovery.cs:153
+  VoxelTycoonMP/ModEntry/ModEntry.DependencyRecovery.cs:212
+  VoxelTycoonMP/ModEntry/ModEntry.DependencyRecovery.cs:266
+  VoxelTycoonMP/ModEntry/ModEntry.Dispatch.cs:150
+  VoxelTycoonMP/ModEntry/ModEntry.Dispatch.cs:228
+  VoxelTycoonMP/ModEntry/ModEntry.Dispatch.cs:234
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:251
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:393
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:404
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:460
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:647
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:931
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:943
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:632
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:651
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:103
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:139
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:189
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:204
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:436
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:484
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:510
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:569
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:575
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:645
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:779
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:933
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1087
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1132
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1188
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1219
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1256
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1316
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:139
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:195
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:304
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:376
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:427
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:479
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:523
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:548
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:627
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:659
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:741
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:773
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:860
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:913
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:982
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:1059
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:78
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:116
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:152
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:249
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:353
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:782
+  VoxelTycoonMP/ModEntry/ModEntry.Notifications.cs:212
+  VoxelTycoonMP/ModEntry/ModEntry.TerrainVerify.cs:33
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:265
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:441
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:756
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:767
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:1153
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:41
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:47
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:158
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:216
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:243
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:299
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:328
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:352
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:464
+  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:120
+  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:141
+  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:247
+  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:258
+  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:447
+  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:471
+  VoxelTycoonMP/ModEntry/ModEntry.cs:417
+  VoxelTycoonMP/ModEntry/ModEntry.cs:448
+  VoxelTycoonMP/Mods/ActivePackResolver.cs:126
+  VoxelTycoonMP/Mods/AntiTamper.cs:124
+  VoxelTycoonMP/Mods/ModCompatibility.cs:203
+  VoxelTycoonMP/Mods/ModCompatibility.cs:235
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:1028
+  VoxelTycoonMP/Mods/ModFieldSync.cs:440
+  VoxelTycoonMP/Mods/ModFieldSync.cs:484
+  VoxelTycoonMP/Mods/ModFieldSync.cs:590
+  VoxelTycoonMP/Mods/ModStateSync.cs:157
+  VoxelTycoonMP/Mods/ModStateSync.cs:232
+  VoxelTycoonMP/Mods/ModStateSync.cs:272
+  VoxelTycoonMP/Ownership/AuthorshipSync.cs:31
+  VoxelTycoonMP/Ownership/AuthorshipSync.cs:64
+  VoxelTycoonMP/Ownership/AuthorshipSync.cs:130
+  VoxelTycoonMP/Ownership/CompanyClient.cs:57
+  VoxelTycoonMP/Ownership/CompanyClient.cs:80
+  VoxelTycoonMP/Ownership/CompanyClient.cs:96
+  VoxelTycoonMP/Ownership/CompanyResolver.cs:20
+  VoxelTycoonMP/Steam/SteamAuth.cs:121
+  VoxelTycoonMP/Steam/SteamAuth.cs:181
+  VoxelTycoonMP/Steam/SteamAuth.cs:270
+  VoxelTycoonMP/Steam/SteamAuth.cs:321
+  VoxelTycoonMP/Steam/SteamIdentity.cs:115
+  VoxelTycoonMP/Steam/SteamIdentity.cs:183
+  VoxelTycoonMP/Steam/SteamLobby.cs:183
+  VoxelTycoonMP/Steam/SteamLobby.cs:204
+  VoxelTycoonMP/Steam/SteamLobby.cs:224
+  VoxelTycoonMP/Steam/SteamLobby.cs:339
+  VoxelTycoonMP/Steam/SteamLobby.cs:439
+  VoxelTycoonMP/Steam/SteamLobby.cs:484
+  VoxelTycoonMP/Steam/SteamLobby.cs:547
+  VoxelTycoonMP/Steam/SteamLobby.cs:582
+  VoxelTycoonMP/Steam/SteamLobby.cs:668
+  VoxelTycoonMP/Steam/SteamLobby.cs:675
+  VoxelTycoonMP/Steam/SteamLobby.cs:730
+  VoxelTycoonMP/Steam/SteamLobby.cs:781
+  VoxelTycoonMP/Steam/SteamLobby.cs:880
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:125
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:163
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:208
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:273
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:306
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:367
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:469
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:480
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:535
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:608
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:679
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:107
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:207
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:277
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:401
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:433
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:452
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:609
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:668
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:848
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:970
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:1079
+  VoxelTycoonMP/Vehicles/Routes/TowIntentSteps.cs:35
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:36
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:166
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:246
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:136
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:239
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:262
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:291
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:317
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:291
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:391
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:428
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Client.cs:559
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:113
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:176
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:112
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:223
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:282
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:295
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:331
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:373
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:548
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:668
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:722
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:75
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:87
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:99
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:124
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:192
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:214
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:224
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:366
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:376
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Diagnostics.cs:126
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:49
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:140
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:199
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:206
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:238
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:346
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:375
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:399
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:441
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:499
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:101
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:126
+  VoxelTycoonMP/World/BuildCapture.cs:130
+  VoxelTycoonMP/World/BuildCapture.cs:364
+  VoxelTycoonMP/World/BuildCapture.cs:436
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:129
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:240
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:416
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:97
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:246
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:408
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:134
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:178
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:273
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:304
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:352
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:416
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:543
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:559
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:575
+  VoxelTycoonMP/World/BuildingRegistry.cs:65
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:94
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:140
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:633
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:85
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:124
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:172
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:285
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:315
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:503
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Parked.cs:29
+  VoxelTycoonMP/World/DemolitionSync.cs:108
+  VoxelTycoonMP/World/DemolitionSync.cs:248
+  VoxelTycoonMP/World/FreeEndHeal.cs:186
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:126
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:158
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:206
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:380
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:413
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:573
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:610
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:647
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:683
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:709
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:102
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:304
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:367
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:383
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:427
+  VoxelTycoonMP/World/SignalSync.cs:188
+  VoxelTycoonMP/World/SignalSync.cs:221
+  VoxelTycoonMP/World/SignalSync.cs:327
+  VoxelTycoonMP/World/SignalSync.cs:374
+  VoxelTycoonMP/World/SignalSync.cs:454
+  VoxelTycoonMP/World/SignalSync.cs:551
+  VoxelTycoonMP/World/SignalSync.cs:676
+  VoxelTycoonMP/World/SignalSync.cs:753
+  VoxelTycoonMP/World/TerrainSync.cs:187
+  VoxelTycoonMP/World/TerrainSync.cs:230
+  VoxelTycoonMP/World/TerrainSync.cs:332
+  VoxelTycoonMP/World/TerrainSync.cs:488
+  VoxelTycoonMP/World/TerrainTrim.cs:187
+  VoxelTycoonMP/World/TerrainTrim.cs:289
+  VoxelTycoonMP/World/TrackSync/TrackSync.Bridges.cs:98
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:40
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:250
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:76
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:233
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:542
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:553
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:599
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:227
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:558
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:880
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:974
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:1012
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:1060
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:1087
+  VoxelTycoonMP/World/WireSync.cs:70
+  VoxelTycoonMP/World/WireSync.cs:126
+  VoxelTycoonMP/World/WireSync.cs:222
+  VoxelTycoonMP/World/WireSync.cs:257
+  VoxelTycoonMP/World/WireSync.cs:346
+  VoxelTycoonMP/World/WorldExtension.cs:108
+  VoxelTycoonMP/World/WorldExtension.cs:192
+  VoxelTycoonMP/World/WorldExtension.cs:209
+  VoxelTycoonMP/World/WorldExtension.cs:279
+  VoxelTycoonMP/World/WorldExtension.cs:309
+  VoxelTycoonMP/World/WorldExtension.cs:330
+  VoxelTycoonMP/World/WorldRecovery.cs:130
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:45
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:51
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:78
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:140
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:208
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:248
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:140
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:153
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:180
+
+## public/internal, но используется только внутри своего типа (можно private) — 225
+  Method    VoxelTycoonMP.Net/Company/CompanyRegistry.cs:150 CompanyRegistry.BindingOf
+  Method    VoxelTycoonMP.Net/Company/CompanyRegistry.cs:214 CompanyRegistry.Provision
+  Field     VoxelTycoonMP.Net/Company/EconomyRouter.cs:26 LedgerEvent.EventId
+  Field     VoxelTycoonMP.Net/Company/EconomyRouter.cs:28 LedgerEvent.CompanyGuid
+  Field     VoxelTycoonMP.Net/Company/EconomyRouter.cs:30 LedgerEvent.Category
+  Field     VoxelTycoonMP.Net/Company/EconomyRouter.cs:32 LedgerEvent.Amount
+  Field     VoxelTycoonMP.Net/Company/EconomyRouter.cs:34 LedgerEvent.Source
+  Method    VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:989 NetSession.DrainPeerOutbox
+  Field     VoxelTycoonMP.Net/NetSession/NetSession.cs:118 BufferedFrame.Payload
+  Field     VoxelTycoonMP.Net/NetSession/NetSession.cs:120 BufferedFrame.Recipients
+  Field     VoxelTycoonMP.Net/NetSession/NetSession.cs:125 BufferedFrame.ForceLow
+  Field     VoxelTycoonMP.Net/NetSession/NetSession.cs:244 NetSession.BulkSend
+  Field     VoxelTycoonMP.Net/NetSession/NetSession.cs:248 NetSession.BulkClose
+  Field     VoxelTycoonMP.Net/SaveSync/SaveSync.cs:18 Checkpoint.FileTicks
+  Field     VoxelTycoonMP.Net/SaveSync/SaveSync.cs:20 Checkpoint.OriginalLength
+  Field     VoxelTycoonMP.Net/SaveSync/SaveSync.cs:22 Checkpoint.OriginalHash
+  Field     VoxelTycoonMP.Net/SaveSync/SaveSync.cs:24 Checkpoint.Packed
+  Field     VoxelTycoonMP.Net/SaveSync/SaveSync.cs:33 BinaryFrame.TransferId
+  Property  VoxelTycoonMP.Net/Session/MpMeta.cs:138 MpMeta.SavedAtUtc
+  Field     VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:36 AutoDiscovery.TcpPort
+  Field     VoxelTycoonMP.Net/Wire/FrameCompression.cs:13 FrameCompression.MinSize
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:25 Snapshot.ToBuild
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:27 Snapshot.ToRemove
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:29 Snapshot.Flatten
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:34 Snapshot.FlattenUndo
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:38 Snapshot._flattenUndoCells
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:45 Snapshot.ExactPrice
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:47 Snapshot.Bridges
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:49 Snapshot.ParentLinks
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:51 Snapshot.RemovedDto
+  Field     VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:55 Snapshot.CaptureIncomplete
+  Method    VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:584 TrackBuildSync.ReadToolPrice
+  Field     VoxelTycoonMP.Ui/Common/MpSettings.cs:21 RecentHost.LastSort
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.MiniCityBadges.cs:19 MiniCityMarker.Go
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.MiniCityBadges.cs:20 MiniCityMarker.Rt
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:66 RenderedFrame.Valid
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:116 CityBadge.Go
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:127 PlayerMarker.Go
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:135 PlayerMarker.Rt
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:137 PlayerMarker.PlayerId
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:139 PlayerMarker.IsSelf
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:146 StationMarker.Go
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:148 StationMarker.Rt
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:152 StationMarker.Img
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:154 StationMarker.CatColor
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:156 StationMarker.OwnerColor
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:158 StationMarker.HasOwner
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:162 StationMarker.OwnerSource
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:166 StationMarker.Category
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:200 RouteLine.Go
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:202 RouteLine.Rt
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:204 RouteLine.Img
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:206 RouteLine.WorldA
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:208 RouteLine.WorldB
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:211 RouteLine.Tunnel
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:229 VehicleMarker.Go
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:231 VehicleMarker.Rt
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:233 VehicleMarker.Img
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:254 MiniDot.Go
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:255 MiniDot.Rt
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:256 MiniDot.Img
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:260 MiniDot.ArrowGo
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:262 MiniDot.ArrowRt
+  Field     VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:264 MiniDot.ArrowImg
+  Property  VoxelTycoonMP.Ui/Map/MapSchematic.cs:88 MapSchematic.OriginX
+  Property  VoxelTycoonMP.Ui/Map/MapSchematic.cs:90 MapSchematic.OriginZ
+  Property  VoxelTycoonMP.Ui/Map/MapSchematic.cs:92 MapSchematic.Width
+  Method    VoxelTycoonMP.Ui/Map/MapSchematic.cs:634 PatchTable.TryGet
+  Field     VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:27 Item.HasWorld
+  Field     VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:29 Item.SentAt
+  Field     VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:31 Item.Phase
+  Field     VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:33 Item.RejectedAt
+  Field     VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.LiveTracks.cs:29 LiveTrack.TrackType
+  Field     VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.LiveTracks.cs:30 LiveTrack.WithEmbankment
+  Field     VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:59 RemotePreview.LastUpdate
+  Property  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:82 RemotePreview.IsNull
+  Method    VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:101 RemotePreview.UpdateFrom
+  Method    VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:352 RemotePreview.Destroy
+  Field     VoxelTycoonMP.Ui/Overlays/OwnershipRow.cs:19 RowStyle.Light
+  Field     VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:18 Marker.Content
+  Field     VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:22 Marker.ShownAt
+  Field     VoxelTycoonMP.Ui/Social/ChatLog.cs:13 Line.PlayerId
+  Field     VoxelTycoonMP.Ui/Social/ChatLog.cs:25 Line.LocalId
+  Field     VoxelTycoonMP.Ui/Social/CursorSync.cs:16 RemoteCursor.PlayerId
+  Property  VoxelTycoonMP.Ui/Social/CursorSync.cs:38 RemoteCursor.IsNull
+  Method    VoxelTycoonMP.Ui/Social/CursorSync.cs:50 RemoteCursor.Enqueue
+  Method    VoxelTycoonMP.Ui/Social/CursorSync.cs:95 RemoteCursor.IsSilentFor
+  Method    VoxelTycoonMP.Ui/Social/CursorSync.cs:100 RemoteCursor.Hide
+  Method    VoxelTycoonMP.Ui/Social/CursorSync.cs:105 RemoteCursor.Destroy
+  Field     VoxelTycoonMP.Ui/Social/PingSync.cs:74 HostProbe.PeerKey
+  Field     VoxelTycoonMP.Ui/Social/PingSync.cs:76 HostProbe.SentAt
+  Method    VoxelTycoonMP.Ui/Windows/DepositWindow.cs:23 DepositHeader.Adopt
+  Method    VoxelTycoonMP.Ui/Windows/DepositWindow.cs:43 DepositHeader.Show
+  Field     VoxelTycoonMP/Contracts/ContractMath.cs:9 ContractMath.FullFill
+  Field     VoxelTycoonMP/Contracts/ContractRegistry.cs:56 ContractRegistry.DurationDays
+  Field     VoxelTycoonMP/Contracts/ContractRegistry.cs:58 ContractRegistry.StartSatisfaction
+  Field     VoxelTycoonMP/Contracts/ContractRegistry.cs:66 ContractRegistry.FirstRightDays
+  Field     VoxelTycoonMP/Contracts/ContractRegistry.cs:69 ContractRegistry.BanDays
+  Field     VoxelTycoonMP/Contracts/ContractRegistry.cs:121 FirstRight.SupplierGuid
+  Field     VoxelTycoonMP/Contracts/ContractRegistry.cs:123 FirstRight.Until
+  Method    VoxelTycoonMP/Contracts/ContractSync.cs:30 ContractSync.NotifyChanges
+  Field     VoxelTycoonMP/Core/Dependencies/DependencyRecovery.cs:150 DependencyQueryScheduler.TerminalResolved
+  Field     VoxelTycoonMP/Core/Dependencies/DependencyRecovery.cs:152 DependencyQueryScheduler.ResyncsRequested
+  Field     VoxelTycoonMP/Core/Dependencies/DependencyRegistry.cs:75 DependencyRegistry.ResubscribeSkipped
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:33 Inverse.MoneyCompanyId
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:35 Inverse.Segment
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:37 Inverse.TrackCompanyId
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:45 Inverse.OldHeight
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:51 Inverse.MoneyBudgetItem
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:54 Inverse.RemovedExtra
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:57 Inverse.Signal
+  Field     VoxelTycoonMP/Core/Journal/MutationJournal.cs:59 Inverse.SignalAssetId
+  Method    VoxelTycoonMP/Core/Journal/MutationJournal.cs:105 MutationJournal.MarkIncomplete
+  Field     VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:38 RemovalReport.ForbiddenKinds
+  Field     VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:28 OpRec.Outcome
+  Field     VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:34 OpRec.ReasonId
+  Field     VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:39 StreamRec.Nonce
+  Field     VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:41 StreamRec.PlayerId
+  Field     VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:45 StreamRec.Ops
+  Field     VoxelTycoonMP/Core/Pipeline/TrackFloodGuard.cs:39 Bucket.Ops
+  Field     VoxelTycoonMP/Core/Pipeline/TrackFloodGuard.cs:41 Bucket.Segments
+  Field     VoxelTycoonMP/Core/Pipeline/TrackFloodGuard.cs:45 Bucket.LastLogAt
+  Field     VoxelTycoonMP/Core/Pipeline/TrackFloodGuard.cs:49 Bucket.Charged
+  Field     VoxelTycoonMP/Core/Pipeline/TrackFloodGuard.cs:51 Bucket.ChargedOrder
+  Field     VoxelTycoonMP/Core/Session/Chronicle.cs:27 Event.EventId
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:34 MigrationPlan.MigrationId
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:36 MigrationPlan.FromMode
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:38 MigrationPlan.ToMode
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:40 MigrationPlan.CreatedUtc
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:44 MigrationPlan.FailureReason
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:46 MigrationPlan.CheckpointPath
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:50 MigrationPlan.PauseWasForced
+  Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:54 MigrationPlan.MergeCompanyGuids
+  Method    VoxelTycoonMP/Core/Session/ReconnectDriver.cs:158 ReconnectDriver.SendRejoinHello
+  Field     VoxelTycoonMP/Core/Util/ReflectionSmoke.cs:23 Target.Why
+  Field     VoxelTycoonMP/Economy/DepositClaims.cs:17 DepositClaims.BaseSlots
+  Field     VoxelTycoonMP/Economy/DepositClaims.cs:24 DepositClaims.ClearanceCells
+  Field     VoxelTycoonMP/Economy/DepositClaims.cs:28 DepositClaims.BasePrice
+  Field     VoxelTycoonMP/Economy/DepositClaims.cs:42 LastPurchase.Day
+  Field     VoxelTycoonMP/Economy/DepositClaims.cs:49 Persisted.L
+  Method    VoxelTycoonMP/Economy/DepositClaims.cs:106 DepositClaims.ZoneRadius
+  Method    VoxelTycoonMP/Economy/DepositClaims.cs:231 DepositRules.IsExtractor
+  Method    VoxelTycoonMP/Economy/DepositClaims.cs:239 DepositRules.IsExtractionInfrastructure
+  Method    VoxelTycoonMP/Economy/DepositClaims.cs:255 DepositRules.CountExtractorsExact
+  Field     VoxelTycoonMP/Economy/MoneySync.cs:19 CompanyHook.Handler
+  Method    VoxelTycoonMP/Economy/MoneySync.cs:125 MoneySync.HookAllCompanyMoney
+  Method    VoxelTycoonMP/Economy/ReplacementPolicy.cs:43 ReplacementPolicy.Of
+  Method    VoxelTycoonMP/Economy/ReplacementPolicy.cs:74 ReplacementPolicy.WearThresholdOf
+  Method    VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:44 ModEntry.BuildIntentPayloadOverCap
+  Method    VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:357 ModEntry.PersistResumeSlot
+  Method    VoxelTycoonMP/ModEntry/ModEntry.Update.cs:1111 ModEntry.HandleCargoBinary
+  Method    VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:128 ModEntry.SendWorldBeatTo
+  Method    VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:264 ModEntry.ResetWorldSyncState
+  Field     VoxelTycoonMP/ModEntry/ModEntry.cs:20 DeferredCommand.Json
+  Field     VoxelTycoonMP/ModEntry/ModEntry.cs:22 DeferredCommand.Msg
+  Field     VoxelTycoonMP/ModEntry/ModEntry.cs:24 DeferredCommand.PeerKey
+  Field     VoxelTycoonMP/ModEntry/ModEntry.cs:28 DeferredCommand.QueuedAt
+  Field     VoxelTycoonMP/ModEntry/ModEntry.cs:374 ModEntry.LastTouchedByWorldSeq
+  Method    VoxelTycoonMP/ModEntry/ModEntry.cs:376 ModEntry.NoteWorldTouched
+  Field     VoxelTycoonMP/Mods/ModCompatibility.cs:45 Report.Failure
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:30 ModFieldCodec.MaxDepth
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:158 Context.Output
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:160 Context.Refs
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:162 Context.Assembly
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:164 Context.Visited
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:169 ReferenceComparer.Instance
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:511 Applier.Refs
+  Field     VoxelTycoonMP/Mods/ModFieldCodec.cs:513 Applier.Assembly
+  Method    VoxelTycoonMP/Mods/ModFieldCodec.cs:517 Applier.ApplyObject
+  Method    VoxelTycoonMP/Mods/ModFieldCodec.cs:530 Applier.ApplySlot
+  Method    VoxelTycoonMP/Mods/ModFieldSync.cs:154 GameRefs.BeginDecodeBatch
+  Method    VoxelTycoonMP/Mods/ModFieldSync.cs:159 GameRefs.EndDecodeBatch
+  Method    VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:122 AuthorshipRegistry.AuthorOfKey
+  Method    VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:133 AuthorshipRegistry.SetAuthor
+  Field     VoxelTycoonMP/Steam/SteamAuth.cs:23 Pending.PeerKey
+  Field     VoxelTycoonMP/Steam/SteamAuth.cs:29 Pending.Stamp
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Client.cs:42 VehiclePositionStream.ClientMalformedPackets
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:25 ClientSample.CaptureTime
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:27 ClientSample.ReceiveTime
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:31 ClientSample.FrontConn
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:35 ClientSample.Velocity
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:39 ClientSample.Flipped
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:41 ClientSample.Stopped
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:44 ClientSample.ChainTo
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:46 ClientSample.Chain
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:48 ClientSample.ChainTotal
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:52 ClientSample.ChainEntries
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:54 ClientSample.ChainExits
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:56 ClientSample.ChainLengths
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:62 ChainNode.Conn
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:64 ChainNode.EntryPos
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:66 ChainNode.Dist
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:68 ChainNode.Parent
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:70 ChainNode.ParentExit
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:72 ChainNode.IsGoal
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:77 ChainHop.Conn
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:79 ChainHop.EntryPos
+  Field     VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.cs:81 ChainHop.ExitPos
+  Method    VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:338 VehicleSync.HandleFleet
+  Property  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:71 VehicleSync.AllVehiclesBroken
+  Method    VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:254 DespawnBatchIndex.RevOf
+  Field     VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:15 ReportView.OutcomeUnknown
+  Field     VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:21 ReportView.IncompleteReasons
+  Field     VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:40 PendingOp.PayloadJson
+  Field     VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:42 PendingOp.PlanId
+  Field     VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:46 PendingOp.Stamp
+  Field     VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:48 PendingOp.Polls
+  Property  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:55 RemovalFlow.HasPendingOp
+  Method    VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:212 RemovalFlow.SerializeReport
+  Field     VoxelTycoonMP/World/RemovalFlow/RemovalPlanStore.cs:33 Plan.CreatedStamp
+  Method    VoxelTycoonMP/World/StateFingerprint.cs:54 StateFingerprint.Parse
+  Field     VoxelTycoonMP/World/TerrainTrim.cs:24 TerrainTrim.BudgetSeconds
+  Field     VoxelTycoonMP/World/TrackSync/TrackSync.cs:663 FootBox.MinX
+  Field     VoxelTycoonMP/World/TrackSync/TrackSync.cs:664 FootBox.MinZ
+  Field     VoxelTycoonMP/World/TrackSync/TrackSync.cs:665 FootBox.MaxX
+  Field     VoxelTycoonMP/World/TrackSync/TrackSync.cs:666 FootBox.MaxZ
+  Field     VoxelTycoonMP/World/WorldExtension.cs:19 Pending.CheckpointId
+  Field     VoxelTycoonMP/World/WorldExtension.cs:21 Pending.BaseWorldSeq
+  Field     VoxelTycoonMP/World/WorldExtension.cs:31 Pending.ResearchJson
+  Field     VoxelTycoonMP/World/WorldExtension.cs:33 Pending.ResearchProgressJson
+  Field     VoxelTycoonMP/World/WorldExtension.cs:35 Pending.ResearchBaseJson
+  Field     VoxelTycoonMP/World/WorldExtension.cs:37 Pending.RegionsJson
+  Field     VoxelTycoonMP/World/WorldExtension.cs:39 Pending.DepositSlotsJson
+  Field     VoxelTycoonMP/World/WorldExtension.cs:41 Pending.ContractsJson
+  Method    VoxelTycoonMP/World/WorldZones.cs:59 WorldZones.Mix
+
+## Отражение в код игры по строковому имени — 170
+  VoxelTycoonMP.Net/Company/CompanyRegistry.cs:242 VoxelTycoon.Company.SetMoney
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:16 VoxelTycoon.Tools.Builder.BuilderTool.Ghost
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:98 VoxelTycoon.Tools.Builder.BuilderTool.GetPrice
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:99 VoxelTycoon.Tools.Builder.BuilderTool._removePrice
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:100 VoxelTycoon.Tools.Builder.BuilderTool._flattenPrice
+  VoxelTycoonMP.Patches/Build/BuilderTool_OnUpdate_Patch.cs:14 VoxelTycoon.Tools.Builder.BuilderTool.Ghost
+  VoxelTycoonMP.Patches/Build/BuilderTool_RemoveObstacles_Patch.cs:13 VoxelTycoon.Tools.Builder.BuilderTool._obstacles
+  VoxelTycoonMP.Patches/Build/BuilderTool_ValidateGhost_Deposit_Patch.cs:20 VoxelTycoon.Tools.Builder.BuilderTool.Ghost
+  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:17 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Conveyors.Conveyor, VoxelTycoon.Tracks.Conveyors.ConveyorBridge, VoxelTycoon.Tracks.Conveyors.ConveyorTunnel, VoxelTycoon.Tools.Direction4>.TracksToBuild
+  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:20 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Conveyors.Conveyor, VoxelTycoon.Tracks.Conveyors.ConveyorBridge, VoxelTycoon.Tracks.Conveyors.ConveyorTunnel, VoxelTycoon.Tools.Direction4>.TracksToRemove
+  VoxelTycoonMP.Patches/Build/ConveyorFlipperTool_FlipAll_Patch.cs:22 (тип вычисляется)._paths
+  VoxelTycoonMP.Patches/Build/ConveyorFlipperTool_FlipAll_Patch.cs:29 (тип вычисляется).Track
+  VoxelTycoonMP.Patches/Build/ConveyorFlipperTool_FlipAll_Patch.cs:80 (тип вычисляется)._paths
+  VoxelTycoonMP.Patches/Build/ConveyorFlipperTool_FlipAll_Patch.cs:84 (тип вычисляется).Track
+  VoxelTycoonMP.Patches/Build/ObjectRemoverTool_OnUpdate_Patch.cs:19 VoxelTycoon.Tools.Remover.ObjectRemoverTool._handler
+  VoxelTycoonMP.Patches/Build/ObjectRemoverTool_OnUpdate_Patch.cs:20 VoxelTycoon.Tools.Remover.ObjectRemoverTool._targets
+  VoxelTycoonMP.Patches/Build/ObjectRemoverTool_OnUpdate_Patch.cs:21 VoxelTycoon.Tools.Remover.ObjectRemoverTool._state
+  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:17 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Pipes.Pipe, VoxelTycoon.Tracks.Pipes.PipeBridge, VoxelTycoon.Tracks.Pipes.PipeTunnel, VoxelTycoon.Tools.Direction4>.TracksToBuild
+  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:20 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Pipes.Pipe, VoxelTycoon.Tracks.Pipes.PipeBridge, VoxelTycoon.Tracks.Pipes.PipeTunnel, VoxelTycoon.Tools.Direction4>.TracksToRemove
+  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:17 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Rails.Rail, VoxelTycoon.Tracks.Rails.RailBridge, VoxelTycoon.Tracks.Rails.RailTunnel, VoxelTycoon.Tools.Direction8>.TracksToBuild
+  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:20 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Rails.Rail, VoxelTycoon.Tracks.Rails.RailBridge, VoxelTycoon.Tracks.Rails.RailTunnel, VoxelTycoon.Tools.Direction8>.TracksToRemove
+  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:17 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Roads.Road, VoxelTycoon.Tracks.Roads.RoadBridge, VoxelTycoon.Tracks.Roads.RoadTunnel, VoxelTycoon.Tools.Direction4>.TracksToBuild
+  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:20 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Roads.Road, VoxelTycoon.Tracks.Roads.RoadBridge, VoxelTycoon.Tracks.Roads.RoadTunnel, VoxelTycoon.Tools.Direction4>.TracksToRemove
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:345 (тип вычисляется).BridgesToBuild
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:346 (тип вычисляется).TunnelsToBuild
+  VoxelTycoonMP.Patches/Build/TrackBuilderTool_Validate_Deposit_Patches.cs:66 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Rails.Rail, VoxelTycoon.Tracks.Rails.RailBridge, VoxelTycoon.Tracks.Rails.RailTunnel, VoxelTycoon.Tools.Direction8>.TracksToBuild
+  VoxelTycoonMP.Patches/Build/TrackBuilderTool_Validate_Deposit_Patches.cs:83 VoxelTycoon.Tools.TrackBuilder.TrackBuilderTool<VoxelTycoon.Tracks.Roads.Road, VoxelTycoon.Tracks.Roads.RoadBridge, VoxelTycoon.Tracks.Roads.RoadTunnel, VoxelTycoon.Tools.Direction4>.TracksToBuild
+  VoxelTycoonMP.Patches/Economy/Devices/Device_Update_Patch.cs:46 VoxelTycoon.Buildings.Device._elapsedTime
+  VoxelTycoonMP.Patches/Economy/Mines/Mine_Update_Patch.cs:47 VoxelTycoon.Buildings.Mine._elapsedTime
+  VoxelTycoonMP.Patches/Economy/Mines/Mine_Update_Patch.cs:77 VoxelTycoon.Buildings.Mine.Initialize
+  VoxelTycoonMP.Patches/Economy/Regions/RegionDetails_Unlock_Patch.cs:24 (тип вычисляется)._region
+  VoxelTycoonMP.Patches/Economy/Time/TimeSyncState.cs:20 VoxelTycoon.TimeManager._offset
+  VoxelTycoonMP.Patches/Economy/Time/TimeSyncState.cs:108 (тип вычисляется)._timeScale
+  VoxelTycoonMP.Patches/Storage/ConveyorConnector_GetConnectedNodes_Patch.cs:12 VoxelTycoon.Tracks.Conveyors.ConveyorConnector.SpawnConnection
+  VoxelTycoonMP.Patches/Storage/ConveyorConnector_GetConnectedNodes_Patch.cs:14 VoxelTycoon.Tracks.Conveyors.ConveyorConnector.StorageBuilding
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_RegisterNode_Patch.cs:13 VoxelTycoon.StorageNetworkManager._nodes
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_RegisterStorage_Patch.cs:13 VoxelTycoon.StorageNetworkManager._storages
+  VoxelTycoonMP.Patches/Vehicles/RouteView_Unlink_Patch.cs:26 (тип вычисляется)._vehicle
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_OnUpdate_Patch.cs:17 VoxelTycoon.Tracks.VehicleUnit.OnUpdate
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_OnUpdate_Patch.cs:20 VoxelTycoon.Tracks.Vehicle.UpdateWarningIndicator
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_OnUpdate_Patch.cs:23 VoxelTycoon.Tracks.Vehicle.PushNotifications
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_OnUpdate_Patch.cs:26 VoxelTycoon.Tracks.Vehicle.RunningTime
+  VoxelTycoonMP.Patches/Windows/Cities/CityWindowOverviewTabGrowthCard_Fund_Patch.cs:65 VoxelTycoon.Game.UI.CityWindowOverviewTabCard.<City>k__BackingField
+  VoxelTycoonMP.Patches/Windows/Common/ForeignReadOnly.cs:67 VoxelTycoon.UI.Windows.RichWindow.TitleElement
+  VoxelTycoonMP.Patches/Windows/Common/InGameMenuPopup_AddItems_Patch.cs:16 VoxelTycoon.Game.UI.InGameMenuPopup.AddItem
+  VoxelTycoonMP.Patches/Windows/Common/InGameMenuPopup_AddItems_Patch.cs:18 VoxelTycoon.Game.UI.InGameMenuPopup._itemsContainer
+  VoxelTycoonMP.Patches/Windows/Common/StatsWindowRequestHooks.cs:30 (тип вычисляется).City
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:23 VoxelTycoon.MainMenu.UI.MainMenuFrame.AddMenuItem
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:29 VoxelTycoon.MainMenu.UI.MainMenuFrame.AddMenuItem
+  VoxelTycoonMP.Patches/Windows/Menu/SettingsWindow_InitializeFrame_Patch.cs:14 VoxelTycoon.Game.UI.SettingsWindow.AddPage
+  VoxelTycoonMP.Patches/Windows/Mines/MineWindowOverviewTab_Guard.cs:23 VoxelTycoon.Game.UI.MineWindowOverviewTab._mine
+  VoxelTycoonMP.Patches/Windows/Research/LabelIndicator_OnClick_Deposit_Patch.cs:23 VoxelTycoon.Deposits.DepositIndicator._deposit
+  VoxelTycoonMP.Patches/Windows/Storage/StoreWindowOverviewTabFooter_DoAction_Patch.cs:22 VoxelTycoon.Game.UI.StoreWindowOverviewTabFooter._demand
+  VoxelTycoonMP.Patches/Windows/Vehicle/BuyVehicleWindow_DoPrimaryAction_Patch.cs:25 VoxelTycoon.Game.UI.VehicleEditorWindow.Depot
+  VoxelTycoonMP.Patches/Windows/Vehicle/BuyVehicleWindow_DoPrimaryAction_Patch.cs:29 (тип вычисляется).Depot
+  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindow_CopyVehicle_Patch.cs:16 VoxelTycoon.Game.UI.DepotWindow.Location
+  VoxelTycoonMP.Patches/Windows/Vehicle/EditVehicleWindow_DoPrimaryAction_Patch.cs:15 VoxelTycoon.Game.UI.EditVehicleWindow._vehicleToEdit
+  VoxelTycoonMP.Patches/Windows/Vehicle/FleetWindowPage_OwnFilter_Patch.cs:17 VoxelTycoon.Game.UI.FleetWindowContent.FleetWindowPage._vehicles
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Input.cs:169 VoxelTycoon.InputManager._inputHandlers
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:524 VoxelTycoon.Game.GameController._saveInProgress
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:274 VoxelTycoon.UI.UIManager._frames
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:357 VoxelTycoon.UI.IndicatorManager._root
+  VoxelTycoonMP.Ui/Map/MapRenderer.cs:248 (тип вычисляется).Current
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:146 VoxelTycoon.WorldManager._heights
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:148 VoxelTycoon.WorldManager._voxels
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:150 VoxelTycoon.WorldManager._buildings
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:153 VoxelTycoon.WorldManager._generator
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:156 VoxelTycoon.CoverManager._patches
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:675 (тип вычисляется).Color
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:676 (тип вычисляется).Y
+  VoxelTycoonMP.Ui/Overlays/BadgeCommon.cs:33 (тип вычисляется).HeaderContainer
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:169 VoxelTycoon.Tools.Builder.BuilderTool.CanBuild
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:297 VoxelTycoon.Buildings.Building.DisplayName
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:647 (тип вычисляется).BridgesToBuild
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:677 (тип вычисляется).Type
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:685 (тип вычисляется).Height
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:773 (тип вычисляется).TracksToBuild
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:847 VoxelTycoon.Tools.Builder.BuilderTool.GetPrice
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:33 VoxelTycoon.UI.Windows.TabbedRichWindow.Tabs
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:454 VoxelTycoon.Tracks.TrackUnit.Path
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:518 VoxelTycoon.Company.LoanCount
+  VoxelTycoonMP/Economy/MoneySync.cs:41 VoxelTycoon.Company.SetMoney
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:20 VoxelTycoon.Buildings.Device._state
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:22 VoxelTycoon.Buildings.Device._updateState
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:27 VoxelTycoon.Tracks.VehicleUnit.WearTime
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:64 VoxelTycoon.Researches.Lab._isEnabled
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:517 VoxelTycoon.ItemStorage._cargoes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:529 VoxelTycoon.ItemStorage._cargoes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:546 VoxelTycoon.ItemStorage._cargoes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:949 VoxelTycoon.Buildings.Device.OnUpdateStateChanged
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:1015 (тип вычисляется).SetItemsCount
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:16 VoxelTycoon.Buildings.Device._animation
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:19 VoxelTycoon.Buildings.Device._smokes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:86 (тип вычисляется).AssetId
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:211 (тип вычисляется)._animationState
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:680 VoxelTycoon.Buildings.Mine._elapsedTime
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:687 VoxelTycoon.Researches.Lab._elapsedTime
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:39 VoxelTycoon.ItemStorage._cargoes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:74 VoxelTycoon.ItemStorage._cargoes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:200 VoxelTycoon.Buildings.Mine._elapsedTime
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:203 VoxelTycoon.Researches.Lab._elapsedTime
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:322 (тип вычисляется).Count
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:367 VoxelTycoon.Buildings.Device._inputConnectionIndexes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:370 VoxelTycoon.Buildings.Device._outputConnectionIndexes
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.cs:15 VoxelTycoon.Buildings.Device._elapsedTime
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.cs:20 VoxelTycoon.Buildings.Device._inputBuffers
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.cs:23 VoxelTycoon.Buildings.Device._outputBuffers
+  VoxelTycoonMP/Economy/ResearchSync.cs:221 VoxelTycoon.Researches.ResearchManager.Changed
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Economy.cs:277 VoxelTycoon.Company.LoanCount
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:924 VoxelTycoon.StorageNetworkManager._idToNode
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:857 (тип вычисляется).Clear
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:858 (тип вычисляется).Add
+  VoxelTycoonMP/Mods/ModStateSync.cs:28 VoxelTycoon.Modding.Mod.Write
+  VoxelTycoonMP/Mods/ModStateSync.cs:31 VoxelTycoon.Modding.Mod.Read
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:36 VoxelTycoon.Tracks.Tasks.VehicleRoute.<Id>k__BackingField
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:39 VoxelTycoon.Tracks.Tasks.VehicleRoute.<Color>k__BackingField
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:46 VoxelTycoon.Tracks.Tasks.VehicleRouteManager.RaiseRouteChangedEvent
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:15 VoxelTycoon.Tracks.Tasks.VehicleTask.Cancel
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:191 (тип вычисляется)._currentDay
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:192 (тип вычисляется)._currentIndex
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:348 (тип вычисляется).<Lifetime>k__BackingField
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:50 VoxelTycoon.Tracks.VehicleSchedule.CurrentTask
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:53 VoxelTycoon.Tracks.VehicleSchedule.OverrideTask
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:56 VoxelTycoon.Tracks.VehicleSchedule.TraverseOrderInversed
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:59 VoxelTycoon.Tracks.Tasks.VehicleStationTask.CurrentSubTask
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:62 VoxelTycoon.Tracks.Tasks.TransferTask.State
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:65 VoxelTycoon.Tracks.Tasks.RefitTask._action
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:68 VoxelTycoon.Tracks.Tasks.WaitTask._action
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:71 VoxelTycoon.Tracks.Tasks.VehicleTaskDelayedAction._endTime
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:74 VoxelTycoon.Tracks.Tasks.UnitsTask._warning
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:17 VoxelTycoon.Tracks.Vehicle._velocity
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:19 VoxelTycoon.Tracks.Vehicle._rawVelocity
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:219 VoxelTycoon.Tracks.Vehicle.Driver
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:236 VoxelTycoon.Tracks.Vehicle.BuyTime
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:595 VoxelTycoon.Tracks.Vehicle.Depot
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:15 VoxelTycoon.Tracks.VehicleManager.RaiseBoughtEvent
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:18 VoxelTycoon.Tracks.VehicleManager.RaiseEditedEvent
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:58 VoxelTycoon.Tracks.TrackUnitManager._trackUnits
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:61 VoxelTycoon.Tracks.TrackUnitManager._lastId
+  VoxelTycoonMP/World/BuildCapture.cs:211 (тип вычисляется)._pooledTracks
+  VoxelTycoonMP/World/BuildCapture.cs:212 VoxelTycoon.LazyManager<>.Current
+  VoxelTycoonMP/World/BuildCapture.cs:213 System.Collections.Generic.ICollection<>.Contains
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:18 VoxelTycoon.Tools.Builder.BuilderTool.RoadHandler
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:21 VoxelTycoon.Tools.Builder.BuilderTool.RailHandler
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:24 VoxelTycoon.Tracks.VehicleStation.SetLocation
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:27 VoxelTycoon.Tracks.VehicleDepot.SetLocation
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:30 VoxelTycoon.Tools.Builder.VehicleStationBuilderTool.GetRecipes
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:33 VoxelTycoon.Tools.Builder.VehicleStationBuilderTool.GetTrack
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:36 VoxelTycoon.Tools.Builder.VehicleDepotBuilderTool.GetRecipes
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:39 VoxelTycoon.Tools.Builder.VehicleDepotBuilderTool.GetTrack
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:42 VoxelTycoon.Buildings.Building.City
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:44 VoxelTycoon.Tracks.VehicleStation.Platforms
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:35 VoxelTycoon.Tracks.Conveyors.ConveyorCargoManager.FirstMaster
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:38 VoxelTycoon.Tracks.Conveyors.ConveyorCargo.NextMaster
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:40 VoxelTycoon.Tracks.Conveyors.ConveyorCargo.NextSlave
+  VoxelTycoonMP/World/SignalSync.cs:232 VoxelTycoon.Tracks.Rails.RailSignal._state
+  VoxelTycoonMP/World/SignalSync.cs:233 VoxelTycoon.Tracks.Rails.RailSignal.MeshFilter
+  VoxelTycoonMP/World/SignalSync.cs:234 VoxelTycoon.Tracks.Rails.RailSignal.MeshCollider
+  VoxelTycoonMP/World/SignalSync.cs:235 VoxelTycoon.Tracks.Rails.RailSignal._directionMeshRenderer
+  VoxelTycoonMP/World/SignalSync.cs:239 VoxelTycoon.Tracks.Rails.RailSignal.GetMesh
+  VoxelTycoonMP/World/SignalSync.cs:241 VoxelTycoon.Tracks.Rails.RailSignal.GetDirectionMaterial
+  VoxelTycoonMP/World/TerrainTrim.cs:268 (тип вычисляется)._heights
+  VoxelTycoonMP/World/TerrainTrim.cs:269 (тип вычисляется)._voxels
+  VoxelTycoonMP/World/TerrainTrim.cs:270 (тип вычисляется)._chunks
+  VoxelTycoonMP/World/TerrainTrim.cs:271 (тип вычисляется)._generator
+  VoxelTycoonMP/World/TerrainTrim.cs:273 VoxelTycoon.CoverManager._patches
+  VoxelTycoonMP/World/TerrainTrim.cs:274 VoxelTycoon.CoverManager._dirty
+  VoxelTycoonMP/World/TerrainTrim.cs:275 VoxelTycoon.CoverManager._static
+  VoxelTycoonMP/World/TerrainTrim.cs:276 VoxelTycoon.CoverManager.Patch
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:372 VoxelTycoon.StorageNetworkManager._idToNode
+
+## catch: только в отладочный лог — 926
+  VoxelTycoonMP.Net/Company/CompanyRegistry.cs:371
+  VoxelTycoonMP.Net/Company/CompanyRegistry.cs:388
+  VoxelTycoonMP.Net/Company/CompanyResearch.cs:56
+  VoxelTycoonMP.Net/Company/CompanyResearch.cs:128
+  VoxelTycoonMP.Net/Company/CompanyResearch.cs:134
+  VoxelTycoonMP.Net/Logging/MpLog.cs:174
+  VoxelTycoonMP.Net/Logging/MpLog.cs:403
+  VoxelTycoonMP.Net/Logging/ReleaseExpiry.cs:39
+  VoxelTycoonMP.Net/Logging/ReleaseWatermark.cs:37
+  VoxelTycoonMP.Net/NetSession/NetSession.Bulk.cs:42
+  VoxelTycoonMP.Net/NetSession/NetSession.Bulk.cs:75
+  VoxelTycoonMP.Net/NetSession/NetSession.Bulk.cs:99
+  VoxelTycoonMP.Net/NetSession/NetSession.Cursor.cs:25
+  VoxelTycoonMP.Net/NetSession/NetSession.Cursor.cs:55
+  VoxelTycoonMP.Net/NetSession/NetSession.Liveness.cs:33
+  VoxelTycoonMP.Net/NetSession/NetSession.Liveness.cs:67
+  VoxelTycoonMP.Net/NetSession/NetSession.Liveness.cs:90
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:315
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:412
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:467
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:1075
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:1108
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:29
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:67
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:162
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:226
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:242
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:259
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:384
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:404
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:422
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:444
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:510
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:520
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:659
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:670
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:694
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:707
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:725
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:741
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:785
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:793
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:801
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:809
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:819
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:912
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:943
+  VoxelTycoonMP.Net/NetSession/NetSession.Receive.cs:38
+  VoxelTycoonMP.Net/NetSession/NetSession.Receive.cs:51
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:40
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:85
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:213
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:221
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:265
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:318
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:337
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:380
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:405
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:432
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:456
+  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:507
+  VoxelTycoonMP.Net/Protocol/MpJson.cs:84
+  VoxelTycoonMP.Net/Protocol/MpJson.cs:111
+  VoxelTycoonMP.Net/Protocol/NetTrace.cs:145
+  VoxelTycoonMP.Net/SaveSync/NetCopyMarker.cs:51
+  VoxelTycoonMP.Net/SaveSync/NetCopyMarker.cs:113
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Offer.cs:41
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Offer.cs:112
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:36
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:135
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:167
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:220
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:118
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:488
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:558
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:153
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:494
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:507
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:609
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:627
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:656
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:716
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:763
+  VoxelTycoonMP.Net/SaveSync/TransferCopies.cs:162
+  VoxelTycoonMP.Net/Session/HostPeerRegistry.cs:225
+  VoxelTycoonMP.Net/Session/HostPeerRegistry.cs:253
+  VoxelTycoonMP.Net/Session/MpMeta.cs:379
+  VoxelTycoonMP.Net/Session/MpMeta.cs:408
+  VoxelTycoonMP.Net/Session/MpMeta.cs:461
+  VoxelTycoonMP.Net/Session/MpMeta.cs:478
+  VoxelTycoonMP.Net/Session/MpMeta.cs:544
+  VoxelTycoonMP.Net/Session/PlayerRegistry.cs:19
+  VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:121
+  VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:141
+  VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:195
+  VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:222
+  VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:243
+  VoxelTycoonMP.Net/Transport/SteamPeerConnection.cs:43
+  VoxelTycoonMP.Net/Transport/SteamPeerConnection.cs:106
+  VoxelTycoonMP.Net/Transport/SteamPeerConnection.cs:123
+  VoxelTycoonMP.Net/Transport/SteamPeerConnection.cs:140
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:86
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:119
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:149
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:160
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:167
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:188
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:292
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:305
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:317
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:341
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:366
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:377
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:383
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:401
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:431
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:457
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:559
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:593
+  VoxelTycoonMP.Net/Transport/SteamSnsTransport.cs:654
+  VoxelTycoonMP.Net/Transport/TcpPeerConnection.cs:148
+  VoxelTycoonMP.Net/Transport/TcpPeerConnection.cs:199
+  VoxelTycoonMP.Net/Transport/TcpPeerConnection.cs:261
+  VoxelTycoonMP.Net/Transport/TcpPeerConnection.cs:272
+  VoxelTycoonMP.Net/Wire/CargoBatchBinary.cs:169
+  VoxelTycoonMP.Net/Wire/FrameCompression.cs:126
+  VoxelTycoonMP.Net/Wire/PositionBinary.cs:211
+  VoxelTycoonMP.Net/Wire/PositionBinary.cs:283
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:57
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:87
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:104
+  VoxelTycoonMP.Patches/Build/BuilderTool_BuildGhost_Patch.cs:144
+  VoxelTycoonMP.Patches/Build/BuilderTool_OnUpdate_Patch.cs:24
+  VoxelTycoonMP.Patches/Build/BuilderTool_OnUpdate_Patch.cs:79
+  VoxelTycoonMP.Patches/Build/BuilderTool_OnUpdate_Patch.cs:94
+  VoxelTycoonMP.Patches/Build/BuilderTool_OnUpdate_Patch.cs:124
+  VoxelTycoonMP.Patches/Build/BuilderTool_ValidateGhost_Deposit_Patch.cs:39
+  VoxelTycoonMP.Patches/Build/ObjectRemoverTool_OnUpdate_Patch.cs:55
+  VoxelTycoonMP.Patches/Build/RailSignal_InvalidateState_Patch.cs:18
+  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:144
+  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:187
+  VoxelTycoonMP.Patches/Build/TNT_Explode_Patch.cs:91
+  VoxelTycoonMP.Patches/Build/TNT_Explode_Patch.cs:122
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:73
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:531
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:555
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:578
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:599
+  VoxelTycoonMP.Patches/Build/TrackBuilderTool_Validate_Deposit_Patches.cs:54
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:53
+  VoxelTycoonMP.Patches/Economy/Cities/CityFundIntentSender.cs:36
+  VoxelTycoonMP.Patches/Economy/Cities/CityFundIntentSender.cs:68
+  VoxelTycoonMP.Patches/Economy/Devices/Device_Update_Patch.cs:65
+  VoxelTycoonMP.Patches/Economy/Devices/ProductionControlIntent.cs:65
+  VoxelTycoonMP.Patches/Economy/Devices/ProductionControlIntent.cs:165
+  VoxelTycoonMP.Patches/Economy/Mines/Mine_SetIsEnabled_Patch.cs:41
+  VoxelTycoonMP.Patches/Economy/Mines/Mine_Update_Patch.cs:63
+  VoxelTycoonMP.Patches/Economy/Mines/Mine_Update_Patch.cs:86
+  VoxelTycoonMP.Patches/Economy/Regions/RegionLicensePolicy.cs:44
+  VoxelTycoonMP.Patches/Economy/Research/Lab_InvalidateState_Patch.cs:23
+  VoxelTycoonMP.Patches/Economy/Research/Lab_InvalidateState_Patch.cs:38
+  VoxelTycoonMP.Patches/Economy/Research/ResearchCompanyHelper.cs:51
+  VoxelTycoonMP.Patches/Economy/Research/ResearchEventHelper.cs:40
+  VoxelTycoonMP.Patches/Economy/Research/ResearchHelper_IsUnlocked_Patch.cs:34
+  VoxelTycoonMP.Patches/Economy/Research/ResearchManager_CompleteDay_Patch.cs:56
+  VoxelTycoonMP.Patches/Economy/Research/ResearchManager_Complete_Patch.cs:33
+  VoxelTycoonMP.Patches/Economy/Research/ResearchManager_GetCompletedDays_Patch.cs:31
+  VoxelTycoonMP.Patches/Economy/Research/ResearchManager_GetProgress_Patch.cs:29
+  VoxelTycoonMP.Patches/Economy/Research/ResearchManager_GetRemainingDays_Patch.cs:29
+  VoxelTycoonMP.Patches/Economy/Research/ResearchManager_IsCompleted_Separate_Patch.cs:33
+  VoxelTycoonMP.Patches/Economy/Research/Research_GetLockedParentResearches_Patch.cs:34
+  VoxelTycoonMP.Patches/Economy/Time/TimeSyncState.cs:114
+  VoxelTycoonMP.Patches/Save/SaveManager_Autosave_Patch.cs:54
+  VoxelTycoonMP.Patches/Save/SaveManager_Autosave_Patch.cs:69
+  VoxelTycoonMP.Patches/Save/SaveManager_Save_Patch.cs:81
+  VoxelTycoonMP.Patches/Save/SaveManager_Save_Patch.cs:102
+  VoxelTycoonMP.Patches/Save/SaveManager_StartNewGame_Patch.cs:55
+  VoxelTycoonMP.Patches/Save/SaveManager_StartNewGame_Patch.cs:63
+  VoxelTycoonMP.Patches/Storage/ConveyorCargoManager_Read_Patch.cs:38
+  VoxelTycoonMP.Patches/Storage/ConveyorConnector_GetConnectedNodes_Patch.cs:36
+  VoxelTycoonMP.Patches/Storage/ConveyorConnector_GetConnectedNodes_Patch.cs:42
+  VoxelTycoonMP.Patches/Storage/ItemStorage_TryAcceptTransaction_Contract_Patch.cs:76
+  VoxelTycoonMP.Patches/Storage/StorageHelper_Set_Patch.cs:138
+  VoxelTycoonMP.Patches/Storage/StorageHelper_Set_Patch.cs:193
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_RegisterNode_Patch.cs:33
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_RegisterNode_Patch.cs:55
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_RegisterStorage_Patch.cs:32
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_SetIsEnabled_Patch.cs:76
+  VoxelTycoonMP.Patches/Storage/StorageNetworkManager_SetIsEnabled_Patch.cs:97
+  VoxelTycoonMP.Patches/Storage/Store_TryAcceptTransaction_Patch.cs:25
+  VoxelTycoonMP.Patches/Storage/VirtualCargoStorage_TryAcceptTransaction_Patch.cs:27
+  VoxelTycoonMP.Patches/Vehicles/ScheduleEditDetector.cs:45
+  VoxelTycoonMP.Patches/Vehicles/TransferTask_State_Setter_Patch.cs:19
+  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementManager_GetReplacePrice_Patch.cs:27
+  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementManager_IsPendingReplace_Patch.cs:33
+  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementManager_SetMoneyThreshold_Patch.cs:34
+  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementManager_SetMoneyThreshold_Patch.cs:66
+  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementRecipe_Replace_Patch.cs:19
+  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementRecipe_Replace_Patch.cs:33
+  VoxelTycoonMP.Patches/Vehicles/VehicleRoute_SetName_Patch.cs:62
+  VoxelTycoonMP.Patches/Vehicles/VehicleSchedule_CurrentTask_Setter_Patch.cs:19
+  VoxelTycoonMP.Patches/Vehicles/VehicleStationTask_CurrentSubTask_Setter_Patch.cs:19
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:46
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:63
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:88
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:114
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_OnUpdate_Patch.cs:68
+  VoxelTycoonMP.Patches/Windows/Buildings/AuthorBadge_Patch.cs:181
+  VoxelTycoonMP.Patches/Windows/Buildings/BuildingWindows_OwnerBadge_Patch.cs:102
+  VoxelTycoonMP.Patches/Windows/Buildings/BuildingWindows_OwnerBadge_Patch.cs:128
+  VoxelTycoonMP.Patches/Windows/Cities/CityWindowOverviewTabGrowthCard_Fund_Patch.cs:54
+  VoxelTycoonMP.Patches/Windows/Cities/CityWindowOverviewTabGrowthCard_Fund_Patch.cs:68
+  VoxelTycoonMP.Patches/Windows/Common/CompanyWindow_UpgradeHeadquarters_Patch.cs:37
+  VoxelTycoonMP.Patches/Windows/Common/ForeignReadOnly.cs:55
+  VoxelTycoonMP.Patches/Windows/Common/ForeignReadOnly.cs:91
+  VoxelTycoonMP.Patches/Windows/Common/ForeignReadOnly.cs:103
+  VoxelTycoonMP.Patches/Windows/Common/InGameMenuPopup_AddItems_Patch.cs:43
+  VoxelTycoonMP.Patches/Windows/Common/StatsWindowRequestHooks.cs:18
+  VoxelTycoonMP.Patches/Windows/Common/StatsWindowRequestHooks.cs:33
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_Update_Patch.cs:62
+  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_Update_Patch.cs:98
+  VoxelTycoonMP.Patches/Windows/Menu/SettingsWindow_OnUpdate_Patch.cs:39
+  VoxelTycoonMP.Patches/Windows/Menu/UIManager_SetTool_Patch.cs:47
+  VoxelTycoonMP.Patches/Windows/Menu/UIManager_SetTool_Patch.cs:76
+  VoxelTycoonMP.Patches/Windows/Menu/UIManager_SetTool_Patch.cs:119
+  VoxelTycoonMP.Patches/Windows/Mines/MineWindowOverviewTab_Guard.cs:30
+  VoxelTycoonMP.Patches/Windows/Mines/MineWindow_ReadOnly_Patch.cs:26
+  VoxelTycoonMP.Patches/Windows/Research/LabWindow_ReadOnly_Patch.cs:26
+  VoxelTycoonMP.Patches/Windows/Research/LabelIndicator_OnClick_Deposit_Patch.cs:29
+  VoxelTycoonMP.Patches/Windows/Storage/StoreWindowOverviewTabFooter_DoAction_Patch.cs:39
+  VoxelTycoonMP.Patches/Windows/Storage/WarehouseWindow_ReadOnly_Patch.cs:26
+  VoxelTycoonMP.Patches/Windows/Vehicle/BuyVehicleWindow_DoPrimaryAction_Patch.cs:37
+  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindowContent_ReadOnly_Patch.cs:32
+  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindow_OwnerBadge_Patch.cs:35
+  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindow_OwnerBadge_Patch.cs:69
+  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindow_ReadOnly_Patch.cs:24
+  VoxelTycoonMP.Patches/Windows/Vehicle/FleetWindowPage_OwnFilter_Patch.cs:38
+  VoxelTycoonMP.Patches/Windows/Vehicle/StationWindow_OwnerBadge_Patch.cs:32
+  VoxelTycoonMP.Patches/Windows/Vehicle/StationWindow_OwnerBadge_Patch.cs:66
+  VoxelTycoonMP.Patches/Windows/Vehicle/StationWindow_ReadOnly_Patch.cs:23
+  VoxelTycoonMP.Patches/Windows/Vehicle/VehicleWindow_Initialize_Patch.cs:29
+  VoxelTycoonMP.Patches/Windows/Vehicle/VehicleWindow_Initialize_Patch.cs:46
+  VoxelTycoonMP.Patches/Windows/Vehicle/VehicleWindow_Initialize_Patch.cs:54
+  VoxelTycoonMP.Patches/Windows/Vehicle/VehicleWindow_OwnerBadge_Patch.cs:36
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:32
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:135
+  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:321
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:236
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:314
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:415
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:472
+  VoxelTycoonMP.Ui/Common/MpStrings.cs:1353
+  VoxelTycoonMP.Ui/Common/MpStrings.cs:1386
+  VoxelTycoonMP.Ui/Common/MpStrings.cs:1402
+  VoxelTycoonMP.Ui/Common/MpStrings.cs:1439
+  VoxelTycoonMP.Ui/Common/MpStrings.cs:1460
+  VoxelTycoonMP.Ui/Common/MpUi.cs:55
+  VoxelTycoonMP.Ui/Common/MpUi.cs:117
+  VoxelTycoonMP.Ui/Common/MpUi.cs:220
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.CityBadges.cs:25
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.DepositBadges.cs:61
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.DepositBadges.cs:157
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.MarkerSprites.cs:153
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Markers.cs:44
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Markers.cs:115
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Markers.cs:216
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Markers.cs:262
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Markers.cs:494
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.PlayerMarkers.cs:95
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.PlayerMarkers.cs:219
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.PlayerMarkers.cs:285
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:154
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:426
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:524
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:86
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:130
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:186
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:235
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:220
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:367
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:390
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:497
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:505
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:528
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Tooltip.cs:99
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:62
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:147
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:216
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:256
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:334
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs:400
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.View.cs:91
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.View.cs:150
+  VoxelTycoonMP.Ui/Map/MapRenderer.cs:266
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:405
+  VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:109
+  VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:134
+  VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:156
+  VoxelTycoonMP.Ui/Overlays/AuthorBadgePresenter.cs:63
+  VoxelTycoonMP.Ui/Overlays/AuthorBadgePresenter.cs:127
+  VoxelTycoonMP.Ui/Overlays/AuthorBadgePresenter.cs:162
+  VoxelTycoonMP.Ui/Overlays/AuthorBadgePresenter.cs:219
+  VoxelTycoonMP.Ui/Overlays/AuthorBadgePresenter.cs:241
+  VoxelTycoonMP.Ui/Overlays/AuthorBadgePresenter.cs:266
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:102
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:176
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:203
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:217
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:261
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:307
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:628
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:679
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:687
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:707
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:720
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:754
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:814
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:836
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:857
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Remote.cs:74
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Remote.cs:100
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Remote.cs:228
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.LiveTracks.cs:143
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.LiveTracks.cs:185
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Model.cs:102
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:110
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:129
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:174
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:234
+  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:282
+  VoxelTycoonMP.Ui/Overlays/ContractBadges.cs:85
+  VoxelTycoonMP.Ui/Overlays/ContractBadges.cs:152
+  VoxelTycoonMP.Ui/Overlays/ContractBadges.cs:170
+  VoxelTycoonMP.Ui/Overlays/ContractBadges.cs:184
+  VoxelTycoonMP.Ui/Overlays/OwnerBadgePresenter.cs:47
+  VoxelTycoonMP.Ui/Overlays/OwnerBadgePresenter.cs:127
+  VoxelTycoonMP.Ui/Overlays/OwnerBadgePresenter.cs:166
+  VoxelTycoonMP.Ui/Overlays/OwnerBadgePresenter.cs:244
+  VoxelTycoonMP.Ui/Overlays/OwnerBadgePresenter.cs:278
+  VoxelTycoonMP.Ui/Overlays/OwnershipRow.cs:107
+  VoxelTycoonMP.Ui/Overlays/PresenceMarkers.cs:71
+  VoxelTycoonMP.Ui/Overlays/ReconnectOverlay.cs:67
+  VoxelTycoonMP.Ui/Overlays/ReconnectOverlay.cs:84
+  VoxelTycoonMP.Ui/Overlays/RemoteCursorOverlay.cs:252
+  VoxelTycoonMP.Ui/Overlays/RemoteCursorOverlay.cs:382
+  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:70
+  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:162
+  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:198
+  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:253
+  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:265
+  VoxelTycoonMP.Ui/Social/ChatLog.cs:100
+  VoxelTycoonMP.Ui/Social/CursorSync.cs:251
+  VoxelTycoonMP.Ui/Social/PingSync.cs:120
+  VoxelTycoonMP.Ui/Social/PingSync.cs:174
+  VoxelTycoonMP.Ui/Windows/ChatWindow.cs:41
+  VoxelTycoonMP.Ui/Windows/ChatWindow.cs:85
+  VoxelTycoonMP.Ui/Windows/ChatWindow.cs:159
+  VoxelTycoonMP.Ui/Windows/DepositWindow.cs:156
+  VoxelTycoonMP.Ui/Windows/JoinFlowWindow.cs:260
+  VoxelTycoonMP.Ui/Windows/JoinFlowWindow.cs:320
+  VoxelTycoonMP.Ui/Windows/JoinFlowWindow.cs:328
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:92
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:119
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:206
+  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:218
+  VoxelTycoonMP.Ui/Windows/MpSettingsWindow.cs:503
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:107
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:155
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:209
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:232
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:269
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:302
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:370
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:408
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:484
+  VoxelTycoonMP.Ui/Windows/NetworkHomeWindow.cs:501
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Chronicle.cs:260
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Company.cs:39
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Company.cs:152
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Contracts.cs:30
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:136
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:233
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:253
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:285
+  VoxelTycoonMP/Contracts/ContractRegistry.cs:512
+  VoxelTycoonMP/Contracts/ContractSync.cs:71
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:85
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:100
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:130
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:222
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:263
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:284
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:324
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:334
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:352
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:369
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:385
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:445
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:475
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:524
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:569
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:636
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:663
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:755
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:798
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:881
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:907
+  VoxelTycoonMP/Core/Pipeline/CommandPipeline.cs:77
+  VoxelTycoonMP/Core/Pipeline/MpOpContext.cs:91
+  VoxelTycoonMP/Core/Pipeline/ObjectVersions.cs:154
+  VoxelTycoonMP/Core/Pipeline/ObjectVersions.cs:212
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:443
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:525
+  VoxelTycoonMP/Core/Pipeline/OperationImpact.cs:550
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:167
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:187
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:219
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:342
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:368
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:379
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:396
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:635
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:743
+  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:806
+  VoxelTycoonMP/Core/Session/Chronicle.cs:113
+  VoxelTycoonMP/Core/Session/Chronicle.cs:150
+  VoxelTycoonMP/Core/Session/Chronicle.cs:287
+  VoxelTycoonMP/Core/Session/Chronicle.cs:301
+  VoxelTycoonMP/Core/Session/Chronicle.cs:314
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:93
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:149
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:227
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:246
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:264
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:273
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:282
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:66
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:126
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:301
+  VoxelTycoonMP/Core/Session/MiscIntents.cs:408
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:127
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:135
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:159
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:296
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:368
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:389
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:406
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:472
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:491
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:552
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:572
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:693
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:729
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:749
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:793
+  VoxelTycoonMP/Core/Session/ModeMigration.cs:872
+  VoxelTycoonMP/Core/Session/MpTaint.cs:42
+  VoxelTycoonMP/Core/Session/MpWorldSave.cs:29
+  VoxelTycoonMP/Core/Session/MpWorldSave.cs:58
+  VoxelTycoonMP/Core/Session/PlayerNameHelper.cs:42
+  VoxelTycoonMP/Core/Util/ReflectionSmoke.cs:100
+  VoxelTycoonMP/Economy/CityFundIntentSteps.cs:39
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:166
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:219
+  VoxelTycoonMP/Economy/CityIdMap.cs:62
+  VoxelTycoonMP/Economy/CitySync.cs:156
+  VoxelTycoonMP/Economy/CompanyResearchSync.cs:40
+  VoxelTycoonMP/Economy/CompanyResearchSync.cs:50
+  VoxelTycoonMP/Economy/CompanyResearchSync.cs:67
+  VoxelTycoonMP/Economy/CompanyResearchSync.cs:78
+  VoxelTycoonMP/Economy/CounterSyncHelper.cs:381
+  VoxelTycoonMP/Economy/DepositClaims.cs:380
+  VoxelTycoonMP/Economy/DepositClaims.cs:419
+  VoxelTycoonMP/Economy/MoneySync.cs:64
+  VoxelTycoonMP/Economy/MoneySync.cs:95
+  VoxelTycoonMP/Economy/MoneySync.cs:109
+  VoxelTycoonMP/Economy/MoneySync.cs:165
+  VoxelTycoonMP/Economy/MoneySync.cs:196
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:80
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:112
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:160
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:295
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:385
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:394
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:626
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:648
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:688
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:957
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:112
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:131
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:184
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:222
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Helpers.cs:245
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:195
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:224
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:247
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:300
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:334
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:372
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:378
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:413
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:465
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:565
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:605
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:648
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:58
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:87
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:119
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:225
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:244
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:300
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:359
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.HostCapture.cs:383
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Vehicles.cs:475
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Vehicles.cs:497
+  VoxelTycoonMP/Economy/ReplacementPolicy.cs:105
+  VoxelTycoonMP/Economy/ReplacementPolicy.cs:176
+  VoxelTycoonMP/Economy/ReplacementPolicy.cs:213
+  VoxelTycoonMP/Economy/ReplacementPolicy.cs:231
+  VoxelTycoonMP/Economy/ResearchSync.cs:40
+  VoxelTycoonMP/Economy/ResearchSync.cs:123
+  VoxelTycoonMP/Economy/ResearchSync.cs:227
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:61
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:90
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:135
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:200
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:233
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:31
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:85
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:153
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:195
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:274
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:281
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:327
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:352
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:381
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:465
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:502
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:508
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:586
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:313
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:514
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:553
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:569
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:613
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:628
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:645
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:176
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:354
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:783
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:882
+  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:959
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:40
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:56
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:72
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:80
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:92
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:104
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:114
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:213
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:270
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:276
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:292
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:320
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:329
+  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:514
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:36
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:44
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:52
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:60
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:71
+  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:301
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:225
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:241
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:266
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:303
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:450
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:519
+  VoxelTycoonMP/ModEntry/ModEntry.DependencyRecovery.cs:190
+  VoxelTycoonMP/ModEntry/ModEntry.Dispatch.cs:174
+  VoxelTycoonMP/ModEntry/ModEntry.Dispatch.cs:196
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:87
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:573
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:961
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:114
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:640
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:679
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:696
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Economy.cs:303
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:27
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:46
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:145
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:157
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:246
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:263
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:299
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:311
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:355
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:430
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:440
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Social.cs:20
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Social.cs:120
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.cs:158
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:121
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:130
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:148
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:156
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:213
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:221
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:239
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:247
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:260
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:272
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:283
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:294
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:350
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:355
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:376
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:384
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:412
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:424
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:456
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:470
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:533
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:686
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:730
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:750
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:802
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:863
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:877
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:890
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1012
+  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:1058
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:242
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:495
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:1002
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:98
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:137
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:514
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:531
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:554
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:592
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:629
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:667
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:688
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:746
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:775
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:856
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:869
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:877
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:885
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:897
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:907
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:919
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:931
+  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:990
+  VoxelTycoonMP/ModEntry/ModEntry.Notifications.cs:58
+  VoxelTycoonMP/ModEntry/ModEntry.Notifications.cs:91
+  VoxelTycoonMP/ModEntry/ModEntry.Notifications.cs:133
+  VoxelTycoonMP/ModEntry/ModEntry.Notifications.cs:158
+  VoxelTycoonMP/ModEntry/ModEntry.Notifications.cs:178
+  VoxelTycoonMP/ModEntry/ModEntry.Notifications.cs:190
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:235
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:463
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:504
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:957
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:982
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:1030
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:1047
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:1097
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:33
+  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:408
+  VoxelTycoonMP/Mods/ActivePackResolver.cs:61
+  VoxelTycoonMP/Mods/ActivePackResolver.cs:76
+  VoxelTycoonMP/Mods/ActivePackResolver.cs:194
+  VoxelTycoonMP/Mods/ActivePackResolver.cs:265
+  VoxelTycoonMP/Mods/AntiTamper.cs:58
+  VoxelTycoonMP/Mods/AntiTamper.cs:101
+  VoxelTycoonMP/Mods/AntiTamper.cs:174
+  VoxelTycoonMP/Mods/ModCompatibility.cs:147
+  VoxelTycoonMP/Mods/ModCompatibility.cs:270
+  VoxelTycoonMP/Mods/ModCompatibility.cs:309
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:240
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:674
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:716
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:741
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:761
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:804
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:840
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:885
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:933
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:1142
+  VoxelTycoonMP/Mods/ModFieldSync.cs:143
+  VoxelTycoonMP/Mods/ModFieldSync.cs:246
+  VoxelTycoonMP/Mods/ModFieldSync.cs:451
+  VoxelTycoonMP/Mods/ModFieldSync.cs:493
+  VoxelTycoonMP/Mods/ModStateSync.cs:96
+  VoxelTycoonMP/Mods/ModStateSync.cs:190
+  VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:95
+  VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:116
+  VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:154
+  VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:176
+  VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:302
+  VoxelTycoonMP/Ownership/AuthorshipRegistry.cs:319
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:58
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:101
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:122
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:137
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:267
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:312
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:336
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:362
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:421
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:455
+  VoxelTycoonMP/Ownership/Permissions.cs:95
+  VoxelTycoonMP/Steam/SessionWhitelist.cs:349
+  VoxelTycoonMP/Steam/SteamAuth.cs:53
+  VoxelTycoonMP/Steam/SteamAuth.cs:80
+  VoxelTycoonMP/Steam/SteamAuth.cs:142
+  VoxelTycoonMP/Steam/SteamAuth.cs:362
+  VoxelTycoonMP/Steam/SteamAuth.cs:374
+  VoxelTycoonMP/Steam/SteamIdentity.cs:43
+  VoxelTycoonMP/Steam/SteamIdentity.cs:59
+  VoxelTycoonMP/Steam/SteamIdentity.cs:81
+  VoxelTycoonMP/Steam/SteamIdentity.cs:128
+  VoxelTycoonMP/Steam/SteamIdentity.cs:153
+  VoxelTycoonMP/Steam/SteamIdentity.cs:199
+  VoxelTycoonMP/Steam/SteamIdentity.cs:207
+  VoxelTycoonMP/Steam/SteamIdentityRegistry.cs:63
+  VoxelTycoonMP/Steam/SteamIdentityRegistry.cs:94
+  VoxelTycoonMP/Steam/SteamLobby.cs:166
+  VoxelTycoonMP/Steam/SteamLobby.cs:241
+  VoxelTycoonMP/Steam/SteamLobby.cs:250
+  VoxelTycoonMP/Steam/SteamLobby.cs:318
+  VoxelTycoonMP/Steam/SteamLobby.cs:333
+  VoxelTycoonMP/Steam/SteamLobby.cs:385
+  VoxelTycoonMP/Steam/SteamLobby.cs:402
+  VoxelTycoonMP/Steam/SteamLobby.cs:425
+  VoxelTycoonMP/Steam/SteamLobby.cs:461
+  VoxelTycoonMP/Steam/SteamLobby.cs:506
+  VoxelTycoonMP/Steam/SteamLobby.cs:601
+  VoxelTycoonMP/Steam/SteamLobby.cs:652
+  VoxelTycoonMP/Steam/SteamLobby.cs:715
+  VoxelTycoonMP/Steam/SteamLobby.cs:766
+  VoxelTycoonMP/Steam/SteamLobby.cs:800
+  VoxelTycoonMP/Steam/SteamLobby.cs:810
+  VoxelTycoonMP/Steam/SteamLobby.cs:818
+  VoxelTycoonMP/Steam/SteamLobby.cs:826
+  VoxelTycoonMP/Steam/SteamLobby.cs:834
+  VoxelTycoonMP/Steam/SteamLobby.cs:872
+  VoxelTycoonMP/Steam/SteamLobby.cs:905
+  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:40
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:157
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:301
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:327
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:552
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:631
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:729
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:748
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:785
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:819
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:825
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:1033
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:1047
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:1064
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:1092
+  VoxelTycoonMP/Vehicles/Routes/TowIntentSteps.cs:19
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:146
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:206
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:223
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:259
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:275
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:295
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:348
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:204
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:337
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:354
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:96
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:113
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:132
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:147
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:381
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:415
+  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.cs:484
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:26
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:40
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:190
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:264
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:428
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Client.cs:128
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Client.cs:194
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:424
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:450
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:75
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:127
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:137
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:148
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:172
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:200
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:239
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:267
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:422
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:601
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:635
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:662
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:698
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:249
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:295
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Diagnostics.cs:97
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:82
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:98
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:268
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:298
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:488
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:32
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:144
+  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:224
+  VoxelTycoonMP/World/BuildCapture.cs:181
+  VoxelTycoonMP/World/BuildCapture.cs:238
+  VoxelTycoonMP/World/BuildCapture.cs:371
+  VoxelTycoonMP/World/BuildCapture.cs:497
+  VoxelTycoonMP/World/BuildCapture.cs:524
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Connections.cs:146
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Connections.cs:162
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:85
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:156
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:336
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:165
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:308
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:326
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:479
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:62
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:84
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:223
+  VoxelTycoonMP/World/BuildingSpatialIndex.cs:66
+  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:372
+  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:389
+  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:413
+  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:432
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:86
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:165
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:198
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:313
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:419
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:529
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:612
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:652
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:66
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:111
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:209
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:279
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:492
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:65
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:159
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:184
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:369
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:400
+  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:413
+  VoxelTycoonMP/World/DemolitionSync.cs:43
+  VoxelTycoonMP/World/DemolitionSync.cs:73
+  VoxelTycoonMP/World/DemolitionSync.cs:264
+  VoxelTycoonMP/World/DemolitionSync.cs:297
+  VoxelTycoonMP/World/DemolitionSync.cs:319
+  VoxelTycoonMP/World/FreeEndHeal.cs:79
+  VoxelTycoonMP/World/FreeEndHeal.cs:215
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:276
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:564
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:116
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:320
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:435
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:182
+  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:244
+  VoxelTycoonMP/World/SignalSync.cs:268
+  VoxelTycoonMP/World/SignalSync.cs:320
+  VoxelTycoonMP/World/SignalSync.cs:347
+  VoxelTycoonMP/World/SignalSync.cs:779
+  VoxelTycoonMP/World/SignalSync.cs:810
+  VoxelTycoonMP/World/StateFingerprint.cs:166
+  VoxelTycoonMP/World/StateFingerprint.cs:199
+  VoxelTycoonMP/World/TerrainSync.cs:458
+  VoxelTycoonMP/World/TerrainTrim.cs:385
+  VoxelTycoonMP/World/TerrainTrim.cs:495
+  VoxelTycoonMP/World/TrackSync/TrackSync.Audit.cs:84
+  VoxelTycoonMP/World/TrackSync/TrackSync.Audit.cs:142
+  VoxelTycoonMP/World/TrackSync/TrackSync.Bridges.cs:91
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:70
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:114
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:138
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:196
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:319
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:354
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:360
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:390
+  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:417
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:99
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:139
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:181
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:294
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:359
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:432
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:438
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:661
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:692
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:282
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:747
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:804
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:922
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:939
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:1037
+  VoxelTycoonMP/World/WireSync.cs:63
+  VoxelTycoonMP/World/WireSync.cs:88
+  VoxelTycoonMP/World/WorldExtension.cs:320
+  VoxelTycoonMP/World/WorldManagerHeightHelper.cs:16
+  VoxelTycoonMP/World/WorldRecovery.cs:99
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:105
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:300
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:389
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:407
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:439
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:233
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:276
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:348
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:418
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:484
+  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:555
+  VoxelTycoonMP/World/WorldZones.cs:36
+
+## Типы с 8+ изменяемыми статическими полями (глобальное состояние) — 15
+    8  VoxelTycoonMP.Net/Logging/MpLog.cs:12 MpLog
+   44  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:50 MapOverlayController
+    8  VoxelTycoonMP.Ui/Map/MapRenderer.cs:18 MapRenderer
+   24  VoxelTycoonMP.Ui/Map/MapSchematic.cs:32 MapSchematic
+    9  VoxelTycoonMP/Contracts/ContractRegistry.cs:54 ContractRegistry
+   15  VoxelTycoonMP/Core/Pipeline/MpOpContext.cs:8 MpOpContext
+   20  VoxelTycoonMP/Economy/CounterSyncHelper.cs:10 CounterSyncHelper
+    8  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:39 StatsSync
+    9  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:11 ModEntry
+   28  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:17 ModEntry
+   16  VoxelTycoonMP/ModEntry/ModEntry.cs:16 ModEntry
+   13  VoxelTycoonMP/Ownership/Permissions.cs:9 Permissions
+    8  VoxelTycoonMP/World/SignalSync.cs:15 SignalSync
+   21  VoxelTycoonMP/World/TerrainTrim.cs:22 TerrainTrim
+   14  VoxelTycoonMP/World/WorldZones.cs:134 WorldSyncStats
+
+## Нигде не используется (кроме отражения и Harmony) — 18
+  internal  Property  VoxelTycoonMP.Net/Logging/MpLog.cs:217 MpLog.CurrentLogFilePathForTests
+  private   Field     VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:60 NetSession.ItemPeerKey
+  private   Field     VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:77 NetSession.ItemCancel
+  public    Method    VoxelTycoonMP.Net/NetSession/NetSession.cs:66 NetSession.DescribeOrderHealth
+  public    Method    VoxelTycoonMP.Net/Session/PlayerRegistry.cs:319 PlayerRegistry.PeerKeyOf
+  public    Property  VoxelTycoonMP.Net/Session/SessionController.cs:70 SessionController.CanAdvertise
+  public    Property  VoxelTycoonMP.Net/Session/SessionController.cs:83 SessionController.IsClientReplica
+  public    Property  VoxelTycoonMP.Net/Session/SessionController.cs:85 SessionController.CanSaveAuthoritativeWorld
+  public    Property  VoxelTycoonMP.Net/Transport/IPeerConnection.cs:6 IPeerConnection.RemoteDescription
+  public    Property  VoxelTycoonMP.Net/Transport/PeerLivenessMonitor.cs:35 PeerLivenessMonitor.TrackedCount
+  public    Method    VoxelTycoonMP.Ui/Common/MpSettings.cs:403 MpSettings.ForgetHost
+  private   Property  VoxelTycoonMP.Ui/Overlays/SessionHud.cs:36 SessionHud.OkColor
+  public    Method    VoxelTycoonMP/Core/Journal/MutationJournal.cs:262 MutationJournal.NoteResearchOrRegion
+  public    Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:52 MigrationPlan.CandidatePath
+  public    Field     VoxelTycoonMP/Core/Session/ModeMigration.cs:56 MigrationPlan.AssetAssignments
+  public    Property  VoxelTycoonMP/Economy/ProductionSync/RoutedCargoCapture.cs:64 RoutedCargoCapture.TotalGroups
+  public    Property  VoxelTycoonMP/Economy/ProductionSync/RoutedCargoCapture.cs:67 RoutedCargoCapture.CapturedGroups
+  public    Method    VoxelTycoonMP/Ownership/OwnershipPolicy.cs:111 OwnershipPolicy.MarkDamaged
+
+## catch: пустой — 9
+  VoxelTycoonMP.Net/Logging/MpLog.cs:159
+  VoxelTycoonMP.Net/Logging/MpLog.cs:183
+  VoxelTycoonMP.Net/Logging/MpLog.cs:206
+  VoxelTycoonMP.Net/Logging/MpLog.cs:259
+  VoxelTycoonMP.Net/Logging/MpLog.cs:347
+  VoxelTycoonMP.Net/Logging/MpLog.cs:388
+  VoxelTycoonMP.Net/Logging/MpLog.cs:430
+  VoxelTycoonMP.Net/Logging/MpLog.cs:453
+  VoxelTycoonMP.Net/Logging/MpLog.cs:496
+
+## Геттер из одного return (можно => …) — 1
+  VoxelTycoonMP.Net/Logging/ReleaseExpiry.cs:52 ReleaseExpiry.ExpiresOnUtc.get
+
+## Методы длиннее 80 строк — 110
+    99 строк  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:135 NetSession.SendReliableWithRetry
+    98 строк  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:823 NetSession.ParkAfterSendLimit
+    93 строк  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:756 NetSession.Stop
+   102 строк  VoxelTycoonMP.Net/NetSession/NetSession.Receive.cs:45 NetSession.OnFrameReceived
+    92 строк  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:295 NetSession.RouteDuringJoinWindow
+   187 строк  VoxelTycoonMP.Net/Protocol/MessageClassification.cs:131 MessageClassification.BuildTable
+   116 строк  VoxelTycoonMP.Net/Protocol/NetTrace.cs:33 NetTrace.Describe
+    90 строк  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:122 SaveSync.PumpMessage
+   127 строк  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:555 SaveSync.OnClientJoined
+    89 строк  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:42 SaveSync.SendFile
+   122 строк  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:239 SaveSync.SendFileCore
+    88 строк  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:543 SaveSync.PrecompressSaveAsync
+   100 строк  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:668 SaveSync.SaveWorldForClient
+   106 строк  VoxelTycoonMP.Net/Session/MpMeta.cs:158 MpMeta.LoadOrCreate
+    94 строк  VoxelTycoonMP.Net/Wire/PositionBinary.cs:96 PositionBinary.Pack
+   110 строк  VoxelTycoonMP.Patches/Build/BuilderTool_OnUpdate_Patch.cs:39 BuilderTool_OnUpdate_Patch.FinishPendingBuildMessage
+    91 строк  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:241 TrackBuildSync.SubmitTrackBuild
+    92 строк  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:53 MainMenuFrame_AddMenuItems_Patch.Postfix
+    88 строк  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:255 MapOverlayController.TickFullRender
+    99 строк  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:95 MapOverlayController.SnapshotRoutes
+   143 строк  VoxelTycoonMP.Ui/Map/MapViewTransform.cs:237 MapViewTransform.RunSelfTest
+   100 строк  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:43 BuildPreviewSync.CaptureLocal
+    90 строк  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.Capture.cs:635 BuildPreviewSync.CaptureBridgePlan
+    95 строк  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Model.cs:147 RemotePreview.TryAttachAssetModel
+    98 строк  VoxelTycoonMP.Ui/Windows/DepositWindow.cs:207 DepositWindow.Rebuild
+   114 строк  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Contracts.cs:69 PlayersWindow.RebuildContractsTab
+    90 строк  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Players.cs:159 PlayersWindow.RebuildPermissions
+   106 строк  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Session.cs:120 PlayersWindow.RebuildSession
+    90 строк  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.cs:112 PlayersWindow.OnUpdate
+    88 строк  VoxelTycoonMP/Contracts/ContractRegistry.cs:580 ContractRegistry.TickHost
+    83 строк  VoxelTycoonMP/Core/Journal/OpJournal.cs:143 OpJournal.LoadTailFromDiskLocked
+    88 строк  VoxelTycoonMP/Core/Journal/OpJournal.cs:680 OpJournal.FlushToDisk
+    91 строк  VoxelTycoonMP/Core/Pipeline/ObjectVersions.cs:68 ObjectVersions.PlannedTouchedOf
+    95 строк  VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:228 OperationStreams.Complete
+   101 строк  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:104 PendingCommands.EnumerateBuildKeysLocked
+   147 строк  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:237 PendingCommands.OnAck
+    98 строк  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:31 MainMenuEntry.Initialize
+   185 строк  VoxelTycoonMP/Core/Session/MiscIntents.cs:137 MiscIntents.ApplyRailElectrification
+   137 строк  VoxelTycoonMP/Core/Session/MiscIntents.cs:324 MiscIntents.ApplyConveyorFlip
+    81 строк  VoxelTycoonMP/Core/Session/ModeMigration.cs:82 ModeMigration.Begin
+   116 строк  VoxelTycoonMP/Economy/EconomyIntents.cs:73 EconomyIntents.ApplyLabResearch
+   100 строк  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:33 ProductionSync.UpdateHost
+   100 строк  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:654 ProductionSync.BroadcastBuildingNow
+    82 строк  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:387 StatsSync.CaptureProductionCountersOne
+    91 строк  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:380 StatsSync.SendTargeted
+   121 строк  VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:73 ModEntry.TryApplyRemoteBuild
+   105 строк  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:18 ModEntry.LeaveSession
+   109 строк  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:145 ModEntry.ResetStaticSessionState
+    81 строк  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:256 ModEntry.HandleHostDisconnected
+   104 строк  VoxelTycoonMP/ModEntry/ModEntry.ClientSession.cs:520 ModEntry.ReplayJournalAfterCrash
+   119 строк  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:158 ModEntry.RetryDeferredConfirmations
+   102 строк  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:314 ModEntry.ProcessDependencyReadyQueue
+   117 строк  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:291 ModEntry.StreamBuildingFleetChunks
+   101 строк  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:846 ModEntry.HandleBuildingResync
+   101 строк  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:169 ModEntry.HandleCase_TrackBuildConfirmed
+    92 строк  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:409 ModEntry.HandleCase_BuildIntent
+    86 строк  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:79 ModEntry.HandleCase_Hello
+   149 строк  VoxelTycoonMP/ModEntry/ModEntry.Handlers.cs:13 ModEntry.EnsureMsgHandlers
+    83 строк  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:81 ModEntry.BeginHosting
+   132 строк  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:172 ModEntry.EndHosting
+    83 строк  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:306 ModEntry.LoadHostPartyRules
+    97 строк  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:391 ModEntry.HostSaveNow
+    99 строк  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:55 ModEntry.HandleVehicleTowIntent
+    81 строк  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:665 ModEntry.HandleCityFundIntent
+    86 строк  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:780 ModEntry.HandleReplacementSettingsIntent
+   103 строк  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:844 ModEntry.Deinitialize
+   128 строк  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:665 ModEntry.CompleteHostOperation
+   106 строк  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:58 ModEntry.TryPurchaseVehicleForClient
+   109 строк  VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:252 ModEntry.TryEditVehicleForClient
+   114 строк  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:148 ModEntry.HandleCase_BuildingZonesRequest
+    85 строк  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:605 ModEntry.ReconcileZones
+    91 строк  VoxelTycoonMP/Mods/ActivePackResolver.cs:40 ActivePackResolver.Resolve
+   209 строк  VoxelTycoonMP/Mods/ModFieldCodec.cs:248 ModFieldCodec.WalkValue
+   115 строк  VoxelTycoonMP/Mods/ModFieldCodec.cs:530 Applier.ApplySlot
+   108 строк  VoxelTycoonMP/Mods/ModFieldCodec.cs:1039 ModFieldCodec.TryDecodeLeaf
+   135 строк  VoxelTycoonMP/Mods/ModFieldSync.cs:320 ModFieldSync.TickHost
+    89 строк  VoxelTycoonMP/Steam/SteamAuth.cs:97 SteamAuth.Begin
+    86 строк  VoxelTycoonMP/Steam/SteamAuth.cs:188 SteamAuth.OnValidateAuthTicket
+    91 строк  VoxelTycoonMP/Steam/SteamLobby.cs:589 SteamLobby.OnLobbyEnter
+    84 строк  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:46 RouteEditSync.Update
+   108 строк  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:321 RouteEditSync.ApplyToSharedRoute
+    87 строк  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:125 RouteSync.CaptureTask
+   136 строк  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:478 RouteSync.ApplyRouteInner
+   127 строк  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:13 TaskStateSync.SendStats
+    81 строк  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Client.cs:56 VehiclePositionStream.HandlePositionBinary
+    90 строк  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Client.cs:398 VehiclePositionStream.RenderVehicle
+    85 строк  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:119 VehicleSync.RespawnExisting
+    95 строк  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs:206 VehicleSync.SpawnFresh
+    93 строк  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:136 VehicleSync.ReshapeConsist
+    89 строк  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Host.cs:55 VehicleSync.SendFleet
+   124 строк  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:255 BuildingExtraSync.EnsureEmbeddedTracksBuilt
+   125 строк  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:333 BuildingExtraSync.EnsureNeighborTracksBuilt
+    90 строк  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.cs:188 BuildingExtraSync.Capture
+    93 строк  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:351 CargoSegmentReconciler.Reconcile
+   104 строк  VoxelTycoonMP/World/FreeEndHeal.cs:86 FreeEndHeal.Answer
+    95 строк  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:42 RemovalFlow.ManageTimeouts
+   101 строк  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:283 RemovalFlow.ClientTick
+    99 строк  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:479 RemovalFlow.OnRemovalPlan
+   102 строк  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:19 RemovalFlow.OnAnalysisRequest
+   104 строк  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:221 RemovalFlow.OnConfirm
+   103 строк  VoxelTycoonMP/World/SignalSync.cs:89 SignalSync.TickStateSync
+    94 строк  VoxelTycoonMP/World/SignalSync.cs:463 SignalSync.Apply
+    98 строк  VoxelTycoonMP/World/TerrainSync.cs:239 TerrainSync.ApplyIntentOnHost
+    94 строк  VoxelTycoonMP/World/TerrainTrim.cs:406 TerrainTrim.TryWriteCover
+    93 строк  VoxelTycoonMP/World/TrackSync/TrackSync.Bridges.cs:15 TrackSync.BuildBridges
+   107 строк  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:460 TrackSync.BuildSegmentsInner
+   189 строк  VoxelTycoonMP/World/TrackSync/TrackSync.cs:47 TrackSync.Apply
+    97 строк  VoxelTycoonMP/World/WireSync.cs:132 WireSync.Apply
+    83 строк  VoxelTycoonMP/World/WorldExtension.cs:114 WorldExtension.Read
+   117 строк  VoxelTycoonMP/World/WorldExtension.cs:217 WorldExtension.ApplyOnGameStarted
+
+## Методы со сложностью > 20 (ветвления + && || ??) — 71
+    27  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:135 NetSession.SendReliableWithRetry
+    25  VoxelTycoonMP.Net/NetSession/NetSession.Receive.cs:45 NetSession.OnFrameReceived
+    24  VoxelTycoonMP.Net/NetSession/NetSession.Send.cs:295 NetSession.RouteDuringJoinWindow
+    56  VoxelTycoonMP.Net/Protocol/NetTrace.cs:33 NetTrace.Describe
+    21  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:33 SaveSync.HandleTransferStart
+    26  VoxelTycoonMP.Patches/Build/BuilderTool_OnUpdate_Patch.cs:39 BuilderTool_OnUpdate_Patch.FinishPendingBuildMessage
+    23  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:241 TrackBuildSync.SubmitTrackBuild
+    27  VoxelTycoonMP.Ui/Common/MpDiagnostics.cs:156 MpDiagnostics.AppendVerdict
+    31  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Markers.cs:428 MapOverlayController.UpdateStationMarkers
+    21  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.PlayerMarkers.cs:157 MapOverlayController.UpdatePlayerMarkers
+    23  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:255 MapOverlayController.TickFullRender
+    21  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:95 MapOverlayController.SnapshotRoutes
+    22  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:535 MapOverlayController.HotkeyTick
+    21  VoxelTycoonMP.Ui/Map/MapSchematic.cs:317 MapSchematic.CheckRegions
+    25  VoxelTycoonMP.Ui/Map/MapViewTransform.cs:237 MapViewTransform.RunSelfTest
+    23  VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:187 ActionIndicators.ExtractTopLevelCoords
+    24  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Model.cs:147 RemotePreview.TryAttachAssetModel
+    31  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.Tracks.cs:421 RemotePreview.SameTrackPlan
+    27  VoxelTycoonMP.Ui/Overlays/BuildPreviewSync/BuildPreviewSync.RemotePreview.cs:101 RemotePreview.UpdateFrom
+    21  VoxelTycoonMP.Ui/Social/CursorSync.cs:336 CursorSync.SendMine
+    24  VoxelTycoonMP.Ui/Windows/DepositWindow.cs:207 DepositWindow.Rebuild
+    27  VoxelTycoonMP.Ui/Windows/MpSettingsTab.cs:60 MpSettingsTab.Refresh
+    24  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Contracts.cs:69 PlayersWindow.RebuildContractsTab
+    24  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Session.cs:120 PlayersWindow.RebuildSession
+    21  VoxelTycoonMP/Contracts/ContractRegistry.cs:580 ContractRegistry.TickHost
+    21  VoxelTycoonMP/Core/Dependencies/DependencyRecovery.cs:312 DependencyQueryScheduler.HandleStatus
+    22  VoxelTycoonMP/Core/Pipeline/ObjectVersions.cs:68 ObjectVersions.PlannedTouchedOf
+    22  VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:228 OperationStreams.Complete
+    36  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:104 PendingCommands.EnumerateBuildKeysLocked
+    31  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:237 PendingCommands.OnAck
+    21  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:420 PendingCommands.OnOperationSummary
+    41  VoxelTycoonMP/Core/Session/MiscIntents.cs:137 MiscIntents.ApplyRailElectrification
+    28  VoxelTycoonMP/Core/Session/MiscIntents.cs:324 MiscIntents.ApplyConveyorFlip
+    22  VoxelTycoonMP/Economy/CityGrowthSync.cs:36 CityGrowthSync.OnBuildingBuilt
+    33  VoxelTycoonMP/Economy/EconomyIntents.cs:73 EconomyIntents.ApplyLabResearch
+    31  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:33 ProductionSync.UpdateHost
+    22  VoxelTycoonMP/Economy/StatsSync/StatsSync.Apply.cs:142 StatsSync.ApplyProductionCounters
+    25  VoxelTycoonMP/ModEntry/ModEntry.DeferredConfirmations.cs:158 ModEntry.RetryDeferredConfirmations
+    21  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:314 ModEntry.ProcessDependencyReadyQueue
+    30  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:169 ModEntry.HandleCase_TrackBuildConfirmed
+    21  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Build.cs:409 ModEntry.HandleCase_BuildIntent
+    22  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:79 ModEntry.HandleCase_Hello
+    22  VoxelTycoonMP/ModEntry/ModEntry.Hosting.cs:172 ModEntry.EndHosting
+    22  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:780 ModEntry.HandleReplacementSettingsIntent
+    21  VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs:266 ModEntry.OnGameStarted
+    21  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:413 ModEntry.ProcessInboxMessage
+    22  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:665 ModEntry.CompleteHostOperation
+    21  VoxelTycoonMP/ModEntry/ModEntry.WorldSync.cs:605 ModEntry.ReconcileZones
+    48  VoxelTycoonMP/Mods/ModFieldCodec.cs:248 ModFieldCodec.WalkValue
+    40  VoxelTycoonMP/Mods/ModFieldCodec.cs:530 Applier.ApplySlot
+    23  VoxelTycoonMP/Mods/ModFieldCodec.cs:1039 ModFieldCodec.TryDecodeLeaf
+    27  VoxelTycoonMP/Mods/ModFieldSync.cs:320 ModFieldSync.TickHost
+    24  VoxelTycoonMP/Ownership/Permissions.cs:52 Permissions.Apply
+    27  VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs:321 RouteEditSync.ApplyToSharedRoute
+    21  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Apply.cs:49 TaskStateSync.ApplyOne
+    24  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:13 TaskStateSync.SendStats
+    21  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:255 BuildingExtraSync.EnsureEmbeddedTracksBuilt
+    21  VoxelTycoonMP/World/DemolitionSync.cs:117 DemolitionSync.Apply
+    23  VoxelTycoonMP/World/FreeEndHeal.cs:86 FreeEndHeal.Answer
+    21  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:42 RemovalFlow.ManageTimeouts
+    22  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:479 RemovalFlow.OnRemovalPlan
+    24  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:19 RemovalFlow.OnAnalysisRequest
+    28  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:221 RemovalFlow.OnConfirm
+    26  VoxelTycoonMP/World/SignalSync.cs:89 SignalSync.TickStateSync
+    21  VoxelTycoonMP/World/SignalSync.cs:463 SignalSync.Apply
+    30  VoxelTycoonMP/World/TerrainSync.cs:239 TerrainSync.ApplyIntentOnHost
+    23  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:460 TrackSync.BuildSegmentsInner
+    43  VoxelTycoonMP/World/TrackSync/TrackSync.cs:47 TrackSync.Apply
+    21  VoxelTycoonMP/World/TrackSync/TrackSync.cs:693 TrackSync.FlattenNearBuild
+    25  VoxelTycoonMP/World/WireSync.cs:132 WireSync.Apply
+    21  VoxelTycoonMP/World/WorldExtension.cs:217 WorldExtension.ApplyOnGameStarted
+
+## Больше 5 параметров — 43
+   8  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:135 NetSession.SendReliableWithRetry
+   7  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:22 NetSession.RegisterPeerDelegates
+   8  VoxelTycoonMP.Net/NetSession/NetSession.Positions.cs:96 NetSession.MergePositionUpdates
+   6  VoxelTycoonMP.Net/SaveSync/SaveSync.Send.cs:385 SaveSync.AnnounceTransfer
+   7  VoxelTycoonMP.Net/Wire/CursorPacket.cs:34 CursorPacket.Pack
+   6  VoxelTycoonMP.Net/Wire/PositionBinary.cs:96 PositionBinary.Pack
+   6  VoxelTycoonMP.Net/Wire/PositionBinary.cs:218 PositionBinary.TryUnpack
+   6  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:241 TrackBuildSync.SubmitTrackBuild
+   6  VoxelTycoonMP.Patches/Vehicles/VehicleReplacementManager_Create_Patch.cs:21 VehicleReplacementManager_Create_Patch.Prefix
+   6  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:323 MainMenuFrame_AddMenuItems_Patch.RunJoinAttempt
+   8  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:102 MapOverlayController.DrawMarker
+   6  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Render.cs:108 MapOverlayController.DrawMarker
+   6  VoxelTycoonMP.Ui/Map/MapViewTransform.cs:226 MapViewTransform.ContainsCirclePx
+   8  VoxelTycoonMP.Ui/Social/CursorSync.cs:527 CursorSync.ApplyCursor
+   6  VoxelTycoonMP.Ui/Windows/DepositWindow.cs:193 DepositWindow.AddCompanyRow
+   9  VoxelTycoonMP.Ui/Windows/MpSettingsWindow.cs:447 MpSettingsWindow.ApplyRuleNowAndDefault
+   6  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Chronicle.cs:126 PlayersWindow.AddChronicleChip
+   6  VoxelTycoonMP/Core/Pipeline/CommandPipeline.cs:93 CommandPipeline.SendAck
+   6  VoxelTycoonMP/Core/Pipeline/OperationStreams.cs:228 OperationStreams.Complete
+   7  VoxelTycoonMP/Core/Session/Chronicle.cs:80 Chronicle.RecordHost
+   6  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:453 ProductionSync.CollectStorage
+   6  VoxelTycoonMP/Economy/StatsSync/StatsSync.cs:294 StatsSync.ToCounterDto
+   6  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:658 ModEntry.CollectBuildingsAbsentAtHost
+   6  VoxelTycoonMP/Mods/ModFieldCodec.cs:687 Applier.ApplyArray
+   6  VoxelTycoonMP/Mods/ModFieldCodec.cs:707 Applier.ApplyList
+   6  VoxelTycoonMP/Mods/ModFieldCodec.cs:752 Applier.ApplyDictionary
+   6  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:142 TaskStateSync.StatsKeyOf
+   6  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:60 VehiclePositionStream.InterpolateAlongChain
+   6  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:115 VehiclePositionStream.BuildChain
+   7  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:324 VehiclePositionStream.WalkChain
+   6  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Chain.cs:372 VehiclePositionStream.AdvanceAlong
+   6  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:231 VehiclePositionStream.SendPeerZoneDelta
+   7  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:205 CargoSegmentReconciler.CargoSegmentReconciler.ctor
+   7  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:274 CargoSegmentReconciler.OnSnapshotPart
+   7  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:214 ConveyorSync.TryRouteCargoEvent
+   7  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Client.cs:230 ConveyorSync.TryHoldForPendingStream
+   6  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.Host.cs:509 ConveyorSync.SendInitialBatchToPeer
+   7  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:201 ConveyorSync.TryBufferSegmentEvent
+   6  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:123 RemovalFlow.RejectIfTooLarge
+   7  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs:446 RemovalFlow.SendPlan
+   8  VoxelTycoonMP/World/RemovalFlow/RemovalPlanStore.cs:93 RemovalPlanStore.Create
+  10  VoxelTycoonMP/World/TrackSync/TrackSync.cs:528 TrackSync.AddPieceFootprintCells
+   7  VoxelTycoonMP/World/TrackSync/TrackSync.cs:817 TrackSync.TrackPieceFootBox
+
+## catch: с пробросом — 5
+  VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs:397
+  VoxelTycoonMP.Net/SaveSync/SaveSync.Receive.cs:552
+  VoxelTycoonMP/Economy/CityFundIntentSteps.cs:26
+  VoxelTycoonMP/World/BuildingSpatialIndex.cs:106
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:286
+
+## Вложенность блоков глубже 4 — 31
+   5  VoxelTycoonMP.Net/SaveSync/NetCopyMarker.cs:59 NetCopyMarker.SweepStale
+   6  VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs:380 SaveSync.AssignCompanyOnJoin
+   7  VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs:323 MainMenuFrame_AddMenuItems_Patch.RunJoinAttempt
+   5  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:95 MapOverlayController.SnapshotRoutes
+   5  VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:104 PendingCommands.EnumerateBuildKeysLocked
+   6  VoxelTycoonMP/Core/Session/MiscIntents.cs:324 MiscIntents.ApplyConveyorFlip
+   5  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:33 ProductionSync.UpdateHost
+   5  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Host.cs:313 ProductionSync.CollectVehicleUnits
+   6  VoxelTycoonMP/Economy/ResearchSync.cs:95 ResearchSync.ApplyResearchCompleted
+   6  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:231 StatsSync.CaptureCityDemands
+   5  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:471 StatsSync.CaptureCityCounters
+   6  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:314 ModEntry.ProcessDependencyReadyQueue
+   5  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:291 ModEntry.StreamBuildingFleetChunks
+   5  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:79 ModEntry.HandleCase_Hello
+   5  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:988 ModEntry.TickMultiplayerUi
+   5  VoxelTycoonMP/Mods/ModFieldSync.cs:320 ModFieldSync.TickHost
+   6  VoxelTycoonMP/Steam/SteamAuth.cs:188 SteamAuth.OnValidateAuthTicket
+   5  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:478 RouteSync.ApplyRouteInner
+   5  VoxelTycoonMP/Vehicles/TaskStateSync/TaskStateSync.Stats.cs:13 TaskStateSync.SendStats
+   7  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Consist.cs:302 VehicleSync.AddConsistItem
+   6  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:64 BuildingExtraSync.SnapshotTracksAround
+   6  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:173 BuildingExtraSync.CaptureNeighborDiff
+   5  VoxelTycoonMP/World/FreeEndHeal.cs:86 FreeEndHeal.Answer
+   5  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs:479 RemovalFlow.OnRemovalPlan
+   5  VoxelTycoonMP/World/SignalSync.cs:89 SignalSync.TickStateSync
+   5  VoxelTycoonMP/World/TrackSync/TrackSync.Audit.cs:179 TrackSync.FindFreeEndNear
+   7  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:121 TrackSync.FindNearbyDepotConnection
+   7  VoxelTycoonMP/World/TrackSync/TrackSync.DepotRepair.cs:257 TrackSync.FindNearbyConnection
+   7  VoxelTycoonMP/World/WorldExtension.cs:217 WorldExtension.ApplyOnGameStarted
+   6  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.Apply.cs:149 WorldStateSync.ApplyCityFunds
+   5  VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs:283 WorldStateSync.CaptureCityFunds
+
+## TODO / заглушка / временное решение — 32
+  VoxelTycoonMP.Net/Session/PlayerRegistry.cs:269  <summary>Хост: GUID уже держит живой (Playing) пир. Две одновременных заявки одного /// GUID — как 
+  VoxelTycoonMP.Net/Transport/AutoDiscovery.cs:130 // поэтому слот без блокировки: одновременных Start из двух копий не бывает
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:134  <summary>Перестройщик игры (RoadRebuilder/RailRebuilder/ConveyorRebuilder) после сноса поставил ///
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:299 // Заглушки, возникшие применением чужой команды: Append сейчас лёг бы в
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:299 // и краш-реплей применял бы заглушки до сноса — на клетках ещё стоящих
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:299 // при отказе/откате команды заглушки откатываются вместе с ней — Discard
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:306 // заглушки/повороты после сноса — не «постройка» игрока, в летопись не пишем
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:322 // Отправить нельзя (заморозка/обрыв в окне Prefix→Postfix, заглушки
+  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:762  <summary>Команда, внутри которой возникли заглушки, не применена (отказ/откат/ /// defer): её мир о
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:22 // игра сама ставит куски-замены — заглушку на новом конце, поворот вместо развилки. Раньше
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:32 // вне применения чужих сообщений (после сноса перестройщик ставит заглушки/повороты), ловятся по
+  VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:212  <summary>Хост, раздельные компании: снос пути от клиента — через перестройщик игры, как /// у инстр
+  VoxelTycoonMP.Ui/Common/MpSettings.cs:180 // инициализация под тем же _saveGate: при одновременном первом обращении из UI
+  VoxelTycoonMP/Core/Dependencies/DependencyRegistry.cs:334 // раньше была пустая заглушка, и очередь копила мёртвые записи
+  VoxelTycoonMP/Core/Journal/OpJournal.cs:49 // Предел незаписанного на диск хвоста СВЕРХ MaxEntries. Кратковременный сбой
+  VoxelTycoonMP/Economy/CityGrowthSync.cs:39 // куски путей, поставленные перестройщиком игры (заглушки/повороты после сноса) — запасной путь рас
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:419 // преждевременный Instantiate дал бы вторую, выбрасываемую копию
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:462 // plain-заглушка), но захват полным НЕ считаем и добиваемся сходимости —
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:151 // повторная попытка снова отложена: заглушки её попытки откатываются вместе с ней
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:164 // тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
+  VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs:172 // отказ отложенной команды: её заглушки в журнал не идут
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:113 // Работает и без сессии: карта, уборка временного сейва, кнопка тулбара, статусы передачи.
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:694 // команда не применена — заглушки, возникшие при её попытке, откатываются вместе с ней
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:722 // заглушки-замены, отложенные применением этой команды, — в журнал СТРОКОЙ после
+  VoxelTycoonMP/ModEntry/ModEntry.Update.cs:733 // отказ/откат: заглушки этой команды в журнал не идут
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:379 // заглушками (default/null) при живых данных хоста; без маркера он мёржит
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:379 // заглушками (F033)
+  VoxelTycoonMP/Ownership/OwnershipPolicy.cs:111 // до живой проверки влияния на CanModify ветка считается заглушкой будущего цикла
+  VoxelTycoonMP/Ownership/ScopedCompany.cs:8 // Временно делает другую компанию «текущей» для игры на время операции хоста (using).
+  VoxelTycoonMP/Steam/SteamIdentityRegistry.cs:163 // вторая одновременная заявка — как минимум одна чужая; опоздавший получает
+  VoxelTycoonMP/Steam/SteamIdentityRegistry.cs:242 // вторая одновременная заявка — как минимум одна чужая; опоздавший получает
+  VoxelTycoonMP/World/DemolitionSync.cs:241 // перестройщиком игры (заглушки/повороты разошлёт TrackRebuildSync), остальное — как раньше
+
+## Enum сравнивается как число — 29
+  VoxelTycoonMP.Net/Session/SessionController.cs:28 (int)pair.Item1 >= 0
+  VoxelTycoonMP.Net/Session/SessionController.cs:28 (int)pair.Item1 <= 2
+  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:85 (int)mode != _pendingMode
+  VoxelTycoonMP.Patches/Windows/Menu/SettingsWindow_OnUpdate_Patch.cs:62 hash * 31 + (int)role
+  VoxelTycoonMP.Patches/Windows/Menu/SettingsWindow_OnUpdate_Patch.cs:63 hash * 31 + (int)state
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:713 (byte)kind > _kind[idx]
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:755 (byte)kind > (byte)best
+  VoxelTycoonMP.Ui/Map/MapSchematic.cs:755 (byte)kind > (byte)best
+  VoxelTycoonMP.Ui/Windows/PlayersWindow/PlayersWindow.Chronicle.cs:72 (int)ev.Action != _chronicleVerbFilter
+  VoxelTycoonMP/World/BuildCapture.cs:469 (int)track.Rotation & 3
+  VoxelTycoonMP/World/BuildCapture.cs:578 (int)track.Rotation & 3
+  VoxelTycoonMP/World/BuildCapture.cs:599 (int)building.Rotation == buildingRef.Rotation
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:141 (int)rail.ElectrificationMode != segment.Electrification
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:422 (int)standingTrack.RebuildMode != neighbor.RebuildMode
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:319 (int)existing.Rotation != segment.Rotation
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:338 (int)road.Type == segment.TrackType
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:343 (int)rail.Type == segment.TrackType
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:345 (int)rail.ElectrificationMode == segment.Electrification
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:350 (int)conveyor.Type == segment.TrackType
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:355 (int)pipe.Type == segment.TrackType
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:492 (int)standingTrack.RebuildMode != segment.RebuildMode
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:623 (int)existing.Rotation != segment.Rotation
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:646 (int)rail.ElectrificationMode != segment.Electrification
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:474 bridge.BridgeType == (int)TrackBridgeType.Pier
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:537 bridgeType == (int)TrackBridgeType.Pier
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:542 bridgeType == (int)TrackBridgeType.Span
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:822 bridgeType == (int)TrackBridgeType.Span
+  VoxelTycoonMP/World/TrackSync/TrackSync.cs:828 bridgeType == (int)TrackBridgeType.Pier
+  VoxelTycoonMP/World/WorldZones.cs:78 key * 31 + (int)building.Rotation
+
+## История правок в комментарии (аудит, раунд, фаза, #N, дата, версия) — 33
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:17 «#1»  <summary>Имена машин «по умолчанию» («Car #1», «Авто №1», «Zug 1») хранятся готовой строк
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:105 «#01» // локализуется только точный канон «Car #N»/«Train #N»; «Car #01» показывается как введен
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:124 «#01» // кэшируются и «промахи» (кастомное «Car #01» возвращается как введено — 029-F3). Штамп ф
+  VoxelTycoonMP.Patches/Vehicles/Vehicle_Name_Patches.cs:143 «#007» // вручную вариации («Zug #007», «Авто № 1») остаются нетронутыми (029-F3).
+  VoxelTycoonMP.Ui/Common/MpStrings.cs:1218 «аудит» // volatile: Language читается и с фоновых потоков (pump «VTMP-SaveSync» — аудит 035-F1),
+  VoxelTycoonMP.Ui/Common/MpUiRoute.cs:21 «v99» // не касается — её окна создаются нормально, FIX_LOG v99). Поэтому через Route идут ТОЛЬК
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:35 «аудит» // аудит 042-F4): погасить оставшиеся с прошлого показа сегменты и
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:35 «аудит» // которые тут же прятались (аудит 042-F2)
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:74 «аудит» // гасится _showTunnels, а не флагом слоя маршрутов (аудит 042-F4)
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:95 «аудит» // их сегменты Tunnel под раздельный тумблер _showTunnels (аудит 042-F4).
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:247 «аудит» // только на дельту числа сегментов, а не весь слой раз в 3с (аудит 042-F3).
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.RouteLines.cs:247 «аудит» // _showTunnels, а не флагом слоя маршрутов (аудит 042-F4).
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs:86 «аудит» // держал бы Mini/Full при уже уничтоженных объектах (аудит 042-F8)
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:193 «аудит» // от линий маршрутов, а не общим флагом слоя маршрутов (аудит 042-F4)
+  VoxelTycoonMP.Ui/Overlays/BadgeCommon.cs:13 «аудит»  <summary>Общее для бейджей окна (AuthorBadgePresenter/OwnerBadgePresenter) и значков /// 
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:174 «аудит» // мёртвый груз в каждом demand-DTO (аудит 068-F3)
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:212 «аудит» // устаревшие day/index (аудит 068-F7)
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:324 «аудит» // второй экземпляр тела обязан был бы меняться синхронно (аудит 068-F8)
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:531 «аудит» // держал устаревшие day/index (аудит 068-F7)
+  VoxelTycoonMP/Economy/StatsSync/StatsSync.Capture.cs:548 «аудит» // держал устаревшие day/index (аудит 068-F7)
+  VoxelTycoonMP/ModEntry/ModEntry.FleetResync.cs:27 «аудит» // батч мимо троттла терялся до повторного отказа-источника (defer-таймаут, аудит путей).
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Vehicles.cs:75 «аудит» // Потолок — анти-флуд, но молча усекать нельзя (аудит 075/F8): честный
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:26 «аудит» // а промежуточные аллокации стоили тику по 3–5 объектов на машину (аудит 002-F5)
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:63 «аудит» // литералом (аудит 094-F1).
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:98 «аудит» // ждёт следующего окна (аудит 094-F6)
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:126 «аудит» // скоростью игры у клиентов (аудит 094-F9)
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:158 «аудит» // на машину за тик, а не по строке в каждом из них (аудит 094-F8)
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:197 «аудит» // той же базой, что и пер-пирные дельты ниже (аудит 094-F4)
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:224 «аудит» // номер безвреден — клиенту нужен только строгий рост (аудит 094-F7)
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:244 «аудит» // чтобы имя каждой переменной соответствовало её значению (аудит 094-F11)
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:380 «аудит» // каждый тик (аудит 094-F8); connKey уже вычислен вызывающим — один на машину за тик
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:406 «аудит» // VehiclePositionV2Dto/TrackRefDto/BuildingRefDto (аудит 002-F5): основной путь —
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:432 «аудит» // Mathf.Max не выбрасывает (аудит 094-F9); гипотетический сбой WorldVelocity
+
+## catch в пути применения операции только пишет в отладочный лог (операция считается успешной) — 10
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.DepositBadges.cs:157 MapOverlayController.RebuildDepositBadgesIfChanged
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:674 Applier.ApplyClass
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:716 Applier.ApplyList
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:741 Applier.ApplyList
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:761 Applier.ApplyDictionary
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:804 Applier.ApplyDictionary
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:840 Applier.ApplySet
+  VoxelTycoonMP/Mods/ModFieldCodec.cs:885 Applier.ApplySet
+  VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Neighbors.cs:479 BuildingExtraSync.ApplyCityRef
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:139 TrackSync.ApplyCityRef
+
+## Поле пишется только при объявлении/в конструкторе (можно readonly) — 9
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:175 MapOverlayController._showCities
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:177 MapOverlayController._showStations
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:179 MapOverlayController._showBuildings
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:181 MapOverlayController._showPlayers
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:183 MapOverlayController._showVehicles
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:185 MapOverlayController._showOwnership
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:189 MapOverlayController._showRoutes
+  VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.cs:193 MapOverlayController._showTunnels
+  VoxelTycoonMP/Economy/MoneySync.cs:37 MoneySync._setMoneyMethod
+
+## if внутри if без else (можно слить через &&) — 8
+  VoxelTycoonMP.Ui/Overlays/ActionIndicators.cs:220
+  VoxelTycoonMP.Ui/Windows/MpSettingsWindow.cs:515
+  VoxelTycoonMP/Contracts/ContractRegistry.cs:526
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs:618
+  VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Vehicles.cs:189
+  VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:109
+  VoxelTycoonMP/Vehicles/Routes/RouteSync.cs:349
+  VoxelTycoonMP/Vehicles/VehiclePositionStream/VehiclePositionStream.Host.cs:246
+
+## Типы параметров лямбды выписаны явно (декомпилятор) — 2
+  VoxelTycoonMP/Core/Dependencies/DependencyRegistry.cs:135 ((string key, int ops, float age) a, (string key, int ops, float age) b)
+  VoxelTycoonMP/World/ConveyorSync/ConveyorCargoReconciliation.cs:215 (string _, int _, float _)
+
+## Слово из смеси кириллицы и латиницы (опечатка или слипшийся термин) — 6
+  VoxelTycoonMP/Core/Session/MainMenuEntry.cs:133 «u001Fимя»
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Session.cs:128 «guidы»
+  VoxelTycoonMP/ModEntry/ModEntry.Handlers.Vehicles.cs:63 «N_пиров»
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:474 «незbuilt»
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:551 «незbuilt»
+  VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:551 «полубuilt»
+
+## Константа объявлена, но её значение вписано в код литералом (подстановка декомпилятора) — 2
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:60 NetSession.ItemPeerKey = 0: литерал в типе ×159 NetSession.Bulk.cs:35, NetSession.Bulk.cs:91, NetSession.Bulk.cs:97
+  VoxelTycoonMP.Net/NetSession/NetSession.Outbox.cs:77 NetSession.ItemCancel = 7: литерал в типе ×11 NetSession.cs:153, NetSession.Liveness.cs:29, NetSession.Liveness.cs:43
+
+## Почти одинаковые методы (85%+ совпадающих строк) — 15
+  12/14  VoxelTycoonMP/World/SignalSync.cs:786 SignalSync.Resolve  ≈  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:200 VehicleSync.ResolveConnection
+  12/14  VoxelTycoonMP/World/SignalSync.cs:786 SignalSync.Resolve  ≈  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:376 ConveyorSync.ResolveConnection
+  16/17  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:22 ConveyorBuilderTool_BuildGhosts_Patch.Prefix  ≈  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:22 PipeBuilderTool_BuildGhosts_Patch.Prefix
+  16/17  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:22 ConveyorBuilderTool_BuildGhosts_Patch.Prefix  ≈  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:22 RailBuilderTool_BuildGhosts_Patch.Prefix
+  16/17  VoxelTycoonMP.Patches/Build/ConveyorBuilderTool_BuildGhosts_Patch.cs:22 ConveyorBuilderTool_BuildGhosts_Patch.Prefix  ≈  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:22 RoadBuilderTool_BuildGhosts_Patch.Prefix
+  16/17  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:22 PipeBuilderTool_BuildGhosts_Patch.Prefix  ≈  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:22 RailBuilderTool_BuildGhosts_Patch.Prefix
+  16/17  VoxelTycoonMP.Patches/Build/PipeBuilderTool_BuildGhosts_Patch.cs:22 PipeBuilderTool_BuildGhosts_Patch.Prefix  ≈  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:22 RoadBuilderTool_BuildGhosts_Patch.Prefix
+  16/17  VoxelTycoonMP.Patches/Build/RailBuilderTool_BuildGhosts_Patch.cs:22 RailBuilderTool_BuildGhosts_Patch.Prefix  ≈  VoxelTycoonMP.Patches/Build/RoadBuilderTool_BuildGhosts_Patch.cs:22 RoadBuilderTool_BuildGhosts_Patch.Prefix
+  8/9  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:172 Rail_SetElectrificationMode_Patch.ChronicleBroadcast  ≈  VoxelTycoonMP.Patches/Build/TNT_Explode_Patch.cs:107 TNT_Explode_Patch.ChronicleBroadcast
+  8/9  VoxelTycoonMP.Patches/Build/Rail_SetElectrificationMode_Patch.cs:172 Rail_SetElectrificationMode_Patch.ChronicleBroadcast  ≈  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:563 TrackBuildSync.ChronicleBroadcast
+  8/9  VoxelTycoonMP.Patches/Build/TNT_Explode_Patch.cs:107 TNT_Explode_Patch.ChronicleBroadcast  ≈  VoxelTycoonMP.Patches/Build/TrackBuildSync.cs:563 TrackBuildSync.ChronicleBroadcast
+  12/14  VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.cs:200 VehicleSync.ResolveConnection  ≈  VoxelTycoonMP/World/ConveyorSync/ConveyorSync.cs:376 ConveyorSync.ResolveConnection
+  8/9  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:113 RemovalFlow.SameIds  ≈  VoxelTycoonMP/World/RemovalFlow/RemovalFlow.cs:138 RemovalFlow.SameStrings
+  16/18  VoxelTycoonMP.Patches/Economy/Devices/Device_SetIsEnabled_Patch.cs:14 Device_SetIsEnabled_Patch.Prefix  ≈  VoxelTycoonMP.Patches/Economy/Devices/Device_SetRecipe_Patch.cs:15 Device_SetRecipe_Patch.Prefix
+  9/10  VoxelTycoonMP.Patches/Windows/Vehicle/DepotWindow_OwnerBadge_Patch.cs:45 DepotWindow_OwnerBadge_Bind_Patch.Postfix  ≈  VoxelTycoonMP.Patches/Windows/Vehicle/StationWindow_OwnerBadge_Patch.cs:42 StationWindow_OwnerBadge_Bind_Patch.Postfix
+

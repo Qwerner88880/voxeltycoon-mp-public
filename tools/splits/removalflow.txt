@@ -1,0 +1,9 @@
+src VoxelTycoonMP/RemovalFlow.cs
+dir VoxelTycoonMP/RemovalFlow
+file RemovalFlow.Client.cs
+ManageTimeouts RequestWorldReconciliation OnSessionLost HandleSessionLost SendStatusRequest ResetClient ShouldBlockLocalRemoval
+ClientTick SendTrackRebuildAnalysis SendAnalysis OnRemovalPlan DialogClosed ConfirmPlan CancelPlan RollbackLocalTrackRebuild
+OnDirectTrackRejected
+file RemovalFlow.Host.cs
+OnAnalysisRequest CollectTargetsFromPayload OnConfirm OnStatusRequest OnCancel ApplyPayloadChecked SendPlan SendOutcomeUnknown
+SendRejectedPlan

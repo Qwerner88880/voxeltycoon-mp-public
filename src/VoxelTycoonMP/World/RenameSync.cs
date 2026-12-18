@@ -1,0 +1,213 @@
+using System;
+using System.Diagnostics;
+using HarmonyLib;
+using VoxelTycoon;
+using VoxelTycoon.Buildings;
+using VoxelTycoon.Researches;
+using VoxelTycoon.Serialization;
+using VoxelTycoon.Tracks;
+using VoxelTycoonMP.Net;
+
+namespace VoxelTycoonMP;
+
+// Переименование станции, депо и лаборатории: игра меняет имя только у себя, события нет.
+// Хост — истина: своё переименование он записывает в журнал и рассылает (Renamed), чужое
+// применяет по намерению гостя (RenameIntent). Гость имя не присваивает: заголовок окна
+// меняет сама игра, а присваивание уходит хосту и возвращается подтверждением
+internal static class RenameSync
+{
+	private const int MaxNameLength = 64;
+
+	/// <summary>Сеттер имени вызван из окна игры — диалогом переименования. Только это
+	/// действие игрока: загрузка мира читает имена через сеттер, постройка лаборатории
+	/// присваивает предложенное имя, мод применяет имя хоста, краш-реплей повторяет запись.
+	/// Узнаётся по непосредственному вызывающему кадру — типом интерфейса игры, а не по
+	/// флагу состояния или подсчёту кадров</summary>
+	internal static bool IsRenameFromUi(Type patchType)
+	{
+		if (ModEntry.Net == null || !ModEntry.Net.IsActive || ModEntry.ReplayingJournal
+			|| SaveManager.LoadingMetadata != null)
+		{
+			return false;
+		}
+		var trace = new StackTrace(fNeedFileInfo: false);
+		for (int i = 0; i < trace.FrameCount; i++)
+		{
+			Type type = trace.GetFrame(i).GetMethod()?.DeclaringType;
+			if (type == null || type == typeof(RenameSync) || type == patchType || type.Namespace == "HarmonyLib")
+			{
+				continue;
+			}
+			return type.Namespace == "VoxelTycoon.Game.UI" || type.Namespace == "VoxelTycoon.UI.Controls";
+		}
+		return false;
+	}
+
+	/// <summary>Гость: игрок переименовал своё — уходит хосту. false = сеттер игры пропущен:
+	/// имя гостю присвоит подтверждение хоста</summary>
+	internal static bool SendIntent(Building building, string name)
+	{
+		// мёртвая локация (станция снесена, осталась в маршруте): постройки нет — имени
+		// негде жить, локальную правку пропускаем
+		if (building == null)
+		{
+			return false;
+		}
+		if (!Renameable(building))
+		{
+			return true;
+		}
+		if (!SessionController.CanSubmitCommands)
+		{
+			ModEntry.NotifyIntentBlocked();
+			return false;
+		}
+		if (Permissions.Check(Permissions.Buildings, "mp_act_rename"))
+		{
+			ModEntry.Net.SendToHost(MpJson.Serialize(IntentOf(building, name)));
+		}
+		return false;
+	}
+
+	/// <summary>Хост переименовал сам: игра уже присвоила имя — записать в журнал и
+	/// разослать. Собственные действия хоста не проходят поток операций</summary>
+	internal static void PublishLocalRename(Building building)
+	{
+		// мёртвая локация: номер мира без записи в журнале стал бы дырой реплея
+		if (building == null)
+		{
+			return;
+		}
+		OperationStreams.BumpWorldSeq();
+		// имя хоста уходит гостям в том же виде, в каком гость его применяет (обрезка и без краевых пробелов)
+		string json = MpJson.Serialize(ConfirmedOf(building, CleanName(NameOf(building))));
+		OpJournal.Append(OperationStreams.WorldSeq, json);
+		ModEntry.Net.Broadcast(json);
+	}
+
+	/// <summary>Хост и краш-реплей: намерение гостя. Живому хосту — проверки до изменения:
+	/// цель существует и переименовываема, актор может её менять, имя не пустое</summary>
+	internal static void ApplyIntent(NetMessage msg)
+	{
+		var building = msg.RenameBuilding == null ? null : BuildCapture.FindByRef(msg.RenameBuilding);
+		if (!Renameable(building))
+		{
+			DependOrRefuse(msg);
+			return;
+		}
+		if (!ModEntry.ReplayingJournal && !OwnershipPolicy.CanModify(MpOpContext.ActorCompany(), building))
+		{
+			MpOpContext.Reject("no_rights_other_company");
+			return;
+		}
+		string name = CleanName(msg.RenameName);
+		if (name.Length == 0)
+		{
+			MpOpContext.Reject("apply_error: empty name");
+			return;
+		}
+		ApplyName(building, name);
+		// рассылка внутри операции уходит из буфера вместе с подтверждением самой операции
+		if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost && !ModEntry.ReplayingJournal)
+		{
+			var confirmed = ConfirmedOf(building, name);
+			// чьё это эхо: по номеру операции и nonce автор закрывает своё ожидание
+			confirmed.OpSeq = msg.OpSeq;
+			confirmed.JoinNonce = msg.JoinNonce;
+			ModEntry.Net.Broadcast(MpJson.Serialize(confirmed));
+		}
+	}
+
+	/// <summary>Гость и краш-реплей: подтверждение хоста. Проверок нет — имя назначил хост</summary>
+	internal static void ApplyConfirmed(NetMessage msg)
+	{
+		var building = msg.RenameBuilding == null ? null : BuildCapture.FindByRef(msg.RenameBuilding);
+		string name = CleanName(msg.RenameName);
+		if (Renameable(building) && name.Length > 0)
+		{
+			ApplyName(building, name);
+			// номера операций у каждого клиента свои — чужое эхо отсекает nonce
+			if (msg.OpSeq != 0
+				&& string.Equals(msg.JoinNonce, MultiplayerState.ClientJoinNonce, StringComparison.Ordinal))
+			{
+				PendingCommands.OnConfirmed(msg.OpSeq);
+			}
+		}
+	}
+
+	// цели нет: без ссылки отказ, со ссылкой — подождать, пока постройка доедет
+	private static void DependOrRefuse(NetMessage msg)
+	{
+		if (msg.RenameBuilding == null)
+		{
+			MpOpContext.Reject("apply_error: no rename target");
+			return;
+		}
+		MpOpContext.DeferApply("rename target not found", new[] { msg.RenameBuilding });
+	}
+
+	// Имя ставится обычными сеттерами игры (индикатор обновляется как в игре). Сеттер имени
+	// локации внутренний: до него достаёт делегат, построенный по открытому свойству
+	private static void ApplyName(Building building, string name)
+	{
+		var location = LocationOf(building);
+		if (location != null)
+		{
+			var setName = AccessTools.PropertySetter(typeof(VehicleDestinationLocation), nameof(VehicleDestinationLocation.Name));
+			setName.Invoke(location, new object[] { name });
+			return;
+		}
+		if (building is Lab lab)
+		{
+			lab.Name = name;
+		}
+	}
+
+	// локация станции или депо; null — это не они
+	private static VehicleDestinationLocation LocationOf(Building building)
+	{
+		if (building is VehicleStation station)
+		{
+			return station.Location;
+		}
+		return (building as VehicleDepot)?.Location;
+	}
+
+	private static string NameOf(Building building)
+	{
+		return LocationOf(building)?.Name ?? (building as Lab)?.Name;
+	}
+
+	// без краевых пробелов, до предела длины
+	private static string CleanName(string name)
+	{
+		string trimmed = (name ?? string.Empty).Trim();
+		return trimmed.Length <= MaxNameLength ? trimmed : trimmed.Substring(0, MaxNameLength);
+	}
+
+	private static bool Renameable(Building building)
+	{
+		return LocationOf(building) != null || building is Lab;
+	}
+
+	// тип задан литералом: таблица протокола собирает поля сообщений из инициализаторов
+	private static NetMessage IntentOf(Building building, string name)
+	{
+		return new NetMessage
+		{
+			Type = MsgType.RenameIntent,
+			RenameBuilding = BuildCapture.RefOf(building),
+			RenameName = name
+		};
+	}
+
+	private static NetMessage ConfirmedOf(Building building, string name)
+	{
+		return new NetMessage
+		{
+			Type = MsgType.Renamed,
+			RenameBuilding = BuildCapture.RefOf(building),
+			RenameName = name
+		};
+	}
+}

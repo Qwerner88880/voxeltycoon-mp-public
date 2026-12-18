@@ -1,0 +1,12 @@
+# Гость строит завод (стадия 2а плана: «гость строит»). Базовый сценарий late5 + постройка гостем.
+# Гость подаёт призрак в настоящий BuilderTool.BuildGhost: у клиента патч мода собирает BuildIntent и
+# шлёт хосту, локально гость не строит. Вердикт (а) для этого шага — два свидетеля: у хоста есть строка
+# «OP op=N BuildIntent APPLIED» после действия гостя, и в ПОСЛЕДНЕМ снимке доставки гостя цель есть.
+# Хост строит первым, гость — позже, чтобы выбранные клетками места не совпали.
+# Часы: хост H; гость G ≈ H − 52 — шаги гостя идут на своих t = G.
+t=80 kind=build_factory role=host
+t=105 kind=build_depot role=host
+t=130 kind=buy_vehicle role=host
+t=155 kind=assign_route role=host
+t=180 kind=demolish role=host
+t=100 kind=build_factory role=guest

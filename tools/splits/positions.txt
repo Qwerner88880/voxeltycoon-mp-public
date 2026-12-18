@@ -1,0 +1,11 @@
+src VoxelTycoonMP/VehiclePositionStream.cs
+dir VoxelTycoonMP/VehiclePositionStream
+file VehiclePositionStream.Host.cs
+UpdateHost CurrentGameSpeed CaptureHostScratch ToEntry BroadcastFullSnapshot SendZoneDeltas SendPeerZoneDelta PruneZoneStates
+DropStaleSeen ShouldInclude NoteSent ConnKeyOf CaptureOne RefOfConnection
+file VehiclePositionStream.Client.cs
+HandlePositionBinary HandlePositionJson NoteArrival AdaptRenderDelay ForgetVehicle ShouldAcceptPosition ResetClientState UpdateClient
+LastReceive RenderVehicle ClassifyPacketWorld ApplyRender SmoothStopDistance
+file VehiclePositionStream.Chain.cs
+DirectionSign TransformDirectionSign SameConnection InterpolateAlongChain BuildChain ChainDfs NextCandidates Near EntrySideOf
+WalkChain WalkChainPure AdvanceAlong ResolveCached

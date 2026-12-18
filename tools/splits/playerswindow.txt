@@ -1,0 +1,11 @@
+src VoxelTycoonMP.Ui/PlayersWindow.cs
+dir VoxelTycoonMP.Ui/PlayersWindow
+file PlayersWindow.Company.cs
+BuildCompanyOverview RebuildCompanyTab CurrentCompanyGuid
+file PlayersWindow.Chronicle.cs
+RebuildChronicle PassesChronicleFilter AddChronicleFilterRow AddChronicleVerbChip AddChronicleChip AddChronicleRow JumpToChronicleEvent
+DescribeChronicleVerb
+file PlayersWindow.Players.cs
+AddSoloNotice RebuildPlayers AddPlayerRow ShowPlayer RebuildPermissions AddPermissionToggle BroadcastPermissions
+file PlayersWindow.Session.cs
+CurrentSaveFilenameForRules AddWhitelistSection AddWhitelistEntry RemoveWhitelistEntry RebuildSession ConfirmExit

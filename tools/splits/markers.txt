@@ -1,0 +1,7 @@
+src VoxelTycoonMP.Ui/MapOverlayController/MapOverlayController.Markers.cs
+dir VoxelTycoonMP.Ui/MapOverlayController
+file MapOverlayController.PlayerMarkers.cs
+EnsurePlayerMarkers MakePlayerMarker SetAllBadgesActive UpdatePlayerMarkers SetAllPlayerMarkersActive UpdateMiniPlayerMarkers
+EnsureMiniMarkersLayer RefreshMiniRoster CreateMiniDot PlaceMiniDot HideDepartedMiniDots
+file MapOverlayController.RouteLines.cs
+UpdateRouteLines SnapshotRoutes SnapshotTunnels RebuildRouteLines

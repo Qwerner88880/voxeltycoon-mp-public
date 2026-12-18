@@ -1,0 +1,5 @@
+src VoxelTycoonMP/ProductionSync/ProductionSync.Host.cs
+dir VoxelTycoonMP/ProductionSync
+file ProductionSync.HostCapture.cs
+CollectMineLab CaptureDevice CaptureBuffers CapturePortAssignments GetConnectionIndexList RoutedHashOf CaptureRoutedCargoes
+CollectDevice CollectFilterBuilding FilterOf

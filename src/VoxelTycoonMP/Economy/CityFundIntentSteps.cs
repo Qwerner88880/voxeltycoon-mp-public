@@ -1,0 +1,46 @@
+using System;
+using VoxelTycoon;
+using VoxelTycoon.Cities;
+using VoxelTycoonMP.Net;
+
+namespace VoxelTycoonMP;
+
+// Финансирование роста города: списать деньги и вызвать игру; при сбое — вернуть деньги.
+internal static class CityFundIntentSteps
+{
+	internal static void ChargeAndFund(City city, CityDemand selectedDemand, Company payingCompany, double fundingCost)
+	{
+		payingCompany.AddMoney(0.0 - fundingCost, BudgetItem.Other, true);
+		MutationJournal.NoteMoney(fundingCost, payingCompany.Id, (byte)BudgetItem.Other);
+		try
+		{
+			if (selectedDemand != null)
+			{
+				selectedDemand.Fund();
+			}
+			else
+			{
+				city.Fund();
+			}
+		}
+		catch (Exception fundingError)
+		{
+			// списание уже прошло: Fund() бросил -> вернуть деньги, иначе они терялись
+			// при применённом отсутствии фондирования. Дедуп-запись EconomyRouter.Post
+			// уже сделана вызывающим ДО мутации («дедуп до мутаций»: иначе повторная
+			// доставка того же opSeq списывала бы деньги дважды), так что её ретрай
+			// подавится как dup и фондирование по этой операции не применится никогда:
+			// деньги целы, вызывающий отвечает Reject("apply_error"), игрок нажмёт
+			// заново — новый opSeq пройдёт дедуп. Осознанная плата за идемпотентность.
+			try
+			{
+				payingCompany.AddMoney(fundingCost, BudgetItem.Other, true);
+			}
+			catch (Exception swallowed)
+			{
+				MpLog.Swallowed("CityFundIntentSteps.ChargeAndFund: payingCompany.AddMoney", swallowed);
+			}
+			throw new Exception($"Fund() failed after charge: {fundingError.Message}", fundingError);
+		}
+	}
+}

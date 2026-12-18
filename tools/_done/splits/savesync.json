@@ -1,0 +1,32 @@
+{
+  "src": "src/VoxelTycoonMP.Net/SaveSync.cs",
+  "out_dir": "src/VoxelTycoonMP.Net/SaveSync",
+  "main_type": "SaveSync",
+  "files": [
+    {
+      "name": "SaveSync.cs",
+      "desc": "Ядро: вложенные типы (Checkpoint/BinaryFrame), состояние приёма/препресса, ctor/Start/Stop, хеш/размер-утилиты.",
+      "indices": ["0-49", "84-86"]
+    },
+    {
+      "name": "SaveSync.Pump.cs",
+      "desc": "Pump-поток и диспетчер: парковка игровых сообщений на время передачи, HandleMessage, admission/join, оффер сейва.",
+      "indices": ["50-56"]
+    },
+    {
+      "name": "SaveSync.Offer.cs",
+      "desc": "Клиентский оффер: кэш-метаданные на диске, HandleOffer/HandleSaveMatched (мгновенный джойн по кэшу).",
+      "indices": ["57-64"]
+    },
+    {
+      "name": "SaveSync.Send.cs",
+      "desc": "Отправка файла хостом: чанки с ретраями, чекспоинт-препресс, сейв мира по запросу клиента.",
+      "indices": ["65-70", "82-83"]
+    },
+    {
+      "name": "SaveSync.Receive.cs",
+      "desc": "Приём на клиенте: TransferStart, бинарные чанки с квотой/переполнением, сборка, верификация хеша, загрузка мира.",
+      "indices": ["71-81"]
+    }
+  ]
+}

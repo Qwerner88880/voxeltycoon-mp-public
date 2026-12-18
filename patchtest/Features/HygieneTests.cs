@@ -1,0 +1,127 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
+
+namespace PatchTest;
+
+// РЎРІРµСЂРєР° СЂРµР»СЊРµС„Р° (РїРѕСЂРѕРі), СЂР°Р·Р±РѕСЂ TCP-Р°РґСЂРµСЃР°, С‡РёСЃС‚РєР° РѕРґРЅРѕСЂР°Р·РѕРІС‹С… СЃРµС‚РµРІС‹С… РєРѕРїРёР№ (NetCopyMarker РІРѕ РІСЂРµРјРµРЅРЅРѕР№ РїР°РїРєРµ).
+internal static class HygieneTests
+{
+    private static int _failed;
+
+    public static int Run()
+    {
+        _failed = 0;
+        Terrain();
+        NetCopies();
+        TrustedPlayers();
+        Console.WriteLine(_failed == 0 ? "HYGIENE: ALL OK" : $"HYGIENE: {_failed} FAILED");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Terrain()
+    {
+        Check("mod state: hash is stable and sensitive to the content", ModStateSync.HashOf(new byte[] { 1, 2, 3 }) == ModStateSync.HashOf(new byte[] { 1, 2, 3 }) && ModStateSync.HashOf(new byte[] { 1, 2, 3 }) != ModStateSync.HashOf(new byte[] { 1, 2, 4 }));
+        Check("tcp address: ipv4 endpoint without the port", NetSession.TcpHostPart("26.65.116.72:7777") == "26.65.116.72");
+        Check("tcp address: ipv6 endpoint without the port", NetSession.TcpHostPart("[fe80::1]:7777") == "fe80::1");
+        Check("tcp address: bare host stays", NetSession.TcpHostPart("26.65.116.72") == "26.65.116.72");
+        Check("terrain probe: few differences from host edits are accepted",
+            TerrainTrim.ProbeAcceptable(3, 100) && TerrainTrim.ProbeAcceptable(10, 100));
+        Check("terrain probe: more than 10% is a mismatch", !TerrainTrim.ProbeAcceptable(11, 100) && !TerrainTrim.ProbeAcceptable(4, 20));
+    }
+
+    // Р‘РµР»С‹Р№ СЃРїРёСЃРѕРє: РѕР±С‰РёР№ СЃРїРёСЃРѕРє РґРѕРІРµСЂРµРЅРЅС‹С… (РІ РЅР°СЃС‚СЂРѕР№РєР°С…) СЃРєР»Р°РґС‹РІР°РµС‚СЃСЏ СЃРѕ СЃРїРёСЃРєРѕРј РјРёСЂР°; РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІРєР»СЋС‡С‘РЅ.
+    // Р”РѕРїСѓСЃРє С…СЂР°РЅРёС‚СЃСЏ С‚РѕР»СЊРєРѕ РІ РјРµС‚Рµ РјРёСЂР°; РѕР±С‰РёР№ СЃРїРёСЃРѕРє РЅР°СЃС‚СЂРѕРµРє Р±РѕР»СЊС€Рµ РЅРµ СѓС‡Р°СЃС‚РІСѓРµС‚.
+    private static void TrustedPlayers()
+    {
+        var settings = MpSettings.Data;
+        bool requireWas = settings.RequireTrustedPlayers;
+        var trustedWas = settings.TrustedPlayers;
+        bool enabledWas = MpMeta.CurrentWhitelist.Enabled;
+        var worldEntriesWas = MpMeta.CurrentWhitelist.Entries;
+        try
+        {
+            settings.TrustedPlayers = new List<MpSettings.TrustedPlayer>();
+            MpMeta.CurrentWhitelist.Enabled = true;
+            MpMeta.CurrentWhitelist.Entries = new List<MpMeta.WhitelistEntry>();
+            Check("trusted: РґРѕРїСѓСЃРє РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІРєР»СЋС‡С‘РЅ Сѓ РЅРѕРІРѕРіРѕ РјРёСЂР°", new MpMeta.WhitelistData().Enabled);
+            const ulong friend = 76561198000000017UL;
+            Check("trusted: РЅРµР·РЅР°РєРѕРјС‹Р№ Р°РєРєР°СѓРЅС‚ РЅРµ РґРѕРІРµСЂРµРЅ РІ РїСѓСЃС‚РѕРј РјРёСЂРµ", !SessionWhitelist.Contains(friend));
+            settings.TrustedPlayers.Add(new MpSettings.TrustedPlayer { SteamId = friend, Name = "Friend" });
+            Check("trusted: РѕР±С‰РёР№ СЃРїРёСЃРѕРє РЅР°СЃС‚СЂРѕРµРє РЅРµ РІР»РёСЏРµС‚ РЅР° РґРѕСЃС‚СѓРї РІ РјРёСЂРµ", !SessionWhitelist.Contains(friend));
+            Check("trusted: Сѓ РґСЂСѓРіРѕРіРѕ РјРёСЂР° СЃРІРѕР№ СЃРїРёСЃРѕРє", new MpMeta.WhitelistData().Entries.Count == 0 && new MpMeta.WhitelistData().Enabled);
+            MpMeta.CurrentWhitelist.Entries.Add(new MpMeta.WhitelistEntry { SteamId = friend, Name = "Friend (world)" });
+            var snapshot = SessionWhitelist.Snapshot();
+            Check("trusted: СЃРїРёСЃРѕРє РјРёСЂР° С‡РёС‚Р°РµС‚СЃСЏ Р±РµР· РґСѓР±Р»РµР№", snapshot.Count == 1 && snapshot.FindAll(e => e.SteamId == friend).Count == 1);
+            MpMeta.CurrentWhitelist.Enabled = false;
+            Check("trusted: РІС‹РєР»СЋС‡РµРЅРЅС‹Р№ РґРѕРїСѓСЃРє РјРёСЂР° РЅРµ РґРµР№СЃС‚РІСѓРµС‚", !SessionWhitelist.Enabled);
+            settings.RequireTrustedPlayers = true;
+            Check("trusted: РіР»РѕР±Р°Р»СЊРЅР°СЏ РЅР°СЃС‚СЂРѕР№РєР° Р±РѕР»СЊС€Рµ РЅРµ РІРєР»СЋС‡Р°РµС‚ РґРѕРїСѓСЃРє", !SessionWhitelist.Enabled);
+        }
+        finally
+        {
+            settings.RequireTrustedPlayers = requireWas;
+            settings.TrustedPlayers = trustedWas;
+            MpMeta.CurrentWhitelist.Enabled = enabledWas;
+            MpMeta.CurrentWhitelist.Entries = worldEntriesWas;
+        }
+    }
+
+    private static void NetCopies()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "vtmp_netcopy_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var previous = NetCopyMarker.SavesDirectory;
+        try
+        {
+            NetCopyMarker.SavesDirectory = () => folder;
+            string stale = "world_net.sav";
+            string pendingName = "other_net.sav";
+            string backup = "world_net7.sav";
+            foreach (string name in new[] { stale, pendingName, backup, "mine.sav" })
+            {
+                File.WriteAllText(Path.Combine(folder, name), "x");
+            }
+            File.WriteAllText(Path.Combine(folder, stale + ".mpmeta.json"), "{}");
+            NetCopyMarker.Add(stale);
+            NetCopyMarker.Add(pendingName);
+            NetCopyMarker.Add("mine.sav");
+            MultiplayerState.PendingNetSavePath = Path.Combine(folder, pendingName);
+            SharedState.Set("VTMP.NetCopySwept", false);
+            NetCopyMarker.SweepStale();
+            Check("netcopy: a leftover from the list is deleted with its metadata",
+                !File.Exists(Path.Combine(folder, stale)) && !File.Exists(Path.Combine(folder, stale + ".mpmeta.json")));
+            Check("netcopy: the copy that is about to be loaded is kept", File.Exists(Path.Combine(folder, pendingName)));
+            Check("netcopy: a file without the network-copy marker is never deleted", File.Exists(Path.Combine(folder, "mine.sav")));
+            Check("netcopy: an exported backup that was never listed is untouched", File.Exists(Path.Combine(folder, backup)));
+
+            NetCopyMarker.Remove(pendingName);
+            string markerFile = Path.Combine(folder, "mp_pending_net.txt");
+            Check("netcopy: list shrinks after Remove", !File.Exists(markerFile)
+                || !File.ReadAllText(markerFile).Contains(pendingName));
+        }
+        finally
+        {
+            NetCopyMarker.SavesDirectory = previous;
+            MultiplayerState.PendingNetSavePath = null;
+            try
+            {
+                Directory.Delete(folder, true);
+            }
+            catch (Exception ex)
+            {
+                // РЅРµ РіР»РѕС‚Р°РµРј РјРѕР»С‡Р°: РѕСЃС‚Р°С‚РѕРє vtmp_netcopy_* РІ %TEMP% РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РІРёРґРµРЅ РІ РІС‹РІРѕРґРµ С‚РµСЃС‚Р°
+                Console.WriteLine("note: temp folder not removed: " + folder + " (" + ex.Message + ")");
+            }
+        }
+    }
+
+    private static void Check(string name, bool passed)
+    {
+        Console.WriteLine((passed ? "PASS " : "FAIL ") + name);
+        if (!passed) _failed++;
+    }
+}

@@ -1,0 +1,40 @@
+# Build outputs
+bin/
+obj/
+dist/
+release/
+src/dist/
+tools/release/.tool/
+tools/release/_work/
+*.user
+*.suo
+.vs/
+.idea/
+
+# Local game files and reverse-engineered game sources: never commit these
+game_full/
+_decomp/
+Content/
+multiplayer_poc/
+*.dll
+*.pdb
+*.exe
+*.zip
+*.sav
+*.log
+
+# Local test runs, logs, backups and scratch files
+mp_logs/
+_livetest/
+_ilcheck/
+backups/
+_old/
+.tmp/
+__pycache__/
+*.pyc
+patchtest/settings.json
+protocoltest/_pt_*
+
+# Generated format/cache folders (not part of the source)
+tools/roslyn_shared/bin/
+tools/roslyn_shared/obj/

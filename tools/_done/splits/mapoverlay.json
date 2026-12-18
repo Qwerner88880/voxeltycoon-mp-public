@@ -1,0 +1,57 @@
+{
+  "src": "src/VoxelTycoonMP.Ui/MapOverlayController.cs",
+  "out_dir": "src/VoxelTycoonMP.Ui/MapOverlayController",
+  "main_type": "MapOverlayController",
+  "files": [
+    {
+      "name": "MapOverlayController.cs",
+      "desc": "Ядро: состояния, вложенные структуры (RenderedFrame/CityBadge/PlayerMarker/StationMarker), всё статическое состояние карты.",
+      "indices": ["0-72"]
+    },
+    {
+      "name": "MapOverlayController.Session.cs",
+      "desc": "Жизненный цикл: старт мира, Shutdown, Tick, открытие/закрытие полной карты, хоткеи, идентичность мира.",
+      "indices": ["73-79", "84", "123", "126-129"]
+    },
+    {
+      "name": "MapOverlayController.Input.cs",
+      "desc": "Ввод: драг/скролл вьюпорта, захват/возврат скоупа ввода игры.",
+      "indices": ["80-83", "124-125"]
+    },
+    {
+      "name": "MapOverlayController.View.cs",
+      "desc": "Геометрия вида: границы мира, аспект вьюпорта, uv-окно 1/1.6, FitAll/GoHome.",
+      "indices": ["130-135", "137-140", "164-165"]
+    },
+    {
+      "name": "MapOverlayController.Render.cs",
+      "desc": "Рендер: мини/полный кадры через MapRenderer, канвас, круговые текстуры, PNG-дамп.",
+      "indices": ["85-87", "136", "141", "153-154", "167-170"]
+    },
+    {
+      "name": "MapOverlayController.Markers.cs",
+      "desc": "Маркеры игроков (полная карта + миникарта) и станций/производств.",
+      "indices": ["88-96"]
+    },
+    {
+      "name": "MapOverlayController.Build.cs",
+      "desc": "Построение UI: полная карта, боковые кнопки-тумблеры, пиксельные иконки-спрайты, диагдамп канваса.",
+      "indices": ["97-113", "155-156", "163", "166"]
+    },
+    {
+      "name": "MapOverlayController.Tooltip.cs",
+      "desc": "Тултип маркеров: показ/позиция/таймаут/валидация ховера, подчистка игровых попапов.",
+      "indices": ["114-122"]
+    },
+    {
+      "name": "MapOverlayController.CityBadges.cs",
+      "desc": "Бейджи городов: подписи, якоря, перестройка по изменению списка.",
+      "indices": ["157-161"]
+    },
+    {
+      "name": "MapOverlayController.UiSuppression.cs",
+      "desc": "Подавление игрового UI поверх карты: тулбар, райкастеры, скрытие окон, FrameAttached-хук.",
+      "indices": ["142-152", "162"]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# Тот же базовый сценарий, но шаги сдвинуты позже входа гостя (JoinDelay по умолчанию ~45 с):
+# тогда у гостя есть базовое состояние строго до каждого действия и оракул судит дельты строго,
+# а не снисходительно по «нет базового значения»
+t=80 kind=build_factory role=host
+t=105 kind=build_depot role=host
+t=130 kind=buy_vehicle role=host
+t=155 kind=assign_route role=host
+t=180 kind=demolish role=host

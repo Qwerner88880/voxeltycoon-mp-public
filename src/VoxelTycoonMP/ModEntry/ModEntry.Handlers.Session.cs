@@ -1,0 +1,501 @@
+using System;
+using UnityEngine;
+using VoxelTycoon;
+using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
+using VoxelTycoonMP.Ui;
+
+namespace VoxelTycoonMP;
+// Обработчики сообщений сессии: вход (Hello), готовность клиента, выход, пинг, время, список игроков, ответы на команды.
+public partial class ModEntry
+{
+	private static float _nextActionDeniedToastAt;
+
+	// MsgType.VersionMismatch
+	private void HandleCase_VersionMismatch(NetMessage msg, int senderPeerKey)
+	{
+		// только от хоста (ToClient в таблице): иначе любой клиент одним сообщением
+		// делал хосту Net.Stop() — сессия закрывалась для всех
+		MultiplayerState.StatusText = MpStrings.Get("mp_version_mismatch_client",
+			MpLog.Version, MpLog.BuildId, msg.ProtocolVersion, msg.BuildId ?? "?");
+		MpConfirmDialogs.ShowVersionMismatch(
+			MpStrings.Get("mp_confirm_version_you"),
+			MpStrings.Get("mp_confirm_version_values", MpLog.BuildId, MpLog.Version),
+			MpStrings.Get("mp_confirm_version_host"),
+			MpStrings.Get("mp_confirm_version_values", msg.BuildId ?? "?", msg.ProtocolVersion));
+		MpLog.Error($"Host rejected: version/build mismatch (host proto={msg.ProtocolVersion} build={msg.BuildId ?? "?"})");
+		try
+		{
+			Net.Stop();
+			return;
+		}
+		catch (Exception swallowed)
+		{
+			// кик по версии протокола: Net.Stop выше уже выполнен, состояние мира не затрагивается
+			MpLog.Swallowed("ModEntry.HandleCase_VersionMismatch", swallowed);
+			return;
+		}
+	}
+
+	// MsgType.AdmissionDenied
+	private void HandleCase_AdmissionDenied(NetMessage msg, int senderPeerKey)
+	{
+		// только от хоста (см. VersionMismatch)
+		MultiplayerState.StatusText = MpStrings.Reason(msg.Reason);
+		MpLog.Error($"Host rejected admission: {msg.Reason}");
+		try
+		{
+			Net.Stop();
+			return;
+		}
+		catch (Exception swallowed)
+		{
+			// отказ во входе: Net.Stop выше уже выполнен, состояние мира не затрагивается
+			MpLog.Swallowed("ModEntry.HandleCase_AdmissionDenied", swallowed);
+			return;
+		}
+	}
+
+	/// <summary>Повторный Hello того же соединения перезапускает весь вход: полный сейв мира
+	/// (фриз), 13 МБ заново, окно входа. Законный случай — реджойн ReconnectDriver по ещё
+	/// живому соединению: он всегда с НОВЫМ JoinNonce и не чаще раза в 15 с. Поэтому:
+	/// тот же nonce = дубль (игнор), новый nonce — не чаще раза в 10 с на пира.</summary>
+	internal static bool IsRepeatedHello(NetMessage msg, int senderPeerKey, bool applyRateLimit)
+	{
+		var peerState = HostPeerRegistry.Find(senderPeerKey);
+		if (peerState == null)
+		{
+			return false;
+		}
+		if (string.Equals(peerState.JoinNonce ?? "", msg.JoinNonce ?? "", StringComparison.Ordinal))
+		{
+			MpLog.Info($"HELLO-REPEAT: peer {senderPeerKey} — дубль (тот же nonce), игнор");
+			return true;
+		}
+		if (applyRateLimit && !HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.Rejoin, 10f))
+		{
+			return true;
+		}
+		MpLog.Info($"HELLO-REJOIN: peer {senderPeerKey} — новый вход по живому соединению");
+		return false;
+	}
+
+	// MsgType.Hello
+	private void HandleCase_Hello(NetMessage msg, int senderPeerKey)
+	{
+		// MpLog.Version вместо захардкоженного 28: рассинхрон с реальной версией
+		// молча отвергал бы каждый in-game Hello
+		if (Net.IsHost && IsRepeatedHello(msg, senderPeerKey, applyRateLimit: true))
+		{
+			return;
+		}
+		if (Net.IsHost && msg.ProtocolVersion == MpLog.Version && msg.BuildId == MpLog.BuildId)
+		{
+			if (!string.IsNullOrEmpty(msg.ReleaseWatermark))
+			{
+				// шаг 4 защиты: кто с какой копии зашёл — на случай, если копию кто-то передал дальше
+				MpLog.Info($"HELLO watermark='{msg.ReleaseWatermark}' peer={senderPeerKey} player='{msg.PlayerName ?? "?"}'");
+			}
+			int peerKey = senderPeerKey;
+			ulong steamId = NetSession.PeerSteamIdOf(senderPeerKey);
+			bool hasSteamId = steamId != 0;
+			if (hasSteamId)
+			{
+				msg.SteamId = steamId;
+				msg.SteamAuthTicket = null;
+			}
+			if (SteamAuth.Begin(peerKey, msg, hasSteamId) == SteamAuth.Verdict.Failed)
+			{
+				MpLog.Error($"In-game Hello with failed Steam auth from peer {peerKey}, disconnecting");
+				NetSession.DisconnectPeer(peerKey, "steam_auth_failed");
+				return;
+			}
+			OperationStreams.RegisterPeer(peerKey, msg.JoinNonce);
+			int playerId = OperationStreams.PlayerIdOf(peerKey);
+			if (playerId != 0)
+			{
+				try
+				{
+					if (!string.IsNullOrEmpty(msg.PlayerIdentityGuid))
+					{
+						foreach (int recoveringPeerKey in PlayerRegistry.PeerKeysInState(PlayerRegistry.PlayerState.Recovering))
+						{
+							ulong recoveringSteamId = NetSession.PeerSteamIdOf(recoveringPeerKey);
+							// Матчинг личности — только по подтверждённому транспортом SteamId
+							// (msg.SteamId для TCP-пира — заявленное клиентом значение).
+							bool sameIdentity = recoveringSteamId != 0 && steamId != 0 && recoveringSteamId == steamId;
+							// IdentityGuid-фолбэк — лишь когда Steam нет ни у слота, ни у входящего:
+							// рассылать чужие guidы хост больше не должен (F031-а), но заявленный
+							// guid всё ещё может знать посторонний, и матчинг
+							// «Steam-слот по GUID-заявке с неавторизованного пира» позволял
+							// любому знающему guid снять Recovering-слот восстанавливающегося
+							// игрока. Неснятый слот прибирает SweepExpiredRecovery по TTL.
+							if (!sameIdentity && steamId == 0 && recoveringSteamId == 0)
+							{
+								sameIdentity = string.Equals(PlayerRegistry.IdentityGuidOfPeer(recoveringPeerKey),
+									msg.PlayerIdentityGuid, StringComparison.Ordinal);
+							}
+							if (sameIdentity)
+							{
+								MpLog.Info(
+									$"HELLO-DEDUP: снимаю Recovering-слот {recoveringPeerKey} (игрок "
+										+ $"'{msg.PlayerName ?? "?"}' заходит заново)");
+								HostPeerRegistry.DropReplay(recoveringPeerKey);
+								HostPeerRegistry.Remove(recoveringPeerKey);
+								PlayerRegistry.HostRemovePeer(recoveringPeerKey);
+							}
+						}
+					}
+				}
+				catch (Exception dedupError)
+				{
+					// дедуп входа по имени: при неудаче максимум повторный вход того же игрока под новым пиром
+					MpLog.Swallowed("ModEntry.HandleCase_Hello: dedup probe", dedupError);
+				}
+				PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, SteamIdentityRegistry.ResolvedIdentityGuid(msg, peerKey));
+				SendOperationSummary(peerKey, msg.JoinNonce);
+				try
+				{
+					_cursorSync?.NoteConfirmedAttempt(OperationStreams.PlayerIdOf(peerKey), msg.JoinAttemptId);
+					_cursorSync?.NotePeerAttempt(peerKey, msg.JoinAttemptId);
+				}
+				catch (Exception helloError)
+				{
+					// запись попытки входа для коллапса курсоров: на сам вход не влияет
+					MpLog.Swallowed("ModEntry.HandleCase_Hello: cursor attempt", helloError);
+				}
+			}
+		}
+		_saveSync?.HandleMessage(msg, senderPeerKey);
+	}
+
+	// MsgType.SaveOffer / SaveRequest / SaveChunk / NoSaveAvailable / SaveMatched / TransferStart / TransferAbort / HostSaveResult /
+	// HostSaveFileOffer
+	private void HandleCase_SaveTransfer(NetMessage msg, int senderPeerKey)
+	{
+		_saveSync?.HandleMessage(msg, senderPeerKey);
+	}
+
+	// MsgType.OperationResult
+	private void HandleCase_OperationResult(NetMessage msg, int senderPeerKey)
+	{
+		if (!string.Equals(msg.JoinNonce, MultiplayerState.ClientJoinNonce, StringComparison.Ordinal))
+		{
+			MpLog.Dbg("ACK with foreign nonce - ignored entirely");
+			return;
+		}
+		if (msg.ActorPlayerId != 0 && MultiplayerState.MyPlayerId != msg.ActorPlayerId)
+		{
+			MultiplayerState.MyPlayerId = msg.ActorPlayerId;
+			MpLog.Info($"Assigned player id by host: {msg.ActorPlayerId}");
+		}
+		PendingCommands.OnAck(msg.OpSeq, msg.ResultCode, msg.WorldSeq, msg.RejectReason);
+		if (msg.WorldSeq > MultiplayerState.ClientWorldSeq)
+		{
+			MultiplayerState.ClientWorldSeq = msg.WorldSeq;
+		}
+	}
+
+	// MsgType.TimeSync
+	private void HandleCase_TimeSync(NetMessage msg, int senderPeerKey)
+	{
+		UnfreezeAfterHostReturn();
+		MpLog.Dbg($"Client applying TimeSync: TimeScale={msg.TimeScale}, ForcedPause={msg.ForcedPause}");
+		if (!string.IsNullOrEmpty(msg.WorldInstanceId) && msg.WorldInstanceId != MultiplayerState.ClientWorldInstanceId)
+		{
+			MpLog.Info(
+				$"World instance changed (was {MultiplayerState.ClientWorldInstanceId ?? "<none>"}) — adopting host instance");
+			MultiplayerState.ClientWorldInstanceId = msg.WorldInstanceId;
+			if (msg.WorldInstanceId != MultiplayerState.WorldInstanceId)
+			{
+				MpLog.Info(
+					$"World instance adopted from host: {msg.WorldInstanceId.Substring(0, Math.Min(8, msg.WorldInstanceId.Length))} (was "
+						+ $"{MultiplayerState.WorldInstanceId ?? "<none>"})");
+				MultiplayerState.WorldInstanceId = msg.WorldInstanceId;
+			}
+			// Нумерацию команд здесь НЕ сбрасывать: нумерация — свойство входа, а не мира.
+			// К первому TimeSync поток хоста (ключ — JoinNonce) уже может содержать записи
+			// гостя: на входе RouteEditSync рассылает снимки расписаний всех загруженных
+			// машин (seq 1..N), и сброс счётчика после этого возвращает следующие команды
+			// на занятые номера — гейт хоста отвечает ContentMismatch и легитимные правки
+			// гибнут (проверено прогоном стенда: после 16 интентов входа rename
+			// гостя с seq=1 отвергнут кодом 4). Разрыв «счётчик vs поток» закрыт тем, что
+			// ResetClientOpSeq перенесён в ResetIdentity: сброс происходит вместе с nonce
+			// на конце сессии — ровно тогда, когда хост снимает и поток
+			TimeSyncState.ResetClock();
+		}
+		TimeSyncState.ApplyFromHost(msg.TimeScale, msg.ForcedPause);
+		if (msg.WorldSeq > MultiplayerState.ClientWorldSeq)
+		{
+			MultiplayerState.ClientWorldSeq = msg.WorldSeq;
+		}
+		TimeSyncState.ApplyWorldClock(msg.WorldTime, msg.ForceClock);
+		if (msg.ForceClock)
+		{
+			Permissions.ResetDenialNotice();
+		}
+		MoneySync.ApplyAuthoritativeMoney(msg);
+	}
+
+	// MsgType.OperationSummary
+	private void HandleCase_OperationSummary(NetMessage msg, int senderPeerKey)
+	{
+		PendingCommands.OnOperationSummary(msg.SummaryOpSeqs, msg.SummaryOutcomes, msg.SummaryWorldSeqs);
+	}
+
+	// MsgType.VersionSync
+	private void HandleCase_VersionSync(NetMessage msg, int senderPeerKey)
+	{
+		ApplyVersionSnapshots(msg);
+		ObjectVersions.ClientApply(msg.VersionKeys, msg.VersionValues);
+		try
+		{
+			PendingCommands.OnVersionsArrived();
+		}
+		catch (Exception ex)
+		{
+			// клиент: разблокировка ожидающих команд по версиям; retry-механизм команд повторит
+			MpLog.Swallowed("ModEntry.HandleCase_VersionSync: OnVersionsArrived", ex);
+		}
+	}
+
+	// MsgType.Tainted
+	private void HandleCase_Tainted(NetMessage msg, int senderPeerKey)
+	{
+		string notice = msg.Reason == MpTaint.TaintKickMarker
+			? MpStrings.Get("mp_taint_kick")
+			: (string.IsNullOrEmpty(msg.Reason) ? MpStrings.Get("mp_host_restoring") : msg.Reason);
+		try
+		{
+			Net?.Stop();
+		}
+		catch (Exception ex)
+		{
+			// остановка сети при TAINT-кике: сессия уже завершается, повторная остановка в teardown
+			MpLog.Swallowed("ModEntry.HandleCase_Tainted: Net.Stop", ex);
+		}
+		SessionController.ResetToSolo("tainted kick");
+		// Сцена мира выгружается следующим вызовом; тост в ней не успевает показаться.
+		// Причина кика ждёт главное меню (MainMenuEntry.ShowStatus).
+		MultiplayerState.PendingNotice = notice;
+		Helper.GoToMainMenu();
+	}
+
+	// MsgType.SessionClosing
+	private void HandleCase_SessionClosing(NetMessage msg, int senderPeerKey)
+	{
+		_sessionClosedByHost = true;
+		HandleHostDisconnected("mp_host_closed_session");
+	}
+
+	// MsgType.PlayerLeaving
+	private void HandleCase_PlayerLeaving(NetMessage msg, int senderPeerKey)
+	{
+		if (Net.IsHost)
+		{
+			var peer = HostPeerRegistry.Find(senderPeerKey);
+			string recoveryKey = peer?.RecoveryKey ?? "";
+			bool lateRecovery = !string.IsNullOrEmpty(recoveryKey)
+				&& _instance != null && _instance._disconnectWaiting.ContainsKey(recoveryKey);
+			string leavingName = string.IsNullOrEmpty(peer?.PlayerName) ? "?" : peer.PlayerName;
+			HostPeerRegistry.MarkIntentional(senderPeerKey);
+			MpLog.Info($"SESSION player leaving: peer {senderPeerKey}");
+			try
+			{
+				int playerId = OperationStreams.PlayerIdOf(senderPeerKey);
+				string joinAttemptId = _cursorSync?.AttemptOfPeer(senderPeerKey);
+				_cursorSync?.RemovePlayer(playerId, joinAttemptId);
+				if (playerId != 0)
+				{
+					msg.ActorPlayerId = playerId;
+					msg.JoinAttemptId = joinAttemptId;
+					RelayToOthers(msg, senderPeerKey);
+				}
+				return;
+			}
+			catch (Exception swallowed)
+			{
+				// уход игрока: рассылка другим не критична, реестр ниже почистится
+				MpLog.Swallowed("ModEntry.HandleCase_PlayerLeaving near OperationStreams.PlayerIdOf", swallowed);
+				return;
+			}
+			finally
+			{
+				// даже если рассылка/курсор упали, поздний уход обязан снять паузу
+				if (lateRecovery && _instance != null)
+				{
+					_instance.ResolveLateIntentionalLeave(senderPeerKey, recoveryKey, leavingName);
+				}
+			}
+		}
+		try
+		{
+			_cursorSync?.RemovePlayer(msg.ActorPlayerId, msg.JoinAttemptId);
+			return;
+		}
+		catch (Exception swallowed)
+		{
+			// уход игрока: забывание курсора — косметика, реестр уже почищен выше
+			MpLog.Swallowed("ModEntry.HandleCase_PlayerLeaving near _cursorSync.RemovePlayer", swallowed);
+			return;
+		}
+	}
+
+	// MsgType.Ping
+	private void HandleCase_Ping(NetMessage msg, int senderPeerKey)
+	{
+		if (Net.IsHost)
+		{
+			PingSync.HandlePingOnHost(msg, senderPeerKey);
+		}
+		else if (msg.CursorSeq < 0)
+		{
+			Net.SendToHost(MpJson.Serialize(msg));
+		}
+		else
+		{
+			PingSync.HandlePongOnClient(msg);
+		}
+	}
+
+	// MsgType.PlayersSync
+	private void HandleCase_PlayersSync(NetMessage msg, int senderPeerKey)
+	{
+		PlayerRegistry.ApplyOnClient(msg);
+		try
+		{
+			if (msg.PlayerAttempts == null || msg.PlayerIds == null)
+			{
+				return;
+			}
+			for (int i = 0; i < msg.PlayerAttempts.Length && i < msg.PlayerIds.Length; i++)
+			{
+				if (msg.PlayerIds[i] != 0 && !string.IsNullOrEmpty(msg.PlayerAttempts[i]))
+				{
+					_cursorSync?.NoteConfirmedAttempt(msg.PlayerIds[i], msg.PlayerAttempts[i]);
+				}
+			}
+			return;
+		}
+		catch (Exception swallowed)
+		{
+			// клиент: список игроков для окон; следующий PlayersSync переприменит
+			MpLog.Swallowed("ModEntry.HandleCase_PlayersSync", swallowed);
+			return;
+		}
+	}
+
+	// MsgType.PartyRules
+	private void HandleCase_PartyRules(NetMessage msg, int senderPeerKey)
+	{
+		MpMeta.ApplyOnClient(msg);
+	}
+
+	// MsgType.SaveRequestFromClient
+	private void HandleCase_SaveRequestFromClient(NetMessage msg, int senderPeerKey)
+	{
+		if (Net.IsHost)
+		{
+			HandleClientSaveRequest(msg, senderPeerKey);
+		}
+	}
+
+	// MsgType.DependencyQuery
+	private void HandleCase_DependencyQuery(NetMessage msg, int senderPeerKey)
+	{
+		if (Net.IsHost)
+		{
+			HandleDependencyQuery(msg, senderPeerKey);
+		}
+	}
+
+	// MsgType.DependencyStatus
+	private void HandleCase_DependencyStatus(NetMessage msg, int senderPeerKey)
+	{
+		HandleDependencyStatus(msg);
+	}
+
+	// MsgType.OutcomeQuery
+	private void HandleCase_OutcomeQuery(NetMessage msg, int senderPeerKey)
+	{
+		if (Net.IsHost)
+		{
+			MpLog.Info($"OUTCOME-QUERY from peer {senderPeerKey}");
+			SendOperationSummary(senderPeerKey, msg.JoinNonce);
+		}
+	}
+
+	// MsgType.ClientReady
+	private void HandleCase_ClientReady(NetMessage msg, int senderPeerKey)
+	{
+		if (Net.IsHost)
+		{
+			// ClientReady гонит полный ресинк мира (OnClientReady -> ResyncWorldFor с
+			// бродкастом всем участникам) и раньше не имел ни гейта допуска, ни дедупликации:
+			// любой подключённый пир мог слать его повторно. Допуск — пир прошёл Hello
+			// (зарегистрирован в PlayerRegistry); повтор от уже Playing пира — дубль, игнор
+			// (после ре-джойна по живому соединению HostAddPeer снова ставит Joining —
+			// легальный повторный ClientReady проходит).
+			if (PlayerRegistry.PlayerIdOfPeer(senderPeerKey) == 0)
+			{
+				MpLog.Info($"CLIENT-READY: peer {senderPeerKey} не прошёл Hello — полный ресинк не запускаем");
+				return;
+			}
+			if (PlayerRegistry.PeerKeysInState(PlayerRegistry.PlayerState.Playing).Contains(senderPeerKey))
+			{
+				MpLog.Info($"CLIENT-READY: peer {senderPeerKey} уже Playing — повторный полный ресинк не запускаем");
+				return;
+			}
+			PlayerRegistry.HostSetState(senderPeerKey, PlayerRegistry.PlayerState.Playing);
+			OnClientReady(senderPeerKey);
+			try
+			{
+				StatsSync.SendFullSnapshotToPeer(senderPeerKey);
+			}
+			catch (Exception ex)
+			{
+				// полный снимок статистики новому клиенту: окна запросят точечные StatsRequest сами
+				MpLog.Swallowed("ModEntry.HandleCase_ClientReady: full stats snapshot", ex);
+			}
+			try
+			{
+				WorldStateSync.SendFullSnapshotToAll();
+				return;
+			}
+			catch (Exception swallowed)
+			{
+				// хост: заключительные шаги готовности клиента; джойн уже завершён, недостающие синки доедут периодикой
+				MpLog.Swallowed("ModEntry.HandleCase_ClientReady", swallowed);
+				return;
+			}
+		}
+	}
+
+	// MsgType.CompanyAssignment
+	private void HandleCase_CompanyAssignment(NetMessage msg, int senderPeerKey)
+	{
+		CompanyClient.ApplyAssignment(msg);
+	}
+
+	// MsgType.ActionDenied
+	private void HandleCase_ActionDenied(NetMessage msg, int senderPeerKey)
+	{
+		// квитанция отказа для некомандных типов: сам отказ уже применён хостом,
+		// здесь только объяснение игроку (для командных типов причину несёт ack).
+		// Троттлинг 3с: drag-размещение даёт пачку отказов на сегмент
+		if (Time.unscaledTime >= _nextActionDeniedToastAt)
+		{
+			_nextActionDeniedToastAt = Time.unscaledTime + 3f;
+			NotifyStatic(MpStrings.Get("mp_action_denied_reason", MpStrings.Reason(msg.Reason)));
+		}
+	}
+
+	// MsgType.PermissionSync
+	private void HandleCase_PermissionSync(NetMessage msg, int senderPeerKey)
+	{
+		Permissions.Apply(msg);
+		MpLog.Info(
+			$"Permissions updated: buildings={msg.PermBuildings}, tracks={msg.PermTracks}, "
+				+ $"demolish={msg.PermDemolish}, vehicles={msg.PermVehicles}");
+	}
+}

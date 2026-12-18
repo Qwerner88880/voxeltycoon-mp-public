@@ -1,0 +1,6 @@
+{
+  "Title": "Multiplayer",
+  "Description": "Co-op and separate-company multiplayer: host-authoritative world sync, Steam P2P (room code / invite) or LAN. Shared or per-player companies with own money, research, region licenses and vehicle fleets; chat, live cursors, build previews, player list, permissions, chronicle of actions, minimap and full map with routes layer. Requires the same mod version on all players. Not affiliated with the developer.",
+  "Tags": [ "Gameplay", "Utils" ],
+  "Hidden": false
+}

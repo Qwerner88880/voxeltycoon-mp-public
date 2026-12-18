@@ -1,0 +1,99 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>VoxelTycoonMP</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <RootNamespace>VoxelTycoonMP</RootNamespace>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GameDir>$(MSBuildThisFileDirectory)..\..</GameDir>
+    <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
+    <DebugType>none</DebugType>
+    <!-- Срок действия сборки Мастерской (шаг 6.1 docs/RELEASE_PROTECTION_PLAN.md): в релизной
+         сборке пустой слот срока — истёкшая копия, поэтому срок вписывается всегда — год с момента
+         сборки; переопределяется -p:MpWorkshopExpiresOn=YYYY-MM-DD -->
+    <MpWorkshopExpiresOn>$([System.DateTime]::UtcNow.AddDays(365).ToString('yyyy-MM-dd'))</MpWorkshopExpiresOn>
+  </PropertyGroup>
+
+  <!-- Живой стенд (src\VoxelTycoonMP\LiveTest) в обычную/релизную сборку не входит: он нужен
+       только прогонам tools\livetest. Тестовая сборка включается -p:MpLiveTest=true
+       (tools\livetest\build_test.cmd) и получает VTMP_LIVETEST; в production остаются
+       заглушки Core\LiveTestStub.cs. -->
+  <PropertyGroup Condition="'$(MpLiveTest)' == 'true'">
+    <DefineConstants>$(DefineConstants);VTMP_LIVETEST</DefineConstants>
+    <MpLiveTestDefine>%3BVTMP_LIVETEST</MpLiveTestDefine>
+    <MpSkipDeploy>true</MpSkipDeploy>
+    <IntermediateOutputPath>obj\livetest\</IntermediateOutputPath>
+    <OutDir>bin\LiveTest\</OutDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MpLiveTest)' != 'true'">
+    <Compile Remove="VoxelTycoonMP\LiveTest\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="VoxelTycoon" HintPath="$(ManagedDir)\VoxelTycoon.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(ManagedDir)\0Harmony.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AnimationModule" HintPath="$(ManagedDir)\UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ParticleSystemModule" HintPath="$(ManagedDir)\UnityEngine.ParticleSystemModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(ManagedDir)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(ManagedDir)\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(ManagedDir)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(ManagedDir)\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <!-- скриншоты живого прогона (tools/livetest) -->
+    <Reference Include="UnityEngine.ScreenCaptureModule" HintPath="$(ManagedDir)\UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(ManagedDir)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(ManagedDir)\com.rlabrecque.steamworks.net.dll" Private="false" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+
+  <!-- Инварианты локализации: парность RU/EN, полнота карты причин и
+       известных ключей, регенерация пак-файлов в Content. Любое нарушение
+       роняет сборку — «забыл перегенерить» или «id без перевода» невозможно. -->
+  <Target Name="MpLocaleFiles" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(MpSkipDeploy)' != 'true'">
+    <Exec Command="python &quot;$(MSBuildThisFileDirectory)..\tools\gen_locales.py&quot;" />
+  </Target>
+
+  <!-- Деплой локального тест-стенда и сборки Мастерской: Release-сборка сразу кладёт DLL и манифест
+       в Content\multiplayer_poc (локализация — целью выше). Без mod.json
+       PackFetcher игры не грузит локальный пак вовсе. Тест-запуск — лаунчером
+       tools/launch/MpLaunch.cmd со штатным флагом игры "no-remote-mods".
+
+       Защита кода (docs/RELEASE_PROTECTION_PLAN.md, шаг 6.1): то, что игра загружает и что кнопка
+       «Опубликовать» уносит в Мастерскую, — всегда РЕЛИЗНАЯ сборка (символ VTMP_RELEASE):
+       обфусцированная, с общим сроком действия MpWorkshopExpiresOn и anti-tamper хэшем.
+       В рабочей сборке (без символа) пустой слот anti-tamper означает «проверки нет»: обнуление
+       32 байт за магией выключало защиту, а такой хост допускал любого клиента — рабочая сборка
+       в Content больше не попадает. Она остаётся здесь, в src: читаемая — src/dist/VoxelTycoonMP.dll
+       и src/bin/Release (её читает patchtest), с символом — src/dist/release_build/.
+       Если любой шаг упадёт (обфускация, стемпы, проверки внутри workshop.ps1) — задача вернёт код
+       ошибки, и сборка целиком считается проваленной: старая DLL в Content не подменяется наполовину. -->
+  <Target Name="MpDeploy" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(MpSkipDeploy)' != 'true'">
+    <MakeDir Directories="$(MSBuildThisFileDirectory)dist" Condition="!Exists('$(MSBuildThisFileDirectory)dist')" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(MSBuildThisFileDirectory)dist\VoxelTycoonMP.dll" />
+
+    <!-- Релизная DLL — та же сборка с другим набором констант и своей промежуточной папкой
+         (объектные файлы двух сборок не пересекаются), без деплоя: как в tools/release/release.ps1 -->
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Build" Properties="Configuration=$(Configuration);DefineConstants=TRACE%3BVTMP_RELEASE$(MpLiveTestDefine);OutDir=$(MSBuildThisFileDirectory)dist\release_build\;IntermediateOutputPath=obj\release_symbol\;MpSkipDeploy=true;MpLiveTest=$(MpLiveTest)" />
+
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\tools\release\workshop.ps1&quot; -Dll &quot;$(MSBuildThisFileDirectory)dist\release_build\VoxelTycoonMP.dll&quot; -OutDir &quot;$(MSBuildThisFileDirectory)dist\obfuscated&quot; -Managed &quot;$(ManagedDir)&quot; -ExpiresOn &quot;$(MpWorkshopExpiresOn)&quot;" />
+
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)dist\obfuscated\VoxelTycoonMP.dll" DestinationFolder="$(GameDir)\Content\multiplayer_poc\" />
+    <!-- mod.json в Content ведёт игра: при публикации она дописывает туда PublishedFileId.
+         Затирать его копией из src нельзя (кнопка «Update» превращалась в «Publish»),
+         поэтому кладём файл только если его там ещё нет. -->
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)mod.json" DestinationFolder="$(GameDir)\Content\multiplayer_poc\" Condition="!Exists('$(GameDir)\Content\multiplayer_poc\mod.json')" />
+  </Target>
+
+</Project>

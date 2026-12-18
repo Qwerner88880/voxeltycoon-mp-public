@@ -1,0 +1,15 @@
+# late12 без заёмов + первая постройка путей: build_road/build_rail — линия из трёх прямых
+# кусков через публичный путь игры (TrackManager.Take → Place → Company → Build), подтверждение
+# кадром Finish-семантики (TrackBuildSync.ReportPlayerBuild: автор, журнал, летопись, рассылка).
+# Цель и проба — первый кусок линии: найденный у гостя кусок доказывает доставку батча
+# TrackBuildConfirmed. Суд — проба (первична) плюс дельта зданий +3 у обеих сторон.
+# Пути строятся ПОСЛЕ депо и поезда: их свободная линия ищется по не занятому миру, и
+# драйвер не отнимает клетки у проверенной цепочки построек.
+t=80 kind=build_factory role=host
+t=100 kind=build_depot role=host
+t=120 kind=buy_train role=host
+t=130 kind=rename role=guest from=build_depot name=LivetestRename3
+t=140 kind=assign_route role=host
+t=160 kind=build_road role=host
+t=175 kind=build_rail role=host
+t=190 kind=add_train_stops role=host

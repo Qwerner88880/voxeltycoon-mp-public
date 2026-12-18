@@ -1,0 +1,32 @@
+{
+  "src": "src/VoxelTycoonMP/ProductionSync.cs",
+  "out_dir": "src/VoxelTycoonMP/ProductionSync",
+  "main_type": "ProductionSync",
+  "files": [
+    {
+      "name": "ProductionSync.cs",
+      "desc": "Ядро: интервалы, кэши последних состояний, reflection-поля устройств, отложенные записи.",
+      "indices": ["0-26"]
+    },
+    {
+      "name": "ProductionSync.Host.cs",
+      "desc": "Захват на хосте: CollectChanges (склады/устройства/износ/фильтры), снапшоты, бродкаст строений и устройств.",
+      "indices": ["27-40", "45", "49", "55", "76-79"]
+    },
+    {
+      "name": "ProductionSync.Client.cs",
+      "desc": "Применение на клиенте: склады (в т.ч. routed-груз), устройства (рецепты/порты/фильтры/буферы), шахты/лабы.",
+      "indices": ["41-42", "56-61", "70-75", "84"]
+    },
+    {
+      "name": "ProductionSync.Vehicles.cs",
+      "desc": "Вагоны: отложенные склады до спавна, запросы ресинка, восстановление хранилищ.",
+      "indices": ["43-44", "62-69"]
+    },
+    {
+      "name": "ProductionSync.Helpers.cs",
+      "desc": "Утилиты: сравнение/клонирование DTO, reflection по ассетам и буферам, анимация устройств, поиск рецептов.",
+      "indices": ["46-48", "50-54", "80-83"]
+    }
+  ]
+}

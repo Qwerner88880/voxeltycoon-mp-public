@@ -1,0 +1,22 @@
+# late11 + займы кнопками окна бюджета (BorrowButton/RepayButton): драйвер вызывает onClick
+# самой кнопки (фабрика игры BudgetSummaryWindow.Create), патчи Company_Borrow/Company_Repay
+# ведут действие через конвейер мода: хост применяет локально и зеркалит LoanCount MoneySync'ом,
+# гость отправляет намерение хосту и ждёт зеркало. Суд — поле loans (сумма LoanCount всех
+# компаний) в снимках доставки: ±1 шаг за каждое нажатие, у гостя — ещё и полный оборот
+# (намерение -> применение хостом -> MoneySync обратно).
+# Порядок проверяет оба направления и обе роли: host loan -> host repay -> guest loan -> guest repay.
+# Перед погашением долг уже есть (свой заём шаг в шаг), поэтому repay не зависит от долга в сохранении.
+t=80 kind=build_factory role=host
+t=100 kind=build_depot role=host
+t=120 kind=buy_train role=host
+t=130 kind=rename role=guest from=build_depot name=LivetestRename2
+t=140 kind=assign_route role=host
+t=160 kind=build_factory role=host
+t=180 kind=buy_vehicle role=host
+t=200 kind=assign_route role=host
+t=220 kind=demolish role=host
+t=240 kind=add_train_stops role=host
+t=250 kind=loan role=host
+t=265 kind=repay role=host
+t=280 kind=loan role=guest
+t=295 kind=repay role=guest

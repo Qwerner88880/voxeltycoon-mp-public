@@ -1,0 +1,124 @@
+# Инвентаризация входов: whitelist вычитания.
+# Каждая строка — осознанное решение, что вход НЕ игроковый или уже покрыт
+# другим механизмом. Формат: Class.Method # обоснование
+Buffer.Clear # симуляция Device (OnStateChanged -> ClearInputBuffers; Update — host-only патч), на клиенте буферы переприменяются снапшотом ProductionSync
+Buffer.SetItemsCount # применяется ProductionSync.Client.ApplyBuffers (снапшот хоста по рефлексии) и Read при загрузке
+BuildStrategy.Build # визуальный эффект стройки из Building.Build; клиент строит только по подтверждению хоста (BuilderTool_BuildGhost_Patch -> BuildIntent, TryApplyRemoteBuild/CityGrowthSync/TrackSync)
+Building.AddCover # внутреннее: Building.City setter при постройке в городе; постройки клиента — интент/CityGrowthSync (host)
+Building.Build # клиентские вызовы — только host-подтверждённые применения (TryApplyRemoteBuild, CityGrowthSync.ApplyCityBuilding, TrackSync); локальная стройка гейтится BuilderTool_BuildGhost_Patch (BuildIntent)
+Building.SetActiveAll # нет вызовов в игровом коде (неиспользуемый API)
+Building.SetLayer # вызывается только IconRenderer (UI-иконки) и саморекурсия — не мировой вход
+Building.SetMesh # внутреннее: SetLivery при Build/Read и SharedData.SetType (тип пути) — покрытые флои
+Building.SetOffset # нет внешних вызовов в игровом коде (только саморекурсия)
+Building.SetRotation # ghost-настройка в патченных тулзах; клиент применяет msg.Rotation (TryApplyRemoteBuild/CityGrowthSync.ApplyCityBuilding)
+Building.SetTint # внутреннее (ливрея/Read) и превью-подсветка патченных тулзов (WiringTool/RailElectrificationTool/RailSignalBuilderTool)
+BuildingLiveryCollection.Add # внутреннее: регистрация ливреи при создании/загрузке
+BuildingManager.AddToCompany # внутреннее: привязка при постройке; постройка — BuildIntent (host-валидация)
+BuildingTintManager.SetDefaultColor # ассет-настройки по умолчанию, не игроковый вызов
+Capacity.SetAuto # фабрика immutable-структуры значения (мутации нет); применение — TrySetCapacity редактора состава (VehicleEditIntent)
+Capacity.SetStorage # фабрика immutable-структуры значения (мутации нет); применение — TrySetCapacity редактора состава (VehicleEditIntent)
+Car.Spawn # внутреннее: спавн из VehicleManager/BuyVehicleWindow; покупка — VehiclePurchaseIntent
+City.Capture # вызывается только из Building.City setter; рост города — City_Grow_Patch (host-only), постройки клиента — интент/CityGrowthSync
+City.Release # Building.City setter / Building.Remove (патч); городская симуляция — City_OnUpdate_Patch (host-only)
+City.SetStatus # чит-метод: Helper.ThrowIfNotCheater бросает без Settings.Cheats (путь только через чит-меню города); статус потребляет host-only симуляция (City_OnUpdate_Patch)
+City.SetType # чит-метод: Helper.ThrowIfNotCheater бросает без Settings.Cheats; симуляция города host-only (City_OnUpdate_Patch)
+CityBuildingCollection.Add # только City.Capture/CityBuildingSpawner — рост города host-only (City.Grow/OnUpdate патчи); клиент строит городское из CityGrowthSync
+CityBuildingCollection.Remove # только City.Release — снос гейтится Building_Remove_Patch, городская симуляция host-only
+CityDemandCollection.Add # CityStoreSpawner/симуляция City.OnUpdate (host-only патчи); состояние спроса переприменяется StatsSync-снапшотом
+CityDemandCollection.Remove # City.Release и симуляция City.OnUpdate (host-only); спрос переприменяется StatsSync
+CityRoadCollection.Add # только рост города (host-only патчи) и CityGrowthSync-применения на клиенте
+CityRoadCollection.Remove # только City.Release/городская перестройка — host-only симуляция (City_OnUpdate_Patch)
+Company.AddMoney # MoneySync: хост — источник истины, рассылает изменившиеся балансы, клиент применяет ApplyAuthoritativeMoney (переприменение)
+Company.SetMoney # internal: вызывается из Company.AddMoney и MoneySync (абсолютная установка при ресинке баланса)
+Conveyor.AddBelt # внутреннее: ConveyorSharedData при (пере)сборке лент типа конвейера (InvalidateBelts)
+Conveyor.Remove # override -> base.Remove: гейт Building_Remove_Patch (RemovalFlow ждёт подтверждения хоста)
+Conveyor.SetBeltTint # превью-подсветка ConveyorFlipperTool (FlipAll патчится -> ConveyorFlipIntent)
+Conveyor.SetType # вызывается из ConveyorManager.GetAssetInternal(Take)/Read; стройка гейтится ConveyorBuilderTool-патчами, применение — TrackSync.Segments
+ConveyorBridge.SetType # ConveyorBuilderTool.BuildBridge (гейт-флоу BuildGhosts) и TrackSync.Bridges (применение от хоста)
+ConveyorBridgeSharedData.SetType # ассет-данные типа моста (shared, по образцу туннельных SharedData)
+ConveyorCargo.Attach # только из ConveyorCargoManager.Spawn — Spawn/Despawn патчены, клиент применяет события ConveyorSync
+ConveyorCargo.Detach # ConveyorCargoManager.Despawn/возврат в пул — патченный деспавн-флоу + события ConveyorSync
+ConveyorCargo.Flip # только из Conveyor.SwitchInternal (смена направления) — ConveyorFlipIntent (FlipAll-патч + MiscIntents.ApplyConveyorFlip)
+ConveyorCargo.SetTint # только ConveyorCargoManager при возврате в пул (сброс) — патченный спавн/деспавн флоу
+ConveyorConnection.Add # внутреннее: подключение конвейера при постройке (TrackSync)
+ConveyorConnection.AddFirst # только из ConveyorCargo.Attach — спавн грузов (патчи ConveyorCargoManager Spawn/Despawn + ConveyorSync)
+ConveyorConnection.Remove # только из ConveyorCargo.Detach — деспавн грузов (патчи + события ConveyorSync)
+ConveyorSharedData.SetType # ассет-данные типа конвейера (shared, как туннельные SharedData)
+ConveyorTunnel.SetType # ConveyorBuilderTool.BuildTunnel (гейт BuildGhosts) и TrackSync.Bridges
+ConveyorTunnelSharedData.SetType # ассет-данные типа туннеля
+DangerousDecoration.Explode # нет вызывателей в игровом коде; единственная мутация — Building.Remove (патч Building_Remove_Patch)
+Device.Clear # симуляция: Buffer.Count=0 (вложенный класс), не игроковый вход
+Headquarters.SetLevel # UI гейтится CompanyWindow.UpgradeHeadquarters (HqUpgradeIntentSender); уровень переприменяется WorldStateSync.ApplyHqLevels
+MaintenanceInfoCollection.Add # симуляция ТО: Read/Start/TryDoMaintenance (host-only патч); сервис-состояние — WorldStateSync (UnitService)
+MaintenanceInfoCollection.Remove # симуляция ТО: TryDoMaintenance (host-only патч); сервис-состояние — WorldStateSync (UnitService)
+PathCollection.AddToFront # симуляция движения: Vehicle/TrackUnit (движет только хост, Vehicle_OnUpdate_Patch); клиенту — VehiclePositionStream
+PathCollection.AddToRear # симуляция движения: Vehicle/TrackUnit (host-only); клиенту — VehiclePositionStream
+PathCollection.Clear # симуляция движения/пересборка пути юнита (host-only); позиции клиента — VehiclePositionStream
+Pipe.SetType # PipeManager.GetAssetInternal(Take)/Read; стройка гейтится PipeBuilderTool-патчами, применение — TrackSync.Segments
+PipeSharedData.SetType # ассет-данные типа трубы (shared)
+Pole.ApplyWire # вызывается только из Wire.Apply — Wire_Apply_Patch (интент + рассылка)
+Rail.SetType # RailManager.GetAssetInternal(Take)/Read; стройка гейтится RailBuilderTool_BuildGhosts_Patch, применение — TrackSync.Segments
+RailBridge.SetType # RailBuilderTool.BuildBridge (гейт BuildGhosts) и TrackSync.Bridges
+RailBridgeSharedData.SetType # ассет-данные типа ж/д моста (shared)
+RailConnection.AddBlockValue # только RailPath.OnAdd/OnRemove — блок-счётчики при перестройке графа путей (стройка/снос гейтятся)
+RailSharedData.SetType # ассет-данные типа рельса (shared)
+RailSignal.SetTint # превью-подсветка RailSignalBuilderTool; Build/Remove сигнала покрыты патчами (интент)
+RailStationPlatform.SetDecorations # ассет-загрузка: RailStationAssetHandler (прототип станции)
+RailStationSharedData.SetLength # ассет-загрузка: RailStationAssetHandler (габариты станции)
+RailStationSharedData.SetWidth # ассет-загрузка: RailStationAssetHandler
+RailTunnel.SetType # RailBuilderTool.BuildTunnel (гейт BuildGhosts) и TrackSync.Bridges
+RailTunnelSharedData.SetType # ассет-данные типа туннеля
+RailPath.AddUnit # симуляция: захват пути юнитом (используется нашей проверкой резервации)
+RecipeCollection.Add # вложенная коллекция VehicleReplacementManager.Create (патч: клиент шлёт порог интентом); исполнение замены — только хост (VehicleDepot.Update host-only)
+RecipeCollection.Remove # внутреннее VehicleReplacementManager.Remove/Create — локальный список правил; замены исполняет хост (Replace за компанию) и реплицирует VehicleSync
+Road.SetType # RoadManager.GetAssetInternal(Take)/Read; гейт RoadBuilderTool_BuildGhosts_Patch, применение — TrackSync.Segments
+RoadBridge.SetType # RoadBuilderTool.BuildBridge (гейт BuildGhosts) и TrackSync.Bridges
+RoadBridgeSharedData.SetType # ассет-данные типа автодорожного моста (shared)
+RoadSharedData.SetType # ассет-данные типа дороги (shared)
+RoadTunnel.SetType # RoadBuilderTool.BuildTunnel (гейт BuildGhosts) и TrackSync.Bridges
+RoadTunnelSharedData.SetType # ассет-данные типа туннеля
+RoadPath.AddUnit # симуляция: захват пути юнитом
+RoadPathNode.AddVehicle # симуляция: учёт машин на узле
+RouteStationPathNode.AddConnection # построение графа маршрутов RoutePathNodeManager (события RouteCreated/Changed/Set) — правки идут RouteEditIntent/RouteSync
+Store.SetDemandValue # internal: только CityDemandCollection.AddInternal — городская симуляция host-only; спрос переприменяется StatsSync
+Track.Remove # override -> base.Remove(destroy): гейт Building_Remove_Patch (RemovalFlow, подтверждение хоста)
+Track.SetBodyTint # превью-подсветка рельсов RailSignalBuilderTool (Build/Remove сигнала покрыты патчами)
+Track.SetIsFlipped # внутреннее: дети рецептов (BuildingRecipe), ghost BuilderToolConveyorHandler, ConveyorManager.Take; разворот — ConveyorFlipperTool_FlipAll_Patch
+TrackJointCollection.Add # внутреннее: стыки при перестройке путей (TrackSync)
+TrackJointCollection.Clear # пересборка стыков Track.Initialize/TrackRebuilder (патч TryRebuildImmediately) — тот же механизм, что TrackJointCollection.Add
+TrackJointCollection.Remove # TrackRebuilder/TrackJointManager при перестройке путей (TrackSync)
+TrackManager.Release # пуллинг невстроенных треков: Track.Release-override и менеджерская перестройка — гейт-флои сноса/стройки
+TrackPath.AddUnit # симуляция: захват пути юнитом (база Rail/RoadPath.AddUnit из whitelist); движение — Vehicle_OnUpdate_Patch (host)
+TrackUnit.Remove # уничтожение через Vehicle.Remove (гейты продажи/редактора) и host-применения; анрегистрация реплицируется VehicleManager_Unregister_Patch
+TrackUnitManager.AddToCompany # внутреннее: привязка юнитов при постройке
+Train.Spawn # внутреннее: RailDepot/загрузка/редактор замены; покупка — интент (BuyVehicleWindow/VehicleDepot_AddVehicle_Patch, образец Car.Spawn)
+UpdateQueue.Add # внутренний UpdateQueue (nested, рефакторинг имени класса)
+UpdateQueue.Remove # парная к UpdateQueue.Add: внутренняя очередь VehicleManager; анрегистрация — VehicleManager_Unregister_Patch (рассылка lifecycle)
+Vehicle.Flip # ориентация реплицируется VehiclePositionStream (Flipped), состояние задач переприменяется TaskStateSync
+Vehicle.Remove # продажа/уборка гейтятся UI-патчами (VehicleDepot_SellVehicle/RemoveVehicle, Buy/EditVehicleWindow); удаление реплицируется Unregister-патчем
+Vehicle.SetRouteInternal # internal: только VehicleRoute.Set — правка помечается RouteSet-событием -> RouteEditSync (снапшот к хосту); применение — RouteSync
+Vehicle.SetTint # UI-подсветка выбора (VehiclePickerTool/RouteHighlightTool) — transient, сбрасывается теми же тулами
+Vehicle.Wreck # износ/столкновения при движении (host-only), взрывы — TNT_Explode_Patch/Vehicle_ExplodeUnits_Patch; IsWrecked переприменяется VehicleSync (VehicleWreckedFlags)
+VehicleConsist.Add # сборка состава: хост-UI или VehicleSync.ApplyConsist/ReshapeConsist (клиент применяет подтверждённое; EditVehicleWindow гейтится интентом)
+VehicleConsist.Clear # только VehicleSync.ReshapeConsist (host-подтверждённая пересборка) и загрузка
+VehicleConsist.Remove # VehicleSync.ReshapeConsist/хост-редактор — состав применяется от хоста
+VehicleConsist.SetVehicleType # internal: только миграция Read (SchemaVersion<VehicleConsist>.OlderThan)
+VehicleDepotHelper.AddContextMenu # UI-хелпер контекстного меню (не мутация мира)
+VehicleDepotSharedData.SetTags # ассет-данные депо
+VehicleDepotTask.SetDestination # правка задачи расписания (UI/RootTask при применении маршрута) — RouteEditIntent-снапшот, хост применяет авторитетно
+VehicleRecipe.Flatten # чистый запрос (ImmutableList), вызовы — UI-иконки (VehicleIconHelper/ResearchPicker)
+VehicleRecipe.SetTags # ассет-загрузка: VehicleRecipeAssetHandler
+VehicleRecipeInstance.Add # сборка состава из VehicleConsist.Add/VehicleEditorWindow (гейт интентом); применение — VehicleSync.ApplyConsist
+VehicleRecipeLiveryManager.SetSelectedLiveryName # UI-выбор ливреи (VehicleLiveryPicker); ливрея состава едет в VehicleEditIntent (Consist.Livery)
+VehicleRecipeSectionInstance.Add # секция при сборке состава (VehicleConsist.Add/редактор) — интент + VehicleSync-применение
+VehicleRecipeSectionInstance.AddUnitInstance # юнит при сборке секции (VehicleUnit.Clone/редактор) — интент + VehicleSync-применение
+VehicleReplacementManager.Remove # локальный список правил автозамены; исполнение — только хост (VehicleDepot.Update host-only), замены реплицируются VehicleSync
+VehicleRoute.Set # RouteSet-событие -> SendClientRouteEdit -> RouteEditSync (снапшот к хосту); применение на клиенте — RouteSync.ApplyRouteCore
+VehicleRouteManager.Remove # масс-unlink UI и RouteSync.RemoveRouteClean; удаление реплицируется RouteRemoved -> SendRoute(removed), клиентские правки — RouteEditIntent
+VehicleStationTask.AddSubTask # редактор расписания (AddSubTaskView/AddStopUI) и клонирование при применении маршрута — RouteEditIntent-снапшот
+VehicleStationTask.SetDestination # правка остановки расписания (UI/Read/RootTask) — RouteEditIntent-снапшот хоста
+VehicleUnit.AddWear # симуляция износа VehicleUnit.OnUpdate (движение host-only); износ переприменяется WorldStateSync (UnitWear)
+VehicleUnit.SetLivery # клон юнита при сборке состава (редактор гейтится интентом, применение — VehicleSync) и ассет-загрузка
+VehicleUnit.SetTint # делегирует Vehicle.SetTint — UI-подсветка выбора, transient
+VehicleUnitLiveryCollection.Add # внутреннее: регистрация ливреи юнита
+VehicleUnitManager.Spawn # клон юнита при сборке состава (VehicleConsist/VehicleUnit.Clone — интент + VehicleSync) и Read при загрузке

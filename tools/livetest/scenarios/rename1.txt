@@ -1,0 +1,4 @@
+# Гость переименовывает депо хоста: имя возвращается эхом, команда закрывается без таймаута.
+# Часы: гость G ≈ H − 52.
+t=80 kind=build_depot role=host
+t=70 kind=rename role=guest from=build_depot name=LivetestRename1

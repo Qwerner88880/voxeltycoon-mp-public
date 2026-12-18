@@ -1,0 +1,21 @@
+# Чеканка фикстуры livetest из сейва famq8jesimy.cloud.sav: журналом стенда
+# (hostonly-проба 20261211) баланс 66 тыс., build_factory упирался в
+# not_enough_money. Здесь компания берёт займы, строит завод+депо, покупает
+# машину с маршрутом; при входе гостя хост минтит чекпоинт mp_*.sav — его
+# и копируют в Saves\fixture-livetest.sav (конечные деньги, штаб/депо и
+# свободные места у построек драйвера). Запуск:
+#   LiveTest.ps1 -Save famq8jesimy.cloud.sav -Scenario tools\livetest\scenarios\fixture_mint.txt -JoinDelay 180 -Duration 240
+# Восемь займов (не четыре): с четырьмя pair-прогон basic падал на buy_vehicle
+# not_enough_money при t=65 — запаса после завода+депо не хватало.
+t=5 kind=loan role=host
+t=10 kind=loan role=host
+t=15 kind=loan role=host
+t=20 kind=loan role=host
+t=25 kind=loan role=host
+t=30 kind=loan role=host
+t=35 kind=loan role=host
+t=40 kind=loan role=host
+t=55 kind=build_factory role=host
+t=75 kind=build_depot role=host
+t=95 kind=buy_vehicle role=host
+t=115 kind=assign_route role=host

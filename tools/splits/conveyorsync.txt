@@ -1,0 +1,10 @@
+src VoxelTycoonMP/ConveyorSync.cs
+dir VoxelTycoonMP/ConveyorSync
+file ConveyorSync.Host.cs
+OnHostSpawn OnHostDespawn OnHostRestoreDone HandleResyncRequest GroupCargoesBySegment SendSegmentSnapshot FullResync FlushHost
+SendSpawnBatch SendDespawnBatch ClearHost SendInitialToPeer SendInitialBatchToPeer
+file ConveyorSync.Client.cs
+OnLocalDespawn OnClientRestoreDone Handle HandleCargoBatch HandleReset HandleCensus TryApplySpawn HandleClientDespawn
+ProcessBatchBacklog RequestTrackRestoration VerifyStreamTotals UpdateCensus ClearClient
+file ConveyorSync.Parked.cs
+RotateParkedOrder WakeParkedSpawns WakeParkedByKey UpdateParkedSpawns

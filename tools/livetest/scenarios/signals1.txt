@@ -1,0 +1,8 @@
+# Сигналы хостом и гостем на рельсовой линии хоста.
+# Хост: линия → сигнал → снос сигнала. Гость: ставит сигнал на освободившееся соединение и сносит его.
+# Часы: гость G ≈ H − 52, шаги гостя идут на своих t.
+t=80 kind=build_rail role=host
+t=100 kind=build_signal role=host from=build_rail
+t=125 kind=remove_signal role=host from=build_signal
+t=95 kind=build_signal role=guest from=build_rail
+t=120 kind=remove_signal role=guest step=4

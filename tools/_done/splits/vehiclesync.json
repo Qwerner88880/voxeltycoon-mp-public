@@ -1,0 +1,52 @@
+{
+  "src": "src/VoxelTycoonMP/VehicleSync.cs",
+  "out_dir": "src/VoxelTycoonMP/VehicleSync",
+  "main_type": "VehicleSync",
+  "files": [
+    {
+      "name": "VehicleSync.cs",
+      "desc": "Ядро: Reset, интервалы/лимиты, reflection-поля, поиск вагонов, санитайзеры скорости/резолв соединений.",
+      "indices": [
+        "0-26",
+        "42",
+        "50",
+        "72-80"
+      ]
+    },
+    {
+      "name": "VehicleSync.Host.cs",
+      "desc": "Хост: UpdateHost, флит-рассылка, полный стейт по запросу, захват позиций/состава/жизненного цикла/депо.",
+      "indices": [
+        "27-36",
+        "38-40",
+        "55"
+      ]
+    },
+    {
+      "name": "VehicleSync.Consist.cs",
+      "desc": "Состав: применение/пересборка/сравнение consist, копирование расписания, события покупки/правки.",
+      "indices": [
+        "37",
+        "53-54",
+        "56-61"
+      ]
+    },
+    {
+      "name": "VehicleSync.Client.cs",
+      "desc": "Клиент: Handle/Fleet, спавн/удаление, депо-членство, attach/detach.",
+      "indices": [
+        "41",
+        "43-44",
+        "51-52",
+        "62-71"
+      ]
+    },
+    {
+      "name": "VehicleSync.Diagnostics.cs",
+      "desc": "Диагностика: Describe DTO, визуальное состояние, защита свойств.",
+      "indices": [
+        "45-49"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# temporary: живой снимок «Истории» с демо-сессией и проверка кнопки Show
+t=24 kind=history_demo role=host
+t=36 kind=history_show role=host

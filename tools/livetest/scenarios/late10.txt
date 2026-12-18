@@ -1,0 +1,15 @@
+# late9 с покупкой поезда: buy_train подбирает депо по типу обслуживаемых машин — в imkizygiv45
+# депо драйвера (asset 953756003) само является ЖД-депо, построенных дорожных депо в мире нет
+# вовсе (прогон 02.12), поэтому покупка идёт с депо сценария и остаётся проверенной цепочкой.
+# buy_vehicle остаётся «что депо обслуживает»: в этом мире тоже поезд. assign_route на t=140
+# берёт последнюю купленную машину (поезд), demolish — последнюю обычную постройку,
+# add_train_stops — поезд с маршрутом с мин. id.
+t=80 kind=build_factory role=host
+t=100 kind=build_depot role=host
+t=120 kind=buy_train role=host
+t=140 kind=assign_route role=host
+t=160 kind=build_factory role=host
+t=180 kind=buy_vehicle role=host
+t=200 kind=assign_route role=host
+t=220 kind=demolish role=host
+t=240 kind=add_train_stops role=host
