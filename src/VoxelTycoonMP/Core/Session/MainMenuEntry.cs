@@ -118,6 +118,9 @@ public class MainMenuEntry : MainMenuMod
 			_harmony.CreateClassProcessor(typeof(MainMenuFrame_Continue_Patch)).Patch();
 			_harmony.CreateClassProcessor(typeof(SaveManager_StartNewGame_Patch)).Patch();
 			_harmony.CreateClassProcessor(typeof(SaveManager_Load_Patch)).Patch();
+			// Настройки игры (список модов) открываются ещё в главном меню: здесь нужен
+			// тот же патч, что применяется из ModEntry.PatchClasses уже в мире.
+			_harmony.CreateClassProcessor(typeof(MainMenuLoadedPackTracker_Patch)).Patch();
 		}
 		catch (Exception ex)
 		{
