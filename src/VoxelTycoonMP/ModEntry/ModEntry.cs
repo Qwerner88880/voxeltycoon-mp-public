@@ -306,6 +306,7 @@ public partial class ModEntry : Mod
 		typeof(SettingsWindow_OnUpdate_Patch),
 		typeof(SettingsWindow_OnClose_Patch),
 		typeof(SettingsWindow_ReloadGame_Patch),
+		typeof(MainMenuLoadedPackTracker_Patch),
 		typeof(InGameMenuPopup_AddItems_Patch),
 		// MainMenuFrame_Update_Patch — логика меню-сессии: игровой Harmony не живёт в сцене
 		// меню (032-F1), обновление пункта реконнекта зовётся из MainMenuEntry.OnUpdate

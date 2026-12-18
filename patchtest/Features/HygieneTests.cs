@@ -1,8 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
+using VoxelTycoon.AssetManagement;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
 using VoxelTycoonMP.Ui;
 
 namespace PatchTest;
@@ -18,6 +20,7 @@ internal static class HygieneTests
         Terrain();
         NetCopies();
         TrustedPlayers();
+        PackToggle();
         Console.WriteLine(_failed == 0 ? "HYGIENE: ALL OK" : $"HYGIENE: {_failed} FAILED");
         return _failed == 0 ? 0 : 1;
     }
@@ -31,6 +34,17 @@ internal static class HygieneTests
         Check("terrain probe: few differences from host edits are accepted",
             TerrainTrim.ProbeAcceptable(3, 100) && TerrainTrim.ProbeAcceptable(10, 100));
         Check("terrain probe: more than 10% is a mismatch", !TerrainTrim.ProbeAcceptable(11, 100) && !TerrainTrim.ProbeAcceptable(4, 20));
+    }
+
+    private static void PackToggle()
+    {
+        Check("packs: local multiplayer pack is toggleable",
+            MainMenuLoadedPackTracker_Patch.IsMultiplayerPackId(new LocalPackId("multiplayer_poc")));
+        Check("packs: workshop multiplayer pack is toggleable",
+            MainMenuLoadedPackTracker_Patch.IsMultiplayerPackId(new SteamPackId(3821840070UL)));
+        Check("packs: other packs stay locked while loaded",
+            !MainMenuLoadedPackTracker_Patch.IsMultiplayerPackId(new LocalPackId("other_pack"))
+            && !MainMenuLoadedPackTracker_Patch.IsMultiplayerPackId(new SteamPackId(123UL)));
     }
 
     // Р‘РµР»С‹Р№ СЃРїРёСЃРѕРє: РѕР±С‰РёР№ СЃРїРёСЃРѕРє РґРѕРІРµСЂРµРЅРЅС‹С… (РІ РЅР°СЃС‚СЂРѕР№РєР°С…) СЃРєР»Р°РґС‹РІР°РµС‚СЃСЏ СЃРѕ СЃРїРёСЃРєРѕРј РјРёСЂР°; РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІРєР»СЋС‡С‘РЅ.
