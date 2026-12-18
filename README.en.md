@@ -102,6 +102,16 @@ tools\verify_all.cmd
 - The live harness in `tools\livetest\` needs running Steam and two copies of the game; it is not
   part of the production build.
 
+## Update checking
+
+On startup the mod compares its version with `version.json` on `main` in this repository. If a
+new version is available on GitHub, it shows a one-time non-blocking notification with a button
+to open Steam Workshop. The check runs in the background and is silently skipped when offline.
+There is also a manual "Check for updates" button in "Multiplayer settings → Diagnostics".
+
+When releasing a new mod version, update `MpLog.ModVersion` and `version.json`; the
+`patchtest --hygiene` suite checks that they match.
+
 ## Project layout
 
 | Path | What is there |
