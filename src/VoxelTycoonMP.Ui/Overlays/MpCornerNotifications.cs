@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using VoxelTycoon.UI;
 using VoxelTycoon.UI.Controls;
+using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP.Ui;
 
@@ -141,6 +142,24 @@ internal static class MpCornerNotifications
 				Dismiss(key);
 			}
 		});
+	}
+
+	internal static void ShowUpdateAvailable(string latestVersion, bool protocolMismatch)
+	{
+		const string key = "update_available";
+		Dismiss(key);
+		var toast = NewToast(key, null);
+		AddToastHeader(toast, "", "", MpStrings.Get("mp_update_toast_title"), "");
+		string text = MpStrings.Get("mp_update_available", latestVersion, MpLog.ModVersion);
+		if (protocolMismatch)
+		{
+			text += "\n" + MpStrings.Get("mp_update_protocol_note");
+		}
+		AddToastSubline(toast, text);
+		var buttons = AddToastButtonRow(toast);
+		AddToastButton(buttons, MpStrings.Get("mp_update_open_workshop"), ToastButtonStyle.Green,
+			() => Application.OpenURL(MpUpdateChecker.WorkshopUrl), key);
+		AddToastButton(buttons, MpStrings.Get("mp_notify_later"), ToastButtonStyle.Transparent, null, key);
 	}
 
 	internal static void ShowSaving()

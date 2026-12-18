@@ -23,6 +23,8 @@ public class MpSettingsWindow : TabbedRichWindow
 
 	private bool _moreExpanded;
 
+	private int _lastUpdateRevision = -1;
+
 	private static readonly float[] CursorSizes = new[] { 0.75f, 1f, 1.5f };
 
 	private static readonly float[] CursorOpacities = new[] { 0.4f, 0.6f, 0.8f, 1f };
@@ -95,6 +97,22 @@ public class MpSettingsWindow : TabbedRichWindow
 		RebuildPersonal();
 		RebuildHelp();
 		RebuildAbout();
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		int revision = MpUpdateChecker.Revision;
+		if (revision == _lastUpdateRevision)
+		{
+			return;
+		}
+		_lastUpdateRevision = revision;
+		MpUpdateChecker.Tick(false);
+		if (SelectedTab == 2)
+		{
+			RebuildAbout();
+		}
 	}
 
 	private static void Clear(Transform root)
@@ -480,6 +498,37 @@ public class MpSettingsWindow : TabbedRichWindow
 		AddLabel(root, "mp_diag_version_label");
 		AddInfoRow(root, MpStrings.Get("mp_diag_protocol"), $"v{MpLog.Version}");
 		AddInfoRow(root, MpStrings.Get("mp_diag_mod"), $"v{MpLog.BuildId}");
+		AddLabel(root, "mp_update_label");
+		string latestText = MpUpdateChecker.IsChecking ? MpStrings.Get("mp_update_checking")
+			: MpUpdateChecker.HasFailed && string.IsNullOrEmpty(MpUpdateChecker.LatestVersion) ? MpStrings.Get("mp_update_failed")
+			: string.IsNullOrEmpty(MpUpdateChecker.LatestVersion) ? MpStrings.Get("mp_update_never")
+			: MpUpdateChecker.LatestVersion;
+		AddInfoRow(root, MpStrings.Get("mp_update_latest"), latestText);
+		if (MpUpdateChecker.IsNewerAvailable(out bool protocolMismatch))
+		{
+			string noticeText = MpStrings.Get("mp_update_available", MpUpdateChecker.LatestVersion, MpLog.ModVersion);
+			if (protocolMismatch)
+			{
+				noticeText += " " + MpStrings.Get("mp_update_protocol_note");
+			}
+			var notice = RefText(root, noticeText, 11f, new Color32(0x3f, 0x6b, 0x24, 0xff), bold: true);
+			notice.alignment = TextAnchor.UpperLeft;
+			notice.horizontalOverflow = HorizontalWrapMode.Wrap;
+			notice.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+		}
+		var updateButtons = LayoutHelper.AddUIChild(root, "SettingsUpdateButtons");
+		LayoutHelper.MakeLayoutGroup(updateButtons.transform, LayoutHelper.Orientation.Horizontal,
+			new RectOffset(0, 0, 0, 0), RefPx(2f), TextAnchor.MiddleLeft,
+			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
+		ButtonEx checkUpdate = null;
+		checkUpdate = AddWideButton(updateButtons.transform, MpStrings.Get("mp_update_check"), false, () =>
+		{
+			MpUpdateChecker.CheckNow();
+			RebuildAbout();
+		});
+		checkUpdate.interactable = !MpUpdateChecker.IsChecking;
+		AddWideButton(updateButtons.transform, MpStrings.Get("mp_update_open_workshop"), false,
+			() => Application.OpenURL(MpUpdateChecker.WorkshopUrl));
 		AddLabel(root, "mp_diag_help_label");
 		var helpCard = AddWhiteCard(root, "SettingsDiagHelp");
 		var helpText = RefText(helpCard, MpStrings.Get("mp_diag_help_text"), 12f, new Color32(0x55, 0x55, 0x55, 0xff));

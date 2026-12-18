@@ -137,6 +137,7 @@ public class MainMenuEntry : MainMenuMod
 		// приведения не нужны) — каждая Initialize ставит слот на живой Discovery своей
 		// копии, паттерн «VTMP.BeginSteamJoin» выше
 		SharedState.Set("VTMP.UI.DiscoveryPeers", new Func<string[]>(DiscoveryPeerLines));
+		MpUpdateChecker.EnsureAutomaticCheck();
 	}
 
 	// пиры СВОЕГО Discovery строками «адрес\u001Fимя» для окна сети другой копии сборки:
@@ -219,6 +220,7 @@ public class MainMenuEntry : MainMenuMod
 			return;
 		}
 		MultiplayerState.PumpMainThreadActions();
+		MpUpdateChecker.Tick(true);
 		SteamSnsTransport.Tick();
 		// приглашение, принятое в одиночной игре, продолжает вход из меню
 		SteamLobby.ResumePendingInvite();

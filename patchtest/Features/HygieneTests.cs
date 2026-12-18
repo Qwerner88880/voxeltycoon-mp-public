@@ -21,6 +21,7 @@ internal static class HygieneTests
         NetCopies();
         TrustedPlayers();
         PackToggle();
+        UpdateCheck();
         Console.WriteLine(_failed == 0 ? "HYGIENE: ALL OK" : $"HYGIENE: {_failed} FAILED");
         return _failed == 0 ? 0 : 1;
     }
@@ -45,6 +46,46 @@ internal static class HygieneTests
         Check("packs: other packs stay locked while loaded",
             !MainMenuLoadedPackTracker_Patch.IsMultiplayerPackId(new LocalPackId("other_pack"))
             && !MainMenuLoadedPackTracker_Patch.IsMultiplayerPackId(new SteamPackId(123UL)));
+    }
+
+    private static void UpdateCheck()
+    {
+        Check("update: newer patch version is detected", MpUpdateChecker.CompareVersions("v197", "v196") > 0);
+        Check("update: equal versions match", MpUpdateChecker.CompareVersions("v196", "v196") == 0);
+        Check("update: dotted version is newer", MpUpdateChecker.CompareVersions("v196.1", "v196") > 0);
+        Check("update: old version is not newer", MpUpdateChecker.CompareVersions("v195", "v196") < 0);
+        Check("update: zero-padded version matches", MpUpdateChecker.CompareVersions("v196.0", "v196") == 0);
+        var manifest = MpUpdateChecker.ParseManifest("{\"version\":\"v197\",\"protocol\":38}");
+        Check("update: manifest version is parsed", manifest.Version == "v197");
+        Check("update: manifest protocol is parsed", manifest.Protocol == 38);
+        bool rejected = false;
+        try
+        {
+            MpUpdateChecker.ParseManifest("{\"version\":\"\"}");
+        }
+        catch (FormatException)
+        {
+            rejected = true;
+        }
+        Check("update: empty manifest version is rejected", rejected);
+        string path = null;
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (int i = 0; i < 8 && dir != null && path == null; i++, dir = dir.Parent)
+        {
+            string candidate = Path.Combine(dir.FullName, "version.json");
+            if (File.Exists(candidate))
+            {
+                path = candidate;
+            }
+        }
+        if (path == null)
+        {
+            Check("update: version.json exists in the repository", false);
+            return;
+        }
+        var current = MpUpdateChecker.ParseManifest(File.ReadAllText(path));
+        Check("update: version.json matches current mod version", current.Version == MpLog.ModVersion);
+        Check("update: version.json matches current protocol", current.Protocol == MpLog.Version);
     }
 
     // Р‘РµР»С‹Р№ СЃРїРёСЃРѕРє: РѕР±С‰РёР№ СЃРїРёСЃРѕРє РґРѕРІРµСЂРµРЅРЅС‹С… (РІ РЅР°СЃС‚СЂРѕР№РєР°С…) СЃРєР»Р°РґС‹РІР°РµС‚СЃСЏ СЃРѕ СЃРїРёСЃРєРѕРј РјРёСЂР°; РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІРєР»СЋС‡С‘РЅ.
