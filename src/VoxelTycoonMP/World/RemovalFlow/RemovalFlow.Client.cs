@@ -497,6 +497,42 @@ public static partial class RemovalFlow
 		}
 	}
 
+	private static (int Count, List<string> Names) TargetSummaryOf(PendingOp op)
+	{
+		var names = new List<string>();
+		if (op == null || op.Kind != RemovalPlanStore.KindDemolish || string.IsNullOrEmpty(op.PayloadJson))
+		{
+			return (0, names);
+		}
+		try
+		{
+			var payload = MpJson.Deserialize<NetMessage>(op.PayloadJson);
+			if (payload == null || payload.Obstacles == null)
+			{
+				return (0, names);
+			}
+			for (int i = 0; i < payload.Obstacles.Length; i++)
+			{
+				var building = payload.Obstacles[i] != null ? BuildCapture.FindByRef(payload.Obstacles[i]) : null;
+				if (building == null)
+				{
+					continue;
+				}
+				string name = building.DisplayName;
+				if (!string.IsNullOrWhiteSpace(name))
+				{
+					names.Add(name);
+				}
+			}
+			return (payload.Obstacles.Length, names);
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.Info($"RemovalFlow.TargetSummaryOf failed: {swallowed.Message}");
+			return (0, names);
+		}
+	}
+
 	public static void OnRemovalPlan(NetMessage msg)
 	{
 		try
@@ -589,7 +625,8 @@ public static partial class RemovalFlow
 				}
 			}
 			_dialogOpen = true;
-			RemovalConfirmDialog.Show(report, msg.PlanId, msg.RequestId, op.Kind);
+			var targetSummary = TargetSummaryOf(op);
+			RemovalConfirmDialog.Show(report, msg.PlanId, msg.RequestId, op.Kind, targetSummary);
 		}
 		catch (Exception ex)
 		{

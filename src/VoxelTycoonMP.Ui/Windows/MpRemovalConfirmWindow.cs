@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using VoxelTycoon.UI;
@@ -23,13 +24,20 @@ internal sealed class MpRemovalConfirmWindow : RichWindow
 
 	private Transform _body;
 
-	internal void Apply(RemovalFlow.ReportView view, int planId, int requestId, byte kind)
+	private int _targetCount;
+
+	private List<string> _targetNames;
+
+	internal void Apply(RemovalFlow.ReportView view, int planId, int requestId, byte kind,
+		(int Count, List<string> Names) targetSummary)
 	{
 		EnsureInitialized();
 		_view = view;
 		_planId = planId;
 		_requestId = requestId;
 		_kind = kind;
+		_targetCount = targetSummary.Count;
+		_targetNames = targetSummary.Names;
 		Rebuild();
 	}
 
@@ -92,6 +100,14 @@ internal sealed class MpRemovalConfirmWindow : RichWindow
 
 	private void BuildForbidden()
 	{
+		if (_kind != RemovalPlanStore.KindTrackRebuild && _targetCount > 0)
+		{
+			var heading = LayoutHelper.AddUIChild(_body, "RemovalForbiddenSubject");
+			LayoutHelper.MakeLayoutGroup(heading.transform, LayoutHelper.Orientation.Vertical,
+				new RectOffset((int)RefPx(26f), (int)RefPx(26f), (int)RefPx(20f), 0), RefPx(2f),
+				TextAnchor.UpperLeft, LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
+			AddSubject(heading.transform);
+		}
 		string reasons = _view.ForbiddenReasons != null && _view.ForbiddenReasons.Count > 0
 			? string.Join("; ", _view.ForbiddenReasons)
 			: MpStrings.Get("mp_removal_unknown_reason");
@@ -105,6 +121,7 @@ internal sealed class MpRemovalConfirmWindow : RichWindow
 		LayoutHelper.MakeLayoutGroup(top.transform, LayoutHelper.Orientation.Vertical,
 			new RectOffset((int)RefPx(26f), (int)RefPx(26f), (int)RefPx(20f), (int)RefPx(8f)), RefPx(2f),
 			TextAnchor.UpperLeft, LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
+		AddSubject(top.transform);
 		if (_view.KnownAffectedRoutes > 0)
 		{
 			var cap = RefText(top.transform, MpStrings.Get("mp_removal_affected_cap", _view.KnownAffectedRoutes), 10f,
@@ -131,6 +148,78 @@ internal sealed class MpRemovalConfirmWindow : RichWindow
 			new Color32(0x6b, 0x6b, 0x6b, 0xff), OnCancel);
 		MpButtonFactory.AddWide(footer.transform, MpStrings.Get(_kind == RemovalPlanStore.KindTrackRebuild ? "mp_removal_continue" : "mp_removal_demolish"),
 			new Color32(0xc0, 0x39, 0x2b, 0xff), OnConfirm);
+	}
+
+	private void AddSubject(Transform parent)
+	{
+		if (_kind == RemovalPlanStore.KindTrackRebuild || _targetCount <= 0)
+		{
+			return;
+		}
+		string heading;
+		if (_targetCount == 1)
+		{
+			string name = _targetNames != null && _targetNames.Count > 0 ? _targetNames[0] : "";
+			heading = name.Length > 0 ? MpStrings.Get("mp_removal_subject_one", name) : MpStrings.Get("mp_removal_subject_unknown");
+		}
+		else
+		{
+			heading = MpStrings.Get("mp_removal_subject_many", _targetCount.ToString("N0"));
+		}
+		var title = RefText(parent, heading, 16f, new Color32(0x33, 0x33, 0x33, 0xff), bold: true);
+		title.alignment = TextAnchor.UpperLeft;
+		title.horizontalOverflow = HorizontalWrapMode.Wrap;
+		title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+		if (_targetCount <= 1 || _targetNames == null || _targetNames.Count == 0)
+		{
+			return;
+		}
+		string summary = SummarizeNames(_targetNames);
+		if (summary.Length == 0)
+		{
+			return;
+		}
+		var line = RefText(parent, summary, 12f, new Color32(0x88, 0x88, 0x88, 0xff));
+		line.alignment = TextAnchor.UpperLeft;
+		line.horizontalOverflow = HorizontalWrapMode.Wrap;
+		line.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+	}
+
+	private static string SummarizeNames(List<string> names)
+	{
+		var order = new List<string>();
+		var counts = new Dictionary<string, int>();
+		for (int i = 0; i < names.Count; i++)
+		{
+			string name = names[i];
+			if (string.IsNullOrEmpty(name))
+			{
+				continue;
+			}
+			if (!counts.ContainsKey(name))
+			{
+				order.Add(name);
+				counts[name] = 0;
+			}
+			counts[name]++;
+		}
+		if (order.Count == 0)
+		{
+			return "";
+		}
+		const int MaxGroups = 3;
+		var parts = new List<string>();
+		int shown = Math.Min(MaxGroups, order.Count);
+		for (int i = 0; i < shown; i++)
+		{
+			string name = order[i];
+			parts.Add(counts[name] > 1 ? MpStrings.Get("mp_removal_item_count", name, counts[name]) : name);
+		}
+		if (order.Count > MaxGroups)
+		{
+			parts.Add(MpStrings.Get("mp_removal_more", order.Count - MaxGroups));
+		}
+		return string.Join(", ", parts);
 	}
 
 	private static void AddRouteRow(Transform parent, int number, string name)
