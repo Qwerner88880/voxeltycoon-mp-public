@@ -300,12 +300,39 @@ public static class MpDiagnostics
 			}
 			else
 			{
-				Application.OpenURL($"file:///{folder.Replace('\\', '/')}");
+				OpenFolder(folder);
 			}
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error($"OpenLogFolder failed: {ex.Message}");
+		}
+	}
+
+	private static void OpenFolder(string folder)
+	{
+		try
+		{
+			if (Application.platform == RuntimePlatform.WindowsPlayer
+				|| Application.platform == RuntimePlatform.WindowsEditor)
+			{
+				// Application.OpenURL("file:///...") в Windows-плеере не открывает проводник:
+				// вызываем explorer.exe напрямую.
+				System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+				{
+					FileName = "explorer.exe",
+					Arguments = "\"" + folder + "\"",
+					UseShellExecute = true
+				});
+				MpLog.Info($"OpenLogFolder: explorer started for {folder}");
+				return;
+			}
+			Application.OpenURL(new Uri(folder).AbsoluteUri);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OpenLogFolder shell failed: {ex.Message}");
+			Application.OpenURL($"file:///{folder.Replace('\\', '/')}");
 		}
 	}
 
