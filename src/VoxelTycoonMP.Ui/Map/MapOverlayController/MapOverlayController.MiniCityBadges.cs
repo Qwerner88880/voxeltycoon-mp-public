@@ -61,12 +61,37 @@ internal static partial class MapOverlayController
 		dotRt.sizeDelta = new Vector2(8f, 8f);
 
 		// имя над точкой
-		var label = MpUi.MakeText(rt, city.Name ?? "", 9, Color.white, bold: true);
+		var label = MpUi.MakeText(rt, city.Name ?? "", 9, new Color32(0x27, 0x2F, 0x2A, 0xFF), bold: true);
 		label.alignment = TextAnchor.MiddleCenter;
+		label.horizontalOverflow = HorizontalWrapMode.Overflow;
 		label.raycastTarget = false;
 		var labelRt = label.GetComponent<RectTransform>();
 		labelRt.anchorMin = labelRt.anchorMax = labelRt.pivot = new Vector2(0.5f, 0.5f);
-		labelRt.anchoredPosition = new Vector2(0f, 9f);
+		labelRt.anchoredPosition = new Vector2(0f, 10f);
+		float labelWidth = Mathf.Max(18f, label.preferredWidth + 8f);
+		const float labelHeight = 13f;
+		var borderGo = new GameObject("LabelBorder", typeof(RectTransform));
+		borderGo.transform.SetParent(rt, false);
+		borderGo.transform.SetSiblingIndex(label.transform.GetSiblingIndex());
+		var border = borderGo.AddComponent<VoxelTycoon.UI.Panel>();
+		border.CornersType = VoxelTycoon.UI.PanelCornerType.Round3;
+		border.color = new Color32(0xB5, 0xAF, 0xA0, 0xE6);
+		border.raycastTarget = false;
+		var borderRt = (RectTransform)borderGo.transform;
+		borderRt.anchorMin = borderRt.anchorMax = borderRt.pivot = new Vector2(0.5f, 0.5f);
+		borderRt.anchoredPosition = new Vector2(0f, 10f);
+		borderRt.sizeDelta = new Vector2(labelWidth, labelHeight);
+		var labelBgGo = new GameObject("LabelBg", typeof(RectTransform));
+		labelBgGo.transform.SetParent(rt, false);
+		labelBgGo.transform.SetSiblingIndex(label.transform.GetSiblingIndex());
+		var labelBg = labelBgGo.AddComponent<VoxelTycoon.UI.Panel>();
+		labelBg.CornersType = VoxelTycoon.UI.PanelCornerType.Round3;
+		labelBg.color = new Color32(0xFB, 0xF9, 0xF0, 0xF4);
+		labelBg.raycastTarget = false;
+		var labelBgRt = (RectTransform)labelBgGo.transform;
+		labelBgRt.anchorMin = labelBgRt.anchorMax = labelBgRt.pivot = new Vector2(0.5f, 0.5f);
+		labelBgRt.anchoredPosition = new Vector2(0f, 10f);
+		labelBgRt.sizeDelta = new Vector2(labelWidth - 2f, labelHeight - 2f);
 
 		return new MiniCityMarker { Go = go, Rt = rt, City = city };
 	}

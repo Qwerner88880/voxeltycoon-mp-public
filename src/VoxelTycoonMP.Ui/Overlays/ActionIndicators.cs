@@ -381,44 +381,39 @@ internal class ActionIndicators : MonoBehaviour
 	private void DrawItem(Item item, Vector2 point)
 	{
 		string label;
-		Color color;
+		Color dotColor;
 		switch (item.Phase)
 		{
 			case Phase.Rejected:
 				label = item.Label;
-				color = MpUi.BadColor;
+				dotColor = new Color32(0xAC, 0x37, 0x2F, 0xFF);
 				break;
 			case Phase.Lost:
 				label = MpStrings.Get("mp_action_updating");
-				color = MpUi.WarnColor;
+				dotColor = new Color32(0x9F, 0x63, 0x12, 0xFF);
 				break;
 			case Phase.Slow:
 				label = SlowLabel();
-				color = MpUi.OverlayText;
+				dotColor = new Color32(0x9F, 0x63, 0x12, 0xFF);
 				break;
 			default:
 				label = Spinner();
-				color = MpUi.OverlayText;
+				dotColor = new Color32(0x5E, 0x7D, 0x2E, 0xFF);
 				break;
 		}
 		_content.text = label;
 		var size = _style.CalcSize(_content);
-		var rect = new Rect(point.x + 14f, point.y - size.y * 0.5f - 3f, size.x + 14f, size.y + 6f);
-		GUI.color = new Color(0f, 0f, 0f, 0.25f);
-		GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 2f, rect.width, rect.height), Texture2D.whiteTexture);
-		GUI.color = MpUi.OverlayBackground;
-		GUI.DrawTexture(rect, Texture2D.whiteTexture);
-		GUI.color = color;
-		GUI.DrawTexture(new Rect(rect.x, rect.y, 2f, rect.height), Texture2D.whiteTexture);
-		GUI.Label(rect, _content, _style);
+		var rect = new Rect(point.x + 16f, point.y - size.y * 0.5f - 6f, size.x + 28f, size.y + 12f);
+		RemoteCursorOverlay.DrawPill(new Rect(rect.x + 1f, rect.y + 2f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.20f));
+		RemoteCursorOverlay.DrawPill(new Rect(rect.x - 1f, rect.y - 1f, rect.width + 2f, rect.height + 2f),
+			new Color32(0xB5, 0xAF, 0xA0, 0xE6));
+		RemoteCursorOverlay.DrawPill(rect, new Color(0.984f, 0.976f, 0.941f, 0.957f));
+		RemoteCursorOverlay.DrawOverlayDot(rect.x + 12f, rect.y + rect.height * 0.5f, 3.5f, dotColor);
 		GUI.color = Color.white;
-		if (item.HasWorld && item.Phase != Phase.Rejected)
+		GUI.Label(new Rect(rect.x + 20f, rect.y, rect.width - 24f, rect.height), _content, _style);
+		if (item.HasWorld)
 		{
-			DrawGhostMark(point, WithAlpha(MpUi.OverlayText, 0.6f));
-		}
-		else if (item.HasWorld)
-		{
-			DrawGhostMark(point, WithAlpha(MpUi.BadColor, 0.8f));
+			DrawGhostMark(point, WithAlpha(dotColor, 0.85f));
 		}
 	}
 
@@ -460,7 +455,9 @@ internal class ActionIndicators : MonoBehaviour
 			{
 				fontSize = 12,
 				alignment = TextAnchor.MiddleCenter,
-				richText = false
+				richText = false,
+				fontStyle = FontStyle.Bold
 			};
+		_style.normal.textColor = new Color32(0x27, 0x2F, 0x2A, 0xFF);
 	}
 }

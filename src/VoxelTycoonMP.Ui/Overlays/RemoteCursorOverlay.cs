@@ -135,8 +135,10 @@ internal class RemoteCursorOverlay : MonoBehaviour
 		const float RightPadding = 10f;
 		float width = DotArea + _nameTagSize.x + RightPadding;
 		var body = new Rect(left, top, width, height);
-		DrawPill(new Rect(body.x + 1f, body.y + 2f, body.width, body.height), new Color(0f, 0f, 0f, 0.35f));
-		DrawPill(body, new Color(0.07f, 0.08f, 0.1f, 0.86f));
+		DrawPill(new Rect(body.x + 1f, body.y + 2f, body.width, body.height), new Color(0f, 0f, 0f, 0.22f));
+		DrawPill(new Rect(body.x - 1f, body.y - 1f, body.width + 2f, body.height + 2f),
+			new Color32(0xB5, 0xAF, 0xA0, 0xE6));
+		DrawPill(body, new Color(0.984f, 0.976f, 0.941f, 0.957f));
 		DrawColorDot(body.x + height * 0.5f, body.y + height * 0.5f, 5f,
 			_lost ? new Color(1f, 0.75f, 0.3f) : PlayerColor);
 		var textRect = new Rect(body.x + DotArea, body.y, _nameTagSize.x + 2f, height);
@@ -144,7 +146,7 @@ internal class RemoteCursorOverlay : MonoBehaviour
 		GUI.Label(textRect, _nameTagContent, _nameStyle);
 	}
 
-	private static void DrawPill(Rect rect, Color color)
+	internal static void DrawPill(Rect rect, Color color)
 	{
 		var circle = CircleTexture();
 		float radius = rect.height * 0.5f;
@@ -156,6 +158,18 @@ internal class RemoteCursorOverlay : MonoBehaviour
 		}
 		GUI.DrawTexture(new Rect(rect.x + radius, rect.y, Mathf.Max(0f, rect.width - rect.height), rect.height),
 			Texture2D.whiteTexture);
+		GUI.color = Color.white;
+	}
+
+	internal static void DrawOverlayDot(float cx, float cy, float radius, Color color)
+	{
+		var texture = CircleTexture();
+		if (texture == null)
+		{
+			return;
+		}
+		GUI.color = color;
+		GUI.DrawTexture(new Rect(cx - radius, cy - radius, radius * 2f, radius * 2f), texture, 0, true);
 		GUI.color = Color.white;
 	}
 
@@ -367,7 +381,7 @@ internal class RemoteCursorOverlay : MonoBehaviour
 				alignment = TextAnchor.MiddleCenter,
 				fontStyle = FontStyle.Bold
 			};
-			_nameStyle.normal.textColor = Color.white;
+			_nameStyle.normal.textColor = new Color32(0x27, 0x2F, 0x2A, 0xFF);
 		}
 	}
 	/// <summary>снос СОБСТВЕННЫХ растровых текстур (круг/стрелка/фолбэк

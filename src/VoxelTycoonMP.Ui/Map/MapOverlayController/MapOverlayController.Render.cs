@@ -447,7 +447,7 @@ internal static partial class MapOverlayController
 		fill.transform.SetParent(miniMapObject.transform, false);
 		var image = fill.GetComponent<Image>();
 		image.sprite = GetCircleSprite();
-		image.color = new Color(0.07f, 0.09f, 0.11f, 0.88f);
+		image.color = new Color(0.96f, 0.94f, 0.89f, 0.94f);
 		// круг — ЕДИНСТВЕННЫЙ raycast-блокатор виджета: alphaHitTestMinimumThreshold
 		// отсекает углы квадратного RectTransform (§4.1/§7.1), клик — только завершённый (Button)
 		image.alphaHitTestMinimumThreshold = 0.5f;
@@ -480,18 +480,46 @@ internal static partial class MapOverlayController
 		// математика точек игроков, и точки радиально уезжали до 60% у края.
 		// Обрезка центральной части — как у полного вьюпорта (BaseUv/UvWindow)
 		groundImage.uvRect = new Rect(BaseUv, BaseUv, UvWindow, UvWindow);
+		BuildMiniChrome(miniMapObject);
+		_miniRoot = miniMapObject;
+	}
+
+	private static void BuildMiniChrome(GameObject miniMapObject)
+	{
+		var shadow = new GameObject("Shadow", typeof(Image));
+		shadow.transform.SetParent(miniMapObject.transform, false);
+		var shadowImage = shadow.GetComponent<Image>();
+		shadowImage.sprite = GetCircleSprite();
+		shadowImage.color = new Color(0f, 0f, 0f, 0.22f);
+		shadowImage.raycastTarget = false;
+		var shadowRect = shadow.GetComponent<RectTransform>();
+		shadowRect.anchorMin = Vector2.zero;
+		shadowRect.anchorMax = Vector2.one;
+		shadowRect.offsetMin = new Vector2(-2f, -3f);
+		shadowRect.offsetMax = new Vector2(2f, 1f);
+		shadow.transform.SetAsFirstSibling();
+		var contourObject = new GameObject("RingContour", typeof(Image));
+		contourObject.transform.SetParent(miniMapObject.transform, false);
+		var contourImage = contourObject.GetComponent<Image>();
+		contourImage.sprite = GetRingSprite();
+		contourImage.color = new Color32(0x2D, 0x35, 0x30, 0xC8);
+		contourImage.raycastTarget = false;
+		var contourRect = contourObject.GetComponent<RectTransform>();
+		contourRect.anchorMin = Vector2.zero;
+		contourRect.anchorMax = Vector2.one;
+		contourRect.offsetMin = new Vector2(-3f, -3f);
+		contourRect.offsetMax = new Vector2(3f, 3f);
 		var ringObject = new GameObject("Ring", typeof(Image));
 		ringObject.transform.SetParent(miniMapObject.transform, false);
 		var ringImage = ringObject.GetComponent<Image>();
 		ringImage.sprite = GetRingSprite();
-		ringImage.color = new Color(1f, 1f, 1f, 0.45f);
+		ringImage.color = new Color(0.984f, 0.976f, 0.941f, 0.957f);
 		ringImage.raycastTarget = false;
 		var ringRect = ringObject.GetComponent<RectTransform>();
 		ringRect.anchorMin = Vector2.zero;
 		ringRect.anchorMax = Vector2.one;
 		ringRect.offsetMin = Vector2.zero;
 		ringRect.offsetMax = Vector2.zero;
-		_miniRoot = miniMapObject;
 	}
 
 	private static float _miniRotation;

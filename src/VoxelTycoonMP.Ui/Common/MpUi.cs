@@ -70,17 +70,6 @@ public static class MpUi
 
 	public static Color BadColor => GameColors.ErrorColor;
 
-	public static Color OverlayBackground
-	{
-		get
-		{
-			var background = Colors.Dark.Background;
-			return new Color(background.r, background.g, background.b, 0.85f);
-		}
-	}
-
-	public static Color OverlayText => Colors.Dark.Foreground;
-
 	public static float Scale => Mathf.Clamp(MpSettings.Data.UiScale, 0.8f, 1.3f);
 
 	public static T Open<T>(Anchoring anchoring = 0) where T : Window

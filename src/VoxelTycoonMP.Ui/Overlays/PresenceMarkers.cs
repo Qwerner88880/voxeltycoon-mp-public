@@ -282,13 +282,17 @@ internal class PresenceMarkers : MonoBehaviour
 				DrawRing(x, screenY, ringRadius);
 				var content = marker.Content;
 				var labelSize = _style.CalcSize(content);
-				rect = new Rect(x - labelSize.x * 0.5f - 6f, screenY + ringRadius + 5f, labelSize.x + 12f, labelSize.y + 5f);
-				GUI.color = new Color(0f, 0f, 0f, 0.25f);
-				GUI.DrawTexture(new Rect(rect.x + 1f, rect.y + 2f, rect.width, rect.height), Texture2D.whiteTexture);
-				GUI.color = MpUi.OverlayBackground;
-				GUI.DrawTexture(rect, Texture2D.whiteTexture);
-				GUI.color = MpUi.OverlayText;
-				GUI.Label(rect, content, _style);
+				rect = new Rect(x - (labelSize.x + 24f) * 0.5f, screenY + ringRadius + 5f,
+					labelSize.x + 24f, labelSize.y + 8f);
+				RemoteCursorOverlay.DrawPill(new Rect(rect.x + 1f, rect.y + 2f, rect.width, rect.height),
+					new Color(0f, 0f, 0f, 0.20f * alpha));
+				RemoteCursorOverlay.DrawPill(new Rect(rect.x - 1f, rect.y - 1f, rect.width + 2f, rect.height + 2f),
+					new Color(0.71f, 0.686f, 0.627f, alpha * 0.9f));
+				RemoteCursorOverlay.DrawPill(rect, new Color(0.984f, 0.976f, 0.941f, 0.957f * alpha));
+				RemoteCursorOverlay.DrawOverlayDot(rect.x + 12f, rect.y + rect.height * 0.5f, 3.5f,
+					new Color(marker.Color.r, marker.Color.g, marker.Color.b, alpha));
+				GUI.color = Color.white;
+				GUI.Label(new Rect(rect.x + 20f, rect.y, rect.width - 24f, rect.height), content, _style);
 				GUI.color = Color.white;
 			}
 		}
@@ -308,7 +312,9 @@ internal class PresenceMarkers : MonoBehaviour
 			{
 				fontSize = 12,
 				alignment = TextAnchor.MiddleCenter,
-				richText = false
+				richText = false,
+				fontStyle = FontStyle.Bold
 			};
+		_style.normal.textColor = new Color32(0x27, 0x2F, 0x2A, 0xFF);
 	}
 }
