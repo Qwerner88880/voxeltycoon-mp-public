@@ -1,8 +1,8 @@
 # Build outputs
 bin/
 obj/
-dist/
-release/
+/dist/
+/release/
 src/dist/
 tools/release/.tool/
 tools/release/_work/
