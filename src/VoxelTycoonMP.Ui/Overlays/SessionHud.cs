@@ -33,6 +33,16 @@ public class SessionHud : Frame
 
 	private bool _avatarRetryNeeded;
 
+	private Transform _chatButton;
+
+	private GameObject _chatBadge;
+
+	private Text _chatBadgeText;
+
+	private int _unreadCount;
+
+	private float _nextUnreadCheckAt;
+
 	public static void Ensure()
 	{
 		if (_current != null || Time.unscaledTime < _nextRetryAt)
@@ -89,6 +99,7 @@ public class SessionHud : Frame
 			button.targetGraphic = pillPanel;
 			button.onClick.AddListener(ToggleExpanded);
 			Tooltip.For(pillGo.transform, MpStrings.Get("mp_hud_open_hint"), null);
+			BuildChatButton();
 			var stackGo = LayoutHelper.AddUIChild(transform, "SessionHudStack");
 			_stack = stackGo.transform;
 			var card = stackGo.AddComponent<Panel>();
@@ -107,6 +118,101 @@ public class SessionHud : Frame
 		catch (Exception ex)
 		{
 			MpLog.Error($"SessionHud init failed: {ex.Message}");
+		}
+	}
+
+	private void BuildChatButton()
+	{
+		try
+		{
+			var go = LayoutHelper.AddUIChild(transform, "SessionHudChat");
+			_chatButton = go.transform;
+			var panel = go.AddComponent<Panel>();
+			panel.color = new Color32(0x26, 0x26, 0x26, 0xe0);
+			panel.CornersType = PanelCornerType.Round5;
+			LayoutHelper.MakeLayoutGroup(go.transform, LayoutHelper.Orientation.Horizontal,
+				new RectOffset((int)RefPx(12f), (int)RefPx(12f), 0, 0), RefPx(8f), TextAnchor.MiddleCenter,
+				LayoutHelper.ChildSizing.ChildControlsSize);
+			var layout = go.AddComponent<LayoutElement>();
+			layout.preferredHeight = RefPx(32f);
+			layout.minHeight = layout.preferredHeight;
+			var label = RefText(go.transform, MpStrings.Get("mp_chat_toggle"), 13f, new Color32(0xee, 0xee, 0xee, 0xff));
+			label.alignment = TextAnchor.MiddleCenter;
+			label.horizontalOverflow = HorizontalWrapMode.Overflow;
+			var badgeGo = LayoutHelper.AddUIChild(go.transform, "SessionHudChatBadge");
+			_chatBadge = badgeGo;
+			var badgePanel = badgeGo.AddComponent<Panel>();
+			badgePanel.color = new Color32(0x84, 0xcc, 0x16, 0xff);
+			badgePanel.CornersType = PanelCornerType.Round3;
+			LayoutHelper.MakeLayoutGroup(badgeGo.transform, LayoutHelper.Orientation.Horizontal,
+				new RectOffset((int)RefPx(6f), (int)RefPx(6f), 0, 0), 0f, TextAnchor.MiddleCenter,
+				LayoutHelper.ChildSizing.ChildControlsSize);
+			var badgeLayout = badgeGo.AddComponent<LayoutElement>();
+			badgeLayout.preferredHeight = RefPx(18f);
+			badgeLayout.minHeight = badgeLayout.preferredHeight;
+			_chatBadgeText = RefText(badgeGo.transform, "", 10f, new Color32(0x26, 0x26, 0x26, 0xff), bold: true);
+			_chatBadgeText.alignment = TextAnchor.MiddleCenter;
+			_chatBadgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
+			badgeGo.SetActive(false);
+			var button = go.AddComponent<ButtonEx>();
+			button.targetGraphic = panel;
+			button.onClick.AddListener(ChatWindow.Toggle);
+			Tooltip.For(go.transform, MpStrings.Get("mp_chat_hud_hint"), null);
+			go.SetActive(MpSettings.Data.ShowChat);
+			ChatLog.LineAddedForOthers += OnChatLineForOthers;
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"SessionHud.ChatButton failed: {ex.Message}");
+		}
+	}
+
+	private void OnChatLineForOthers()
+	{
+		if (!MpSettings.Data.ShowChat || ChatWindow.IsVisibleAndAtBottom)
+		{
+			return;
+		}
+		_unreadCount = Math.Min(_unreadCount + 1, 999);
+		UpdateChatBadge();
+	}
+
+	private void TickChatBadge()
+	{
+		bool showChat = MpSettings.Data.ShowChat;
+		if (_chatButton != null && _chatButton.gameObject.activeSelf != showChat)
+		{
+			_chatButton.gameObject.SetActive(showChat);
+		}
+		if (!showChat)
+		{
+			_unreadCount = 0;
+		}
+		else if (_unreadCount > 0 && Time.unscaledTime >= _nextUnreadCheckAt)
+		{
+			_nextUnreadCheckAt = Time.unscaledTime + 0.25f;
+			if (ChatWindow.IsVisibleAndAtBottom)
+			{
+				_unreadCount = 0;
+			}
+		}
+		UpdateChatBadge();
+	}
+
+	private void UpdateChatBadge()
+	{
+		bool show = _unreadCount > 0;
+		if (_chatBadge != null && _chatBadge.activeSelf != show)
+		{
+			_chatBadge.SetActive(show);
+		}
+		if (_chatBadgeText != null)
+		{
+			string text = _unreadCount > 99 ? "99+" : _unreadCount.ToString();
+			if (_chatBadgeText.text != text)
+			{
+				_chatBadgeText.text = text;
+			}
 		}
 	}
 
@@ -487,6 +593,7 @@ public class SessionHud : Frame
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		TickChatBadge();
 		if (_expanded && Input.GetMouseButtonDown(0) && !PointerInside(_pill) && !PointerInside(_stack))
 		{
 			_expanded = false;
@@ -526,6 +633,7 @@ public class SessionHud : Frame
 
 	private void OnDestroy()
 	{
+		ChatLog.LineAddedForOthers -= OnChatLineForOthers;
 		if (_current == this)
 		{
 			_current = null;
