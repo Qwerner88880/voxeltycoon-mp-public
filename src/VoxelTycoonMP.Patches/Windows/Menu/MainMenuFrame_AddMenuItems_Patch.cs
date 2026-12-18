@@ -133,6 +133,9 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			{
 				MultiplayerState.ReconnectMenuHost = null;
 			}
+			// Успешная миграция раньше удаляла только .sav, оставляя .sav.mpmeta.json.
+			// Игра выбирала его для Continue и показывала имя удалённого чекпоинта.
+			ModeMigration.CleanupOrphanCheckpointMetadata();
 		}
 		catch (Exception reconnectError)
 		{
