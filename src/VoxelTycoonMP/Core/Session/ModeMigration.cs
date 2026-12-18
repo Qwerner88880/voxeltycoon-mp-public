@@ -392,15 +392,47 @@ public static class ModeMigration
 		}
 		try
 		{
-			if (File.Exists(checkpointPath))
+			bool deleted = false;
+			foreach (string path in new[] { checkpointPath, checkpointPath + ".mpmeta.json" })
 			{
-				File.Delete(checkpointPath);
-				MpLog.Info($"MIGRATION: checkpoint deleted ({Path.GetFileName(checkpointPath)})");
+				if (File.Exists(path))
+				{
+					File.Delete(path);
+					deleted = true;
+				}
+			}
+			if (deleted)
+			{
+				MpLog.Info($"MIGRATION: checkpoint deleted ({Path.GetFileName(checkpointPath)} + meta)");
 			}
 		}
 		catch (Exception ex)
 		{
 			MpLog.Dbg($"ModeMigration.TryDeleteCheckpoint failed: {ex.Message}");
+		}
+	}
+
+	internal static void CleanupOrphanCheckpointMetadata()
+	{
+		string savesDirectory = SaveManager.SavesDirectory;
+		if (string.IsNullOrEmpty(savesDirectory) || !Directory.Exists(savesDirectory))
+		{
+			return;
+		}
+		int removed = 0;
+		foreach (string metaPath in Directory.GetFiles(savesDirectory, "vtmp-migration-checkpoint-*.sav.mpmeta.json"))
+		{
+			string savePath = metaPath.Substring(0, metaPath.Length - ".mpmeta.json".Length);
+			if (File.Exists(savePath))
+			{
+				continue;
+			}
+			File.Delete(metaPath);
+			removed++;
+		}
+		if (removed > 0)
+		{
+			MpLog.Info($"MIGRATION: очищено осиротевших метаданных чекпоинта: {removed}");
 		}
 	}
 
