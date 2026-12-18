@@ -508,8 +508,8 @@ public class SessionHud : Frame
 	private void OpenSettings()
 	{
 		_expanded = false;
-		Rebuild();
 		MpSettingsWindow.Open();
+		Rebuild();
 	}
 
 	private static Transform CreateSegment(Transform parent, string name, int leftPadding, int rightPadding, float spacing)
@@ -630,8 +630,15 @@ public class SessionHud : Frame
 
 	private static bool PointerInside(Transform root)
 	{
-		return root != null && root.gameObject.activeInHierarchy
-			&& RectTransformUtility.RectangleContainsScreenPoint((RectTransform)root, Input.mousePosition, null);
+		if (root == null || !root.gameObject.activeInHierarchy)
+		{
+			return false;
+		}
+		var canvas = root.GetComponentInParent<Canvas>();
+		var camera = canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+			? canvas.rootCanvas.worldCamera
+			: null;
+		return RectTransformUtility.RectangleContainsScreenPoint((RectTransform)root, Input.mousePosition, camera);
 	}
 
 	private void OnDestroy()
