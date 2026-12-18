@@ -66,7 +66,7 @@ public partial class PlayersWindow : TabbedRichWindow
 		if (CompanyRegistry.IsSeparate)
 		{
 			_companyRoot = CreateRawTab(MpStrings.Get("mp_tab_company"));
-			_contractsRoot = CreateRawTab(MpStrings.Get("mp_tab_contracts"));
+			CreateContractsTab(MpStrings.Get("mp_tab_contracts"));
 		}
 		_chronicleTabIndex = 3 + (CompanyRegistry.IsSeparate ? 2 : 0);
 		_chronicleRoot = CreateRawTab(MpStrings.Get("mp_tab_history"));

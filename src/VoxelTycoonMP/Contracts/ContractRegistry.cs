@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
+using VoxelTycoon.Cities;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP;
@@ -116,6 +117,11 @@ public static class ContractRegistry
 	// удовлетворённости: 30 дней карантина именно для этой пары, другие компании не ограничены)
 	private static Dictionary<string, double> _banUntil = new();
 
+	// «cityId|itemId» -> компания, которая первой поставила ресурс в это предприятие.
+	// Городской спрос в ванили общий; для витрины «кто занял предприятие» храним
+	// только факт первой успешной продажи, не меняя правил поставок.
+	private static Dictionary<string, string> _cityClaims = new();
+
 	private static bool _dirty;
 
 	private static double _lastTickDay = -1.0;
@@ -145,19 +151,25 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
-			_all = new List<ContractRecord>();
-			_nextId = 1;
-			_deliverers = new Dictionary<string, Dictionary<string, double>>();
-			_firstRight = new Dictionary<string, FirstRight>();
-			_banUntil = new Dictionary<string, double>();
-			_dayGain.Clear();
-			_unitVisit.Clear();
-			_deliveryVisitAt.Clear();
-			_dirty = false;
-			_lastTickDay = -1.0;
+			ResetCoreState();
 			NowProvider = null;
 			StockProvider = null;
 		}
+	}
+
+	private static void ResetCoreState()
+	{
+		_all = new List<ContractRecord>();
+		_nextId = 1;
+		_deliverers = new Dictionary<string, Dictionary<string, double>>();
+		_firstRight = new Dictionary<string, FirstRight>();
+		_banUntil = new Dictionary<string, double>();
+		_cityClaims = new Dictionary<string, string>();
+		_dayGain.Clear();
+		_unitVisit.Clear();
+		_deliveryVisitAt.Clear();
+		_dirty = false;
+		_lastTickDay = -1.0;
 	}
 
 	internal static void SeedForTest(ContractRecord contract)
@@ -203,6 +215,48 @@ public static class ContractRegistry
 				}
 			}
 			return null;
+		}
+	}
+
+	private static string CityClaimKey(int cityId, int itemId)
+	{
+		return cityId + "|" + itemId;
+	}
+
+	public static string CityClaimCompany(int cityId, int itemId)
+	{
+		lock (Gate)
+		{
+			_cityClaims.TryGetValue(CityClaimKey(cityId, itemId), out string companyGuid);
+			return companyGuid;
+		}
+	}
+
+	public static void RecordCitySupply(CityDemand demand, Company supplier)
+	{
+		if (!Active || demand == null || demand.City == null || supplier == null)
+		{
+			return;
+		}
+		var net = ModEntry.Net;
+		if (net != null && net.IsActive && !net.IsHost)
+		{
+			return;
+		}
+		string companyGuid = DepositRules.GuidOf(supplier);
+		if (string.IsNullOrEmpty(companyGuid))
+		{
+			return;
+		}
+		string key = CityClaimKey(demand.City.Id, demand.Item.AssetId);
+		lock (Gate)
+		{
+			if (_cityClaims.ContainsKey(key))
+			{
+				return;
+			}
+			_cityClaims[key] = companyGuid;
+			_dirty = true;
 		}
 	}
 
@@ -847,6 +901,8 @@ public static class ContractRegistry
 		public Dictionary<string, FirstRight> FirstRights = new();
 
 		public Dictionary<string, double> BanUntil = new();
+
+		public Dictionary<string, string> CityClaims = new();
 	}
 
 	/// <summary>Стабильный отпечаток контрактов (стороны, ресурс, активность, срок) без
@@ -866,6 +922,13 @@ public static class ContractRegistry
 				hash = hash * 31 + PositionBinary.Fnv1a(contract.SupplierGuid ?? "").GetHashCode();
 				hash = hash * 31 + PositionBinary.Fnv1a(contract.CustomerGuid ?? "").GetHashCode();
 			}
+			var claimKeys = new List<string>(_cityClaims.Keys);
+			claimKeys.Sort(StringComparer.Ordinal);
+			foreach (string key in claimKeys)
+			{
+				hash = hash * 31 + PositionBinary.Fnv1a(key).GetHashCode();
+				hash = hash * 31 + PositionBinary.Fnv1a(_cityClaims[key] ?? "").GetHashCode();
+			}
 			return hash;
 		}
 	}
@@ -880,7 +943,8 @@ public static class ContractRegistry
 				NextId = _nextId,
 				Deliverers = _deliverers,
 				FirstRights = _firstRight,
-				BanUntil = _banUntil
+				BanUntil = _banUntil,
+				CityClaims = _cityClaims
 			});
 		}
 	}
@@ -897,6 +961,7 @@ public static class ContractRegistry
 				_deliverers = state.Deliverers ?? new Dictionary<string, Dictionary<string, double>>();
 				_firstRight = state.FirstRights ?? new Dictionary<string, FirstRight>();
 				_banUntil = state.BanUntil ?? new Dictionary<string, double>();
+				_cityClaims = state.CityClaims ?? new Dictionary<string, string>();
 				// кэши нового мира: раньше _lastTickDay/_dayGain/_unitVisit переживали смену
 				// мира в том же процессе (Clear зовётся только из LeaveSession), а guard
 				// «now - _lastTickDay < 1» при откате времени вечно выходил раньше тика —
@@ -917,21 +982,7 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
-			_all = new List<ContractRecord>();
-			_nextId = 1;
-			_deliverers = new Dictionary<string, Dictionary<string, double>>();
-			_firstRight = new Dictionary<string, FirstRight>();
-			_banUntil = new Dictionary<string, double>();
-			_dayGain.Clear();
-			// кэш визитов — тоже состояние мира, как _dayGain/_lastTickDay: без сброса
-			// записи прошлого мира (дни их LastAt больше дней нового) проходят проверку
-			// «now - LastAt <= VisitGapDays» отрицательной разницей и возвращают
-			// заполненность прошлого мира; смена мира не всегда идёт через LoadFromJson
-			// (новая игра/легаси-сейв), который этот кэш чистит
-			_unitVisit.Clear();
-			_deliveryVisitAt.Clear();
-			_dirty = false;
-			_lastTickDay = -1.0;
+			ResetCoreState();
 		}
 	}
 }

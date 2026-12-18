@@ -39,6 +39,7 @@ VoxelTycoonMP.ContractRegistry.NowProvider
 VoxelTycoonMP.ContractRegistry.StockProvider
 VoxelTycoonMP.ContractRegistry._all
 VoxelTycoonMP.ContractRegistry._banUntil
+VoxelTycoonMP.ContractRegistry._cityClaims
 VoxelTycoonMP.ContractRegistry._dayGain
 VoxelTycoonMP.ContractRegistry._deliverers
 VoxelTycoonMP.ContractRegistry._deliveryVisitAt
