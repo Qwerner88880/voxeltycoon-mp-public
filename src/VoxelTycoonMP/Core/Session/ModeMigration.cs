@@ -329,32 +329,38 @@ public static class ModeMigration
 	private static void SaveMigrationResult()
 	{
 		string currentSlotFilename = MpWorldSave.CurrentSlotFilename;
-		if (!string.IsNullOrEmpty(currentSlotFilename))
+		if (string.IsNullOrEmpty(currentSlotFilename))
+		{
+			// Новый мир до первого сохранения ещё не имеет слота: раньше здесь бросали
+			// исключение, и переключение режима откатывалось + перезагружало мир.
+			// Просим единый писатель слотов завести его (MpWorldSave.Save делает это
+			// по WorldInstanceId) и сразу пишем в него уже преобразованный мир.
+			MpLog.Info("MIGRATION: у мира ещё нет слота — создаём слот для результата миграции");
+			var created = MpWorldSave.Save("Multiplayer");
+			currentSlotFilename = MpWorldSave.CurrentSlotFilename;
+			if (string.IsNullOrEmpty(currentSlotFilename))
+			{
+				throw new InvalidOperationException("migration save produced no slot filename");
+			}
+			MultiplayerState.LastVerifiedSave = (created?.Filename) ?? currentSlotFilename;
+		}
+		else
 		{
 			var metadata = SaveManager.Save(currentSlotFilename, currentSlotFilename);
 			MultiplayerState.LastVerifiedSave = (metadata?.Filename)
 				?? currentSlotFilename;
-			if (MpMeta.SaveCurrentRules(currentSlotFilename))
-			{
-				MpLog.Info($"MIGRATION: результат сохранён на диск ({currentSlotFilename})");
-			}
-			else
-			{
-				// мир в слоте сохранён, но правила партии (в т.ч. новый Mode) в мета-файл не
-				// записаны — после перезапуска хоста мир вернётся к прежнему режиму; миграцию
-				// не откатываем (мир уже сохранён), но хост обязан увидеть сбой записи
-				MpLog.Error($"MIGRATION: мир сохранён ({currentSlotFilename}), но правила партии в мета-файл не записаны");
-				ModEntry.ShowNotification(MpStrings.Get("mp_rules_save_failed"));
-			}
+		}
+		if (MpMeta.SaveCurrentRules(currentSlotFilename))
+		{
+			MpLog.Info($"MIGRATION: результат сохранён на диск ({currentSlotFilename})");
 		}
 		else
 		{
-			// пустой слот (мир ещё никогда не сохранялся): результат писать некуда.
-			// Раньше здесь только логировали ошибку и «успешно» доезжали до
-			// TryDeleteCheckpoint — удаляя чекпоинт, единственную дисковую копию
-			// неперсистированного мира. Теперь это провал сохранения: исключение
-			// уходит в catch Begin'а → Rollback, чекпоинт сохранён, мутации заблокированы.
-			throw new InvalidOperationException("current slot filename is empty — nowhere to persist the migrated world");
+			// мир в слоте сохранён, но правила партии (в т.ч. новый Mode) в мета-файл не
+			// записаны — после перезапуска хоста мир вернётся к прежнему режиму; миграцию
+			// не откатываем (мир уже сохранён), но хост обязан увидеть сбой записи
+			MpLog.Error($"MIGRATION: мир сохранён ({currentSlotFilename}), но правила партии в мета-файл не записаны");
+			ModEntry.ShowNotification(MpStrings.Get("mp_rules_save_failed"));
 		}
 	}
 
