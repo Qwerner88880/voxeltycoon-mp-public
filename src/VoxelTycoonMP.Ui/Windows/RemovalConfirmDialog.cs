@@ -26,24 +26,26 @@ internal static class RemovalConfirmDialog
 		set => SharedState.Set(ResettingKey, value);
 	}
 
-	public static void Show(RemovalFlow.ReportView view, int planId, int requestId, byte kind)
+	public static void Show(RemovalFlow.ReportView view, int planId, int requestId, byte kind,
+		(int Count, List<string> Names) targetSummary)
 	{
 		if (Window != null)
 		{
-			_queue.Enqueue(new object[] { view, planId, requestId, kind });
+			_queue.Enqueue(new object[] { view, planId, requestId, kind, targetSummary });
 			return;
 		}
-		Open(view, planId, requestId, kind);
+		Open(view, planId, requestId, kind, targetSummary);
 	}
 
-	private static void Open(RemovalFlow.ReportView view, int planId, int requestId, byte kind)
+	private static void Open(RemovalFlow.ReportView view, int planId, int requestId, byte kind,
+		(int Count, List<string> Names) targetSummary)
 	{
 		try
 		{
 			var window = UIManager.Current.CreateFrame<MpRemovalConfirmWindow>(0);
 			Window = window;
 			window.Closed += OnClosed;
-			window.Apply(view, planId, requestId, kind);
+			window.Apply(view, planId, requestId, kind, targetSummary);
 			window.Show();
 		}
 		catch (Exception ex)
@@ -63,7 +65,8 @@ internal static class RemovalConfirmDialog
 		if (_queue.Count > 0)
 		{
 			object[] next = _queue.Dequeue();
-			Open((RemovalFlow.ReportView)next[0], (int)next[1], (int)next[2], (byte)next[3]);
+			Open((RemovalFlow.ReportView)next[0], (int)next[1], (int)next[2], (byte)next[3],
+				((int Count, List<string> Names))next[4]);
 			return;
 		}
 		RemovalFlow.DialogClosed();
