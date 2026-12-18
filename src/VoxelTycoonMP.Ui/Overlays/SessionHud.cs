@@ -92,6 +92,7 @@ public class SessionHud : Frame
 			var topRowGo = LayoutHelper.AddUIChild(transform, "SessionHudTopRow");
 			LayoutHelper.MakeLayoutGroup(topRowGo.transform, LayoutHelper.Orientation.Horizontal,
 				new RectOffset(0, 0, 0, 0), RefPx(6f), TextAnchor.MiddleRight, LayoutHelper.ChildSizing.ChildControlsSize);
+			BuildMultiplayerButton(topRowGo.transform);
 			BuildChatButton(topRowGo.transform);
 			var pillGo = LayoutHelper.AddUIChild(topRowGo.transform, "SessionHudPill");
 			_pill = pillGo.transform;
@@ -123,6 +124,34 @@ public class SessionHud : Frame
 		catch (Exception ex)
 		{
 			MpLog.Error($"SessionHud init failed: {ex.Message}");
+		}
+	}
+
+	private void BuildMultiplayerButton(Transform parent)
+	{
+		try
+		{
+			var go = LayoutHelper.AddUIChild(parent, "SessionHudMultiplayer");
+			var panel = go.AddComponent<Panel>();
+			panel.color = new Color32(0x26, 0x26, 0x26, 0xe0);
+			panel.CornersType = PanelCornerType.Round5;
+			LayoutHelper.MakeLayoutGroup(go.transform, LayoutHelper.Orientation.Horizontal,
+				new RectOffset((int)RefPx(12f), (int)RefPx(12f), 0, 0), 0f, TextAnchor.MiddleCenter,
+				LayoutHelper.ChildSizing.ChildControlsSize);
+			var layout = go.AddComponent<LayoutElement>();
+			layout.preferredHeight = RefPx(32f);
+			layout.minHeight = layout.preferredHeight;
+			var label = RefText(go.transform, MpStrings.Get("mp_menu_item"), 13f, new Color32(0xee, 0xee, 0xee, 0xff));
+			label.alignment = TextAnchor.MiddleCenter;
+			label.horizontalOverflow = HorizontalWrapMode.Overflow;
+			var button = go.AddComponent<ButtonEx>();
+			button.targetGraphic = panel;
+			button.onClick.AddListener(PlayersWindow.Open);
+			Tooltip.For(go.transform, MpStrings.Get("mp_hud_open_hint"), null);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"SessionHud.MultiplayerButton failed: {ex.Message}");
 		}
 	}
 
