@@ -4,6 +4,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using VoxelTycoon;
+using VoxelTycoon.Cities;
 using VoxelTycoon.Game.UI;
 using VoxelTycoon.UI;
 using VoxelTycoonMP.Net;
@@ -67,6 +68,7 @@ public partial class PlayersWindow
 		var signable = string.IsNullOrEmpty(myGuid)
 			? new List<(string CustomerGuid, int ItemId)>()
 			: ContractRegistry.SignableFor(myGuid);
+		var cityDeals = GetCityDeals();
 		var signature = new StringBuilder();
 		signature.Append(myGuid).Append('|').Append(CompanyRegistry.Companies.Count).Append('|').Append((int)now).Append('|');
 		foreach (var contract in contracts)
@@ -78,6 +80,13 @@ public partial class PlayersWindow
 		foreach (var pair in signable)
 		{
 			signature.Append(pair.CustomerGuid).Append(':').Append(pair.ItemId).Append('|');
+		}
+		foreach (var deal in cityDeals)
+		{
+			signature.Append("city:").Append(deal.City.Id).Append(':').Append(deal.Item.AssetId).Append(':')
+				.Append(deal.DeliveredCounter.Lifetime).Append(':')
+				.Append(Mathf.RoundToInt(deal.Satisfaction * 100f)).Append(':')
+				.Append(deal.Demand).Append('|');
 		}
 		string sig = signature.ToString();
 		if (sig == _contractsSignature && root.childCount > 0)
@@ -119,6 +128,15 @@ public partial class PlayersWindow
 			}
 		}
 		bool any = false;
+		if (cityDeals.Count > 0)
+		{
+			any = true;
+			AddContractSection(root, "mp_ct_city_deals", cityDeals.Count);
+			foreach (var deal in cityDeals)
+			{
+				AddCityDealCard(root, deal);
+			}
+		}
 		if (mine.Count > 0)
 		{
 			any = true;
@@ -155,14 +173,81 @@ public partial class PlayersWindow
 				AddOtherContractCard(root, contract, now);
 			}
 		}
+		bool solo = CompanyRegistry.Companies.Count <= 1;
 		if (!any)
 		{
 			AddSessionCaption(root, MpStrings.Get("mp_ct_none"));
-			AddSessionCaption(root, CompanyRegistry.Companies.Count <= 1
-				? MpStrings.Get("mp_ct_solo_hint")
-				: MpStrings.Get("mp_ct_available_none"));
+			if (!solo)
+			{
+				AddSessionCaption(root, MpStrings.Get("mp_ct_available_none"));
+			}
+		}
+		if (solo)
+		{
+			AddSessionCaption(root, MpStrings.Get("mp_ct_solo_hint"));
 		}
 		_contractsSignature = sig;
+	}
+
+	private static List<CityDemand> GetCityDeals()
+	{
+		var result = new List<CityDemand>();
+		var cityManager = Manager<CityManager>.Current;
+		if (cityManager == null)
+		{
+			return result;
+		}
+		var cities = cityManager.Cities;
+		for (int cityIndex = 0; cityIndex < cities.Count; cityIndex++)
+		{
+			var city = cities[cityIndex];
+			if (city == null || city.Demands == null)
+			{
+				continue;
+			}
+			var demands = city.Demands;
+			for (int demandIndex = 0; demandIndex < demands.Count; demandIndex++)
+			{
+				var demand = demands[demandIndex];
+				if (demand == null || demand.Store == null || demand.Item == null
+					|| demand.DeliveredCounter.Lifetime <= 0)
+				{
+					continue;
+				}
+				result.Add(demand);
+			}
+		}
+		return result;
+	}
+
+	private static void AddCityDealCard(Transform root, CityDemand demand)
+	{
+		var card = LayoutHelper.AddUIChild(root, "CityDealCard");
+		var panel = card.AddComponent<Panel>();
+		panel.CornersType = PanelCornerType.Round3;
+		panel.color = PartyWhite;
+		LayoutHelper.MakeLayoutGroup(card.transform, LayoutHelper.Orientation.Vertical,
+			new RectOffset((int)MpUi.Scaled(10f), (int)MpUi.Scaled(10f), (int)MpUi.Scaled(8f), (int)MpUi.Scaled(8f)),
+			MpUi.Scaled(4f), TextAnchor.UpperLeft,
+			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
+		var line = LayoutHelper.AddUIChild(card.transform, "CityDealHeader");
+		LayoutHelper.MakeLayoutGroup(line.transform, LayoutHelper.Orientation.Horizontal,
+			new RectOffset(0, 0, 0, 0), MpUi.Scaled(6f), TextAnchor.MiddleLeft,
+			LayoutHelper.ChildSizing.ChildControlsSize);
+		var title = MpUi.MakeText(line.transform, $"{demand.City.Name} · {demand.Store.DisplayName}", 13, PartyText, bold: true);
+		title.alignment = TextAnchor.MiddleLeft;
+		title.horizontalOverflow = HorizontalWrapMode.Overflow;
+		title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+		var item = MpUi.MakeText(line.transform, demand.Item.DisplayName.ToString(), 10, PartyMuted);
+		item.alignment = TextAnchor.MiddleRight;
+		item.horizontalOverflow = HorizontalWrapMode.Overflow;
+		string details = MpStrings.Get("mp_ct_city_line",
+			Mathf.RoundToInt(Mathf.Clamp01(demand.Satisfaction) * 100f),
+			demand.Demand,
+			UIFormat.Money.Format(demand.Price));
+		var info = MpUi.MakeText(card.transform, details, 10, PartyMuted);
+		info.alignment = TextAnchor.MiddleLeft;
+		info.horizontalOverflow = HorizontalWrapMode.Wrap;
 	}
 
 	private void AddContractSection(Transform root, string titleKey, int count)
