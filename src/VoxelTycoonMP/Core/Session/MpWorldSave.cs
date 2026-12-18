@@ -14,6 +14,12 @@ public static class MpWorldSave
 
 	public static string CurrentSlotFilename => _slotFilename;
 
+	private static bool IsMigrationCheckpointName(string name)
+	{
+		return !string.IsNullOrEmpty(name)
+			&& name.StartsWith("vtmp-migration-checkpoint-", StringComparison.Ordinal);
+	}
+
 	public static void CaptureLoadOrigin()
 	{
 		try
@@ -23,6 +29,13 @@ public static class MpWorldSave
 			{
 				_slotFilename = CanonicalizeSlotFilename(loadingMetadata.Filename);
 				_slotName = loadingMetadata.Name;
+				if (IsMigrationCheckpointName(_slotName))
+				{
+					// SaveCheckpoint сохранялся под именем файла, и это имя попадало в
+					// CurrentSaveMetadata.Name. После миграции реальный слот получал
+					// «имя» удалённого чекпоинта; вычищаем его при загрузке.
+					_slotName = "Multiplayer";
+				}
 				MpLog.Info($"WORLDSAVE slot from load origin: {_slotFilename} '{_slotName}'");
 			}
 		}
@@ -70,6 +83,12 @@ public static class MpWorldSave
 			}
 			if (string.IsNullOrEmpty(_slotName))
 			{
+				_slotName = string.IsNullOrEmpty(fallbackName) ? "Multiplayer" : fallbackName;
+			}
+			else if (IsMigrationCheckpointName(_slotName))
+			{
+				// После SaveCheckpoint CurrentSaveMetadata.Name = имя чекпоинта.
+				// Не переносим его в только что созданный реальный слот.
 				_slotName = string.IsNullOrEmpty(fallbackName) ? "Multiplayer" : fallbackName;
 			}
 		}
