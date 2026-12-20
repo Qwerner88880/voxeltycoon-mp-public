@@ -762,6 +762,8 @@ VoxelTycoonMP.Ui.RemoteCursorOverlay._cursorTexTried
 VoxelTycoonMP.Ui.RemoteCursorOverlay._nameStyle
 VoxelTycoonMP.Ui.RemovalConfirmDialog._instance
 VoxelTycoonMP.Ui.RemovalConfirmDialog._queue
+VoxelTycoonMP.Ui.RemovalConfirmDialog._resetting
+VoxelTycoonMP.Ui.RemovalConfirmDialog._window
 VoxelTycoonMP.Ui.SessionHud._current
 VoxelTycoonMP.Ui.SessionHud._nextRetryAt
 VoxelTycoonMP.VehicleSync.<AllVehiclesBroken>k__BackingField

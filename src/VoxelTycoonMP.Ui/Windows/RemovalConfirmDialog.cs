@@ -8,23 +8,19 @@ namespace VoxelTycoonMP.Ui;
 // Менеджер подтверждения сноса: держит одно окно и очередь отчётов, как раньше IMGUI-версия.
 internal static class RemovalConfirmDialog
 {
-	private const string WindowKey = "VTMP.RemovalDialog.Window";
-
 	private static readonly Queue<object[]> _queue = new();
 
-	private const string ResettingKey = "VTMP.RemovalDialog.Resetting";
+	// Окно и его Closed-событие создаются и живут в той копии, которая вызвала
+	// Show (мировая копия). Это обычные поля экземпляра этой копии: класть
+	// MpRemovalConfirmWindow в AppDomain-слот нельзя — после перезагрузки сборки
+	// чтение слота не сойдётся по is T и вернёт null.
+	private static MpRemovalConfirmWindow _window;
 
-	private static MpRemovalConfirmWindow Window
-	{
-		get => SharedState.Get<MpRemovalConfirmWindow>(WindowKey);
-		set => SharedState.Set(WindowKey, value);
-	}
+	private static bool _resetting;
 
-	private static bool Resetting
-	{
-		get => SharedState.Get<bool>(ResettingKey);
-		set => SharedState.Set(ResettingKey, value);
-	}
+	private static MpRemovalConfirmWindow Window { get => _window; set => _window = value; }
+
+	private static bool Resetting { get => _resetting; set => _resetting = value; }
 
 	public static void Show(RemovalFlow.ReportView view, int planId, int requestId, byte kind,
 		(int Count, List<string> Names) targetSummary)

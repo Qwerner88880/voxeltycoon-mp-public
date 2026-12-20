@@ -907,7 +907,7 @@ public partial class ModEntry
 		try
 		{
 			OwnershipPolicy.ResetAll();
-			TrackBuildSync.Reset();
+			TrackBuildSync.ResetSessionState();
 		}
 		catch (Exception swallowed)
 		{

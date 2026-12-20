@@ -69,6 +69,7 @@ internal static class Program
             ("--hygiene", HygieneTests.Run),
             ("--cursor", CursorCompressionTests.Run),
             ("--statics", () => StaticStateTests.Run(args.Contains("--update"))),
+            ("--session-reset", SessionResetTests.Run),
         };
     }
 
