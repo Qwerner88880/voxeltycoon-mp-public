@@ -62,6 +62,7 @@ internal static class Program
             ("--protocol", ProtocolTests.Run),
             ("--guards", GuardTests.Run),
             ("--permissions", PermissionTests.Run),
+            ("--deferred-quota", DeferredQuotaTests.Run),
             ("--inbound-budget", InboundBudgetTests.Run),
             ("--identity", IdentityWireTests.Run),
             ("--contracts", ContractTests.Run),

@@ -329,7 +329,7 @@ UI-состоянием считается всё, что нужно для по
 | Исход | Что делает хост |
 |---|---|
 | `Applied` | `ObjectVersions.BumpAll(ActualTouched)`; `EndOp`; `OperationStreams.Complete(applied:true)`; `OpJournal.Append(worldSeq, json)`; `FlushDeferredRebuildJournals`; `NetSession.EndOpBuffer(flush:true, worldSeq)`; `SendAck(Ok, worldSeq, reason)` |
-| `Deferred` | `EndOpBuffer(false)` (выбросить исходящие); `EndOp`; `OperationStreams.Defer`; `EnqueueDeferredCommand` (лимит 64, TTL 300 с), при переполнении — `Rejected` ack; отложенные rebuild-журналы отбрасываются; ack пока не отправляется |
+| `Deferred` | `EndOpBuffer(false)` (выбросить исходящие); `EndOp`; `OperationStreams.Defer`; `EnqueueDeferredCommand` (64 всего, 16 на PeerKey, 8/4 МиБ, TTL 300 с), при переполнении — `Rejected` ack; отложенные rebuild-журналы отбрасываются; ack пока не отправляется |
 | `Rejected` | `EndOpBuffer(false)`; `OperationStreams.Complete(false)`; rebuild-журналы отбрасываются; ack `Rejected(reason)`; **Rollback не выполняется** |
 | `Failed` | то же + `MutationJournal.Rollback()`; успех → info «rolled back — honest failure»; неуспех → `MpTaint.Begin(...)` (дальше команды блокируются); ack `Rejected` |
 
@@ -348,8 +348,12 @@ taint и шлёт терминальный `Rejected` ack; `MutationJournal.Clos
 
 ### 5.6. Отложенные команды и повтор
 
-`EnqueueDeferredCommand` кладёт команду в `_deferredCommands`; не более 64,
-TTL 300 с. `RetryDeferredCommands` на главном потоке раз в 10 с делает
+`EnqueueDeferredCommand` кладёт команду в `_deferredCommands`; не более 64
+всего, 16 на `PeerKey`, 8/4 МиБ и TTL 300 с. Проверка квоты пира идёт до
+добавления записи; `false` закрывает операцию как `Rejected` в
+`CompleteHostOperation`; `patchtest --deferred-quota` проверяет A/B и
+освобождение слота после удаления записи. `RetryDeferredCommands` на главном
+потоке раз в 10 с делает
 `ExecuteGatedRetry`: `BeginOp`, проверка версий, `BeginOpBuffer`,
 `MutationJournal.Open`, `Handle`, та же лестница Applied/Failed. Повтор
 вызывает `Handle` напрямую (не через `HostCommandAdmitted`), но таблица прав
