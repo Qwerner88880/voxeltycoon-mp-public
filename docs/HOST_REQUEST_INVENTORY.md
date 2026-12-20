@@ -172,14 +172,16 @@
 | Команда / поле | Cap и место проверки |
 |---|---|
 | `BuildIntent.Obstacles` / `FlattenTargets` / `Extra.EmbeddedTracks` / `Extra.RemovedEmbeddedTracks` | 256 / 3072 int / 64 / 128 — `BuildIntentPayloadOverCap` (проверялся и раньше) |
+| `BuildIntent.Extra` вложенные массивы | `ConveyorSpawnConnections≤256`; `StationPlatforms≤64`; `Platform.Tracks≤256` на платформу и ≤4096 суммарно; `NeighborTracks≤1024`; `TrackSegment.Flipped≤64` на сегмент и ≤32768 суммарно — `CommandPayloadOverCap` |
 | `TrackBuildConfirmed.TrackSegments + RemovedSegments + Bridges + ParentLinks` | сумма ≤8192 — `CommandPayloadOverCap`; 3000-сегментный кейс проходит |
+| `TrackBuildConfirmed.TrackSegments/RemovedSegments[].Flipped` | ≤64 на сегмент, суммарно ≤32768 — `CommandPayloadOverCap` (вложенный DTO-массив) |
 | `TrackBuildConfirmed.FlattenTargets` | ≤8192 int (тройки) — `CommandPayloadOverCap`; формат не менялся |
 | `DemolishConfirmed.Obstacles` | ≤4096 — `ReferencePayloadOverCap` |
-| `VehiclePurchaseIntent.Vehicle.Consist`, `VehicleEditIntent.Vehicle.Consist` | ≤64 — существующий локальный `MaxConsistItems` |
-| `RouteEditIntent.Route.Tasks` | ≤512 — `ReferencePayloadOverCap` |
+| `VehiclePurchaseIntent.Vehicle.Consist`, `VehicleEditIntent.Vehicle.Consist` | ≤64 — существующий локальный `MaxConsistItems`; `VehicleConsistItemDto.SectionCounts≤256` на item и ≤4096 суммарно — `CommandPayloadOverCap` |
+| `RouteEditIntent.Route.Tasks` | ≤512 — `ReferencePayloadOverCap`; `Route.VehicleIds≤1024`, сумма `PlatformIndexes + SubTasks + UnitIndexes` по всем tasks ≤65536 — `CommandPayloadOverCap` |
 | `TerrainEditIntent.FlattenTargets` | ≤3072 int и длина %4==0 — `CommandPayloadOverCap`; клиент режет по 3072 int |
 | `RailElectrificationIntent.RailRefs` | ≤4096 — `CommandPayloadOverCap`; клиент режет по 4096 |
-| `ConveyorFlipIntent.FlipStates` | ≤1024 — `ReferencePayloadOverCap` |
+| `ConveyorFlipIntent.FlipStates` | ≤1024 — `ReferencePayloadOverCap`; `FlipStateDto.PathFlips≤1024` на состояние и ≤32768 суммарно — `CommandPayloadOverCap` |
 | `WireSyncMsg.WireA`, `WireSyncMsg.WireB` | по ≤256 — `ReferencePayloadOverCap` |
 | `RemovalAnalysisRequest.PayloadJson` (строка с inner-массивами) | throttle 10с; inner `Obstacles+RemovedSegments≤3000`, `TrackSegments≤20000` после десериализации; outer JSON ≤8 МиБ |
 | `RenameIntent.RenameName` (строка) | сырое ≤512 (`rename_too_long`), после trim ≤64; см. T-6 |

@@ -59,6 +59,35 @@ public partial class ModEntry
 
 	internal const int MaxTrackFlattenInts = 8192;
 
+	// T-18 nested DTO arrays: верхние массивы уже ограничены выше, но вложенные
+	// массивы DTO (Flipped, SectionCounts, Tasks.SubTasks/UnitIndexes,
+	// PathFlips, Extra.*) тоже должны иметь явный потолок.
+	private const int MaxTrackFlipFlagsPerSegment = 64;
+
+	private const int MaxTrackFlipFlagsTotal = 32768;
+
+	private const int MaxVehicleSectionCountsPerItem = 256;
+
+	private const int MaxVehicleSectionCountsTotal = 4096;
+
+	private const int MaxRouteVehicleIdsPerIntent = 1024;
+
+	private const int MaxRouteNestedArrayElements = 65536;
+
+	private const int MaxFlipPathFlagsPerState = 1024;
+
+	private const int MaxFlipPathFlagsTotal = 32768;
+
+	private const int MaxConveyorSpawnConnectionsPerBuild = 256;
+
+	private const int MaxStationPlatformsPerBuild = 64;
+
+	private const int MaxPlatformTracksPerPlatform = 256;
+
+	private const int MaxPlatformTracksTotalPerBuild = 4096;
+
+	private const int MaxNeighborTracksPerBuild = 1024;
+
 	// снос: план сноса раздельного режима ограничен тремя тысячами целей — потолок выше
 	internal const int MaxObstaclesPerDemolition = 4096;
 
@@ -131,26 +160,239 @@ public partial class ModEntry
 		{
 			return false;
 		}
-		if (msg.Type == MsgType.TerrainEditIntent)
+		switch (msg.Type)
 		{
-			return msg.FlattenTargets != null
-				&& (msg.FlattenTargets.Length > MaxTerrainFlattenInts || msg.FlattenTargets.Length % 4 != 0);
+			case MsgType.TerrainEditIntent:
+				return msg.FlattenTargets != null
+					&& (msg.FlattenTargets.Length > MaxTerrainFlattenInts || msg.FlattenTargets.Length % 4 != 0);
+			case MsgType.RailElectrificationIntent:
+				return msg.RailRefs != null && msg.RailRefs.Length > MaxRailRefsPerIntent;
+			case MsgType.TrackBuildConfirmed:
+				return TrackBuildPayloadOverCap(msg);
+			case MsgType.BuildIntent:
+				return BuildExtraNestedOverCap(msg.Extra);
+			case MsgType.RouteEditIntent:
+				return RouteEditNestedOverCap(msg.Route);
+			case MsgType.ConveyorFlipIntent:
+				return ConveyorFlipNestedOverCap(msg.FlipStates);
+			case MsgType.VehiclePurchaseIntent:
+			case MsgType.VehicleEditIntent:
+				return VehicleConsistNestedOverCap(msg.Vehicle);
+			default:
+				return false;
 		}
-		if (msg.Type == MsgType.RailElectrificationIntent)
-		{
-			return msg.RailRefs != null && msg.RailRefs.Length > MaxRailRefsPerIntent;
-		}
-		if (msg.Type != MsgType.TrackBuildConfirmed)
-		{
-			return false;
-		}
+	}
+
+	private static bool TrackBuildPayloadOverCap(NetMessage msg)
+	{
 		if (msg.FlattenTargets != null && msg.FlattenTargets.Length > MaxTrackFlattenInts)
 		{
 			return true;
 		}
 		long total = (msg.TrackSegments?.Length ?? 0) + (msg.RemovedSegments?.Length ?? 0)
 			+ (msg.Bridges?.Length ?? 0) + (msg.ParentLinks?.Length ?? 0);
-		return total > MaxTrackPayloadArraySum;
+		if (total > MaxTrackPayloadArraySum)
+		{
+			return true;
+		}
+		long flipTotal = 0;
+		return TrackFlipFlagsOver(msg.TrackSegments, ref flipTotal)
+			|| TrackFlipFlagsOver(msg.RemovedSegments, ref flipTotal);
+	}
+
+	private static bool TrackFlipFlagsOver(TrackSegmentDto[] segments, ref long total)
+	{
+		if (segments == null)
+		{
+			return false;
+		}
+		for (int i = 0; i < segments.Length; i++)
+		{
+			bool[] flips = segments[i]?.Flipped;
+			if (flips == null)
+			{
+				continue;
+			}
+			if (flips.Length > MaxTrackFlipFlagsPerSegment)
+			{
+				return true;
+			}
+			total += flips.Length;
+			if (total > MaxTrackFlipFlagsTotal)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static bool BuildExtraNestedOverCap(BuildingExtraDto extra)
+	{
+		if (extra == null)
+		{
+			return false;
+		}
+		if (extra.ConveyorSpawnConnections != null
+			&& extra.ConveyorSpawnConnections.Length > MaxConveyorSpawnConnectionsPerBuild)
+		{
+			return true;
+		}
+		if (extra.StationPlatforms != null)
+		{
+			if (extra.StationPlatforms.Length > MaxStationPlatformsPerBuild)
+			{
+				return true;
+			}
+			long tracksTotal = 0;
+			for (int i = 0; i < extra.StationPlatforms.Length; i++)
+			{
+				BuildingRefDto[] tracks = extra.StationPlatforms[i]?.Tracks;
+				if (tracks == null)
+				{
+					continue;
+				}
+				if (tracks.Length > MaxPlatformTracksPerPlatform)
+				{
+					return true;
+				}
+				tracksTotal += tracks.Length;
+				if (tracksTotal > MaxPlatformTracksTotalPerBuild)
+				{
+					return true;
+				}
+			}
+		}
+		if (extra.NeighborTracks != null && extra.NeighborTracks.Length > MaxNeighborTracksPerBuild)
+		{
+			return true;
+		}
+		long flipTotal = 0;
+		return TrackFlipFlagsOver(extra.EmbeddedTracks, ref flipTotal)
+			|| TrackFlipFlagsOver(extra.RemovedEmbeddedTracks, ref flipTotal)
+			|| TrackFlipFlagsOver(extra.NeighborTracks, ref flipTotal);
+	}
+
+	private static bool RouteEditNestedOverCap(RouteDto route)
+	{
+		if (route == null)
+		{
+			return false;
+		}
+		if (route.VehicleIds != null && route.VehicleIds.Length > MaxRouteVehicleIdsPerIntent)
+		{
+			return true;
+		}
+		if (route.Tasks == null)
+		{
+			return false;
+		}
+		if (route.Tasks.Length > MaxRouteTasksPerIntent)
+		{
+			return true;
+		}
+		long nested = 0;
+		for (int i = 0; i < route.Tasks.Length; i++)
+		{
+			RouteTaskDto task = route.Tasks[i];
+			if (task == null)
+			{
+				continue;
+			}
+			if (task.PlatformIndexes != null)
+			{
+				nested += task.PlatformIndexes.Length;
+				if (nested > MaxRouteNestedArrayElements)
+				{
+					return true;
+				}
+			}
+			if (task.SubTasks == null)
+			{
+				continue;
+			}
+			nested += task.SubTasks.Length;
+			if (nested > MaxRouteNestedArrayElements)
+			{
+				return true;
+			}
+			for (int j = 0; j < task.SubTasks.Length; j++)
+			{
+				int[] units = task.SubTasks[j]?.UnitIndexes;
+				if (units == null)
+				{
+					continue;
+				}
+				nested += units.Length;
+				if (nested > MaxRouteNestedArrayElements)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static bool ConveyorFlipNestedOverCap(FlipStateDto[] states)
+	{
+		if (states == null)
+		{
+			return false;
+		}
+		if (states.Length > MaxFlipStatesPerIntent)
+		{
+			return true;
+		}
+		long total = 0;
+		for (int i = 0; i < states.Length; i++)
+		{
+			bool[] flips = states[i]?.PathFlips;
+			if (flips == null)
+			{
+				continue;
+			}
+			if (flips.Length > MaxFlipPathFlagsPerState)
+			{
+				return true;
+			}
+			total += flips.Length;
+			if (total > MaxFlipPathFlagsTotal)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static bool VehicleConsistNestedOverCap(VehicleDto vehicle)
+	{
+		VehicleConsistItemDto[] consist = vehicle?.Consist;
+		if (consist == null)
+		{
+			return false;
+		}
+		if (consist.Length > 64)
+		{
+			return true;
+		}
+		long total = 0;
+		for (int i = 0; i < consist.Length; i++)
+		{
+			int[] counts = consist[i]?.SectionCounts;
+			if (counts == null)
+			{
+				continue;
+			}
+			if (counts.Length > MaxVehicleSectionCountsPerItem)
+			{
+				return true;
+			}
+			total += counts.Length;
+			if (total > MaxVehicleSectionCountsTotal)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private bool TryApplyRemoteBuild(NetMessage msg, out Building built)

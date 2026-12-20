@@ -213,6 +213,78 @@ internal static class InputFuzzTests
                 Type = MsgType.RailElectrificationIntent,
                 RailRefs = new BuildingRefDto[4097]
             }));
+        Check("CAP: nested BuildIntent Extra arrays are capped",
+            !PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.BuildIntent,
+                Extra = new BuildingExtraDto { ConveyorSpawnConnections = new TrackRefDto[256] }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.BuildIntent,
+                Extra = new BuildingExtraDto { ConveyorSpawnConnections = new TrackRefDto[257] }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.BuildIntent,
+                Extra = new BuildingExtraDto { StationPlatforms = new PlatformDto[65] }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.BuildIntent,
+                Extra = new BuildingExtraDto
+                {
+                    EmbeddedTracks = new[] { new TrackSegmentDto { Flipped = new bool[65] } }
+                }
+            }));
+        Check("CAP: TrackBuildConfirmed nested Flipped arrays are capped",
+            !PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.TrackBuildConfirmed,
+                TrackSegments = new[] { new TrackSegmentDto { Flipped = new bool[64] } }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.TrackBuildConfirmed,
+                TrackSegments = new[] { new TrackSegmentDto { Flipped = new bool[65] } }
+            }));
+        Check("CAP: RouteEditIntent VehicleIds/nested task arrays are capped",
+            !PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.RouteEditIntent,
+                Route = new RouteDto { VehicleIds = new int[1024] }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.RouteEditIntent,
+                Route = new RouteDto { VehicleIds = new int[1025] }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.RouteEditIntent,
+                Route = new RouteDto { Tasks = new[] { new RouteTaskDto { PlatformIndexes = new int[65537] } } }
+            }));
+        Check("CAP: ConveyorFlipIntent PathFlips and Vehicle SectionCounts are capped",
+            !PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.ConveyorFlipIntent,
+                FlipStates = new[] { new FlipStateDto { PathFlips = new bool[1024] } }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.ConveyorFlipIntent,
+                FlipStates = new[] { new FlipStateDto { PathFlips = new bool[1025] } }
+            })
+            && !PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.VehiclePurchaseIntent,
+                Vehicle = new VehicleDto { Consist = new[] { new VehicleConsistItemDto { SectionCounts = new int[256] } } }
+            })
+            && PayloadOverCap(new NetMessage
+            {
+                Type = MsgType.VehicleEditIntent,
+                Vehicle = new VehicleDto { Consist = new[] { new VehicleConsistItemDto { SectionCounts = new int[257] } } }
+            }));
     }
 
     private static void CheckNewThrottleKinds()
