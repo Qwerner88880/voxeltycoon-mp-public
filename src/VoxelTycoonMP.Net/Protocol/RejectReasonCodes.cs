@@ -61,7 +61,8 @@ public static class RejectReasonCodes
 		"terrain_coord_out_of_range",
 		"invalid_electrification_mode",
 		"region_locked",
-		"removal_rate_limited"
+		"removal_rate_limited",
+		"rename_too_long"
 	};
 
 	// статическая инициализация потокобезопасна по определению CLR — раньше

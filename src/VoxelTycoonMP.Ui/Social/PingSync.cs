@@ -14,6 +14,8 @@ public static class PingSync
 
 	private const int MaxPendingPings = 8;
 
+	internal const int MaxPingEchoJsonLength = 16 * 1024;
+
 	public static int RttMs { get; private set; }
 
 	public static void UpdateClient(NetSession net)
@@ -152,7 +154,13 @@ public static class PingSync
 				HandleHostProbeEcho(msg, peerKey);
 				return;
 			}
-			NetSession.SendToPeerKey(peerKey, MpJson.Serialize(msg));
+			string json = MpJson.Serialize(msg);
+			if (json.Length > MaxPingEchoJsonLength)
+			{
+				MpLog.Info($"PING-DENIED: peer {peerKey} payload {json.Length} > {MaxPingEchoJsonLength}");
+				return;
+			}
+			NetSession.SendToPeerKey(peerKey, json);
 		}
 		catch (Exception ex)
 		{

@@ -79,4 +79,16 @@ internal static class HostRequestThrottle
 	public const int RemovalAnalysis = 15;
 
 	public const int RemovalConfirm = 16;
+
+	public const int StatsTargeted = 17;
+
+	public const int OutcomeQuery = 18;
+
+	public const int Ping = 19;
+
+	public const int BuildGhost = 20;
+
+	public const int TerrainTrimReport = 21;
+
+	public const int PlayerLeaving = 22;
 }
