@@ -480,7 +480,7 @@ public partial class NetSession
 			LatestFullPositionSeqPerPeer.Clear();
 			PositionPendingPerPeer.Clear();
 			IsConnected = false;
-			while (Inbox.TryDequeue(out string discarded))
+			while (TryDequeueInbox(out _))
 			{
 			}
 			while (StreamInbox.TryDequeue(out var discardedFrame))
@@ -503,6 +503,7 @@ public partial class NetSession
 			{
 			}
 		}
+		ResetInboundBudgets();
 		try
 		{
 			listener?.Stop();
@@ -823,7 +824,7 @@ public partial class NetSession
 				MpLog.Dbg($"NetSession.Stop: peerCloser.Invoke failed: {exNet.Message}");
 			}
 		}
-		while (Inbox.TryDequeue(out string discarded))
+		while (TryDequeueInbox(out _))
 		{
 		}
 		CloseAllBulkChannels();
@@ -846,6 +847,7 @@ public partial class NetSession
 		while (PositionInbox.TryDequeue(out string discardedJson))
 		{
 		}
+		ResetInboundBudgets();
 		ClearLinkLostAtMost(SessionGeneration);
 		MpLog.Info("Session stopped");
 	}

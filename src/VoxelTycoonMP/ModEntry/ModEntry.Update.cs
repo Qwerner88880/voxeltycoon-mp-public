@@ -665,7 +665,7 @@ public partial class ModEntry
 		while (inboxMessagesProcessed < 100
 			&& Net != null
 			&& (_saveSync == null || !_saveSync.PumpOwnsInbox)
-			&& (NetSession.ParkedHead.TryDequeue(out json) || Net.Inbox.TryDequeue(out json)))
+			&& (NetSession.TryDequeueParkedHead(out json) || NetSession.TryDequeueInbox(out json)))
 		{
 			inboxMessagesProcessed++;
 			if (!ProcessInboxMessage(json))
@@ -767,6 +767,10 @@ public partial class ModEntry
 		netMessage = null;
 		int messageGeneration = NetSession.ParseGenerationAndPeerTag(ref json, out peerKey);
 		if (messageGeneration >= 0 && messageGeneration != NetSession.CurrentGeneration)
+		{
+			return false;
+		}
+		if (json == null || json.Length > NetSession.InboundJsonMaxBytes)
 		{
 			return false;
 		}

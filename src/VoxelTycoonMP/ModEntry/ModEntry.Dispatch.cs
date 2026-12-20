@@ -233,16 +233,24 @@ public partial class ModEntry
 				MpLog.Info($"JOIN-GATE: сессия закрыта — буфер пира {peerKey} отброшен");
 				return;
 			}
+			int droppedByBudget = 0;
 			foreach (string json in buffered)
 			{
 				try
 				{
-					Net.Inbox.Enqueue($"{NetSession.CurrentGeneration}|{peerKey}|{json}");
+					if (!NetSession.TryEnqueueInbox(NetSession.CurrentGeneration, peerKey, json))
+					{
+						droppedByBudget++;
+					}
 				}
 				catch (Exception ex)
 				{
 					MpLog.Error($"JOIN-GATE flush: {ex.Message}");
 				}
+			}
+			if (droppedByBudget > 0)
+			{
+				MpLog.Info($"JOIN-GATE: {droppedByBudget} buffered command(s) of peer {peerKey} dropped by inbound budget");
 			}
 		}
 		catch (Exception ex)
@@ -251,4 +259,3 @@ public partial class ModEntry
 		}
 	}
 }
-

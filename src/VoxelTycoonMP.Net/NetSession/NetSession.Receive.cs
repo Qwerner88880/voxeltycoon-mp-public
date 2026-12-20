@@ -73,15 +73,43 @@ public partial class NetSession
 		{
 			MpLog.Swallowed("NetSession.OnFrameReceived: Liveness.NoteReceived", swallowed);
 		}
+		bool jsonFrame = kind == FrameKindJson || kind == FrameKindJsonDeflate;
+		long inboundReservation = payload?.Length ?? 0;
+		if (jsonFrame && payload == null)
+		{
+			return;
+		}
 		if (kind == FrameKindJsonDeflate)
 		{
-			if (!FrameCompression.TryDecompress(payload, out var inflated))
+			inboundReservation = Math.Min(InboundJsonMaxBytes,
+				inboundReservation * InboundJsonCompressionRatioCap + InboundJsonCompressionSlack);
+		}
+		else if (jsonFrame && inboundReservation > InboundJsonMaxBytes)
+		{
+			return;
+		}
+		if (IsHost && peerKey != 0 && !TryConsumeInboundFrame(peerKey, inboundReservation))
+		{
+			return;
+		}
+		if (kind == FrameKindJsonDeflate)
+		{
+			if (!FrameCompression.TryDecompress(payload, (int)inboundReservation, out var inflated))
 			{
-				MpLog.Error($"RX: не удалось развернуть сжатый кадр от пира {peerKey} ({payload?.Length ?? 0}B)");
+				MpLog.Info($"RX: не удалось развернуть сжатый кадр от пира {peerKey} ({payload?.Length ?? 0}B)");
 				return;
+			}
+			if (IsHost && peerKey != 0)
+			{
+				// Резервировали худший допустимый размер; реально потратили меньше — вернуть остаток.
+				RefundInboundFrameBytes(peerKey, inboundReservation - inflated.Length);
 			}
 			kind = FrameKindJson;
 			payload = inflated;
+		}
+		if (jsonFrame && payload.Length > InboundJsonMaxBytes)
+		{
+			return;
 		}
 		switch (kind)
 		{
@@ -90,7 +118,10 @@ public partial class NetSession
 					// строка-префикс нужна только JSON-каналу: позиции/cargo (10Гц)
 					// больше не аллоцируют её на каждый кадр
 					string json = Encoding.UTF8.GetString(payload);
-					Inbox.Enqueue($"{generation}|{peerKey}|{json}");
+					if (!TryEnqueueInbox(generation, peerKey, json))
+					{
+						return;
+					}
 					break;
 				}
 			case 3:

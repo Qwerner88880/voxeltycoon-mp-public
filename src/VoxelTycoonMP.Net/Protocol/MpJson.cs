@@ -29,7 +29,11 @@ public static class MpJson
 		{
 			NullValueHandling = NullValueHandling.Ignore,
 			DefaultValueHandling = DefaultValueHandling.Include,
-			ContractResolver = new CompactResolver()
+			ContractResolver = new CompactResolver(),
+			// Входящий JSON не должен бесконечно строить вложенные массивы/объекты
+			// до полной материализации. 64 — с большим запасом для плоского NetMessage
+			// и его DTO; глубже — JsonReaderException, кадр отбрасывается.
+			MaxDepth = NetSession.InboundJsonMaxDepth
 		};
 	}
 

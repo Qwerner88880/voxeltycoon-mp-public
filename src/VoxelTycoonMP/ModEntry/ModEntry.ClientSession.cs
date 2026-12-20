@@ -233,9 +233,10 @@ public partial class ModEntry
 		// ReconcileZones сносить «лишние» здания — WORLD-SYNC STUCK
 		LastTouchedByWorldSeq.Clear();
 		NetSession.ResetOrderState();
-		while (NetSession.ParkedHead.TryDequeue(out _))
+		while (NetSession.TryDequeueParkedHead(out _))
 		{
 		}
+		NetSession.ResetInboundBudgets();
 		// дедуп-наборы и подсистемные реестры переживали Leave/EndHosting
 		// (сброс был только в HandleHostDisconnected): следующий хост с OperationId 1..N
 		// прошлого сеанса получал «duplicate, skipping» — его стройки/сносы молча терялись
