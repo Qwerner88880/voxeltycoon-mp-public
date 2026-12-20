@@ -245,8 +245,9 @@ UI-состоянием считается всё, что нужно для по
 - Для хостовой команды — `HostCommandAdmitted` (`:844-901`):
   - `peerKey == 0` (не удалось разобрать тег) → отказ без ack;
   - `MpTaint.CommandsBlocked` → `OperationResult.Rejected` и стоп;
-  - массивы сверх лимитов (`BuildIntentPayloadOverCap`,
-    `ReferencePayloadOverCap`) → `Rejected` до записи;
+  - общий `CheckHostCommandGate`: массивы сверх лимитов
+    (`BuildIntentPayloadOverCap`, `ReferencePayloadOverCap`) и чужой
+    `WorldInstanceId` → `Rejected` до записи/фазы пира;
   - если `SessionController.CanSubmitCommands` и `HostPeerPhase.Ready` —
     пропуск; `WaitingReady` — команда кладётся в join-gate буфер (не более 32
     на пира) и позже возвращается в Inbox; иначе — `Rejected`.
@@ -356,11 +357,21 @@ taint и шлёт терминальный `Rejected` ack; `MutationJournal.Clos
 потоке раз в 10 с делает
 `ExecuteGatedRetry`: `BeginOp`, проверка версий, `BeginOpBuffer`,
 `MutationJournal.Open`, `Handle`, та же лестница Applied/Failed. Повтор
-вызывает `Handle` напрямую (не через `HostCommandAdmitted`), но таблица прав
-в `Handle` продолжает действовать; при смене прав есть
+вызывает `Handle` напрямую (не через `HostCommandAdmitted`), но перед
+`RetryDeferred` действует контекстная политика: `SessionController.CanSubmitCommands`
+и `HostPeerRegistry.Find(peerKey)?.Phase == HostPeerPhase.Ready`; если пир
+больше не Ready или хост не Hosting, запись снимается, операция закрывается
+как `Rejected`, шлётся один терминальный ack. В окне `KeepForRecovery` фаза
+остаётся Ready, а поток/ключ пира сохраняются намеренно, поэтому pending
+deferred может ретраиться в пределах TTL; после `Remove`/ухода из Ready —
+отменяется. Перед `Handle` в `ExecuteGatedRetry` вызывается тот же
+`CheckHostCommandGate` (payload-капы + `WorldInstanceId`), и при отказе
+запись также снимается/закрывается с одним `Rejected` ack; таблица прав в
+`Handle` продолжает действовать, при смене прав есть
 `RevalidateDeferredAgainstPermissions`. Просроченная команда получает
-`DeferredExpired` (`ModEntry.Dependencies.cs:68-188`,
-`ModEntry.DeferredConfirmations.cs:528-575`).
+`DeferredExpired` (`patchtest --deferred-gate` проверяет payload-кап, чужой
+мир и не-Ready без вызова Handle/одним ack;
+`ModEntry.Dependencies.cs:68-210`, `ModEntry.DeferredConfirmations.cs:528-575`).
 
 ### 5.7. Исходящая очередь и транспорт
 
@@ -493,7 +504,7 @@ production/stats/city growth. Каждый шаг, включая ранние, 
 | D-6 | `[код; смягчено]` Inbox и `ParkedHead` ограничены: 4096 сообщений/8 МиБ на пира и 65536/64 МиБ на процесс; бюджет освобождается при потреблении. Входящие кадры гостя ограничены общим token bucket (256 сообщений/8 МиБ burst, 128 сообщений/с и 2 МиБ/с) и 8-МиБ транспортным лимитом до аллокации; JSON ограничен 8 МиБ и глубиной 64; join-gate — 8 МиБ на пира; deferred-команды — 4/8 МиБ; непринятых TCP-соединений — не более 16 всего и 4 с одного IP. Bucket живёт по нормализованному IP до аутентификации и по SteamId после, с idle-TTL 600 с: реконнект не даёт свежий burst. Остаток: общий bucket не заменяет throttle конкретных обработчиков (T-6); лимиты начальные и не проверены враждебным fuzz; отдельного ограничения скорости accept нет; клиентские deferred-confirmations и прочие удерживающие буферы не покрыты. | Шторм от гостя ограничен по памяти, числу соединений и темпу; долгая загрузка может отбросить часть команд по бюджету (в живом прогоне с двумя гостями не наблюдалось). Отдельные тяжёлые обработчики всё ещё требуют аудита T-6. |
 | D-7 | `[код]` `OpJournal.Append` лишь кладёт запись в ring и будит writer; `CompleteHostOperation` отправляет ack и публикует кадры до синхронной записи на диск. | Падение процесса между ack и flush теряет запись восстановления; частичный хвост журнала обрезается при загрузке. При >16384 неотфлашенных записей журнал делает `ResetWorld`, после чего `Append` может молча ничего не писать. |
 | D-8 | `[код]` Откат `MutationJournal` поддерживает ограниченный набор инверсий; непокрытая мутация помечает журнал incomplete → `MpTaint.Begin`. `Rejected` после мутации не откатывается. Восстановленные снесённые здания — «оболочки» без буферов производства/хранилищ. | Частичный сбой может заблокировать команды до перезахода/восстановления; откат не равен транзакционной атомарности. |
-| D-9 | `[код; частично доказано]` Проверка прав — это `MessageClassification.PermissionOf` + отдельные проверки обработчиков; есть команды с `MsgRequiredPermission.None` (RemovalCancel), а `Permissions.Check` на хосте — no-op. `patchtest --permissions` проверяет соответствие permission → reason-id для всех 36 команд, полноту enum и source-level assert вызова `PermissionDeniedReasonOf(msg.Type)` внутри `if (HostApplySide && !ReplayingJournal)` в `Handle`; `docs/PERMISSION_MATRIX.md` фиксирует владение/баланс как код-прочитано. Недействительный повтор отложенной команды идёт в `Handle` напрямую, минуя `HostCommandAdmitted`; решение `ShouldRunDeferredRetry` (блокировка при `MpTaint.CommandsBlocked`) покрыто тестом, вызов из `RetryDeferredCommands` — чтением кода; отзыв права закрывается `RevalidateDeferredAgainstPermissions` (покрыто тестом). | Соответствие permission → reason-id доказано таблично, вызов из `Handle` — source-level assert; runtime-диспетчер не исполнялся. Ownership/balance в основном не покрыты автотестами и зависят от каждого обработчика. Аудит должен идти по всем `MsgType`, а не только по «командам с правом»; payload-проверки `HostCommandAdmitted` в deferred-путь не перенесены. |
+| D-9 | `[код; частично доказано]` Проверка прав — это `MessageClassification.PermissionOf` + отдельные проверки обработчиков; есть команды с `MsgRequiredPermission.None` (RemovalCancel), а `Permissions.Check` на хосте — no-op. `patchtest --permissions` проверяет соответствие permission → reason-id для всех 36 команд, полноту enum и source-level assert вызова `PermissionDeniedReasonOf(msg.Type)` внутри `if (HostApplySide && !ReplayingJournal)` в `Handle`; `docs/PERMISSION_MATRIX.md` фиксирует владение/баланс как код-прочитано. Недействительный повтор отложенной команды идёт в `Handle` напрямую, минуя `HostCommandAdmitted`, но общий `CheckHostCommandGate` (payload-капы + `WorldInstanceId`) вызывается на повторном пути до `Handle`; контекстная политика отменяет deferred вне Hosting/Ready; решение `ShouldRunDeferredRetry` (блокировка при `MpTaint.CommandsBlocked`) покрыто тестом, вызов из `RetryDeferredCommands` — чтением кода; отзыв права закрывается `RevalidateDeferredAgainstPermissions` (покрыто тестом). | Соответствие permission → reason-id доказано таблично, вызов из `Handle` — source-level assert; runtime-диспетчер не исполнялся. Ownership/balance в основном не покрыты автотестами и зависят от каждого обработчика. Аудит должен идти по всем `MsgType`, а не только по «командам с правом»; общие payload/world-ворота теперь действуют и на повторе. |
 | D-10 | `[код]` Права — один глобальный набор на сессию, а не per-player. По умолчанию все права true, whitelist включён с пустым списком; `AcceptSaveRequests` по умолчанию false. | Доверенный гость с разрешениями получает широкий доступ; granularity только на уровне гостей в целом. |
 | D-11 | `[код]` TCP LAN: plaintext, без TLS/MAC/подписи; если Steam недоступен, `SteamAuth` пропускает без тикета. Steam SNS полагается на identity Steam; тикет в основном guest→host. | LAN-наблюдатель может читать/менять трафик; host impersonation для LAN не аутентифицируется модом (см. THREAT_MODEL). |
 | D-12 | `[код]` SaveSync проверяет MD5 из собственного оффера хоста; это только обнаружение случайного повреждения. Клиентский `SaveOffer`/чанки принимает как данные хоста. | Целостность не защищена от вредоносного хоста/активного MITM; парсер сохранения — доверенная поверхность. |

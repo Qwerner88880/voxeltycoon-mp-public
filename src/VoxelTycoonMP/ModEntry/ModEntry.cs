@@ -15,7 +15,7 @@ namespace VoxelTycoonMP;
 // перенос делает tools/localize_fields.py.
 public partial class ModEntry : Mod
 {
-	private sealed class DeferredCommand
+	internal sealed class DeferredCommand
 	{
 		public string Json;
 
