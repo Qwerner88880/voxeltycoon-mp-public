@@ -18,7 +18,9 @@ public partial class PlayersWindow
 
 	private string _contractsSearch = "";
 
-	private int _contractsExpandedCityId = -1;
+	private int _contractsExpandedCityId = -2;
+
+	private int _contractsAutoExpandedCityId = -1;
 
 	private Text _contractsCompanyCount;
 
@@ -78,9 +80,12 @@ public partial class PlayersWindow
 			: ContractRegistry.SignableFor(myGuid);
 		var cityGroups = BuildContractsCityGroups(_contractsSearch);
 		CountContractCityTotals(out int accessibleCities, out int worldCities, out int accessibleDeals);
+		_contractsAutoExpandedCityId = _contractsExpandedCityId == -2 && cityGroups.Count == 1 && accessibleCities <= 1
+			? cityGroups[0].City.Id : -1;
 		var signature = new StringBuilder();
 		signature.Append(myGuid).Append('|').Append(CompanyRegistry.Companies.Count).Append('|')
 			.Append((int)now).Append('|').Append(_contractsSearch).Append('|').Append(_contractsExpandedCityId).Append('|')
+			.Append(_contractsAutoExpandedCityId).Append('|')
 			.Append(accessibleCities).Append(':').Append(worldCities).Append(':').Append(accessibleDeals).Append('|');
 		foreach (var company in CompanyRegistry.Companies)
 		{
@@ -142,7 +147,12 @@ public partial class PlayersWindow
 		{
 			foreach (var group in cityGroups)
 			{
-				AddContractsCityCard(root, group, group.City.Id == _contractsExpandedCityId);
+				AddContractsCityCard(root, group,
+					group.City.Id == _contractsExpandedCityId || group.City.Id == _contractsAutoExpandedCityId);
+			}
+			if (worldCities > accessibleCities)
+			{
+				AddContractsMutedCaption(root, MpStrings.Get("mp_ct_city_hidden_note", worldCities - accessibleCities));
 			}
 		}
 		string penaltyText = UIFormat.Money.Format(LazyManager<InflationManager>.Current.InflateExpenses(ContractRegistry.PenaltyBase));
@@ -194,16 +204,14 @@ public partial class PlayersWindow
 		if (!anyPlayer)
 		{
 			AddContractSection(root, "mp_ct_players", 0);
-			AddContractsMutedCaption(root, CompanyRegistry.Companies.Count <= 1
-				? MpStrings.Get("mp_ct_solo_hint")
-				: MpStrings.Get("mp_ct_available_none"));
+			AddContractsNoPlayersCard(root, CompanyRegistry.Companies.Count <= 1);
 		}
 		_contractsSignature = sig;
 	}
 
 	private static void AddContractsMutedCaption(Transform root, string text)
 	{
-		var label = MpUi.MakeText(root, text, 11, PartyMuted);
+		var label = MakeContractsText(root, text, 9, PartyMuted);
 		label.alignment = TextAnchor.MiddleLeft;
 		label.horizontalOverflow = HorizontalWrapMode.Wrap;
 	}
@@ -215,12 +223,32 @@ public partial class PlayersWindow
 			new RectOffset((int)MpUi.Scaled(2f), (int)MpUi.Scaled(2f), 0, 0), MpUi.Scaled(6f), TextAnchor.MiddleLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize);
 		var layout = row.AddComponent<LayoutElement>();
-		layout.preferredHeight = MpUi.Scaled(18f);
+		layout.preferredHeight = MpUi.Scaled(21f);
 		layout.minHeight = layout.preferredHeight;
-		var label = MpUi.MakeText(row.transform, $"{MpStrings.Get(titleKey).ToUpperInvariant()} - {count}", 10, PartyMuted, bold: true);
+		var label = MakeContractsText(row.transform, $"{MpStrings.Get(titleKey).ToUpperInvariant()}  ·  {count}", 8, PartyMuted, bold: true);
 		label.alignment = TextAnchor.MiddleLeft;
 		label.horizontalOverflow = HorizontalWrapMode.Overflow;
 		label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+	}
+
+	private void AddContractsNoPlayersCard(Transform root, bool solo)
+	{
+		var card = LayoutHelper.AddUIChild(root, "ContractPlayersEmpty");
+		var panel = card.AddComponent<Panel>();
+		panel.CornersType = PanelCornerType.Round3;
+		panel.color = PartyWhite;
+		LayoutHelper.MakeLayoutGroup(card.transform, LayoutHelper.Orientation.Vertical,
+			new RectOffset((int)MpUi.Scaled(10f), (int)MpUi.Scaled(10f), (int)MpUi.Scaled(8f), (int)MpUi.Scaled(8f)),
+			MpUi.Scaled(4f), TextAnchor.UpperLeft,
+			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
+		var title = MakeContractsText(card.transform,
+			MpStrings.Get(solo ? "mp_ct_solo_card_title" : "mp_ct_players_empty_title"), 12, PartyText, bold: true);
+		title.alignment = TextAnchor.MiddleLeft;
+		title.horizontalOverflow = HorizontalWrapMode.Overflow;
+		var text = MakeContractsText(card.transform,
+			MpStrings.Get(solo ? "mp_ct_solo_card_text" : "mp_ct_available_none"), 10, PartyMuted);
+		text.alignment = TextAnchor.MiddleLeft;
+		text.horizontalOverflow = HorizontalWrapMode.Wrap;
 	}
 
 	private static void AddContractParties(Transform parent, string supplierGuid, string customerGuid, int itemId)
@@ -228,13 +256,26 @@ public partial class PlayersWindow
 		var row = LayoutHelper.AddUIChild(parent, "ContractParties");
 		LayoutHelper.MakeLayoutGroup(row.transform, LayoutHelper.Orientation.Horizontal,
 			new RectOffset(0, 0, 0, 0), MpUi.Scaled(6f), TextAnchor.MiddleLeft, LayoutHelper.ChildSizing.ChildControlsSize);
-		var supplier = MpUi.MakeText(row.transform, MpUi.Ellipsis(CompanyNameOf(supplierGuid), 22), 13, PartyText, bold: true);
+		string myGuid = CurrentCompanyGuid();
+		bool supplierMine = supplierGuid == myGuid;
+		bool customerMine = customerGuid == myGuid;
+		string supplierName = MpUi.Ellipsis(CompanyNameOf(supplierGuid), 22);
+		string customerName = MpUi.Ellipsis(CompanyNameOf(customerGuid), 22);
+		if (supplierMine)
+		{
+			supplierName += " " + MpStrings.Get("mp_ct_you_marker");
+		}
+		if (customerMine)
+		{
+			customerName += " " + MpStrings.Get("mp_ct_you_marker");
+		}
+		var supplier = MakeContractsText(row.transform, supplierName, 13, supplierMine ? CityGreen : PartyText, bold: true);
 		supplier.alignment = TextAnchor.MiddleLeft;
 		supplier.horizontalOverflow = HorizontalWrapMode.Overflow;
-		var arrow = MpUi.MakeText(row.transform, "→", 13, PartyMuted);
+		var arrow = MakeContractsText(row.transform, "→", 13, PartyMuted);
 		arrow.alignment = TextAnchor.MiddleCenter;
 		arrow.horizontalOverflow = HorizontalWrapMode.Overflow;
-		var customer = MpUi.MakeText(row.transform, MpUi.Ellipsis(CompanyNameOf(customerGuid), 22), 13, PartyText, bold: true);
+		var customer = MakeContractsText(row.transform, customerName, 13, customerMine ? CityGreen : PartyText, bold: true);
 		customer.alignment = TextAnchor.MiddleLeft;
 		customer.horizontalOverflow = HorizontalWrapMode.Overflow;
 
@@ -245,7 +286,7 @@ public partial class PlayersWindow
 		LayoutHelper.MakeLayoutGroup(tag.transform, LayoutHelper.Orientation.Horizontal,
 			new RectOffset((int)MpUi.Scaled(6f), (int)MpUi.Scaled(6f), (int)MpUi.Scaled(2f), (int)MpUi.Scaled(2f)),
 			0f, TextAnchor.MiddleCenter, LayoutHelper.ChildSizing.ChildControlsSize);
-		var itemText = MpUi.MakeText(tag.transform, MpUi.Ellipsis(ItemNameOf(itemId), 18), 10, PartyMuted);
+		var itemText = MakeContractsText(tag.transform, MpUi.Ellipsis(ItemNameOf(itemId), 18), 10, PartyMuted);
 		itemText.alignment = TextAnchor.MiddleCenter;
 		itemText.horizontalOverflow = HorizontalWrapMode.Overflow;
 	}
@@ -257,36 +298,55 @@ public partial class PlayersWindow
 		panel.CornersType = PanelCornerType.Round3;
 		panel.color = PartyWhite;
 		LayoutHelper.MakeLayoutGroup(card.transform, LayoutHelper.Orientation.Vertical,
-			new RectOffset((int)MpUi.Scaled(10f), (int)MpUi.Scaled(10f), (int)MpUi.Scaled(8f), (int)MpUi.Scaled(8f)),
-			MpUi.Scaled(6f), TextAnchor.UpperLeft,
+			new RectOffset((int)MpUi.Scaled(12f), (int)MpUi.Scaled(12f), (int)MpUi.Scaled(9f), (int)MpUi.Scaled(9f)),
+			MpUi.Scaled(3f), TextAnchor.UpperLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
-		AddContractParties(card.transform, contract.SupplierGuid, contract.CustomerGuid, contract.ItemId);
-		AddSatisfactionRow(card.transform, contract, now);
+		var top = LayoutHelper.AddUIChild(card.transform, "ContractCompactRow");
+		LayoutHelper.MakeLayoutGroup(top.transform, LayoutHelper.Orientation.Horizontal,
+			new RectOffset(0, 0, 0, 0), MpUi.Scaled(8f), TextAnchor.MiddleLeft,
+			LayoutHelper.ChildSizing.ChildControlsSize);
+		var info = LayoutHelper.AddUIChild(top.transform, "ContractCompactInfo");
+		LayoutHelper.MakeLayoutGroup(info.transform, LayoutHelper.Orientation.Vertical,
+			new RectOffset(0, 0, 0, 0), 0f, TextAnchor.MiddleLeft,
+			LayoutHelper.ChildSizing.ChildControlsSize);
+		info.AddComponent<LayoutElement>().flexibleWidth = 1f;
+		string supplierText = MpUi.Ellipsis(CompanyNameOf(contract.SupplierGuid), 22);
+		string customerText = MpUi.Ellipsis(CompanyNameOf(contract.CustomerGuid), 22);
+		var parties = MakeContractsText(info.transform, $"{supplierText} → {customerText}", 9, PartyText, bold: true);
+		parties.alignment = TextAnchor.MiddleLeft;
+		parties.horizontalOverflow = HorizontalWrapMode.Overflow;
+		int daysLeft = (int)Math.Ceiling(Math.Max(0.0, contract.ExpiresAt - now));
+		float satisfaction = Mathf.Clamp(contract.Satisfaction, 0f, 100f);
+		var sub = MakeContractsText(info.transform,
+			$"{ItemNameOf(contract.ItemId)} · {MpStrings.Get("mp_ui_days_left", daysLeft)} · {Mathf.RoundToInt(satisfaction)}%",
+			8, PartyMuted);
+		sub.alignment = TextAnchor.MiddleLeft;
+		sub.horizontalOverflow = HorizontalWrapMode.Overflow;
 		AddContractReason(card.transform, contract);
-		var actions = LayoutHelper.AddUIChild(card.transform, "ContractActions");
+		var actions = LayoutHelper.AddUIChild(top.transform, "ContractActions");
 		LayoutHelper.MakeLayoutGroup(actions.transform, LayoutHelper.Orientation.Horizontal,
-			new RectOffset(0, 0, 0, 0), MpUi.Scaled(6f), TextAnchor.MiddleLeft, LayoutHelper.ChildSizing.ChildControlsSize);
+			new RectOffset(0, 0, 0, 0), MpUi.Scaled(8f), TextAnchor.MiddleRight,
+			LayoutHelper.ChildSizing.ChildControlsSize);
 		int contractId = contract.Id;
 		if (mine)
 		{
 			if (contract.Satisfaction >= ContractRegistry.RenewMinSatisfaction)
 			{
-				var renew = AddPartyButton(actions.transform, "ContractRenew", MpStrings.Get("mp_ct_renew"),
-					PartyButtonKind.Secondary, () => ContractSync.Request(ContractSync.ActionRenew, contractId, 0, null));
+				var renew = AddContractsButton(actions.transform, "ContractRenew",
+					MpStrings.Get("mp_ct_renew") + " →",
+					() => ContractSync.Request(ContractSync.ActionRenew, contractId, 0, null),
+					new Color(0f, 0f, 0f, 0f), CityGreen, bold: true, height: 22f, horizontalPadding: 0f, link: true);
 				Tooltip.For(renew, MpStrings.Get("mp_ct_renew_tip"), null);
 			}
 			else
 			{
-				var low = MpUi.MakeText(actions.transform, MpStrings.Get("mp_ct_renew_low",
+				var low = MakeContractsText(actions.transform, MpStrings.Get("mp_ct_renew_low",
 					((int)ContractRegistry.RenewMinSatisfaction).ToString()), 10, MpUi.WarnColor);
 				low.alignment = TextAnchor.MiddleLeft;
 				low.horizontalOverflow = HorizontalWrapMode.Overflow;
 				low.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 			}
 		}
-		var terminate = AddPartyButton(actions.transform, "ContractTerminate", MpStrings.Get("mp_ct_terminate"),
-			PartyButtonKind.SmallDanger, () => ContractSync.Request(ContractSync.ActionTerminate, contractId, 0, null));
-		Tooltip.For(terminate, MpStrings.Get("mp_ct_terminate_tip", penaltyText), null);
 	}
 
 	private static void AddSatisfactionRow(Transform parent, ContractRecord contract, double now)
@@ -299,7 +359,7 @@ public partial class PlayersWindow
 		var row = LayoutHelper.AddUIChild(parent, "ContractSatisfaction");
 		LayoutHelper.MakeLayoutGroup(row.transform, LayoutHelper.Orientation.Horizontal,
 			new RectOffset(0, 0, 0, 0), MpUi.Scaled(7f), TextAnchor.MiddleLeft, LayoutHelper.ChildSizing.ChildControlsSize);
-		var label = MpUi.MakeText(row.transform, MpStrings.Get("mp_ui_satisfaction"), 10, PartyMuted);
+		var label = MakeContractsText(row.transform, MpStrings.Get("mp_ui_satisfaction"), 10, PartyMuted);
 		label.alignment = TextAnchor.MiddleLeft;
 		label.horizontalOverflow = HorizontalWrapMode.Overflow;
 
@@ -321,11 +381,11 @@ public partial class PlayersWindow
 		fillRect.offsetMin = Vector2.zero;
 		fillRect.offsetMax = Vector2.zero;
 
-		var percent = MpUi.MakeText(row.transform, $"{(int)satisfaction}%", 12, accent, bold: true);
+		var percent = MakeContractsText(row.transform, $"{(int)satisfaction}%", 12, accent, bold: true);
 		percent.alignment = TextAnchor.MiddleRight;
 		percent.horizontalOverflow = HorizontalWrapMode.Overflow;
 		percent.gameObject.AddComponent<LayoutElement>().preferredWidth = MpUi.Scaled(34f);
-		var days = MpUi.MakeText(row.transform, MpStrings.Get("mp_ui_days_left", daysLeft), 10, PartyMuted);
+		var days = MakeContractsText(row.transform, MpStrings.Get("mp_ui_days_left", daysLeft), 10, PartyMuted);
 		days.alignment = TextAnchor.MiddleRight;
 		days.horizontalOverflow = HorizontalWrapMode.Overflow;
 	}
@@ -336,7 +396,7 @@ public partial class PlayersWindow
 		{
 			return;
 		}
-		var reason = MpUi.MakeText(parent, MpStrings.Get("mp_ct_reason_line", ReasonText(contract.LastReason)), 10, MpUi.WarnColor);
+		var reason = MakeContractsText(parent, MpStrings.Get("mp_ct_reason_line", ReasonText(contract.LastReason)), 10, MpUi.WarnColor);
 		reason.alignment = TextAnchor.MiddleLeft;
 		reason.horizontalOverflow = HorizontalWrapMode.Wrap;
 	}
@@ -352,7 +412,7 @@ public partial class PlayersWindow
 			MpUi.Scaled(6f), TextAnchor.UpperLeft,
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 		AddContractParties(card.transform, myGuid, customerGuid, itemId);
-		var note = MpUi.MakeText(card.transform, MpStrings.Get("mp_ct_sign_tip"), 10, PartyMuted);
+		var note = MakeContractsText(card.transform, MpStrings.Get("mp_ct_sign_tip"), 10, PartyMuted);
 		note.alignment = TextAnchor.MiddleLeft;
 		note.horizontalOverflow = HorizontalWrapMode.Wrap;
 		var actions = LayoutHelper.AddUIChild(card.transform, "SignableActions");

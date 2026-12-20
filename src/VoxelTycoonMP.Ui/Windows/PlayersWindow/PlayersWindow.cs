@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Text;
 using UnityEngine;
 using VoxelTycoon.UI;
@@ -113,6 +113,10 @@ public partial class PlayersWindow : TabbedRichWindow
 	{
 		base.OnUpdate();
 		UpdateTabHeight();
+		if (UpdateContractsView())
+		{
+			return;
+		}
 		// СМЕНА РЕЖИМА ПРИ ОТКРЫТОМ ОКНЕ: состав
 		// вкладок и _chronicleTabIndex фиксируются в Initialize — при coop->separate
 		// вкладка «Предприятие» не появлялась до переоткрытия, при обратном переходе
