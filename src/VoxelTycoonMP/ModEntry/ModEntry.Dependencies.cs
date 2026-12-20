@@ -85,17 +85,27 @@ public partial class ModEntry
 		return true;
 	}
 
+	internal static bool ShouldRunDeferredRetry(bool commandsBlocked, int pendingCount, float now, float lastRetryAt)
+	{
+		if (commandsBlocked || pendingCount == 0)
+		{
+			return false;
+		}
+		return now - lastRetryAt >= DeferredRetrySeconds;
+	}
+
 	private void RetryDeferredCommands()
 	{
-		if (_deferredCommands.Count == 0 || Time.unscaledTime - _lastDeferredCommandRetry < DeferredRetrySeconds)
+		float now = Time.unscaledTime;
+		if (!ShouldRunDeferredRetry(MpTaint.CommandsBlocked, _deferredCommands.Count, now, _lastDeferredCommandRetry))
 		{
 			return;
 		}
-		_lastDeferredCommandRetry = Time.unscaledTime;
+		_lastDeferredCommandRetry = now;
 		var pending = _deferredCommands.ToArray();
 		foreach (var deferred in pending)
 		{
-			if (Time.unscaledTime - deferred.QueuedAt > DeferredTtlSeconds)
+			if (now - deferred.QueuedAt > DeferredTtlSeconds)
 			{
 				_deferredCommands.Remove(deferred);
 				if (OperationStreams.IsDeferred(deferred.PeerKey, deferred.Msg.JoinNonce, deferred.Msg.OpSeq))
