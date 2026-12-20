@@ -165,18 +165,23 @@ public class TerrainSync
 			}
 			else
 			{
-				net.SendToHost(MpJson.Serialize(new NetMessage
+				int total = _ops.Count;
+				for (int offset = 0; offset < total; offset += ModEntry.MaxTerrainFlattenInts)
 				{
-					Type = MsgType.TerrainEditIntent,
-					FlattenTargets = _ops.ToArray(),
-					BuildPrice = _pendingPrice,
-					// свою компанию — для краш-реплея: пир актора в реплее не резолвируется, и
-					// запись журнала с этим полем — единственный источник плательщика (без него
-					// Resolve(0)=null, ?? Company.Current списывает с компании хоста). Живой путь
-					// полю не доверяет — актора берёт из реестра пиров (тот же приём, что
-					// SendRegionUnlock)
-					CompanyId = (byte)(Company.Current != null ? Company.Current.Id : 0)
-				}));
+					int take = Math.Min(ModEntry.MaxTerrainFlattenInts, total - offset);
+					var chunk = new int[take];
+					_ops.CopyTo(offset, chunk, 0, take);
+					// Большой мазок режется на command-чанки, чтобы не превышать общий
+					// array-cap CheckHostCommandGate; цена нужна только для лога хоста.
+					double chunkPrice = total > 0 ? _pendingPrice * take / total : 0.0;
+					net.SendToHost(MpJson.Serialize(new NetMessage
+					{
+						Type = MsgType.TerrainEditIntent,
+						FlattenTargets = chunk,
+						BuildPrice = chunkPrice,
+						CompanyId = (byte)(Company.Current != null ? Company.Current.Id : 0)
+					}));
+				}
 			}
 		}
 		catch (Exception ex)

@@ -51,6 +51,14 @@ public partial class ModEntry
 
 	internal const int MaxRouteTasksPerIntent = 512;
 
+	internal const int MaxTerrainFlattenInts = 3072;
+
+	internal const int MaxRailRefsPerIntent = 4096;
+
+	internal const int MaxTrackPayloadArraySum = 8192;
+
+	internal const int MaxTrackFlattenInts = 8192;
+
 	// снос: план сноса раздельного режима ограничен тремя тысячами целей — потолок выше
 	internal const int MaxObstaclesPerDemolition = 4096;
 
@@ -113,6 +121,36 @@ public partial class ModEntry
 		}
 		return (msg.WireA != null && msg.WireA.Length > MaxWirePairsPerCommand)
 			|| (msg.WireB != null && msg.WireB.Length > MaxWirePairsPerCommand);
+	}
+
+	// T-18: структурные массивы остальных command-типов. Проверка вызывается из
+	// CheckHostCommandGate, поэтому действует и на первом входе, и на deferred-повторе.
+	internal static bool CommandPayloadOverCap(NetMessage msg)
+	{
+		if (msg == null)
+		{
+			return false;
+		}
+		if (msg.Type == MsgType.TerrainEditIntent)
+		{
+			return msg.FlattenTargets != null
+				&& (msg.FlattenTargets.Length > MaxTerrainFlattenInts || msg.FlattenTargets.Length % 4 != 0);
+		}
+		if (msg.Type == MsgType.RailElectrificationIntent)
+		{
+			return msg.RailRefs != null && msg.RailRefs.Length > MaxRailRefsPerIntent;
+		}
+		if (msg.Type != MsgType.TrackBuildConfirmed)
+		{
+			return false;
+		}
+		if (msg.FlattenTargets != null && msg.FlattenTargets.Length > MaxTrackFlattenInts)
+		{
+			return true;
+		}
+		long total = (msg.TrackSegments?.Length ?? 0) + (msg.RemovedSegments?.Length ?? 0)
+			+ (msg.Bridges?.Length ?? 0) + (msg.ParentLinks?.Length ?? 0);
+		return total > MaxTrackPayloadArraySum;
 	}
 
 	private bool TryApplyRemoteBuild(NetMessage msg, out Building built)
