@@ -61,6 +61,7 @@ internal static class Program
             ("--json", JsonCompactTests.Run),
             ("--protocol", ProtocolTests.Run),
             ("--guards", GuardTests.Run),
+            ("--permissions", PermissionTests.Run),
             ("--inbound-budget", InboundBudgetTests.Run),
             ("--identity", IdentityWireTests.Run),
             ("--contracts", ContractTests.Run),
