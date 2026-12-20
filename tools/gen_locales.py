@@ -12,6 +12,8 @@
 #    c) любой литерал "mp_…" вне MpStrings.cs — существующий ключ словаря;
 #    d) обратное направление (a–c): ключ словаря, не используемый нигде в src/,
 #       — мёртвый (раздувает генерируемые файлы всех локалей игры).
+#    --check проверяет только эти инварианты по репозиторию: не ищет игру,
+#    не читает Content/base/localization и ничего не пишет.
 # Подключён в VoxelTycoonMP.csproj (AfterBuild, Release): забыть перегенерить
 # или добавить непереведённый ключ невозможно — сборка падает.
 import json
@@ -20,18 +22,26 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Корень игры выводим из расположения скрипта (tools/ → mp_poc_work/ → корень):
-# проект переезжал между дисками, жёсткий путь ломал сборку на новой машине.
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "mp_poc_work" / "src"
-OUT_DIR = ROOT / "Content" / "multiplayer_poc" / "localization"
-GAME_LOCALES = ROOT / "Content" / "base" / "localization"
+# Репозиторий локализация лежит в tools/ → корень репозитория; для обычной
+# генерации (не --check) Content игры берём рядом с репозиторием, как README.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+GAME_ROOT = REPO_ROOT.parent
+SRC = REPO_ROOT / "src"
+OUT_DIR = GAME_ROOT / "Content" / "multiplayer_poc" / "localization"
+GAME_LOCALES = GAME_ROOT / "Content" / "base" / "localization"
 PREFIX = "multiplayer_poc/"
 
 errors = []
 
+args = sys.argv[1:]
+if any(arg != "--check" for arg in args):
+    print("usage: gen_locales.py [--check]", file=sys.stderr)
+    sys.exit(2)
+CHECK = "--check" in args
+
 # Каталог вывода может отсутствовать после переезда проекта — создаём.
-OUT_DIR.mkdir(parents=True, exist_ok=True)
+if not CHECK:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 def fail(msg):
     errors.append(msg)
@@ -114,7 +124,7 @@ for prefixed in sorted(set(en) | set(ru)):
     fail(f"dictionary key '{key}' is not used anywhere in src/ (dead key)")
 
 # ── 2. Запись файлов ───────────────────────────────────────────────────────
-if not errors:
+if not errors and not CHECK:
     for lang, data in (("en", en), ("ru", ru)):
         out = OUT_DIR / f"mp-{lang}.strings.json"
         out.write_text(json.dumps(dict(sorted(data.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -156,4 +166,7 @@ if errors:
     for e in errors:
         print("ERROR:", e)
     sys.exit(1)
-print("all invariants OK")
+if CHECK:
+    print(f"locales check OK: mp-en {len(en)} keys; mp-ru {len(ru)} keys; files not written")
+else:
+    print("all invariants OK")

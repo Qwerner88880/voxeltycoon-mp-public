@@ -1,0 +1,60 @@
+name: hosted-static
+
+# Only game-independent checks belong here. protocoltest, patchtest, the static
+# audit and the full tools/verify_all.cmd still need game DLLs / Windows and run
+# locally or on a self-hosted runner (D-3).
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build standalone Roslyn tools
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: |
+          dotnet build tools/local_names/local_names.csproj -c Release --nologo
+          dotnet build tools/modernize/modernize.csproj -c Release --nologo
+          dotnet build tools/wrap_lines/wrap_lines.csproj -c Release --nologo
+
+      - name: Check whitespace in change
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="HEAD^"
+          fi
+          git diff --check "$base...HEAD"
+
+      - name: Compile Python scripts
+        shell: bash
+        run: |
+          git ls-files -z '*.py' | xargs -0 python3 -m py_compile
+
+      - name: Check localization without game files
+        run: python3 tools/gen_locales.py --check

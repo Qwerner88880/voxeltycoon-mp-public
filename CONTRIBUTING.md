@@ -19,6 +19,12 @@ tools\verify_all.cmd
 Гейт должен быть зелёным. Он пересобирает Release, генерирует локализацию, обновляет
 `Content\multiplayer_poc` игры и запускает `patchtest`, `protocoltest` и аудит.
 
+На каждом PR также запускается лёгкий hosted workflow `.github/workflows/hosted-static.yml`:
+Ubuntu + .NET 9, сборка `tools/local_names`, `tools/modernize`, `tools/wrap_lines`,
+`git diff --check`, `py_compile` Python-скриптов и `tools/gen_locales.py --check` без игры.
+Он не заменяет полный `verify_all`: `protocoltest`, `patchtest` и аудит по-прежнему
+требуют игровые DLL и запускаются локально/self-hosted.
+
 ## Правила
 
 - Не добавляйте в репозиторий `game_full/`, `_decomp/`, ассеты игры, DLL, сохранения, логи,
