@@ -261,6 +261,7 @@ public static class MpStrings
 		["mp_reason_foreign_neighbor"] = "Постройка затрагивает чужой путь",
 		["mp_reason_track_occupied"] = "Путь занят транспортом",
 		["mp_reason_track_rate_limited"] = "Слишком быстрая постройка путей — подождите пару секунд",
+		["mp_reason_removal_rate_limited"] = "Слишком частые запросы на снос — подождите несколько секунд",
 		["mp_reason_route_edit_late_exception"] = "Маршрут применён не полностью: ошибка позднего применения, состояние согласуется со следующим срезом",
 		["mp_owner_yours"] = "Ваша",
 		["mp_author_by"] = "Построил",
@@ -985,6 +986,7 @@ public static class MpStrings
 		["mp_reason_foreign_neighbor"] = "Build affects foreign track",
 		["mp_reason_track_occupied"] = "Track occupied by vehicle",
 		["mp_reason_track_rate_limited"] = "Building tracks too fast — wait a couple of seconds",
+		["mp_reason_removal_rate_limited"] = "Removal requests too frequent — wait a few seconds",
 		["mp_reason_route_edit_late_exception"] = "Route applied partially: late-apply error; state converges with the next snapshot",
 		["mp_owner_yours"] = "Yours",
 		["mp_author_by"] = "Built by",
@@ -1592,7 +1594,8 @@ public static class MpStrings
 		["migration_already_running"] = "mp_reason_mig_migration_already_running",
 		["migration_rollback_pending"] = "mp_reason_mig_migration_rollback_pending",
 		["already_in_mode"] = "mp_reason_mig_already_in_mode",
-		["unresolved_owners"] = "mp_reason_mig_unresolved_owners"
+		["unresolved_owners"] = "mp_reason_mig_unresolved_owners",
+		["removal_rate_limited"] = "mp_reason_removal_rate_limited"
 	};
 
 	private static string Language

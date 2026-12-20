@@ -60,7 +60,8 @@ public static class RejectReasonCodes
 		// любой Xz и хост лениво материализовал чанки за пределами мира (сейв и рассылка)
 		"terrain_coord_out_of_range",
 		"invalid_electrification_mode",
-		"region_locked"
+		"region_locked",
+		"removal_rate_limited"
 	};
 
 	// статическая инициализация потокобезопасна по определению CLR — раньше

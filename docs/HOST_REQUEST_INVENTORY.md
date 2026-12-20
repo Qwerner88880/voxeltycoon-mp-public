@@ -1,6 +1,6 @@
 # Инвентаризация клиентских запросов: T-6 / T-18
 
-Срез `main` `579bdc0` (после #48/#50). Цель — короткая карта того, что
+Срез `main` `cfcda43` (после #48/#50/#51). Цель — короткая карта того, что
 клиент может прислать хосту, сколько это может весить, какие ворота уже
 стоят и где ещё нет защиты от частых/тяжёлых запросов. Это инвентаризация,
 а не исправление; приоритеты — в конце.
@@ -40,14 +40,17 @@
 
 ## 2. Главные выводы
 
-1. **`RemovalAnalysisRequest` и `RemovalConfirm` — первый приоритет.**
-   `HostRequestThrottle.Allow` в `RemovalFlow.OnAnalysisRequest`/`OnConfirm`
-   отсутствует. Анализ принимает до 3000 целей (или 20000 кусков пути) и
-   вызывает `OperationImpact.ValidateRemoval` по каждой цели; в коде оценка
-   ~5 мс на цель, то есть один большой анализ может занять главный поток на
-   секунды. Unique OpSeq проходит `OperationStreams` как новая операция, а
-   общий inbound bucket — это не throttle дорогого обработчика. Confirm
-   повторно валидирует до 3000 целей из сохранённого плана тоже без throttle.
+1. **`RemovalAnalysisRequest`/`RemovalConfirm` throttled (закрыто этим PR).**
+   В `RemovalFlow.OnAnalysisRequest`/`OnConfirm` первым делом стоит
+   `HostRequestThrottle.Allow`: 10 с на анализ и 5 с на confirm на пира.
+   При отказе `MpOpContext.Reject("removal_rate_limited")` и `return` до
+   `DeserializePayload`/`ValidateRemoval`; `CompleteHostOperation` отправляет
+   терминальный `Rejected` ack по новому wire-id. Повтор того же
+   `(OpSeq, hash)` ловит `OperationStreams` до handler и окно не расходует;
+   новый OpSeq внутри окна получает reject без тяжёлой валидации. Первый
+   запрос в окне всё ещё может занять главный поток на секунды (3000 целей,
+   ~5 мс/цель в коде): throttle ограничивает частоту, но не стоимость одного
+   запроса. Покрыто `patchtest --removal-throttle`.
 2. **`TerrainEditIntent`, `RailElectrificationIntent`, `TrackBuildConfirmed`
    не покрыты общим array-капом.** `CheckHostCommandGate` их не проверяет;
    `FlattenTargets`, `RailRefs`, `TrackSegments`/`RemovedSegments`/`Bridges`/
@@ -106,8 +109,8 @@
 | `FilterIntent` | `HandleCase_FilterIntent` → `HandleFilterIntent` | — | throttle — | Проверяет владельца и item/filter | Нет rate/cap |
 | `MineEnabledIntent` | `HandleCase_MineEnabledIntent` → `HandleMineEnabledIntent` | — | throttle — | Проверяет владельца, переключает Mine/Lab | Нет rate/cap |
 | `StorageItemIntent` | `HandleCase_StorageItemIntent` → `HandleStorageItemIntent` | — | throttle — | Проверяет владельца/storage/item | Нет rate/cap |
-| `RemovalAnalysisRequest` | `HandleCase_RemovalAnalysisRequest` → `RemovalFlow.OnAnalysisRequest` | inner `PayloadJson`: `Obstacles+RemovedSegments<=3000`, `TrackSegments<=20000`; сам JSON ≤8 МиБ | только target cap; **`HostRequestThrottle` отсутствует** | Десериализует payload, собирает цели, `ValidateRemoval` (~5 мс/цель), auto-apply или создаёт план | Главный пробел T-6: нет per-peer throttle; 3000 целей/20k путей валидируются на главном потоке; outer string десериализуется до проверки |
-| `RemovalConfirm` | `HandleCase_RemovalConfirm` → `RemovalFlow.OnConfirm` | тело малое (`PlanId`); план до 3000 целей/20000 путей | **throttle отсутствует**; `Get(planId, peerKey)` владение | Достаёт свой план, повторно `ValidateRemoval`, применяет или пересоздаёт план | Нет throttle на повторную дорогую валидацию; спам unique OpSeq бьёт по главному потоку |
+| `RemovalAnalysisRequest` | `HandleCase_RemovalAnalysisRequest` → `RemovalFlow.OnAnalysisRequest` | inner `PayloadJson`: `Obstacles+RemovedSegments<=3000`, `TrackSegments<=20000`; сам JSON ≤8 МиБ | `HostRequestThrottle.RemovalAnalysis` 10 с на пира до `DeserializePayload`; при отказе `MpOpContext.Reject("removal_rate_limited")` + `return` → `Rejected` ack | Десериализует payload, собирает цели, `ValidateRemoval` (~5 мс/цель), auto-apply или создаёт план | Throttle закрыт (`--removal-throttle`); первый запрос в окне всё ещё может стоить секунды — это rate limit, не уменьшение стоимости; target cap остаётся 3000/20000 |
+| `RemovalConfirm` | `HandleCase_RemovalConfirm` → `RemovalFlow.OnConfirm` | тело малое (`PlanId`); план до 3000 целей/20000 путей | `HostRequestThrottle.RemovalConfirm` 5 с на пира до `RemovalPlanStore.Get`/`DeserializePayload`; отказ — `MpOpContext.Reject("removal_rate_limited")` + `return` → `Rejected` ack | Достаёт свой план, повторно `ValidateRemoval`, применяет или пересоздаёт план | Throttle закрыт (`--removal-throttle`); повторная валидация до 3000 целей на первый confirm в окне остаётся дорогой |
 | `RemovalCancel` | `HandleCase_RemovalCancel` → `RemovalFlow.OnCancel` | — | throttle — | Проверяет свой план и закрывает его как rejected | Дешёвый, но без rate limit; unique OpSeq множит записи/rejects |
 | `RemovalStatusRequest` | `HandleCase_RemovalStatusRequest` → `RemovalFlow.OnStatusRequest` | — | throttle — | Ищет план/исход по nonce+requestId и владельцу, пересылает отчёт | Нет throttle; ответ может повторять большой отчёт/план (усиление трафика) |
 | `VehicleTowIntent` | `HandleCase_VehicleTowIntent` → `HandleVehicleTowIntent` | — | throttle — | Проверяет владельца депо/машины и деньги, эвакуирует, ledger | Нет rate/cap |
@@ -181,10 +184,13 @@ rate-limiter команд, но только `HandleCase_TrackBuildConfirmed` и
 
 ## 6. Приоритет следующего шага
 
-1. **T-6, сначала:** добавить per-peer throttle (или явный общий бюджет) для
-   `RemovalAnalysisRequest`/`RemovalConfirm`, затем для адресных
+1. **T-6, далее:** throttle для `RemovalAnalysisRequest`/`RemovalConfirm`
+   добавлен (10 с / 5 с, `--removal-throttle`); остаются адресные
    `StatsRequest` и `OutcomeQuery`; проверить `Ping`/`BuildGhostSync`/
-   `TerrainTrimFailed`/`PlayerLeaving` на необходимость rate limit.
+   `TerrainTrimFailed`/`PlayerLeaving` на необходимость rate limit;
+   `RemovalStatusRequest`/`RemovalCancel` тоже без throttle. Отдельно
+   решить, нужен ли меньший cap/ленивая валидация для первого большого
+   `RemovalAnalysisRequest`.
 2. **T-18, затем:** закрыть массивы, не попавшие в `ReferencePayloadOverCap`:
    в первую очередь `TerrainEditIntent.FlattenTargets`,
    `RailElectrificationIntent.RailRefs`, `TrackBuildConfirmed.*`

@@ -25,6 +25,11 @@ public static partial class RemovalFlow
 			{
 				return;
 			}
+			if (!HostRequestThrottle.Allow(peerKey, HostRequestThrottle.RemovalAnalysis, 10f))
+			{
+				MpOpContext.Reject("removal_rate_limited");
+				return;
+			}
 			// nonce для исходов и планов — канонический из реестра пира по peerKey соединения,
 			// а не из сообщения: Complete при planId=0 не сверяет владение nonce (ключ
 			// «epoch:nonce:requestId» берётся как есть), и чужой nonce позволял подсунуть
@@ -225,6 +230,11 @@ public static partial class RemovalFlow
 			var net = ModEntry.Net;
 			if (net == null || !net.IsActive || !net.IsHost)
 			{
+				return;
+			}
+			if (!HostRequestThrottle.Allow(peerKey, HostRequestThrottle.RemovalConfirm, 5f))
+			{
+				MpOpContext.Reject("removal_rate_limited");
 				return;
 			}
 			var plan = RemovalPlanStore.Get(msg.PlanId, peerKey);

@@ -61,6 +61,7 @@ internal static class Program
             ("--json", JsonCompactTests.Run),
             ("--protocol", ProtocolTests.Run),
             ("--guards", GuardTests.Run),
+            ("--removal-throttle", RemovalThrottleTests.Run),
             ("--permissions", PermissionTests.Run),
             ("--deferred-quota", DeferredQuotaTests.Run),
             ("--deferred-gate", DeferredGateTests.Run),
