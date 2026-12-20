@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
+using System.Net;
 
 namespace VoxelTycoonMP.Net;
 
@@ -44,6 +47,13 @@ public partial class NetSession
 
 	private const double InboundDropLogSeconds = 1.0;
 
+	// Реконнект не должен давать свежий burst: bucket живёт по личности (IP до
+	// аутентификации, SteamId после), а не по peerKey. Idle-TTL косметический:
+	// за 600 с любой bucket и так полностью восполняется, удаляется только память.
+	private const double InboundBucketIdleSeconds = 600.0;
+
+	private const double InboundBucketSweepSeconds = 60.0;
+
 	private static object InboundBudgetGate => SharedState.Gate("VTMP.InboundBudget.Gate");
 
 	private static ConcurrentDictionary<int, long[]> InboxAccounts =>
@@ -52,8 +62,11 @@ public partial class NetSession
 	private static long[] InboxGlobalAccount =>
 		GetShared("VTMP.InboundBudget.InboxGlobal", () => new long[2]);
 
-	private static ConcurrentDictionary<int, double[]> InboundRateBuckets =>
-		GetShared("VTMP.InboundBudget.RateBuckets", () => new ConcurrentDictionary<int, double[]>());
+	private static ConcurrentDictionary<string, double[]> InboundRateBuckets =>
+		GetShared("VTMP.InboundBudget.RateBuckets", () => new ConcurrentDictionary<string, double[]>());
+
+	private static double[] InboundSweepState =>
+		GetShared("VTMP.InboundBudget.RateSweep", () => new double[1]);
 
 	private static ConcurrentQueue<string> InboxQueue =>
 		GetShared(KeyInbox, () => new ConcurrentQueue<string>());
@@ -212,11 +225,13 @@ public partial class NetSession
 		{
 			return true;
 		}
+		string identity = InboundIdentityOf(peerKey);
 		double now = NowSeconds();
 		lock (InboundBudgetGate)
 		{
-			double[] bucket = InboundRateBuckets.GetOrAdd(peerKey, _ =>
-				new[] { InboundBurstMessages, InboundBurstBytes, now, 0.0 });
+			SweepInboundBuckets(now);
+			double[] bucket = InboundRateBuckets.GetOrAdd(identity, _ =>
+				new[] { InboundBurstMessages, InboundBurstBytes, now, 0.0, now });
 			double elapsed = now - bucket[2];
 			if (elapsed > 0.0)
 			{
@@ -224,6 +239,7 @@ public partial class NetSession
 				bucket[1] = Math.Min(InboundBurstBytes, bucket[1] + elapsed * InboundBytesPerSecond);
 				bucket[2] = now;
 			}
+			bucket[4] = now;
 			bool allowed = bucket[1] >= bytes && (!consumeMessage || bucket[0] >= 1.0);
 			// Нарушение лимита тоже стоит токенов: иначе кадры больше burst можно слать
 			// вечно, каждый раз не списывая ни байта. Долг восстанавливается refill-ом.
@@ -235,21 +251,67 @@ public partial class NetSession
 			if (!allowed && now - bucket[3] >= InboundDropLogSeconds)
 			{
 				bucket[3] = now;
-				MpLog.Info($"INBOUND-DROP peer={peerKey} bytes={bytes} msgTokens={bucket[0]:0} byteTokens={bucket[1]:0}");
+				MpLog.Info($"INBOUND-DROP peer={peerKey} who={identity} bytes={bytes} msgTokens={bucket[0]:0} byteTokens={bucket[1]:0}");
 			}
 			return allowed;
 		}
 	}
 
-	internal static void ForgetInboundPeer(int peerKey)
+	private static string InboundIdentityOf(int peerKey)
 	{
-		if (peerKey == 0)
+		ulong steamId = PeerSteamIdOf(peerKey);
+		if (steamId == 0)
+		{
+			// TCP после проверенного Steam-тикета: привязка не ставит PeerSteamIds,
+			// но именно этот SteamId подтверждён транспортом/тикетом.
+			steamId = SteamIdentityRegistry.SteamIdOf(peerKey);
+		}
+		if (steamId != 0)
+		{
+			return "s" + steamId.ToString(CultureInfo.InvariantCulture);
+		}
+		string address = PeerTcpAddressOf(peerKey);
+		if (!string.IsNullOrEmpty(address))
+		{
+			if (IPAddress.TryParse(address, out IPAddress parsed) && parsed.IsIPv4MappedToIPv6)
+			{
+				address = parsed.MapToIPv4().ToString();
+			}
+			return "i" + address;
+		}
+		return "p" + peerKey.ToString(CultureInfo.InvariantCulture);
+	}
+
+	private static void SweepInboundBuckets(double now)
+	{
+		double[] state = InboundSweepState;
+		if (now < state[0])
 		{
 			return;
 		}
+		state[0] = now + InboundBucketSweepSeconds;
+		List<string> idle = null;
+		foreach (var pair in InboundRateBuckets)
+		{
+			if (now - pair.Value[4] >= InboundBucketIdleSeconds)
+			{
+				(idle ??= new List<string>()).Add(pair.Key);
+			}
+		}
+		if (idle != null)
+		{
+			for (int i = 0; i < idle.Count; i++)
+			{
+				InboundRateBuckets.TryRemove(idle[i], out _);
+			}
+		}
+	}
+
+	internal static void SweepInboundBucketsAt(double now)
+	{
 		lock (InboundBudgetGate)
 		{
-			InboundRateBuckets.TryRemove(peerKey, out _);
+			SweepInboundBuckets(now);
 		}
 	}
 
@@ -263,6 +325,7 @@ public partial class NetSession
 			global[0] = 0;
 			global[1] = 0;
 			InboundRateBuckets.Clear();
+			InboundSweepState[0] = 0.0;
 		}
 	}
 }

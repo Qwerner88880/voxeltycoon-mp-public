@@ -60,7 +60,6 @@ public partial class NetSession
 		PeerDescs.TryRemove(peerKey, out var _);
 		PeerPollers.TryRemove(peerKey, out removed);
 		PeerSteamIds.TryRemove(peerKey, out var _);
-		ForgetInboundPeer(peerKey);
 		try
 		{
 			CloseBulk(peerKey);

@@ -47,7 +47,7 @@ internal static class InboundBudgetTests
             CheckDeliverFramePath();
             CheckTcpGuestFrameCap();
             CheckJoinGateByteBudget();
-            CheckForgottenInboundBudget();
+            CheckStableInboundIdentity();
             CheckPendingTcpLimit();
             return _failed == 0 ? 0 : 1;
         }
@@ -288,25 +288,74 @@ internal static class InboundBudgetTests
         }
     }
 
-    private static void CheckForgottenInboundBudget()
+    private static void ExhaustInboundMessages(int peerKey)
     {
-        Cleanup();
         int burst = (int)NetSession.InboundBurstMessages;
         for (int i = 0; i < burst; i++)
         {
-            NetSession.TryConsumeInboundFrame(Peer3, 1);
+            NetSession.TryConsumeInboundFrame(peerKey, 1);
         }
-        Check("BUCKET: exhausted peer rejected before disconnect",
-            !NetSession.TryConsumeInboundFrame(Peer3, 1));
-        MethodInfo unregister = typeof(NetSession).GetMethod("UnregisterPeerDelegates",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Check("BUCKET: unregister hook found", unregister != null);
-        if (unregister != null)
-        {
-            unregister.Invoke(null, new object[] { Peer3 });
-        }
-        Check("BUCKET: disconnect removes old rate bucket", NetSession.TryConsumeInboundFrame(Peer3, 1));
+    }
+
+    private static void CheckStableInboundIdentity()
+    {
         Cleanup();
+        var savedDescs = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, string>>(NetSession.PeerDescs);
+        var savedSteam = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, ulong>>(NetSession.PeerSteamIds);
+        try
+        {
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerSteamIds.Clear();
+            NetSession.PeerDescs[Peer] = "tcp-peer:198.51.100.7:40000";
+            ExhaustInboundMessages(Peer);
+            Check("BUCKET: exhausted peer rejected", !NetSession.TryConsumeInboundFrame(Peer, 1));
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerDescs[Peer2] = "tcp-peer:198.51.100.7:40001";
+            Check("BUCKET: reconnect from same IP reuses exhausted bucket",
+                !NetSession.TryConsumeInboundFrame(Peer2, 1));
+
+            Cleanup();
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerDescs[Peer] = "tcp-peer:[::ffff:198.51.100.8]:40000";
+            ExhaustInboundMessages(Peer);
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerDescs[Peer2] = "tcp-peer:198.51.100.8:40001";
+            Check("BUCKET: IPv4-mapped and IPv4 addresses share identity",
+                !NetSession.TryConsumeInboundFrame(Peer2, 1));
+
+            Cleanup();
+            NetSession.PeerDescs.Clear();
+            const ulong steamId = 76561198000000001UL;
+            NetSession.PeerSteamIds[Peer] = steamId;
+            ExhaustInboundMessages(Peer);
+            NetSession.PeerSteamIds.Clear();
+            NetSession.PeerSteamIds[Peer2] = steamId;
+            Check("BUCKET: reconnect with same SteamId reuses exhausted bucket",
+                !NetSession.TryConsumeInboundFrame(Peer2, 1));
+
+            Cleanup();
+            NetSession.PeerSteamIds.Clear();
+            NetSession.PeerSteamIds[Peer3] = 76561198000000002UL;
+            ExhaustInboundMessages(Peer3);
+            Check("BUCKET: exhausted before idle TTL", !NetSession.TryConsumeInboundFrame(Peer3, 1));
+            NetSession.SweepInboundBucketsAt(1.0e12);
+            Check("BUCKET: idle TTL sweep removes old bucket",
+                NetSession.TryConsumeInboundFrame(Peer3, 1));
+        }
+        finally
+        {
+            Cleanup();
+            NetSession.PeerDescs.Clear();
+            foreach (var pair in savedDescs)
+            {
+                NetSession.PeerDescs[pair.Key] = pair.Value;
+            }
+            NetSession.PeerSteamIds.Clear();
+            foreach (var pair in savedSteam)
+            {
+                NetSession.PeerSteamIds[pair.Key] = pair.Value;
+            }
+        }
     }
 
     private static void CheckPendingTcpLimit()
