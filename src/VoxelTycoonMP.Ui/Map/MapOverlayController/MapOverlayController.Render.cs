@@ -27,11 +27,15 @@ internal static partial class MapOverlayController
 	private const float MiniFollowHalfHeight = 96f;
 
 	// лаг при езде камеры: мини перерисовывалась каждые 125 мс по сдвигу 1 ед.
-	// Теперь: порог 6 ед (16 при активном инструменте) + интервал 0.33с —
-	// проход 9-17 мс перестаёт щёлкать кадры
+	// Теперь: обычный режим — порог 6 ед + интервал 0.33с; при активном инструменте
+	// постройки — адаптивно до 30 Гц, но только если проход укладывается в бюджет.
 	private const float MiniMinRenderInterval = 0.33f;
 
 	private const float IdleRefreshSeconds = 0.5f;
+
+	private const float ToolRenderInterval = 0.033f;
+
+	private const double ToolRenderBudgetMs = 3.0;
 
 	/// <summary>Диагностика «летающих» бейджей (Alt+P): сохраняет текущую текстуру полной
 	/// карты в PNG с МАРКЕРАМИ: красные 7×7 — вычисленные RT-пиксели бейджей городов,
@@ -144,9 +148,8 @@ internal static partial class MapOverlayController
 		return use;
 	}
 
-	/// <summary>Активен ли инструмент стройки/сноса: при нём мини-рендер урежается
-	/// (порог сдвига 16 ед вместо 6, интервал MiniMinRenderInterval×3, редкая
-	/// инвалидация terraform/стройка) — расписание см. TickMiniRender (§10).</summary>
+	/// <summary>Активен ли инструмент стройки/сноса. При нём миникарта рисует превью
+	/// постройки в адаптивном быстром режиме (см. TickMiniRender).</summary>
 	private static bool IsToolActive()
 	{
 		try
@@ -203,29 +206,33 @@ internal static partial class MapOverlayController
 		float now = Time.unscaledTime;
 		// порог сдвига 6 ед (было 4) — живой прогон непрерывное движение
 		// хоста рендерило мини каждые 0.2с (sync Camera.Render ~10мс = видимые рывки);
-		// 6 ед + интервал 0.33с держит мини свежей без покадровых рендеров. Точнее
-		// настроим по хост-логу (MAP RENDER avg/max)
-		// при активном инструменте стройки/сноса мир каждый кадр перерисовывается самой игрой в режиме превью,
-		// и наш второй рендер (~10–14 мс) добавлялся сверху — лаг при постройке на миникарте (плейтест 15.10, F3).
-		// Пока инструмент открыт — реже и только при заметном сдвиге; между рендерами картинка и так едет uvRect-ом.
-		bool toolBusy = IsToolActive();
-		float shiftThreshold = toolBusy ? 16f : 6f;
+		// 6 ед + интервал 0.33с держит мини свежей без покадровых рендеров.
+		// При активном инструменте карта должна показывать превью постройки, а не
+		// обновляться раз в секунду. На быстром хосте (замер: 1.3 мс) рисуем до 30 Гц;
+		// если проход дороже 3 мс, сами возвращаемся к обычному интервалу.
+		bool toolActive = IsToolActive();
+		float shiftThreshold = 6f;
 		bool viewMoved = !_renderedMini.Valid
 			|| Mathf.Abs(_renderedMini.View.CenterX - mapView.CenterX) > shiftThreshold
 			|| Mathf.Abs(_renderedMini.View.CenterZ - mapView.CenterZ) > shiftThreshold;
-		bool refreshDue = now - _renderedMini.At > (toolBusy ? 3f : IdleRefreshSeconds);
+		bool refreshDue = toolActive || now - _renderedMini.At > IdleRefreshSeconds;
 		// край запаса RT близко (быстрый WASD) — рендерим, не дожидаясь интервала
 		bool nearEdge = _renderedMini.Valid
 			&& (Mathf.Abs(_renderedMini.View.CenterX - mapView.CenterX) > MiniFollowHalfHeight * 0.5f
 				|| Mathf.Abs(_renderedMini.View.CenterZ - mapView.CenterZ) > MiniFollowHalfHeight * 0.5f);
-		if ((viewMoved || refreshDue) && (now >= _nextMiniRenderAt || nearEdge))
+		if ((viewMoved || refreshDue) && (now >= _nextMiniRenderAt || (!toolActive && nearEdge)))
 		{
 			var view = mapView;
+			long renderStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
 			MapRenderer.Render(in view, MapRenderer.MiniRt);
+			double renderMs = (System.Diagnostics.Stopwatch.GetTimestamp() - renderStartedAt)
+				* 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 			_renderedMini.View = view;
 			_renderedMini.At = now;
 			_renderedMini.Valid = true;
-			_nextMiniRenderAt = now + (toolBusy ? MiniMinRenderInterval * 3f : MiniMinRenderInterval);
+			_nextMiniRenderAt = now + (toolActive && renderMs <= ToolRenderBudgetMs
+				? ToolRenderInterval
+				: MiniMinRenderInterval);
 		}
 		ShiftMiniUv(mapView);
 	}
