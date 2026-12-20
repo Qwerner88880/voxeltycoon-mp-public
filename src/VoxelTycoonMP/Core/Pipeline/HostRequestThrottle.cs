@@ -75,4 +75,8 @@ internal static class HostRequestThrottle
 	public const int LogShare = 13;
 
 	public const int CameraPosition = 14;
+
+	public const int RemovalAnalysis = 15;
+
+	public const int RemovalConfirm = 16;
 }

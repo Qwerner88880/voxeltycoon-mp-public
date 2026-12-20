@@ -119,7 +119,8 @@ internal static class ProtocolTests
         "city_not_found", "city_demand_not_found", "city_funding_not_available", "storage_node_not_found",
         "terrain_coord_out_of_range",
         "invalid_electrification_mode",
-        "region_locked"
+        "region_locked",
+        "removal_rate_limited"
     };
 
     // Эталон сверяется через публичный кодек (IdOf/CodeOf), а не чтением исходника: застолблено
