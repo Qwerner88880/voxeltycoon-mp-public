@@ -87,7 +87,7 @@
 | Правила партии: права по умолчанию, автосейв, `AcceptSaveRequests`, режим; whitelist, авторство, привязки SteamId→GUID, хвост хроники, политики замены | sidecar-файл `<сейв>.mpmeta.json` рядом с сейвом | только хост (через UI/хуки сохранения) | не является сетевым снимком целиком: часть уходит игрокам отдельными сообщениями (`Rules`, `PermissionSync`, авторство/хроника), whitelist и identities намеренно не рассылаются. `src/VoxelTycoonMP.Net/Session/MpMeta.cs:98-122,153` |
 | Права гостей и режим владения (`Permissions.*`) | статические поля копии мира + `MpMeta.Rules` | хост меняет и рассылает `PermissionSync`; гость применяет | это **один набор на сессию**, не матрица прав на игрока. Действует в обработчиках хоста; у гостя — локальный кэш для UI. `src/VoxelTycoonMP/Ownership/Permissions.cs:11-48,52-120` |
 | Текущая операция хоста: `MpOpContext`, `MutationJournal`, `ObjectVersions`, `OperationStreams`, `MpTaint` | статические поля копии мира, в основном без внутренних блокировок | только главный поток при `Handle`/`CompleteHostOperation` | живёт в памяти; очищается `ResetStaticSessionState`/`OnWorldStarted`; см. D-4, D-15 |
-| Применённые операции для восстановления после краха | `<слот>.opsjournal`, пишет поток `VTMP-OpJournal` | `OpJournal.Append` после применённой операции | читается при старте мира до хостинга; журнал не имеет MAC/подписи. См. §6 и THREAT_MODEL |
+| Применённые операции для восстановления после краха | `<слот>.opsjournal`, пишет поток `VTMP-OpJournal` | `OpJournal.Append` после применённой операции | читается при старте мира до хостинга; журнал не имеет MAC/подписи. См. §5.5, §8.2 (D-7, D-14) и THREAT_MODEL |
 
 Состояние мира «как объекта» не передаётся между процессами целиком на каждом
 шаге: по сети идут JSON-команды, подтверждения, снимки и бинарные потоки
@@ -133,8 +133,8 @@
 | Пиры, их SteamId, отправляющие колбэки, outbox-ящики, счётчики outbox | `PeerObjects`, `PeerSenders`, `PeerSteamIds`, `PeerOutboxes`, `OutboxRunning/Epoch` в AppDomain-слотах | один outbox-воркер на процесс; бокс пира — массив `object[]`, потому что это BCL-тип (`NetSession.Outbox.cs:30-58,594-636`) |
 | Порядок/граница мира | `WLSeq`, `WorldSeq`, `SkipWorldSeqUpTo`, `ParkedHead` | часть полей (`_orderGapCount`, `_lastWorldSeqSeen`) — обычные статики конкретной копии, поэтому метрики порядка локальны; граница сейва и парковка — в слотах (`NetSession.cs:39-122`) |
 | `MultiplayerState` | статические свойства/поля, часть — AppDomain-слоты | session id, client world seq, reconnect, cached save metadata (`src/VoxelTycoonMP.Net/Session/MultiplayerState.cs`) |
-| SaveSync-передача | смесь AppDomain-слотов, полей экземпляра и файлов в `SavesDirectory` | pump-воркер, очереди чанков, офферы, временные `_nettxN.sav`; часть per-copy. См. §5 |
-| `PendingCommands`, `DeferredCommands/Confirmations`, join-gate buffer, `MpTaint`, `Resync` | статические поля/списки копии мира | должны переживать сообщения и ограниченный таймаут, но не сессию; сброс — ручной, см. §7 |
+| SaveSync-передача | смесь AppDomain-слотов, полей экземпляра и файлов в `SavesDirectory` | pump-воркер, очереди чанков, офферы, временные `_nettxN.sav`; часть per-copy. См. §4 (старт/вход и сохранение) и §6 (pump-поток) |
+| `PendingCommands`, `DeferredCommands/Confirmations`, join-gate buffer, `MpTaint`, `Resync` | статические поля/списки копии мира | должны переживать сообщения и ограниченный таймаут, но не сессию; сброс — ручной, см. §8.1 |
 | `MpSettings`, локальные настройки UI, лог, карта | локальные файлы/память | не источник истины о мире; настройка `ShareLogs` по умолчанию включена (`MpSettings.cs:66-67`) |
 
 ### 3.4. UI и производные представления
