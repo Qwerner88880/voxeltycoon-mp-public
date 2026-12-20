@@ -48,6 +48,11 @@ public partial class ModEntry
 
 	private static bool EnqueueDeferredCommand(string json, NetMessage msg, int peerKey)
 	{
+		return EnqueueDeferredCommand(json, msg, peerKey, Time.unscaledTime);
+	}
+
+	internal static bool EnqueueDeferredCommand(string json, NetMessage msg, int peerKey, float queuedAt)
+	{
 		if (_deferredCommands.Count >= DeferredCap)
 		{
 			MpLog.Info($"DEFERRED-CMD queue full ({DeferredCap}) — final reject");
@@ -58,14 +63,23 @@ public partial class ModEntry
 		long bytes = NetSession.RetainedJsonCost(json) * 2L;
 		long totalBytes = 0;
 		long peerBytes = 0;
+		int peerCount = 0;
 		for (int i = 0; i < _deferredCommands.Count; i++)
 		{
 			DeferredCommand queued = _deferredCommands[i];
 			totalBytes += queued.Bytes;
 			if (queued.PeerKey == peerKey)
 			{
+				peerCount++;
 				peerBytes += queued.Bytes;
 			}
+		}
+		if (peerCount >= DeferredCommandPeerCap)
+		{
+			// false возвращает управление в CompleteHostOperation: он закроет
+			// операцию как Rejected и отправит терминальный ack.
+			MpLog.Info($"DEFERRED-CMD peer quota full ({peerCount}/{DeferredCommandPeerCap}) — final reject");
+			return false;
 		}
 		if (totalBytes + bytes > DeferredCommandByteLimit || peerBytes + bytes > DeferredCommandPeerByteLimit)
 		{
@@ -78,7 +92,7 @@ public partial class ModEntry
 			Msg = msg,
 			PeerKey = peerKey,
 			Hash = OperationStreams.HashOf(json),
-			QueuedAt = Time.unscaledTime,
+			QueuedAt = queuedAt,
 			Bytes = bytes
 		});
 		MpLog.Info($"DEFERRED-CMD queued: {msg.Type} seq={msg.OpSeq} (queue={_deferredCommands.Count})");

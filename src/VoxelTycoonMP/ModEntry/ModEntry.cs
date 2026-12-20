@@ -106,6 +106,10 @@ public partial class ModEntry : Mod
 
 	private const int DeferredCap = 64;
 
+	// Один гость не должен занимать всю общую очередь: при 16 на пира
+	// четыре пира всё ещё могут заполнить глобальный cap, но не один.
+	internal const int DeferredCommandPeerCap = 16;
+
 	private const long DeferredCommandByteLimit = 8L * 1024 * 1024;
 
 	private const long DeferredCommandPeerByteLimit = 4L * 1024 * 1024;
