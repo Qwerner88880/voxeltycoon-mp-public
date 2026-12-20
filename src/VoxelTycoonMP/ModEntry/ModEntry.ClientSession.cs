@@ -179,82 +179,93 @@ public partial class ModEntry
 		HostPeerRegistry.Clear();
 	}
 
+	internal static void RunResetStep(string name, Action reset)
+	{
+		try
+		{
+			reset();
+		}
+		catch (Exception resetError)
+		{
+			MpLog.Dbg($"ResetStaticSessionState: {name} не сброшен: {resetError.Message}");
+		}
+	}
+
 	private static void ResetStaticSessionState()
 	{
 		// карта номеров городов принадлежит миру конкретного хоста: при заходе к другому хосту без перезапуска
 		// игры старые привязки уводили города нового мира в чужие локальные
-		CityIdMap.Reset();
-		ResearchManagerExtensions.InvalidateCache();
-		BuildingExtraSync.ResetMissingCities();
+		ResetOne("CityIdMap", CityIdMap.Reset);
+		ResetOne("ResearchManagerExtensions", ResearchManagerExtensions.InvalidateCache);
+		ResetOne("BuildingExtraSync", BuildingExtraSync.ResetMissingCities);
 		// живые куски чужих превью путей взяты из пула игры и стоят в мире: после конца сессии их больше
 		// некому вернуть
-		_instance?._buildPreview?.Dispose();
-		_instance?._citySync?.Reset();
-		TrackFloodGuard.Reset();
-		HostRequestThrottle.Reset();
-		ModStateSync.Reset();
-		ModFieldSync.Reset();
-		_resyncPendingRefs = null;
-		_unrestorableAssets.Clear();
-		_lostResyncObjects.Clear();
-		_joinGateBuffer.Clear();
-		_deferredCommands.Clear();
-		_deferredConfirmations.Clear();
-		_deferredConfirmWorldIds.Clear();
-		_deferredConfirmRefs.Clear();
-		_deferredConfirmDepKinds.Clear();
-		_deferredConfirmDepConnections.Clear();
-		_deferredConfirmFirstAt.Clear();
-		_deferredRecovery.Clear();
-		_buildingRemovalAttempts.Clear();
-		_saveRequestAt.Clear();
-		_saveDialogOpenFor.Clear();
-		_instance?._saveRequestQueue.Clear();
-		_instance?._saveDialogFreshCopy.Clear();
+		ResetOne("BuildPreview", () => _instance?._buildPreview?.Dispose());
+		ResetOne("CitySync", () => _instance?._citySync?.Reset());
+		ResetOne("TrackFloodGuard", TrackFloodGuard.Reset);
+		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
+		ResetOne("ModStateSync", ModStateSync.Reset);
+		ResetOne("ModFieldSync", ModFieldSync.Reset);
+		ResetOne("ResyncPendingRefs", () => _resyncPendingRefs = null);
+		ResetOne("UnrestorableAssets", _unrestorableAssets.Clear);
+		ResetOne("LostResyncObjects", _lostResyncObjects.Clear);
+		ResetOne("JoinGateBuffer", _joinGateBuffer.Clear);
+		ResetOne("DeferredCommands", _deferredCommands.Clear);
+		ResetOne("DeferredConfirmations", _deferredConfirmations.Clear);
+		ResetOne("DeferredConfirmWorldIds", _deferredConfirmWorldIds.Clear);
+		ResetOne("DeferredConfirmRefs", _deferredConfirmRefs.Clear);
+		ResetOne("DeferredConfirmDepKinds", _deferredConfirmDepKinds.Clear);
+		ResetOne("DeferredConfirmDepConnections", _deferredConfirmDepConnections.Clear);
+		ResetOne("DeferredConfirmFirstAt", _deferredConfirmFirstAt.Clear);
+		ResetOne("DeferredRecovery", _deferredRecovery.Clear);
+		ResetOne("BuildingRemovalAttempts", _buildingRemovalAttempts.Clear);
+		ResetOne("SaveRequestAt", _saveRequestAt.Clear);
+		ResetOne("SaveDialogOpenFor", _saveDialogOpenFor.Clear);
+		ResetOne("SaveRequestQueue", () => _instance?._saveRequestQueue.Clear());
+		ResetOne("SaveDialogFreshCopy", () => _instance?._saveDialogFreshCopy.Clear());
 		// метки троттля join-запросов не переживают смену сессии: первая попытка того же
 		// игрока в новой партии — не «повтор в пределах 60 с» (и словарь не копится весь процесс)
-		_joinRequestShownAt.Clear();
+		ResetOne("JoinRequestShownAt", _joinRequestShownAt.Clear);
 		// хвосты прошлой партии — relay-призраки стройки, хеш флота
 		// (ложный мисматч с новым хостом), журнал сноса зависимостей
 		// (BindWorld перевязывает его по WorldId, но объект жил зря)
-		lock (_ghostRelayLock)
+		ResetOne("GhostRelay", () =>
 		{
-			_ghostRelayLatest.Clear();
-		}
-		_lastGhostRelayFlush = 0f;
-		ResetFleetResyncState();
-		_removalJournal = null;
-		TimeSyncState.Reset();
-		MpOpContext.EndOp();
+			lock (_ghostRelayLock)
+			{
+				_ghostRelayLatest.Clear();
+			}
+		});
+		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
+		ResetOne("FleetResyncState", ResetFleetResyncState);
+		ResetOne("RemovalJournal", () => _removalJournal = null);
+		ResetOne("TimeSyncState", TimeSyncState.Reset);
+		ResetOne("MpOpContext", MpOpContext.EndOp);
 		// порядок/граница/парковка не переживают смену сессии; метки касания по
 		// worldSeq — тоже: путь входа к новому хосту (сетевой сейв грузится мимо
 		// StartNewGame, гард LoadingNetSave глушит world-switch-ветку патча) не
 		// звал этот сброс, старые метки переживали мир и навсегда запрещали
 		// ReconcileZones сносить «лишние» здания — WORLD-SYNC STUCK
-		LastTouchedByWorldSeq.Clear();
-		NetSession.ResetOrderState();
-		while (NetSession.TryDequeueParkedHead(out _))
+		ResetOne("LastTouchedByWorldSeq", LastTouchedByWorldSeq.Clear);
+		ResetOne("NetOrderState", NetSession.ResetOrderState);
+		ResetOne("ParkedHead", () =>
 		{
-		}
-		NetSession.ResetInboundBudgets();
+			while (NetSession.TryDequeueParkedHead(out _))
+			{
+			}
+		});
+		ResetOne("InboundBudgets", NetSession.ResetInboundBudgets);
 		// дедуп-наборы и подсистемные реестры переживали Leave/EndHosting
 		// (сброс был только в HandleHostDisconnected): следующий хост с OperationId 1..N
 		// прошлого сеанса получал «duplicate, skipping» — его стройки/сносы молча терялись
-		MultiplayerState.ResetIdentity();
-		PendingCommands.Reset();
+		ResetOne("MultiplayerState", MultiplayerState.ResetIdentity);
+		ResetOne("PendingCommands", PendingCommands.Reset);
 		// каждый сброс — в своём try: раньше цепочка в одном catch молча пропускала
 		// девять остальных после первого же исключения — состояние прошлой сессии
 		// протекало в следующую (тот самый класс бага, против которого блок стоит)
 		void ResetOne(string name, Action reset)
 		{
-			try
-			{
-				reset();
-			}
-			catch (Exception resetError)
-			{
-				MpLog.Dbg($"ResetStaticSessionState: {name} не сброшен: {resetError.Message}");
-			}
+			RunResetStep(name, reset);
 		}
 		ResetOne("MutationJournal", MutationJournal.Reset);
 		// кольцо летописи принадлежит партии: между партиями дизайном выживает только
@@ -264,6 +275,8 @@ public partial class ModEntry
 		// MyCompanyGuid/Snapshot/_pending компании не должны переживать смену сессии (M-76):
 		// раньше CompanyClient.Reset звался только в полном teardown
 		ResetOne("CompanyClient", CompanyClient.Reset);
+		ResetOne("TrackBuildSync", TrackBuildSync.Reset);
+		ResetOne("Permissions", Permissions.Reset);
 		ResetOne("TrackSync", TrackSync.ResetSessionState);
 		ResetOne("DemolitionSync", DemolitionSync.ResetSessionState);
 		ResetOne("SignalSync", SignalSync.Reset);

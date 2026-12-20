@@ -88,6 +88,7 @@ internal static class TrackBuildSync
 		BuildingTracks = false;
 		TrackCapture.Current = null;
 		DiscardDeferredRebuildJournals();
+		FlattenUndoStore.Reset();
 	}
 
 	internal static Snapshot Begin(TrackKind kind, object tool, PropertyInfo toBuildProp, PropertyInfo toRemoveProp)
@@ -314,7 +315,7 @@ internal static class TrackBuildSync
 		// либо при заморозке уйдёт в локальный откат ветки ниже — высоты нужны обоим
 		if (!net.IsHost && snapshot.FlattenUndo is { Count: >= 3 })
 		{
-			FlattenUndoStore.Shared.Add(message.OperationId, snapshot.FlattenUndo.ToArray());
+						FlattenUndoStore.Add(message.OperationId, snapshot.FlattenUndo.ToArray());
 		}
 		MpLog.Info(
 			$"Track build: {snapshot.Kind} built={built?.Count ?? 0} removed={removed?.Count ?? 0} bridges={snapshot.Bridges?.Count ?? 0} "
@@ -687,36 +688,43 @@ internal static class TrackBuildSync
 	/// x/высота/z. Лежит в слоте AppDomain (SharedState): это состояние сессии, а static
 	/// у каждой загруженной копии сборки свой (инвариант README_DEV). Пишет и читает
 	/// только клиент мировой копии; ёмкость ограничена, отказы приходят за секунды RTT.</summary>
-	internal sealed class FlattenUndoStore
+	internal static class FlattenUndoStore
 	{
 		// OperationId = player<<40|монотонный счётчик копии: младший ключ = старейшая запись
 		private const int Capacity = 16;
 
-		private readonly Dictionary<long, int[]> _byOp = new();
+		private const string StoreKey = "VTMP.TrackFlattenUndo";
 
-		public static FlattenUndoStore Shared =>
-			SharedState.GetOrCreate<FlattenUndoStore>("VTMP.TrackFlattenUndo", () => new FlattenUndoStore());
+		private const string GateKey = "VTMP.TrackFlattenUndo.Gate";
 
-		public void Add(long operationId, int[] undo)
+		// В AppDomain-слоте лежит только BCL-словарь: обе копии сборки видят один
+		// и тот же объект. Замок тоже AppDomain, иначе у копий были бы разные мониторы.
+		private static Dictionary<long, int[]> Store =>
+			SharedState.GetOrCreate<Dictionary<long, int[]>>(StoreKey, () => new Dictionary<long, int[]>());
+
+		private static object Gate => SharedState.Gate(GateKey);
+
+		public static void Add(long operationId, int[] undo)
 		{
 			if (operationId == 0 || undo == null || undo.Length < 3)
 			{
 				return;
 			}
-			lock (this)
+			lock (Gate)
 			{
-				_byOp[operationId] = undo;
-				while (_byOp.Count > Capacity)
+				Dictionary<long, int[]> store = Store;
+				store[operationId] = undo;
+				while (store.Count > Capacity)
 				{
 					long oldest = long.MaxValue;
-					foreach (long key in _byOp.Keys)
+					foreach (long key in store.Keys)
 					{
 						if (key < oldest)
 						{
 							oldest = key;
 						}
 					}
-					if (oldest == long.MaxValue || !_byOp.Remove(oldest))
+					if (oldest == long.MaxValue || !store.Remove(oldest))
 					{
 						break;
 					}
@@ -724,15 +732,29 @@ internal static class TrackBuildSync
 			}
 		}
 
-		public int[] Take(long operationId)
+		public static int[] Take(long operationId)
 		{
 			if (operationId == 0)
 			{
 				return null;
 			}
-			lock (this)
+			lock (Gate)
 			{
-				return _byOp.TryGetValue(operationId, out var undo) ? (_byOp.Remove(operationId) ? undo : null) : null;
+				Dictionary<long, int[]> store = Store;
+				if (!store.TryGetValue(operationId, out int[] undo))
+				{
+					return null;
+				}
+				store.Remove(operationId);
+				return undo;
+			}
+		}
+
+		internal static void Reset()
+		{
+			lock (Gate)
+			{
+				Store.Clear();
 			}
 		}
 	}
@@ -746,7 +768,7 @@ internal static class TrackBuildSync
 	{
 		try
 		{
-			var undo = FlattenUndoStore.Shared.Take(operationId);
+			var undo = FlattenUndoStore.Take(operationId);
 			if (undo == null)
 			{
 				return;
