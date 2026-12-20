@@ -16,6 +16,7 @@ internal static class InboundBudgetTests
 {
     private const int Peer = 70101;
     private const int Peer2 = 70102;
+    private const int Peer3 = 70103;
 
     private static int _failed;
 
@@ -46,6 +47,8 @@ internal static class InboundBudgetTests
             CheckDeliverFramePath();
             CheckTcpGuestFrameCap();
             CheckJoinGateByteBudget();
+            CheckStableInboundIdentity();
+            CheckPendingTcpLimit();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -282,6 +285,128 @@ internal static class InboundBudgetTests
         finally
         {
             buffers.Clear();
+        }
+    }
+
+    private static void ExhaustInboundMessages(int peerKey)
+    {
+        int burst = (int)NetSession.InboundBurstMessages;
+        for (int i = 0; i < burst; i++)
+        {
+            NetSession.TryConsumeInboundFrame(peerKey, 1);
+        }
+    }
+
+    private static void CheckStableInboundIdentity()
+    {
+        Cleanup();
+        var savedDescs = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, string>>(NetSession.PeerDescs);
+        var savedSteam = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, ulong>>(NetSession.PeerSteamIds);
+        try
+        {
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerSteamIds.Clear();
+            NetSession.PeerDescs[Peer] = "tcp-peer:198.51.100.7:40000";
+            ExhaustInboundMessages(Peer);
+            Check("BUCKET: exhausted peer rejected", !NetSession.TryConsumeInboundFrame(Peer, 1));
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerDescs[Peer2] = "tcp-peer:198.51.100.7:40001";
+            Check("BUCKET: reconnect from same IP reuses exhausted bucket",
+                !NetSession.TryConsumeInboundFrame(Peer2, 1));
+
+            Cleanup();
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerDescs[Peer] = "tcp-peer:[::ffff:198.51.100.8]:40000";
+            ExhaustInboundMessages(Peer);
+            NetSession.PeerDescs.Clear();
+            NetSession.PeerDescs[Peer2] = "tcp-peer:198.51.100.8:40001";
+            Check("BUCKET: IPv4-mapped and IPv4 addresses share identity",
+                !NetSession.TryConsumeInboundFrame(Peer2, 1));
+
+            Cleanup();
+            NetSession.PeerDescs.Clear();
+            const ulong steamId = 76561198000000001UL;
+            NetSession.PeerSteamIds[Peer] = steamId;
+            ExhaustInboundMessages(Peer);
+            NetSession.PeerSteamIds.Clear();
+            NetSession.PeerSteamIds[Peer2] = steamId;
+            Check("BUCKET: reconnect with same SteamId reuses exhausted bucket",
+                !NetSession.TryConsumeInboundFrame(Peer2, 1));
+
+            Cleanup();
+            NetSession.PeerSteamIds.Clear();
+            NetSession.PeerSteamIds[Peer3] = 76561198000000002UL;
+            ExhaustInboundMessages(Peer3);
+            Check("BUCKET: exhausted before idle TTL", !NetSession.TryConsumeInboundFrame(Peer3, 1));
+            NetSession.SweepInboundBucketsAt(1.0e12);
+            Check("BUCKET: idle TTL sweep removes old bucket",
+                NetSession.TryConsumeInboundFrame(Peer3, 1));
+        }
+        finally
+        {
+            Cleanup();
+            NetSession.PeerDescs.Clear();
+            foreach (var pair in savedDescs)
+            {
+                NetSession.PeerDescs[pair.Key] = pair.Value;
+            }
+            NetSession.PeerSteamIds.Clear();
+            foreach (var pair in savedSteam)
+            {
+                NetSession.PeerSteamIds[pair.Key] = pair.Value;
+            }
+        }
+    }
+
+    private static void CheckPendingTcpLimit()
+    {
+        MethodInfo canAccept = typeof(NetSession).GetMethod("CanAcceptPendingTcpConnection",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Check("TCP-LIMIT: pending-connection check found", canAccept != null);
+        if (canAccept == null)
+        {
+            return;
+        }
+        var saved = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, string>>(NetSession.PeerDescs);
+        NetSession.PeerDescs.Clear();
+        try
+        {
+            const string ip1 = "203.0.113.10";
+            int sameIp = 0;
+            for (int i = 0; i < 6; i++)
+            {
+                if (!(bool)canAccept.Invoke(null, new object[] { ip1 }))
+                {
+                    break;
+                }
+                NetSession.PeerDescs[900000 + i] = $"tcp-peer:{ip1}:{40000 + i}";
+                sameIp++;
+            }
+            Check("TCP-LIMIT: one IP cannot hold more than four pending sockets", sameIp == 4);
+            int total = sameIp;
+            for (int ip = 0; ip < 3; ip++)
+            {
+                string other = $"203.0.113.{20 + ip}";
+                for (int i = 0; i < 4; i++)
+                {
+                    if ((bool)canAccept.Invoke(null, new object[] { other }))
+                    {
+                        NetSession.PeerDescs[910000 + ip * 10 + i] = $"tcp-peer:{other}:{40000 + i}";
+                        total++;
+                    }
+                }
+            }
+            Check("TCP-LIMIT: global pending cap reached at sixteen", total == 16);
+            Check("TCP-LIMIT: new IP rejected after global cap",
+                !(bool)canAccept.Invoke(null, new object[] { "203.0.113.99" }));
+        }
+        finally
+        {
+            NetSession.PeerDescs.Clear();
+            foreach (var pair in saved)
+            {
+                NetSession.PeerDescs[pair.Key] = pair.Value;
+            }
         }
     }
 }
