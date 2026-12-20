@@ -108,9 +108,26 @@ public partial class ModEntry
 		return now - lastRetryAt >= DeferredRetrySeconds;
 	}
 
+	internal static bool ShouldRetryDeferredInContext(bool canSubmitCommands, HostPeerPhase? phase)
+	{
+		return canSubmitCommands && phase == HostPeerPhase.Ready;
+	}
+
+	private static void RejectDeferredAtGate(DeferredCommand cmd, string reason)
+	{
+		_deferredCommands.Remove(cmd);
+		OperationStreams.Complete(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq, false, out long worldSeq, 0);
+		CommandPipeline.SendAck(Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.Rejected, worldSeq);
+		MpLog.Info($"DEFERRED-GATE: {cmd.Msg.Type} seq={cmd.Msg.OpSeq} rejected ({reason}) — terminal ack sent");
+	}
+
 	private void RetryDeferredCommands()
 	{
-		float now = Time.unscaledTime;
+		RetryDeferredCommands(Time.unscaledTime, ExecuteGatedRetryCore);
+	}
+
+	internal void RetryDeferredCommands(float now, Action<DeferredCommand> retryCore)
+	{
 		if (!ShouldRunDeferredRetry(MpTaint.CommandsBlocked, _deferredCommands.Count, now, _lastDeferredCommandRetry))
 		{
 			return;
@@ -129,6 +146,11 @@ public partial class ModEntry
 					MpLog.Info($"DEFERRED-CMD expired: {deferred.Msg.Type} seq={deferred.Msg.OpSeq} — final ack sent");
 				}
 			}
+			else if (!ShouldRetryDeferredInContext(SessionController.CanSubmitCommands,
+				HostPeerRegistry.Find(deferred.PeerKey)?.Phase))
+			{
+				RejectDeferredAtGate(deferred, "session or peer not ready");
+			}
 			else if (!OperationStreams.RetryDeferred(deferred.PeerKey,
 				deferred.Msg.JoinNonce, deferred.Msg.OpSeq, deferred.Hash))
 			{
@@ -136,18 +158,24 @@ public partial class ModEntry
 			}
 			else
 			{
-				ExecuteGatedRetry(deferred);
+				ExecuteGatedRetry(deferred, retryCore);
 			}
 		}
 	}
 
-	private void ExecuteGatedRetry(DeferredCommand cmd)
+	private static void ExecuteGatedRetry(DeferredCommand cmd, Action<DeferredCommand> retryCore)
 	{
+		HostCommandGateVerdict gate = CheckHostCommandGate(cmd.Msg);
+		if (gate != HostCommandGateVerdict.Allowed)
+		{
+			RejectDeferredAtGate(cmd, gate == HostCommandGateVerdict.PayloadOverCap ? "payload over cap" : "foreign world");
+			return;
+		}
 		long assignedWorldSeq = 0;
 		MpOpContext.BeginOp(cmd.Msg.OpSeq, cmd.PeerKey, OperationStreams.PlayerIdOf(cmd.PeerKey), cmd.Msg.JoinNonce, assignedWorldSeq);
 		try
 		{
-			ExecuteGatedRetryCore(cmd);
+			retryCore(cmd);
 		}
 		finally
 		{
