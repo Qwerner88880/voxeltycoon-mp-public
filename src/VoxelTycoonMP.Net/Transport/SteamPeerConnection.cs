@@ -142,12 +142,17 @@ public sealed class SteamPeerConnection : IPeerConnection
 			MpLog.Dbg($"SNS poll peer {_peerKey} failed: {ex.Message}");
 			return;
 		}
+		bool guestFrameLimitExceeded = false;
 		for (int i = 0; i < received; i++)
 		{
 			var message = SteamNetworkingMessage_t.FromIntPtr(_pollBuffer[i]);
 			try
 			{
-				if (message.m_pData != IntPtr.Zero
+				if (_peerKey != 0 && message.m_cbSize > 1L + NetSession.InboundGuestFrameMaxBytes)
+				{
+					guestFrameLimitExceeded = true;
+				}
+				else if (message.m_pData != IntPtr.Zero
 					&& message.m_cbSize >= 1) /* >=1: кадр только с kind, пустой payload — TCP его доставляет, SNS ронял */
 				{
 					byte arg = *(byte*)(void*)message.m_pData;
@@ -167,6 +172,11 @@ public sealed class SteamPeerConnection : IPeerConnection
 			{
 				SteamNetworkingMessage_t.Release(_pollBuffer[i]);
 			}
+		}
+		if (guestFrameLimitExceeded)
+		{
+			MpLog.Info($"SNS poll peer {_peerKey}: guest frame above {NetSession.InboundGuestFrameMaxBytes}B — closing");
+			NotifyClosed();
 		}
 	}
 }

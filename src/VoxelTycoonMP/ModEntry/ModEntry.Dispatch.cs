@@ -204,6 +204,16 @@ public partial class ModEntry
 			{
 				return false;
 			}
+			long bytes = 0;
+			for (int i = 0; i < buffered.Count; i++)
+			{
+				bytes += NetSession.RetainedJsonCost(buffered[i]);
+			}
+			if (bytes + NetSession.RetainedJsonCost(json) > JoinGateBufferByteLimit)
+			{
+				MpLog.Info($"JOIN-GATE: byte budget exceeded for peer {peerKey} — command not buffered");
+				return false;
+			}
 			buffered.Add(json);
 			return true;
 		}

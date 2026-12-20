@@ -124,7 +124,7 @@ internal static class Program
                     return stashed;
                 }
             }
-            while (session.Inbox.TryDequeue(out string json))
+            while (NetSession.TryDequeueInbox(out string json))
             {
                 // Inbox несёт префикс "generation|peerKey|" — срезаем до десериализации.
                 NetSession.ParseGenerationAndPeerTag(ref json, out _);
@@ -160,7 +160,7 @@ internal static class Program
         DateTime deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (received < expectedCount && DateTime.UtcNow < deadline)
         {
-            while (session.Inbox.TryDequeue(out string json))
+            while (NetSession.TryDequeueInbox(out string json))
             {
                 NetSession.ParseGenerationAndPeerTag(ref json, out _);
                 NetMessage msg = JsonConvert.DeserializeObject<NetMessage>(json);

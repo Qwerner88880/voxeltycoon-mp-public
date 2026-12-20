@@ -12,6 +12,10 @@ public partial class NetSession
 {
 	internal const int InboundJsonMaxBytes = 8 * 1024 * 1024;
 
+	// Транспорт режет кадр гостя ДО выделения payload: ошибка цены кадра не должна
+	// обходиться бесплатно. Хост→клиент сохраняет старый лимит 32 МиБ (сейв-чанки).
+	internal const int InboundGuestFrameMaxBytes = InboundJsonMaxBytes;
+
 	internal const int InboundJsonMaxDepth = 64;
 
 	// Сжатый JSON не может разворачиваться бесконечно: верхняя оценка нужна, чтобы
@@ -63,6 +67,11 @@ public partial class NetSession
 	{
 		// Строка в .NET занимает UTF-16; плюс небольшой заголовок объекта.
 		return (long)raw.Length * 2L + 24L;
+	}
+
+	internal static long RetainedJsonCost(string json)
+	{
+		return json == null ? 0L : (long)json.Length * 2L + 24L;
 	}
 
 	private static int InboxPeerKeyOf(string raw)
@@ -187,6 +196,18 @@ public partial class NetSession
 	// чтобы не ломать легитимные снимки и синхронизацию.
 	internal static bool TryConsumeInboundFrame(int peerKey, long bytes)
 	{
+		return TryConsumeInboundTokens(peerKey, bytes, consumeMessage: true);
+	}
+
+	// Доплата байт после развёртки сжатого кадра: сообщение уже проведено через bucket,
+	// поэтому второй раз списывать message-token нельзя.
+	internal static bool TryConsumeInboundFrameBytes(int peerKey, long bytes)
+	{
+		return TryConsumeInboundTokens(peerKey, bytes, consumeMessage: false);
+	}
+
+	private static bool TryConsumeInboundTokens(int peerKey, long bytes, bool consumeMessage)
+	{
 		if (peerKey == 0)
 		{
 			return true;
@@ -203,33 +224,20 @@ public partial class NetSession
 				bucket[1] = Math.Min(InboundBurstBytes, bucket[1] + elapsed * InboundBytesPerSecond);
 				bucket[2] = now;
 			}
-			if (bucket[0] < 1.0 || bucket[1] < bytes)
+			bool allowed = bucket[1] >= bytes && (!consumeMessage || bucket[0] >= 1.0);
+			// Нарушение лимита тоже стоит токенов: иначе кадры больше burst можно слать
+			// вечно, каждый раз не списывая ни байта. Долг восстанавливается refill-ом.
+			if (consumeMessage)
 			{
-				if (now - bucket[3] >= InboundDropLogSeconds)
-				{
-					bucket[3] = now;
-					MpLog.Info($"INBOUND-DROP peer={peerKey} bytes={bytes} msgTokens={bucket[0]:0} byteTokens={bucket[1]:0}");
-				}
-				return false;
+				bucket[0] -= 1.0;
 			}
-			bucket[0] -= 1.0;
 			bucket[1] -= bytes;
-			return true;
-		}
-	}
-
-	internal static void RefundInboundFrameBytes(int peerKey, long bytes)
-	{
-		if (peerKey == 0 || bytes <= 0)
-		{
-			return;
-		}
-		lock (InboundBudgetGate)
-		{
-			if (InboundRateBuckets.TryGetValue(peerKey, out double[] bucket))
+			if (!allowed && now - bucket[3] >= InboundDropLogSeconds)
 			{
-				bucket[1] = Math.Min(InboundBurstBytes, bucket[1] + bytes);
+				bucket[3] = now;
+				MpLog.Info($"INBOUND-DROP peer={peerKey} bytes={bytes} msgTokens={bucket[0]:0} byteTokens={bucket[1]:0}");
 			}
+			return allowed;
 		}
 	}
 

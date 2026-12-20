@@ -74,41 +74,57 @@ public partial class NetSession
 			MpLog.Swallowed("NetSession.OnFrameReceived: Liveness.NoteReceived", swallowed);
 		}
 		bool jsonFrame = kind == FrameKindJson || kind == FrameKindJsonDeflate;
-		long inboundReservation = payload?.Length ?? 0;
 		if (jsonFrame && payload == null)
 		{
 			return;
 		}
-		if (kind == FrameKindJsonDeflate)
+		long inboundGuestBytes = payload?.Length ?? 0;
+		if (IsHost && peerKey != 0)
 		{
-			inboundReservation = Math.Min(InboundJsonMaxBytes,
-				inboundReservation * InboundJsonCompressionRatioCap + InboundJsonCompressionSlack);
+			if (!TryConsumeInboundFrame(peerKey, inboundGuestBytes))
+			{
+				DisconnectPeer(peerKey, "inbound budget exceeded");
+				return;
+			}
 		}
-		else if (jsonFrame && inboundReservation > InboundJsonMaxBytes)
+		else if (jsonFrame && inboundGuestBytes > InboundJsonMaxBytes)
 		{
 			return;
 		}
-		if (IsHost && peerKey != 0 && !TryConsumeInboundFrame(peerKey, inboundReservation))
-		{
-			return;
-		}
 		if (kind == FrameKindJsonDeflate)
 		{
-			if (!FrameCompression.TryDecompress(payload, (int)inboundReservation, out var inflated))
+			long decompressCap = inboundGuestBytes * InboundJsonCompressionRatioCap + InboundJsonCompressionSlack;
+			if (decompressCap > InboundJsonMaxBytes)
+			{
+				decompressCap = InboundJsonMaxBytes;
+			}
+			if (!FrameCompression.TryDecompress(payload, (int)decompressCap, out var inflated))
 			{
 				MpLog.Info($"RX: не удалось развернуть сжатый кадр от пира {peerKey} ({payload?.Length ?? 0}B)");
+				if (IsHost && peerKey != 0)
+				{
+					DisconnectPeer(peerKey, "inbound compressed frame rejected");
+				}
 				return;
 			}
 			if (IsHost && peerKey != 0)
 			{
-				// Резервировали худший допустимый размер; реально потратили меньше — вернуть остаток.
-				RefundInboundFrameBytes(peerKey, inboundReservation - inflated.Length);
+				long extraBytes = (long)inflated.Length - inboundGuestBytes;
+				if (extraBytes > 0 && !TryConsumeInboundFrameBytes(peerKey, extraBytes))
+				{
+					DisconnectPeer(peerKey, "inbound decompressed budget exceeded");
+					return;
+				}
 			}
 			kind = FrameKindJson;
 			payload = inflated;
 		}
 		if (jsonFrame && payload.Length > InboundJsonMaxBytes)
 		{
+			if (IsHost && peerKey != 0)
+			{
+				DisconnectPeer(peerKey, "inbound json limit exceeded");
+			}
 			return;
 		}
 		switch (kind)

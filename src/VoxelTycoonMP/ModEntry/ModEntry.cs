@@ -26,6 +26,8 @@ public partial class ModEntry : Mod
 		public string Hash;
 
 		public float QueuedAt;
+
+		public long Bytes;
 	}
 
 	public enum ClientIntentDecision
@@ -104,6 +106,10 @@ public partial class ModEntry : Mod
 
 	private const int DeferredCap = 64;
 
+	private const long DeferredCommandByteLimit = 8L * 1024 * 1024;
+
+	private const long DeferredCommandPeerByteLimit = 4L * 1024 * 1024;
+
 	private static readonly List<string> _deferredConfirmations = new();
 
 	private static readonly Dictionary<string, string> _deferredConfirmWorldIds = new();
@@ -157,6 +163,8 @@ public partial class ModEntry : Mod
 	private static readonly Dictionary<int, List<string>> _joinGateBuffer = new();
 
 	private const int JoinGateBufferLimit = 32;
+
+	private const long JoinGateBufferByteLimit = 8L * 1024 * 1024;
 
 	public static readonly List<Type> AppliedPatches = new();
 
