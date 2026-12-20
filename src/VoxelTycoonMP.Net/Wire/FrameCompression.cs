@@ -84,14 +84,20 @@ internal static class FrameCompression
 
 	public static bool TryDecompress(byte[] packed, out byte[] json)
 	{
+		return TryDecompress(packed, MaxInflated, out json);
+	}
+
+	public static bool TryDecompress(byte[] packed, int maxInflated, out byte[] json)
+	{
 		json = null;
 		try
 		{
+			int limit = Math.Max(1, Math.Min(maxInflated, MaxInflated));
 			using var input = new MemoryStream(packed);
 			using var deflate = new DeflateStream(input, CompressionMode.Decompress);
 			// оценка ×6 — для типовых кадров, но не выше MaxInflated: длину кадра выбирает
 			// отправитель, и без клампа кадр на лимите транспорта аллоцировал бы 192МБ до первого байта
-			int capacity = Math.Min(packed.Length * 6, MaxInflated);
+			int capacity = Math.Min(packed.Length * 6, limit);
 			// накопитель и скретч — переиспользуемые буферы потока чтения; наружу уходит
 			// только точная копия, сами буферы метод не покидают
 			byte[] acc = _decompressBuffer;
@@ -104,15 +110,15 @@ internal static class FrameCompression
 			int read;
 			while ((read = deflate.Read(buffer, 0, buffer.Length)) > 0)
 			{
-				if (length + read > MaxInflated)
+				if (length + read > limit)
 				{
-					MpLog.Error("FrameCompression: развёрнутый кадр больше лимита — отброшен");
+					MpLog.Info($"FrameCompression: развёрнутый кадр больше лимита {limit} — отброшен");
 					return false;
 				}
 				if (length + read > acc.Length)
 				{
 					// рост с запасом (×2), но не выше предохранителя
-					var bigger = new byte[Math.Min(MaxInflated, Math.Max(length + read, acc.Length * 2))];
+					var bigger = new byte[Math.Min(limit, Math.Max(length + read, acc.Length * 2))];
 					Buffer.BlockCopy(acc, 0, bigger, 0, length);
 					_decompressBuffer = acc = bigger;
 				}

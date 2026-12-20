@@ -53,13 +53,33 @@ public partial class ModEntry
 			MpLog.Info($"DEFERRED-CMD queue full ({DeferredCap}) — final reject");
 			return false;
 		}
+		// Json и распарсенный Msg живут до TTL/повтора: одного count-cap мало.
+		// Двойная цена строки — грубая оценка обеих копий; без повторной сериализации.
+		long bytes = NetSession.RetainedJsonCost(json) * 2L;
+		long totalBytes = 0;
+		long peerBytes = 0;
+		for (int i = 0; i < _deferredCommands.Count; i++)
+		{
+			DeferredCommand queued = _deferredCommands[i];
+			totalBytes += queued.Bytes;
+			if (queued.PeerKey == peerKey)
+			{
+				peerBytes += queued.Bytes;
+			}
+		}
+		if (totalBytes + bytes > DeferredCommandByteLimit || peerBytes + bytes > DeferredCommandPeerByteLimit)
+		{
+			MpLog.Info($"DEFERRED-CMD byte budget exceeded (total={totalBytes + bytes}, peer={peerBytes + bytes}) — final reject");
+			return false;
+		}
 		_deferredCommands.Add(new DeferredCommand
 		{
 			Json = json,
 			Msg = msg,
 			PeerKey = peerKey,
 			Hash = OperationStreams.HashOf(json),
-			QueuedAt = Time.unscaledTime
+			QueuedAt = Time.unscaledTime,
+			Bytes = bytes
 		});
 		MpLog.Info($"DEFERRED-CMD queued: {msg.Type} seq={msg.OpSeq} (queue={_deferredCommands.Count})");
 		return true;

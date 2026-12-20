@@ -248,6 +248,14 @@ public sealed class TcpPeerConnection : IPeerConnection
 					MpLog.Error($"ReadLoop (peer {_peerKey}): invalid frame length {frameLength}, closing.");
 					return;
 				}
+				if (_peerKey != 0 && frameLength - 1 > NetSession.InboundGuestFrameMaxBytes)
+				{
+					// Размер уже известен, payload ещё не выделен. Раньше кадр 9-32 МиБ
+					// выделялся и только потом отбрасывался в DeliverFrame (и не тратил токены).
+					MpLog.Info($"ReadLoop (peer {_peerKey}): guest payload {frameLength - 1}B > "
+						+ $"{NetSession.InboundGuestFrameMaxBytes}B — closing before allocation");
+					return;
+				}
 				// вид кадра читаем отдельно (header уже разобран, его первый байт свободен),
 				// а payload — сразу в итоговый буфер: одна аллокация на кадр вместо двух
 				// и без полноразмерного BlockCopy (для чанка сейва в MaxFrameSize это
@@ -257,7 +265,8 @@ public sealed class TcpPeerConnection : IPeerConnection
 					break;
 				}
 				byte kind = header[0];
-				byte[] payload = new byte[frameLength - 1];
+				int payloadLength = frameLength - 1;
+				byte[] payload = new byte[payloadLength];
 				if (!TryReadExact(payload, payload.Length))
 				{
 					break;

@@ -24,7 +24,7 @@ public partial class SaveSync
 		{
 			for (int i = 0; i < _parked.Count; i++)
 			{
-				_net.Inbox.Enqueue(_parked[i]);
+				NetSession.EnqueueInboxAccounted(_parked[i]);
 			}
 			if (_parked.Count > 0)
 			{
@@ -67,7 +67,7 @@ public partial class SaveSync
 				continue;
 			}
 			_pumpOwnsInbox = true;
-			if (_net.Inbox.TryDequeue(out var raw))
+			if (NetSession.TryDequeueInbox(out var raw))
 			{
 				if (!PumpMessage(raw))
 				{
@@ -91,7 +91,7 @@ public partial class SaveSync
 		// в Inbox, пока pump был занят FinishIncoming (декомпрессия занимает
 		// секунды — fresh-сообщения стояли в очереди СТАРШЕ паркованных),
 		// и только потом отдать парковку головой
-		while (_net.Inbox.TryDequeue(out var stale))
+		while (NetSession.TryDequeueInboxKeepBudget(out var stale))
 		{
 			_parked.Add(stale);
 			if (_parked.Count >= 10000)
@@ -184,6 +184,15 @@ public partial class SaveSync
 			if (_parked.Count < 10000)
 			{
 				_parked.Add(original);
+				if (!NetSession.TryChargeInboxAccounted(original))
+				{
+					_parked.RemoveAt(_parked.Count - 1);
+					if (!_loggedParkOverflow)
+					{
+						_loggedParkOverflow = true;
+						MpLog.Info($"PARK-BUDGET: peer {peerKey} message {message.Type} dropped — inbound inbox budget full");
+					}
+				}
 			}
 			else if (!_loggedParkOverflow)
 			{

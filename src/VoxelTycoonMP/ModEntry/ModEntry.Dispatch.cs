@@ -204,6 +204,16 @@ public partial class ModEntry
 			{
 				return false;
 			}
+			long bytes = 0;
+			for (int i = 0; i < buffered.Count; i++)
+			{
+				bytes += NetSession.RetainedJsonCost(buffered[i]);
+			}
+			if (bytes + NetSession.RetainedJsonCost(json) > JoinGateBufferByteLimit)
+			{
+				MpLog.Info($"JOIN-GATE: byte budget exceeded for peer {peerKey} — command not buffered");
+				return false;
+			}
 			buffered.Add(json);
 			return true;
 		}
@@ -233,16 +243,24 @@ public partial class ModEntry
 				MpLog.Info($"JOIN-GATE: сессия закрыта — буфер пира {peerKey} отброшен");
 				return;
 			}
+			int droppedByBudget = 0;
 			foreach (string json in buffered)
 			{
 				try
 				{
-					Net.Inbox.Enqueue($"{NetSession.CurrentGeneration}|{peerKey}|{json}");
+					if (!NetSession.TryEnqueueInbox(NetSession.CurrentGeneration, peerKey, json))
+					{
+						droppedByBudget++;
+					}
 				}
 				catch (Exception ex)
 				{
 					MpLog.Error($"JOIN-GATE flush: {ex.Message}");
 				}
+			}
+			if (droppedByBudget > 0)
+			{
+				MpLog.Info($"JOIN-GATE: {droppedByBudget} buffered command(s) of peer {peerKey} dropped by inbound budget");
 			}
 		}
 		catch (Exception ex)
@@ -251,4 +269,3 @@ public partial class ModEntry
 		}
 	}
 }
-

@@ -73,15 +73,59 @@ public partial class NetSession
 		{
 			MpLog.Swallowed("NetSession.OnFrameReceived: Liveness.NoteReceived", swallowed);
 		}
+		bool jsonFrame = kind == FrameKindJson || kind == FrameKindJsonDeflate;
+		if (jsonFrame && payload == null)
+		{
+			return;
+		}
+		long inboundGuestBytes = payload?.Length ?? 0;
+		if (IsHost && peerKey != 0)
+		{
+			if (!TryConsumeInboundFrame(peerKey, inboundGuestBytes))
+			{
+				DisconnectPeer(peerKey, "inbound budget exceeded");
+				return;
+			}
+		}
+		else if (jsonFrame && inboundGuestBytes > InboundJsonMaxBytes)
+		{
+			return;
+		}
 		if (kind == FrameKindJsonDeflate)
 		{
-			if (!FrameCompression.TryDecompress(payload, out var inflated))
+			long decompressCap = inboundGuestBytes * InboundJsonCompressionRatioCap + InboundJsonCompressionSlack;
+			if (decompressCap > InboundJsonMaxBytes)
 			{
-				MpLog.Error($"RX: не удалось развернуть сжатый кадр от пира {peerKey} ({payload?.Length ?? 0}B)");
+				decompressCap = InboundJsonMaxBytes;
+			}
+			if (!FrameCompression.TryDecompress(payload, (int)decompressCap, out var inflated))
+			{
+				MpLog.Info($"RX: не удалось развернуть сжатый кадр от пира {peerKey} ({payload?.Length ?? 0}B)");
+				if (IsHost && peerKey != 0)
+				{
+					DisconnectPeer(peerKey, "inbound compressed frame rejected");
+				}
 				return;
+			}
+			if (IsHost && peerKey != 0)
+			{
+				long extraBytes = (long)inflated.Length - inboundGuestBytes;
+				if (extraBytes > 0 && !TryConsumeInboundFrameBytes(peerKey, extraBytes))
+				{
+					DisconnectPeer(peerKey, "inbound decompressed budget exceeded");
+					return;
+				}
 			}
 			kind = FrameKindJson;
 			payload = inflated;
+		}
+		if (jsonFrame && payload.Length > InboundJsonMaxBytes)
+		{
+			if (IsHost && peerKey != 0)
+			{
+				DisconnectPeer(peerKey, "inbound json limit exceeded");
+			}
+			return;
 		}
 		switch (kind)
 		{
@@ -90,7 +134,10 @@ public partial class NetSession
 					// строка-префикс нужна только JSON-каналу: позиции/cargo (10Гц)
 					// больше не аллоцируют её на каждый кадр
 					string json = Encoding.UTF8.GetString(payload);
-					Inbox.Enqueue($"{generation}|{peerKey}|{json}");
+					if (!TryEnqueueInbox(generation, peerKey, json))
+					{
+						return;
+					}
 					break;
 				}
 			case 3:
