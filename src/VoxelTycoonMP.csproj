@@ -62,7 +62,7 @@
        известных ключей, регенерация пак-файлов в Content. Любое нарушение
        роняет сборку — «забыл перегенерить» или «id без перевода» невозможно. -->
   <Target Name="MpLocaleFiles" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(MpSkipDeploy)' != 'true'">
-    <Exec Command="python &quot;$(MSBuildThisFileDirectory)..\tools\gen_locales.py&quot;" />
+  <Exec Command="python &quot;$(MSBuildThisFileDirectory)..\tools\gen_locales.py&quot; --game-dir &quot;$(GameDir)&quot;" />
   </Target>
 
   <!-- Деплой локального тест-стенда и сборки Мастерской: Release-сборка сразу кладёт DLL и манифест

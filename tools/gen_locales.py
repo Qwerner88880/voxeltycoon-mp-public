@@ -12,6 +12,9 @@
 #    c) любой литерал "mp_…" вне MpStrings.cs — существующий ключ словаря;
 #    d) обратное направление (a–c): ключ словаря, не используемый нигде в src/,
 #       — мёртвый (раздувает генерируемые файлы всех локалей игры).
+#    --check проверяет только эти инварианты по репозиторию: не ищет игру,
+#    не читает Content/base/localization и ничего не пишет. Для обычной
+#    генерации игра задаётся --game-dir (csproj передаёт $(GameDir)).
 # Подключён в VoxelTycoonMP.csproj (AfterBuild, Release): забыть перегенерить
 # или добавить непереведённый ключ невозможно — сборка падает.
 import json
@@ -20,18 +23,45 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Корень игры выводим из расположения скрипта (tools/ → mp_poc_work/ → корень):
-# проект переезжал между дисками, жёсткий путь ломал сборку на новой машине.
-ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "mp_poc_work" / "src"
-OUT_DIR = ROOT / "Content" / "multiplayer_poc" / "localization"
-GAME_LOCALES = ROOT / "Content" / "base" / "localization"
+# Репозиторий локализация лежит в tools/ → корень репозитория. Для обычной
+# генерации Content игры берём из --game-dir; без него — рядом с репозиторием
+# (layout из README, когда репозиторий лежит внутри папки игры).
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SRC = REPO_ROOT / "src"
 PREFIX = "multiplayer_poc/"
 
 errors = []
 
+args = sys.argv[1:]
+CHECK = False
+game_dir = None
+i = 0
+while i < len(args):
+    arg = args[i]
+    if arg == "--check":
+        CHECK = True
+    elif arg == "--game-dir" or arg.startswith("--game-dir="):
+        if arg == "--game-dir":
+            i += 1
+            if i >= len(args):
+                print("usage: gen_locales.py [--check] [--game-dir PATH]", file=sys.stderr)
+                sys.exit(2)
+            game_dir = Path(args[i])
+        else:
+            game_dir = Path(arg.split("=", 1)[1])
+    else:
+        print("usage: gen_locales.py [--check] [--game-dir PATH]", file=sys.stderr)
+        sys.exit(2)
+    i += 1
+if not CHECK and game_dir is None:
+    game_dir = REPO_ROOT.parent
+GAME_ROOT = game_dir.resolve() if game_dir is not None else REPO_ROOT.parent
+OUT_DIR = GAME_ROOT / "Content" / "multiplayer_poc" / "localization"
+GAME_LOCALES = GAME_ROOT / "Content" / "base" / "localization"
+
 # Каталог вывода может отсутствовать после переезда проекта — создаём.
-OUT_DIR.mkdir(parents=True, exist_ok=True)
+if not CHECK:
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 def fail(msg):
     errors.append(msg)
@@ -114,7 +144,7 @@ for prefixed in sorted(set(en) | set(ru)):
     fail(f"dictionary key '{key}' is not used anywhere in src/ (dead key)")
 
 # ── 2. Запись файлов ───────────────────────────────────────────────────────
-if not errors:
+if not errors and not CHECK:
     for lang, data in (("en", en), ("ru", ru)):
         out = OUT_DIR / f"mp-{lang}.strings.json"
         out.write_text(json.dumps(dict(sorted(data.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -156,4 +186,7 @@ if errors:
     for e in errors:
         print("ERROR:", e)
     sys.exit(1)
-print("all invariants OK")
+if CHECK:
+    print(f"locales check OK: mp-en {len(en)} keys; mp-ru {len(ru)} keys; files not written")
+else:
+    print("all invariants OK")
