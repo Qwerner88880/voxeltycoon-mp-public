@@ -13,7 +13,8 @@
 #    d) обратное направление (a–c): ключ словаря, не используемый нигде в src/,
 #       — мёртвый (раздувает генерируемые файлы всех локалей игры).
 #    --check проверяет только эти инварианты по репозиторию: не ищет игру,
-#    не читает Content/base/localization и ничего не пишет.
+#    не читает Content/base/localization и ничего не пишет. Для обычной
+#    генерации игра задаётся --game-dir (csproj передаёт $(GameDir)).
 # Подключён в VoxelTycoonMP.csproj (AfterBuild, Release): забыть перегенерить
 # или добавить непереведённый ключ невозможно — сборка падает.
 import json
@@ -22,22 +23,41 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Репозиторий локализация лежит в tools/ → корень репозитория; для обычной
-# генерации (не --check) Content игры берём рядом с репозиторием, как README.
+# Репозиторий локализация лежит в tools/ → корень репозитория. Для обычной
+# генерации Content игры берём из --game-dir; без него — рядом с репозиторием
+# (layout из README, когда репозиторий лежит внутри папки игры).
 REPO_ROOT = Path(__file__).resolve().parents[1]
-GAME_ROOT = REPO_ROOT.parent
 SRC = REPO_ROOT / "src"
-OUT_DIR = GAME_ROOT / "Content" / "multiplayer_poc" / "localization"
-GAME_LOCALES = GAME_ROOT / "Content" / "base" / "localization"
 PREFIX = "multiplayer_poc/"
 
 errors = []
 
 args = sys.argv[1:]
-if any(arg != "--check" for arg in args):
-    print("usage: gen_locales.py [--check]", file=sys.stderr)
-    sys.exit(2)
-CHECK = "--check" in args
+CHECK = False
+game_dir = None
+i = 0
+while i < len(args):
+    arg = args[i]
+    if arg == "--check":
+        CHECK = True
+    elif arg == "--game-dir" or arg.startswith("--game-dir="):
+        if arg == "--game-dir":
+            i += 1
+            if i >= len(args):
+                print("usage: gen_locales.py [--check] [--game-dir PATH]", file=sys.stderr)
+                sys.exit(2)
+            game_dir = Path(args[i])
+        else:
+            game_dir = Path(arg.split("=", 1)[1])
+    else:
+        print("usage: gen_locales.py [--check] [--game-dir PATH]", file=sys.stderr)
+        sys.exit(2)
+    i += 1
+if not CHECK and game_dir is None:
+    game_dir = REPO_ROOT.parent
+GAME_ROOT = game_dir.resolve() if game_dir is not None else REPO_ROOT.parent
+OUT_DIR = GAME_ROOT / "Content" / "multiplayer_poc" / "localization"
+GAME_LOCALES = GAME_ROOT / "Content" / "base" / "localization"
 
 # Каталог вывода может отсутствовать после переезда проекта — создаём.
 if not CHECK:

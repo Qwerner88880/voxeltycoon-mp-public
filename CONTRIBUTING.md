@@ -22,6 +22,7 @@ tools\verify_all.cmd
 На каждом PR также запускается лёгкий hosted workflow `.github/workflows/hosted-static.yml`:
 Ubuntu + .NET 9, сборка `tools/local_names`, `tools/modernize`, `tools/wrap_lines`,
 `git diff --check`, `py_compile` Python-скриптов и `tools/gen_locales.py --check` без игры.
+Проверка `static` включена обязательной в ruleset ветки `main`.
 Он не заменяет полный `verify_all`: `protocoltest`, `patchtest` и аудит по-прежнему
 требуют игровые DLL и запускаются локально/self-hosted.
 
