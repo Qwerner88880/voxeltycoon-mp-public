@@ -89,10 +89,13 @@ Electrification 2, Research 1, Terrain 1.
 - Владение и баланс для большинства строк — только чтение кода; отдельных
   негативных интеграционных тестов на каждую команду ещё нет.
 - `T-16`: per-peer квота deferred (16 на `PeerKey`) и тест A/B/освобождения
-  слота добавлены (`--deferred-quota`); остаются проверка прав обработчиком
-  во время повторного `Handle`, перенос общих payload-проверок и нагрузочный
-  тест 64 deferred; вызов `ShouldRunDeferredRetry` из `RetryDeferredCommands`
-  и ветка `CompleteHostOperation` для отказа квоты — код-прочитаны.
+  слота добавлены (`--deferred-quota`); общие payload/world-ворота и
+  контекстная политика (`CanSubmitCommands` + фаза пира) работают до `Handle`
+  на повторе и покрыты `--deferred-gate` (без вызова Handle, один Rejected
+  ack). Остаются проверка прав обработчиком во время повторного `Handle` и
+  нагрузочный тест 64 deferred; вызов `ShouldRunDeferredRetry` из
+  `RetryDeferredCommands` и ветка `CompleteHostOperation` для отказа квоты —
+  код-прочитаны.
 - Для `T-2`/`D-9` доказаны соответствие permission → reason-id и наличие
   вызова в `Handle` (source-level assert), но не runtime-диспетчер и не
   полнота каждого handler-side ownership/balance check. Отдельно:

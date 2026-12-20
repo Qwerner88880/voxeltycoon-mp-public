@@ -8,6 +8,13 @@ using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
+internal enum HostCommandGateVerdict
+{
+	Allowed,
+	PayloadOverCap,
+	ForeignWorld
+}
+
 // Кадровый насос: OnUpdate (drain inbox'ов), health-логи, побочные тики (UI/автосейв/хоткеи), бинарный груз.
 public partial class ModEntry
 {
@@ -843,6 +850,24 @@ public partial class ModEntry
 		return true;
 	}
 
+	// Общие ворота входящей команды и deferred-повтора: payload-капы
+	// BuildIntent/ReferencePayloadOverCap и чужой WorldInstanceId. Ни один из
+	// этих случаев не должен доходить до Handle.
+	internal static HostCommandGateVerdict CheckHostCommandGate(NetMessage netMessage)
+	{
+		if (BuildIntentPayloadOverCap(netMessage) || ReferencePayloadOverCap(netMessage))
+		{
+			return HostCommandGateVerdict.PayloadOverCap;
+		}
+		if (!string.IsNullOrEmpty(netMessage.WorldInstanceId)
+			&& Net != null && Net.IsHost
+			&& netMessage.WorldInstanceId != MultiplayerState.WorldInstanceId)
+		{
+			return HostCommandGateVerdict.ForeignWorld;
+		}
+		return HostCommandGateVerdict.Allowed;
+	}
+
 	// Хост: можно ли сейчас вообще принимать команду. false = команда отклонена
 	// (идёт восстановление мира / вход не завершён) либо придержана до готовности пира.
 	private static bool HostCommandAdmitted(NetMessage netMessage, int peerKey, string json)
@@ -868,10 +893,17 @@ public partial class ModEntry
 		// линейным проходом по всем зданиям). Клиент откатывает свой оптимизм по ack.
 		// BuildIntent — препятствия, рельеф и рельсы; разворот конвейеров и провода —
 		// ссылки, по каждой из которых команда ходила по всем зданиям мира
-		if (BuildIntentPayloadOverCap(netMessage) || ReferencePayloadOverCap(netMessage))
+		HostCommandGateVerdict gate = CheckHostCommandGate(netMessage);
+		if (gate == HostCommandGateVerdict.PayloadOverCap)
 		{
 			MpLog.Info(
 				$"PAYLOAD-DENIED: {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} — client arrays over cap, rejecting");
+			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
+			return false;
+		}
+		if (gate == HostCommandGateVerdict.ForeignWorld)
+		{
+			MpLog.Error($"OPSTREAM: command from foreign world {netMessage.WorldInstanceId}, rejecting");
 			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
 			return false;
 		}
@@ -904,19 +936,11 @@ public partial class ModEntry
 		return false;
 	}
 
-	// Хост: открыть операцию для команды — чужой мир, дубликаты (OperationStreams),
+	// Хост: открыть операцию для команды — дубликаты (OperationStreams),
 	// сверка версий объектов, затем контекст операции + буфер исходящих + журнал мутаций.
 	// false = команда не исполняется (ack уже отправлен, где он нужен).
 	private static bool BeginHostOperation(NetMessage netMessage, int peerKey, string json)
 	{
-		if (!string.IsNullOrEmpty(netMessage.WorldInstanceId)
-			&& Net.IsHost
-			&& netMessage.WorldInstanceId != MultiplayerState.WorldInstanceId)
-		{
-			MpLog.Error($"OPSTREAM: command from foreign world {netMessage.WorldInstanceId}, rejecting");
-			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
-			return false;
-		}
 		// Номер операции обязан помещаться в младшие 40 бит: идентификатор денежной записи
 		// собирается как «игрок << 40 | номер», и номер со старшими битами накладывался на
 		// уже проведённую запись — платёж считался сделанным, а покупка уходила бесплатно
