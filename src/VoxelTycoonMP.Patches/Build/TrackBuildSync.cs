@@ -88,6 +88,14 @@ internal static class TrackBuildSync
 		BuildingTracks = false;
 		TrackCapture.Current = null;
 		DiscardDeferredRebuildJournals();
+	}
+
+	// Только на границе сессии: окончательный Reset выше зовут Harmony-финализаторы
+	// BuildGhosts при любом исключении инструмента, а FlattenUndoStore ещё ждут
+	// ответа хоста для отката рельефа других операций (RTT-секунды).
+	internal static void ResetSessionState()
+	{
+		Reset();
 		FlattenUndoStore.Reset();
 	}
 

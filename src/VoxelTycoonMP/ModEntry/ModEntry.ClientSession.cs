@@ -275,8 +275,9 @@ public partial class ModEntry
 		// MyCompanyGuid/Snapshot/_pending компании не должны переживать смену сессии (M-76):
 		// раньше CompanyClient.Reset звался только в полном teardown
 		ResetOne("CompanyClient", CompanyClient.Reset);
-		ResetOne("TrackBuildSync", TrackBuildSync.Reset);
+		ResetOne("TrackBuildSync", TrackBuildSync.ResetSessionState);
 		ResetOne("Permissions", Permissions.Reset);
+		ResetOne("RemovalConfirmDialog", RemovalConfirmDialog.Reset);
 		ResetOne("TrackSync", TrackSync.ResetSessionState);
 		ResetOne("DemolitionSync", DemolitionSync.ResetSessionState);
 		ResetOne("SignalSync", SignalSync.Reset);

@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Patches;
@@ -28,6 +30,7 @@ internal static class SessionResetTests
         try
         {
             CheckFlattenUndoStoreIsBcl();
+            CheckSharedStateTypePolicy();
             CheckResetStepIsolation();
             CheckActualResetClearsRepresentativeState();
             return _failed == 0 ? 0 : 1;
@@ -41,7 +44,7 @@ internal static class SessionResetTests
 
     private static void CheckFlattenUndoStoreIsBcl()
     {
-        TrackBuildSync.Reset();
+        TrackBuildSync.ResetSessionState();
         try
         {
             TrackBuildSync.FlattenUndoStore.Add(101, new[] { 1, 2, 3 });
@@ -64,13 +67,115 @@ internal static class SessionResetTests
                 && TrackBuildSync.FlattenUndoStore.Take(217) != null);
             TrackBuildSync.FlattenUndoStore.Add(301, new[] { 1, 2, 3 });
             TrackBuildSync.Reset();
-            Check("RESET: TrackBuildSync.Reset clears flatten undo store",
-                TrackBuildSync.FlattenUndoStore.Take(301) == null);
+            Check("RESET: TrackBuildSync.Reset preserves pending flatten undo",
+                TrackBuildSync.FlattenUndoStore.Take(301) != null);
+            TrackBuildSync.FlattenUndoStore.Add(302, new[] { 1, 2, 3 });
+            TrackBuildSync.ResetSessionState();
+            Check("RESET: TrackBuildSync.ResetSessionState clears flatten undo store",
+                TrackBuildSync.FlattenUndoStore.Take(302) == null);
         }
         finally
         {
-            TrackBuildSync.Reset();
+            TrackBuildSync.ResetSessionState();
         }
+    }
+
+    private static void CheckSharedStateTypePolicy()
+    {
+        string root = FindRoot();
+        var allowedGets = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Action", "Action<byte[], int>", "Dictionary<long, int[]>", "Transform",
+            "bool", "double", "float", "int", "long", "string"
+        };
+        var allowedNewRoots = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Action", "Func", "ValueTuple"
+        };
+        var unknownGets = new List<string>();
+        var unknownNews = new List<string>();
+        int files = 0;
+        foreach (string file in Directory.GetFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            files++;
+            string source = File.ReadAllText(file);
+            foreach (Match match in Regex.Matches(source, @"SharedState\.(?:Get|GetOrCreate)<"))
+            {
+                int i = match.Index + match.Length;
+                int depth = 1;
+                int j = i;
+                while (j < source.Length && depth > 0)
+                {
+                    if (source[j] == '<') depth++;
+                    else if (source[j] == '>') depth--;
+                    j++;
+                }
+                string type = Regex.Replace(source.Substring(i, Math.Max(0, j - i - 1)), @"\s+", " ").Trim();
+                if (!allowedGets.Contains(type))
+                {
+                    unknownGets.Add(file.Substring(root.Length).TrimStart('\\', '/') + ": " + type);
+                }
+            }
+            foreach (Match match in Regex.Matches(source, @"SharedState\.Set\("))
+            {
+                int i = match.Index + match.Length;
+                int depth = 1;
+                int j = i;
+                bool inString = false;
+                bool escaped = false;
+                while (j < source.Length && depth > 0)
+                {
+                    char c = source[j];
+                    if (inString)
+                    {
+                        if (escaped) escaped = false;
+                        else if (c == '\\') escaped = true;
+                        else if (c == '"') inString = false;
+                    }
+                    else if (c == '"') inString = true;
+                    else if (c == '(') depth++;
+                    else if (c == ')') depth--;
+                    j++;
+                }
+                string args = source.Substring(i, Math.Max(0, j - i - 1));
+                foreach (Match made in Regex.Matches(args, @"\bnew\s+([A-Za-z_][\w\.]*)"))
+                {
+                    string type = made.Groups[1].Value;
+                    int dot = type.LastIndexOf('.');
+                    string simple = dot >= 0 ? type.Substring(dot + 1) : type;
+                    if (!allowedNewRoots.Contains(simple))
+                    {
+                        unknownNews.Add(file.Substring(root.Length).TrimStart('\\', '/') + ": " + type);
+                    }
+                }
+            }
+        }
+        Check("SHARED: source files scanned", files > 0);
+        Check("SHARED: all Get/GetOrCreate types are BCL or shared engine handles",
+            unknownGets.Count == 0);
+        foreach (string unknown in unknownGets)
+        {
+            Console.WriteLine("    unexpected SharedState type: " + unknown);
+        }
+        Check("SHARED: inline Set(new ...) types are BCL", unknownNews.Count == 0);
+        foreach (string unknown in unknownNews)
+        {
+            Console.WriteLine("    unexpected SharedState.Set type: " + unknown);
+        }
+    }
+
+    private static string FindRoot()
+    {
+        string folder = AppContext.BaseDirectory;
+        while (folder != null)
+        {
+            if (File.Exists(Path.Combine(folder, "tools", "verify_all.cmd")))
+            {
+                return folder;
+            }
+            folder = Directory.GetParent(folder)?.FullName;
+        }
+        throw new InvalidOperationException("repo root not found");
     }
 
     private static void CheckResetStepIsolation()
