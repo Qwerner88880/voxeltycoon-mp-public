@@ -60,6 +60,7 @@ public partial class NetSession
 		PeerDescs.TryRemove(peerKey, out var _);
 		PeerPollers.TryRemove(peerKey, out removed);
 		PeerSteamIds.TryRemove(peerKey, out var _);
+		ForgetInboundPeer(peerKey);
 		try
 		{
 			CloseBulk(peerKey);
@@ -884,6 +885,12 @@ public partial class NetSession
 			}
 			client.NoDelay = true;
 			MpLog.Info($"Accepted incoming connection from {client.Client.RemoteEndPoint}");
+			if (!TryAcceptPendingTcpConnection(client, out string remoteIp))
+			{
+				MpLog.Info($"AcceptLoop: too many pending TCP connections from {remoteIp ?? "?"} — closing");
+				client.Close();
+				continue;
+			}
 			int peerKey = MultiplayerState.AllocPeerKey();
 			int acceptGeneration = SessionGeneration;
 			var connection = new TcpPeerConnection(client, peerKey, (kind, payload) =>
@@ -925,6 +932,50 @@ public partial class NetSession
 			// _onClosed не может обогнать публикацию пира в сессии
 			connection.Start();
 		}
+	}
+
+	private const int MaxPendingTcpConnections = 16;
+
+	private const int MaxPendingTcpConnectionsPerIp = 4;
+
+	private static bool TryAcceptPendingTcpConnection(TcpClient client, out string remoteIp)
+	{
+		remoteIp = null;
+		if (client.Client.RemoteEndPoint is IPEndPoint remote)
+		{
+			IPAddress address = remote.Address;
+			if (address.IsIPv4MappedToIPv6)
+			{
+				address = address.MapToIPv4();
+			}
+			remoteIp = address.ToString();
+		}
+		return CanAcceptPendingTcpConnection(remoteIp);
+	}
+
+	// «Непринятое» TCP-соединение — ещё без записи HostPeerRegistry (Hello не начал вход).
+	// Слот освобождается, когда пир становится известен, и закрывается при обрыве вместе с
+	// PeerDescs; иначе один IP мог занять все дескрипторы/буферы до Hello.
+	private static bool CanAcceptPendingTcpConnection(string remoteIp)
+	{
+		int total = 0;
+		int sameIp = 0;
+		foreach (var pair in PeerDescs)
+		{
+			string description = pair.Value;
+			if (description == null || !description.StartsWith("tcp-peer:", StringComparison.Ordinal)
+				|| HostPeerRegistry.Find(pair.Key) != null)
+			{
+				continue;
+			}
+			total++;
+			string peerIp = TcpHostPart(description.Substring("tcp-peer:".Length));
+			if (remoteIp != null && string.Equals(peerIp, remoteIp, StringComparison.OrdinalIgnoreCase))
+			{
+				sameIp++;
+			}
+		}
+		return total < MaxPendingTcpConnections && sameIp < MaxPendingTcpConnectionsPerIp;
 	}
 
 	internal void OnPeerReadClosed(int peerKey, int generation)

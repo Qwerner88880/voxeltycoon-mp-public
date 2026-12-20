@@ -16,6 +16,7 @@ internal static class InboundBudgetTests
 {
     private const int Peer = 70101;
     private const int Peer2 = 70102;
+    private const int Peer3 = 70103;
 
     private static int _failed;
 
@@ -46,6 +47,8 @@ internal static class InboundBudgetTests
             CheckDeliverFramePath();
             CheckTcpGuestFrameCap();
             CheckJoinGateByteBudget();
+            CheckForgottenInboundBudget();
+            CheckPendingTcpLimit();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -282,6 +285,79 @@ internal static class InboundBudgetTests
         finally
         {
             buffers.Clear();
+        }
+    }
+
+    private static void CheckForgottenInboundBudget()
+    {
+        Cleanup();
+        int burst = (int)NetSession.InboundBurstMessages;
+        for (int i = 0; i < burst; i++)
+        {
+            NetSession.TryConsumeInboundFrame(Peer3, 1);
+        }
+        Check("BUCKET: exhausted peer rejected before disconnect",
+            !NetSession.TryConsumeInboundFrame(Peer3, 1));
+        MethodInfo unregister = typeof(NetSession).GetMethod("UnregisterPeerDelegates",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Check("BUCKET: unregister hook found", unregister != null);
+        if (unregister != null)
+        {
+            unregister.Invoke(null, new object[] { Peer3 });
+        }
+        Check("BUCKET: disconnect removes old rate bucket", NetSession.TryConsumeInboundFrame(Peer3, 1));
+        Cleanup();
+    }
+
+    private static void CheckPendingTcpLimit()
+    {
+        MethodInfo canAccept = typeof(NetSession).GetMethod("CanAcceptPendingTcpConnection",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Check("TCP-LIMIT: pending-connection check found", canAccept != null);
+        if (canAccept == null)
+        {
+            return;
+        }
+        var saved = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, string>>(NetSession.PeerDescs);
+        NetSession.PeerDescs.Clear();
+        try
+        {
+            const string ip1 = "203.0.113.10";
+            int sameIp = 0;
+            for (int i = 0; i < 6; i++)
+            {
+                if (!(bool)canAccept.Invoke(null, new object[] { ip1 }))
+                {
+                    break;
+                }
+                NetSession.PeerDescs[900000 + i] = $"tcp-peer:{ip1}:{40000 + i}";
+                sameIp++;
+            }
+            Check("TCP-LIMIT: one IP cannot hold more than four pending sockets", sameIp == 4);
+            int total = sameIp;
+            for (int ip = 0; ip < 3; ip++)
+            {
+                string other = $"203.0.113.{20 + ip}";
+                for (int i = 0; i < 4; i++)
+                {
+                    if ((bool)canAccept.Invoke(null, new object[] { other }))
+                    {
+                        NetSession.PeerDescs[910000 + ip * 10 + i] = $"tcp-peer:{other}:{40000 + i}";
+                        total++;
+                    }
+                }
+            }
+            Check("TCP-LIMIT: global pending cap reached at sixteen", total == 16);
+            Check("TCP-LIMIT: new IP rejected after global cap",
+                !(bool)canAccept.Invoke(null, new object[] { "203.0.113.99" }));
+        }
+        finally
+        {
+            NetSession.PeerDescs.Clear();
+            foreach (var pair in saved)
+            {
+                NetSession.PeerDescs[pair.Key] = pair.Value;
+            }
         }
     }
 }

@@ -241,6 +241,18 @@ public partial class NetSession
 		}
 	}
 
+	internal static void ForgetInboundPeer(int peerKey)
+	{
+		if (peerKey == 0)
+		{
+			return;
+		}
+		lock (InboundBudgetGate)
+		{
+			InboundRateBuckets.TryRemove(peerKey, out _);
+		}
+	}
+
 	// Вызывается после очистки очередей в Stop/Reset; сами очереди не дренирует.
 	public static void ResetInboundBudgets()
 	{

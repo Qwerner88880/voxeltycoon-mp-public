@@ -1,0 +1,29 @@
+# Нагрузочный сценарий для двух гостей и большого мира.
+# Обычные действия всех трёх сторон и общие чаты; UI-проверка списка игроков
+# из trio1 намеренно исключена, чтобы не смешивать сетевой лимит с отдельным UI-судом.
+t=60 kind=build_factory role=host
+t=80 kind=build_depot role=host
+t=95 kind=buy_train role=host
+t=110 kind=assign_route role=host
+t=125 kind=buy_train role=host
+t=140 kind=build_road role=host
+t=150 kind=build_rail role=host
+t=162 kind=add_train_stops role=host
+t=100 kind=sell_vehicle role=guest from=buy_train
+t=185 kind=sell_vehicle role=host from=buy_train
+t=170 kind=chat role=host name=hello_from_host
+t=135 kind=read_chat role=guest from=chat
+t=150 kind=chat role=guest name=hello_from_guest
+t=225 kind=read_chat role=host from=chat
+t=190 kind=open_window role=host from=build_depot
+t=192 kind=open_window role=host from=build_factory
+t=165 kind=open_window role=guest from=build_depot
+t=167 kind=open_window role=guest from=build_factory
+t=110 kind=rename role=guest2 name=Depot_G2 from=build_depot
+t=135 kind=read_chat role=guest2 from=chat
+t=160 kind=chat role=guest2 name=hello_from_guest2
+t=300 kind=read_chat role=host from=chat
+t=165 kind=open_window role=guest2 from=build_depot
+t=167 kind=open_window role=guest2 from=build_factory
+t=235 kind=open_window role=guest from=build_depot name=Depot_G2
+t=310 kind=open_window role=host from=build_depot name=Depot_G2
