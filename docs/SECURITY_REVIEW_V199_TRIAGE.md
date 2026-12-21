@@ -22,7 +22,10 @@
 - **v202 (`7e74ba312d3a43f9eb9d0cc362014032f101a82f`, тег `v202`)** —
   `RejectOversizedJournalForLoad` в обоих загрузчиках и `OperationStreams.RebindOwner`
   после Steam `Bind`. Финальный статический retest v202: **S-01…S-07 закрыты**,
-  регрессий S-02…S-06 нет. Артефакты v199–v201 не изменялись.
+  регрессий S-02…S-06 нет. Живой v202: `late5 -Gate` — ПРОЙДЕН (5/5, 0 скачков),
+  reconnect/recovery — ПРОЙДЕН (возврат через 60 с, новый nonce/поток,
+  STATE-CHECK ok) — `docs/livetest/20261221-v202-gate.md`. Артефакты v199–v201
+  не изменялись.
 
 Финальный артефакт v202: `VoxelTycoonMP-v202-workshop.zip`, **875 136 байт**;
 SHA-256 zip `018a700653ab857344a7e1722b2d8ba9f9dee8c761702eff8aebc4093c738bdc`;
@@ -64,7 +67,7 @@ SHA-256 DLL `f624d967153278c4a258384f4c7cae316fdb45ffc5dfa54c2d1b111588d1c32f`;
 
 - Живой/динамический PoC по S-01…S-07 не запускался: лимиты/поведение
   проверены статическим retest, `verify_all`, `--security-fixes` и живыми
-  v200/v201 сценариями (late5 + reconnect/recovery). Нужны отдельные
+  v200/v201/v202 сценариями (late5 + reconnect/recovery). Нужны отдельные
   стресс/legacy-прогоны: legacy `.opsjournal` >64 МиБ и отключённый автосейв;
   переполнение replay; TCP-тикет с уже закреплённым SteamId; чужие nonce;
   дубликаты `PlayerId`/`PersonalAuthorshipOnly`; рост `StreamRec` после TTL.

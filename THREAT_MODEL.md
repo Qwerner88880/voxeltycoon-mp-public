@@ -305,9 +305,9 @@ static retest на v202. Это не заменяет динамические P
   [late5 + reconnect/recovery](docs/livetest/20261221-v200-gate.md)
   (убийство гостя, возврат через 62 с, новый nonce/поток; **ПРОЙДЕН**);
   v201 — [late5 gate](docs/livetest/20261221-v201-gate.md) (**ПРОЙДЕН**).
-  Для v202 отдельных live-прогонов не было: изменения v202 — legacy-load
-  `.opsjournal` и rebind owner после Steam `Bind`; `verify_all` и
-  `--security-fixes` зелёные.
+  v202 — [late5 gate + reconnect/recovery](docs/livetest/20261221-v202-gate.md)
+  (**ПРОЙДЕН**: 5/5 late5; гость убит, возврат через 60 с, `HELLO-DEDUP`,
+  новый поток `player 2`, STATE-CHECK ok).
 - Публикация артефакта:
   https://github.com/Qwerner88880/voxeltycoon-mp-public/releases/tag/v202.
 - Чек-лист готовности:
