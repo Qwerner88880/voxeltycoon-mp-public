@@ -64,7 +64,9 @@ public static class MpSettings
 		public bool ShowChat = true;
 
 		// общий лог: строки Info/Error обеих сторон пересылаются друг другу и пишутся в shared-*.log
-		public bool ShareLogs = true;
+		// T-12/T-19: opt-in, по умолчанию не отправляем строки в общий канал.
+		// Старое сохранённое true могло быть прежним дефолтом — схема 5 сбрасывает его.
+		public bool ShareLogs = false;
 
 		public bool FleetOnlyMine = true;
 
@@ -139,7 +141,7 @@ public static class MpSettings
 		}
 	}
 
-	private const int CurrentSchema = 4;
+	private const int CurrentSchema = 5;
 
 	// volatile — безопасная публикация объекта в быстром пути геттера Data (чтение без лока)
 	private static volatile SettingsData _data;
@@ -299,6 +301,15 @@ public static class MpSettings
 				// схема 4: схема мира по умолчанию выключена (миникарта как раньше, с поворотом); у кого схема включена с прошлой миграции — один раз сбрасываем, дальше — переключатель в настройках
 				loaded.MapSchematic = false;
 				loaded.Schema = 4;
+				_data = loaded;
+				Save();
+			}
+			if (loaded.Schema < 5)
+			{
+				// T-12/T-19: старый ShareLogs=true был дефолтом и не доказывает opt-in;
+				// при privacy-миграции сбрасываем всем, пользователь включает заново осознанно.
+				loaded.ShareLogs = false;
+				loaded.Schema = 5;
 				_data = loaded;
 				Save();
 			}

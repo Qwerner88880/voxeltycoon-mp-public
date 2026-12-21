@@ -17,6 +17,7 @@ internal enum MpConfirmKind
 	VersionMismatch,
 	ModeSwitch,
 	LanWarning,
+	ShareLogsWarning,
 }
 
 internal enum MpConfirmButton
@@ -121,6 +122,20 @@ internal static class MpConfirmDialogs
 	internal static void ShowLanHostWarning(Action onConfirm, Action onClosed = null)
 	{
 		ShowLanWarning("mp_lan_warning_host_body", "mp_lan_warning_host_btn", onConfirm, onClosed);
+	}
+
+	internal static void ShowShareLogsWarning(Action onConfirm, Action onClosed = null)
+	{
+		var window = MpConfirmWindow.Create(MpStrings.Get("mp_share_logs_warning_title"),
+			MpConfirmKind.ShareLogsWarning, 480f, onClosed);
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get("mp_share_logs_warning_body"));
+		var details = MpConfirmWindow.BeginDetails(window);
+		MpConfirmWindow.AddDetailRow(details, MpStrings.Get("mp_share_logs_warning_detail_label"),
+			MpStrings.Get("mp_share_logs_warning_detail_value"), new Color32(0xa8, 0x37, 0x2a, 0xff));
+		MpConfirmWindow.BeginFooter(window);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_cancel"), MpConfirmButton.Default, null, 1f);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_share_logs_warning_btn"),
+			MpConfirmButton.Danger, onConfirm, 1.5f);
 	}
 
 	private static void ShowLanWarning(string bodyKey, string confirmKey, Action onConfirm, Action onClosed)
@@ -311,7 +326,7 @@ internal sealed class MpConfirmWindow : Frame
 			MpConfirmKind.LeaveParty => new Color32(0xc0, 0x39, 0x2b, 0xff),
 			MpConfirmKind.SaveFailed => new Color32(0xc0, 0x39, 0x2b, 0xff),
 			MpConfirmKind.ModeSwitch => new Color32(0xe0, 0xa1, 0x00, 0xff),
-			MpConfirmKind.LanWarning => new Color32(0xa8, 0x37, 0x2a, 0xff),
+			MpConfirmKind.LanWarning or MpConfirmKind.ShareLogsWarning => new Color32(0xa8, 0x37, 0x2a, 0xff),
 			_ => new Color32(0x7c, 0x8a, 0x95, 0xff),
 		};
 	}
@@ -324,7 +339,7 @@ internal sealed class MpConfirmWindow : Frame
 			MpConfirmKind.LeaveParty => "↪",
 			MpConfirmKind.SaveFailed => "!",
 			MpConfirmKind.ModeSwitch => "!",
-			MpConfirmKind.LanWarning => "!",
+			MpConfirmKind.LanWarning or MpConfirmKind.ShareLogsWarning => "!",
 			_ => "i",
 		};
 	}

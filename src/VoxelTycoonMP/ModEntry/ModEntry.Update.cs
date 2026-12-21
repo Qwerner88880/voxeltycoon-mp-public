@@ -479,7 +479,9 @@ public partial class ModEntry
 	{
 		try
 		{
-			bool enabled = MpSettings.Data.ShareLogs && Net != null && Net.IsActive;
+			// LiveTest нуждается в постоянных LogShare-чанках даже при opt-in=false;
+			// это только рантайм-флаг, MpSettings.Save() его не меняет.
+			bool enabled = (MpSettings.Data.ShareLogs || LiveTest.Active) && Net != null && Net.IsActive;
 			MpLog.ShareEnabled = enabled;
 			if (!enabled || !Net.HasAudience() || Time.unscaledTime < _nextLogShareAt)
 			{
@@ -491,7 +493,8 @@ public partial class ModEntry
 			{
 				return;
 			}
-			string label = Net.IsHost ? "host" : "guest " + MpSettings.DisplayName;
+			string label = Net.IsHost ? "host" : "guest";
+			chunk = MpLog.RedactSharedText(chunk);
 			MpLog.AppendShared(label + " (me)", chunk);
 			string json = MpJson.Serialize(new NetMessage
 			{

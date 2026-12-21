@@ -254,7 +254,7 @@ public static class MpLog
 					var queue = ShareQueue;
 					if (queue.Count < 4000)
 					{
-						queue.Enqueue(stamped);
+						queue.Enqueue(RedactSharedText(stamped));
 					}
 				}
 				// Позицию — на фактический EOF: файл может дописывать и другая копия сборки
@@ -297,6 +297,27 @@ public static class MpLog
 	private static ConcurrentQueue<string> ShareQueue =>
 		SharedState.GetOrCreate(KeyShareQueue, () => new ConcurrentQueue<string>());
 
+	internal static string RedactSharedText(string text)
+	{
+		if (string.IsNullOrEmpty(text)) return text;
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"\\\\\?\\(?:[A-Za-z]:[\\/][^\s""']*|\\\\[^\s""']*)", "<PATH>",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"[A-Za-z]:[\\/]Users[\\/][^\\/\s]+(?:[\\/][^\s""']*)?", "<PATH>",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"(?:\\\\\?\\)?\\\\[^\\\s]+\\[^\s""']*", "<PATH>",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"(?<![\w])[A-Za-z]:[\\/][^\s""']*", "<PATH>",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"/home/[^/\s]+(?:/[^\s""']*)?", "<PATH>");
+		text = System.Text.RegularExpressions.Regex.Replace(text, @"\b\d{17,}\b", "<ID>");
+		return text;
+	}
+
 	/// <summary>Накопленные строки одним текстом (не больше maxLines и maxChars), null — пусто.</summary>
 	public static string TakeShareLines(int maxLines, int maxChars)
 	{
@@ -328,10 +349,11 @@ public static class MpLog
 	{
 		try
 		{
-			if (string.IsNullOrEmpty(text))
+			if (!ShareEnabled || string.IsNullOrEmpty(text))
 			{
 				return;
 			}
+			text = RedactSharedText(text);
 			lock (SharedGate)
 			{
 				string path = SharedState.Raw(KeySharedPath) as string;

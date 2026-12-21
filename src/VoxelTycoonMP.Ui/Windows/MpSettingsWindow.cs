@@ -336,7 +336,16 @@ public class MpSettingsWindow : TabbedRichWindow
 		AddToggleRow(root, MpStrings.Get("mp_previews_toggle"), MpSettings.Data.ShowPreviews, value => MpSettings.Data.ShowPreviews = value);
 		AddToggleRow(root, MpStrings.Get("mp_set_mini_rotate"), MpSettings.Data.MapMiniRotate, value => MpSettings.Data.MapMiniRotate = value);
 		AddToggleRow(root, MpStrings.Get("mp_set_map_schematic"), MpSettings.Data.MapSchematic, value => MpSettings.Data.MapSchematic = value);
-		AddToggleRow(root, MpStrings.Get("mp_set_share_logs"), MpSettings.Data.ShareLogs, value => MpSettings.Data.ShareLogs = value);
+		AddToggleRow(root, MpStrings.Get("mp_set_share_logs"), MpSettings.Data.ShareLogs, value =>
+		{
+			if (!value) { MpSettings.Data.ShareLogs = false; MpSettings.Save(); return; }
+			MpConfirmDialogs.ShowShareLogsWarning(() =>
+			{
+				MpSettings.Data.ShareLogs = true;
+				MpSettings.Save();
+				RebuildPersonal();
+			}, () => RebuildPersonal());
+		});
 		AddToggleRow(root, MpStrings.Get("mp_interest_toggle"), MpSettings.Data.HostInterestMgmt, value => MpSettings.Data.HostInterestMgmt = value);
 		AddToggleRow(root, MpStrings.Get("mp_fleet_only_mine"), ForeignReadOnly.OnlyMine, value => ForeignReadOnly.OnlyMine = value);
 		float[] scales = { 0.8f, 1f, 1.3f };
