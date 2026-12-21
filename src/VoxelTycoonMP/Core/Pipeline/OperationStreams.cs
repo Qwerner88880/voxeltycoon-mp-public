@@ -181,6 +181,18 @@ public static class OperationStreams
 		return true;
 	}
 
+	public static void RebindOwner(int peerKey, ulong ownerSteamId, string ownerGuid)
+	{
+		lock (_gate)
+		{
+			if (_peerStream.TryGetValue(peerKey, out var stream) && stream != null)
+			{
+				stream.OwnerSteamId = ownerSteamId;
+				stream.OwnerGuid = ownerGuid ?? "";
+			}
+		}
+	}
+
 	private static void DropPreviousStreamLocked(int peerKey, StreamRec previous)
 	{
 		bool keptByOtherPeer = false;

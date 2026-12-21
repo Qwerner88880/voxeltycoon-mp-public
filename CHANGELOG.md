@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-21 — v202
+
+Финальные остатки retest v201 (v200/v201 tags не меняются):
+
+- S-01: унаследованный/раздутый `.opsjournal` >64 МиБ отбрасывается до открытия
+  (`RejectOversizedJournalForLoad` в `LoadTailFromDiskLocked` и `LoadDiskEntriesAfter`);
+  crash-replay не читает legacy-файл произвольного размера, новый файл ограничен диском 64 МиБ.
+- S-07: после Steam-ticket `Bind` поток перепривязывается к подтверждённому SteamId
+  и закреплённому GUID (`OperationStreams.RebindOwner`), устраняя расхождение
+  pre-auth owner GUID у TCP-тикета с уже существующей привязкой SteamId.
+
 ## 2026-12-21 — v201
 
 Дополнение к v200 по точечному retest независимого security-прохода (v200 не менялся):

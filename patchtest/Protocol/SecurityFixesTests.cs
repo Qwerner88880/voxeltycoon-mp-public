@@ -59,7 +59,8 @@ internal static class SecurityFixesTests
             && Count(journal, "_retainedChars = 0") >= 3
             && journal.Contains("MaxJournalFileBytes")
             && journal.Contains("InvalidateOversizedJournal")
-            && journal.Contains("entries.RemoveRange(0, remove)"));
+            && journal.Contains("entries.RemoveRange(0, remove)")
+            && journal.Contains("RejectOversizedJournalForLoad"));
         Check("S-02: replay queue has byte cap, clears backlog and tracks ReplayBytes",
             replay.Contains("MaxReplayBytesPerPeer")
             && replay.Contains("peer.ReplayBytes + cost > MaxReplayBytesPerPeer")
@@ -85,7 +86,10 @@ internal static class SecurityFixesTests
             && hello.Contains("MaxHelloJoinNonceLength")
             && hello.Contains("Guid.TryParseExact(msg.PlayerIdentityGuid, \"N\"")
             && hello.Contains("MpUi.Sanitize(msg.PlayerName, MaxHelloPlayerNameLength)")
-            && hello.Contains("msg.PlayerIdentityGuid = Guid.NewGuid().ToString(\"N\")"));
+            && hello.Contains("msg.PlayerIdentityGuid = Guid.NewGuid().ToString(\"N\")")
+            && streams.Contains("RebindOwner")
+            && File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Steam", "SteamIdentityRegistry.cs"))
+                .Contains("OperationStreams.RebindOwner(peerKey, steamId, boundGuid)"));
     }
 
     private static void CheckStreamOwnerBinding()

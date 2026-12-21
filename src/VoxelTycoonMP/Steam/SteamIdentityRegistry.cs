@@ -35,6 +35,7 @@ public static class SteamIdentityRegistry
 		// выброшенное по таймауту) соединение — повторный вход. Закрываем старое сразу, иначе в ростере
 		// на 10-20 секунд висят «призраки» («SalamandraYT», «SalamandraYT (2)»), а часть сообщений уходит им
 		List<int> replaced = null;
+		string boundGuid = null;
 		lock (Gate)
 		{
 			foreach (var pair in PeerToSteam)
@@ -74,6 +75,7 @@ public static class SteamIdentityRegistry
 				BySteamId[steamId] = record;
 			}
 			record.PlayerIdentityGuid = ResolveGuidLocked(steamId, peerKey, hello.PlayerIdentityGuid, record);
+			boundGuid = record.PlayerIdentityGuid;
 			record.PlayerName = hello.PlayerName;
 			record.LastSeenUtc = DateTime.UtcNow;
 			PeerToSteam[peerKey] = steamId;
@@ -95,6 +97,12 @@ public static class SteamIdentityRegistry
 			{
 				MpLog.Swallowed("SteamIdentityRegistry.Bind: roster refresh", ex);
 			}
+		}
+		if (!string.IsNullOrEmpty(boundGuid))
+		{
+			// До проверки тикета поток мог привязаться к pre-auth claimed GUID;
+			// после Bind владелец — подтверждённый SteamId и закреплённый GUID.
+			OperationStreams.RebindOwner(peerKey, steamId, boundGuid);
 		}
 	}
 

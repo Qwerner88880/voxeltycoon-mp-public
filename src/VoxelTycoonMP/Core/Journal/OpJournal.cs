@@ -173,6 +173,10 @@ public static class OpJournal
 			{
 				return;
 			}
+			if (RejectOversizedJournalForLoad(journalPath))
+			{
+				return;
+			}
 			// читаем ХВОСТ файла, а не первые 4096 строк: кольцо
 			// памяти держит последние записи, а краш-реплей судит по _committed
 			// (ReplayCoversFrom — первая запись, LastCommittedSeq — хвост) —
@@ -552,6 +556,37 @@ public static class OpJournal
 		return string.IsNullOrEmpty(json) ? 0 : (long)json.Length + EntryOverheadChars;
 	}
 
+	// Унаследованный раздутый .opsjournal или файл после сбоя удаления
+	// нельзя читать в replay целиком: отбрасываем его до открытия, чтобы
+	// LoadDiskEntriesAfter не накопил произвольный хвост в памяти.
+	private static bool RejectOversizedJournalForLoad(string journalPath)
+	{
+		try
+		{
+			var file = new FileInfo(journalPath);
+			if (!file.Exists || file.Length <= MaxJournalFileBytes)
+			{
+				return false;
+			}
+			MpLog.Error(
+				$"OPJOURNAL: файл {file.Length} байт > {MaxJournalFileBytes} — legacy/раздутый журнал отброшен, replay недоступен");
+			try
+			{
+				file.Delete();
+			}
+			catch (Exception deleteError)
+			{
+				MpLog.Error($"OPJOURNAL: не удалось удалить oversized журнал: {deleteError.Message}");
+			}
+			return true;
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OPJOURNAL: проверка размера журнала не удалась: {ex.Message}");
+			return false;
+		}
+	}
+
 	// Перезапись файла журнала: остаются ИСХОДНЫЕ строки с seq > worldSeq
 	// (не пере-кодированные — байт-в-байт). Чистый дисковый IO без общего
 	// состояния: писателем вызывается вне _gate, lifecycle-точками — после
@@ -789,6 +824,10 @@ public static class OpJournal
 		{
 			string journalPath = _journalPath;
 			if (journalPath == null || !File.Exists(journalPath))
+			{
+				return operations;
+			}
+			if (RejectOversizedJournalForLoad(journalPath))
 			{
 				return operations;
 			}
