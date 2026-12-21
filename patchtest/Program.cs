@@ -66,6 +66,7 @@ internal static class Program
             ("--lan-warning", LanWarningTests.Run),
             ("--security-fixes", SecurityFixesTests.Run),
             ("--pump-handoff", PumpHandoffTests.Run),
+            ("--rollback-taint", RollbackTaintTests.Run),
             ("--permissions", PermissionTests.Run),
             ("--deferred-quota", DeferredQuotaTests.Run),
             ("--deferred-gate", DeferredGateTests.Run),
