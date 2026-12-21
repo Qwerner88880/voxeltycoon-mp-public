@@ -92,6 +92,32 @@
 - **Исключение после частичной записи:** общий catch в `CompleteHostOperation` вызывает ту же лестницу Rollback→taint; при исключении после `Note*` успешный Rollback даёт Rejected без taint, неполный — MpTaint.Begin.
 - **Живой taint гостем:** чтобы намеренно получить taint, гостю нужно право на команду с непокрытой мутацией и падение после неё. `NoteUncovered` уже помечает такие команды, но конкретные пути «валидный вход → частичная мутация → исключение → неполный откат» должен проверить fault-injection/fuzz; без этого утверждать невозможность нельзя.
 
+
+
+## Углублённый аудит T-7 (первый проход)
+
+### 8 неоткатываемых путей
+
+Живых call sites `NoteResearchOrRegion` в срезе нет: метод объявлен в `MutationJournal`, а в `TrackSync.cs` остался только комментарий. Фактических `NoteUncovered` путей — семь (ниже; `TryEditVehicleForClient` даёт два разных места).
+
+| Путь | Достижимость валидным сообщением с правом | Что проверено до мутации | Что остаётся |
+|---|---|---|---|
+| `ApplyConveyorFlip` (`MiscIntents.cs`, `ConveyorFlipIntent`, Tracks) | `ResolveFlips` резолвит все ссылки заранее; владение каждым конвейером проверяется до первого `IsFlipped=…`; при пропавшей ссылке/чужом праве — `Defer/Reject` до записи. **Штатный валидный вход не должен падать до первой мутации.** | полный preflight ссылок и ownership | после первой записи флип необратим; исключение в `IsFlipped`/`OnPathFlipped`/`Broadcast` после неё → catch `Fail` → `NoteUncovered` → taint. Статически гость не может гарантировать такое исключение, но фазз/live не проводился — **дыра остаётся** |
+| `HandleVehicleTowIntent` (`ModEntry.Intents.cs`, `VehicleTowIntent`, Vehicles) | `TowPreflightRefusal`, ownership, деньги и ledger-дедуп проверяются до `PrepareForDepot`/`AddVehicle`; `NoteUncovered` стоит непосредственно перед мутациями; catch переводит в `Fail`. | проверка id/депо/владельца/денег/ledger | необратимый `PrepareForDepot`/`AddVehicle`; исключение в их событиях/логике после начала → `Fail` → `NoteUncovered` → taint. Нет fault-injection доказательства |
+| `TryPurchaseVehicleForClient` (`ModEntry.Vehicles.cs`, `VehiclePurchaseIntent`, Vehicles) | до `CreateVehicle` проверяются состав (размер/рецепты/депо), ownership и `PurchaseAllowed`; создание машины сразу помечается `NoteUncovered`. | размер состава, depot, ownership, requested price/деньги | после `CreateVehicle` есть `return ApplyResult.Rejected` при сбое `ApplyConsist` или нехватке фактической цены (машина удаляется вручную `Remove()`), т.е. **Rejected после мутации**, без Rollback. Если `Remove()` бросит — внешний catch → `Failed` → `NoteUncovered` → taint; валидный гость может вызвать ветку сбоя сборки/цены, но не доказано, что может заставить `Remove()` бросить. **Дыра/кандидат** |
+| `TrySetVehicleEnabledForClient` (`ModEntry.Vehicles.cs`, `VehicleSetEnabledIntent`, Vehicles) | объект и право проверяются до `SetIsEnabled`; при `IsEnabled == msg` мутации нет; `NoteUncovered` стоит до сеттера; catch → `Fail`. | поиск машины, ownership, текущее состояние | сеттер пишет поле до события `OnIsEnabledChanged`; исключение в событии/подписчике после записи → taint. Гость с правом может штатно менять состояние; намеренно вызвать исключение подписчика не доказано |
+| `TryEditVehicleForClient` — `Units.Count == 0` после `ReshapeViaDraft` (`ModEntry.Vehicles.cs`, `VehicleEditIntent`, Vehicles) | все рецепты/депо/ownership/цена проверяются до `ReshapeViaDraft`; пустой состав отвергается до неё. | входной состав и права | `ReshapeViaDraft` мог уже мутировать состав; при `Units.Count==0` ставится `NoteUncovered` и `Remove`, возврат `Rejected`; если `Remove`/`Depot.RemoveVehicle` бросит — catch `Failed` → taint. **Rejected после мутации + кандидат** |
+| `TryEditVehicleForClient` — `NoteUncovered("consist replaced…")` (`ModEntry.Vehicles.cs`) | те же preflight-проверки; нормальная замена состава помечается после `ReshapeViaDraft`, затем имя/`RaiseEditedEvent`/`ChargeConsistPriceDifference`. | рецепты/депо/ownership/цена | исключение в событии Edited/деньгах после замены → `Failed` → `NoteUncovered` → taint. Гость с правом штатно проходит эту ветку; намеренное исключение не доказано |
+| `ReshapeViaDraft` (`ModEntry.Vehicles.cs`, внутри `VehicleEditIntent`) | вызывается только после preflight из `TryEditVehicleForClient`; при `replace:true` очищает units и ставит `NoteUncovered`. | не имеет собственного публичного входа | исключение после очистки units или в `replace:true`-ветке → `Failed`/`Rejected`; без live fault-injection нельзя доказать отсутствие намеренного taint. **Дыра** |
+
+**Вывод по «taint by guest»:** статически все семь мест имеют preflight до первой мутации, но `NoteUncovered` делает любую ошибку *после* мутации непокрытой: это осознанный fail-closed, а не откат. Наличие валидного входа с правом, проходящего preflight, само по себе не доказывает возможность намеренно вызвать исключение в игровом сеттере/событии/Remove. **Доказательства эксплуатации нет; и отсутствие доказательства — не доказательство безопасности.** До реального fault-injection/fuzz в этих ветках T-7 не закрыт.
+
+### Mutate → Rejected: что найдено статически
+
+- `TryPurchaseVehicleForClient`: два `return ApplyResult.Rejected` после `CreateVehicle()` — при `ApplyConsist` false и при `CanAfford` false; код вручную удаляет машину (`Remove`). Это **не Rollback**, поэтому если ручная очистка неполна/бросит, мир остаётся изменённым; кандидат на перевод в явную инверсию/проверку до создания.
+- `TryEditVehicleForClient`: после `ReshapeViaDraft` и `NoteUncovered` ветка `Units.Count == 0` возвращает `Rejected` после ручного `Depot.RemoveVehicle`/`Remove`; аналогичный кандидат.
+- Остальные `Reject` в этих handler-ах расположены до первой мутации (см. preflight-колонки выше). Полный проход по всем 36 handler-ам и непрямым вызовам ещё не завершён: в таблице команд статусы `код-прочитано` означают отсутствие прямых `Note*`, а не доказанное отсутствие мутаций.
+
 ## Решение по изоляции MpTaint (THREAT_MODEL.md)
 
 `MpTaint.CommandsBlocked` остаётся **глобальным** до восстановления: taint — признак того, что опубликованный мир мог быть частично изменён; продолжать принимать команды других пиров в этом мире нельзя. Per-peer изоляция недопустима (taint не привязан к автору, ошибка может быть в хостовом/мирном состоянии), per-command — оставила бы другие команды менять уже повреждённый мир. Безопасный выход — `Tainted` broadcast, запрет autosave/save, загрузка `LastVerifiedSave` или `Locked`; после `MpTaint.Reset()`/нового мира команды снова работают.
