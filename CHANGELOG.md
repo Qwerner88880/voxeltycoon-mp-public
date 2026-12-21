@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-21 — v205
+
+**v204 затронут W-01 и заменяется v205.** Протокол 37 без изменений.
+Security-релиз по независимому проходу v204 (см. `docs/SECURITY_REVIEW_V204_TRIAGE.md`):
+
+- W-01 (высокая, T-13): `EndHosting(worldSwitch:false)` в том же мире больше не
+  сбрасывает монотонные `OperationStreams` (`PlayerId`/`WorldSeq`): добавлен
+  `preserveWorldIdentity`, очищаются только потоки/пиры. Полный `worldSwitch:true`
+  и новый мир по-прежнему вызывают `OnWorldStarted` и полный согласованный сброс.
+  Устранён повтор `(PlayerId<<40)|OpSeq`, позволявший бесплатно строить после
+  stop-sharing → rehost. Добавлены регрессии `--session-reset`.
+- W-02: endpoint-логи TCP переведены на `MpLog.Dbg` (не шарятся); `RedactSharedText`
+  дополнительно маскирует IPv4/IPv6-endpoint-ы и IPv4-mapped.
+- W-03: `MpLog.DisableShareAndClear()` гасит `ShareEnabled` и очищает `ShareQueue`
+  при выключении `ShareLogs` и в `ResetStaticSessionState` (leave/EndHosting);
+  старые строки не уходят после повторного согласия.
+- W-04: входящий `LogShare` канонизирует источник по фактическому peer
+  (`host` / `guest-<peerKey>`), а не по `msg.LogFrom`; `HistoryLabel` принимается
+  только при `LiveTest.Active`. `CleanSource` остаётся только защитой от инъекции.
+
 ## 2026-12-21 — v204
 
 Безопасность путей сейвов (T-11), тесты T-8/T-9 и приватность общих логов
