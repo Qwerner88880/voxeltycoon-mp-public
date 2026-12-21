@@ -1,13 +1,17 @@
 # Модель угроз VoxelTycoonMP
 
-Статус: **as-is**. Срез кода — тег **`v204`**, коммит `80b3ed6…`
+Статус: **as-is**. Срез кода — тег **`v206`**, коммит `703f836…`
 (2026-12-21). Архитектура и владение состоянием описаны в
-[ARCHITECTURE.md](ARCHITECTURE.md). Независимый статический проход v199 и
-точечный retest v202 завершены: S-01…S-07 закрыты в v202 (см.
-[docs/SECURITY_REVIEW_V199_TRIAGE.md](docs/SECURITY_REVIEW_V199_TRIAGE.md));
-динамические проверки из triage остаются. Изменения T-13/T-14/T-7 (v203) и
-T-11/T-8/T-9/T-12/T-19 (v204), вошедшие после retest v202, отдельным
-независимым проходом не проверялись.
+[ARCHITECTURE.md](ARCHITECTURE.md). Независимые проходы v199, v202, v204
+и точечные static retest завершены; v206 — единый security-релиз по
+независимому аудиту v205 (VT205-01…28): все High/Medium исправлены,
+Low 21/26/28 — частично с принятыми остатками. Детали:
+[docs/SECURITY_REVIEW_V205_TRIAGE.md](docs/SECURITY_REVIEW_V205_TRIAGE.md),
+[docs/SECURITY_REVIEW_V204_TRIAGE.md](docs/SECURITY_REVIEW_V204_TRIAGE.md),
+[docs/SECURITY_REVIEW_V199_TRIAGE.md](docs/SECURITY_REVIEW_V199_TRIAGE.md).
+Граница: независимый проход/retest покрывали v199–v202, v204 и
+v206-кандидат `1543a47`; v205 аудит нашёл VT205-01…28 и заменён v206.
+Динамические проверки из triage остаются.
 
 Документ фиксирует границы доверия, известные риски, существующие защиты и
 пробелы. Он не является результатом внешнего аудита и не доказывает
@@ -291,6 +295,11 @@ W-02–W-04 (privacy/log-integrity). Все четыре исправлены в
 коммит `e6c281c` прошёл независимый точечный static retest (все `исправлено`,
 блокирующих замечаний нет). Это не заменяет динамические проверки и повторный
 аудит всего v205; подробности — `docs/SECURITY_REVIEW_V204_TRIAGE.md`.
+Затем независимый **аудит v205** нашёл **VT205-01…VT205-28** (9 High,
+Medium/Low); все High/Medium исправлены в v206. Независимый статический
+retest снимка `1543a47` подтвердил VT205-01…18 `исправлено`, Low 19/20/22/
+23/24/25/27 исправлены, 21/26/28 — частично (принятые остатки), новых
+R-находок нет. Детали и остатки — `docs/SECURITY_REVIEW_V205_TRIAGE.md`.
 
 Первый независимый проход по срезу и его триаж:
 [docs/SECURITY_REVIEW_V199_TRIAGE.md](docs/SECURITY_REVIEW_V199_TRIAGE.md).
@@ -298,19 +307,20 @@ W-02–W-04 (privacy/log-integrity). Все четыре исправлены в
 ### 9.1. Зафиксированный срез и артефакт
 
 - Репозиторий: `https://github.com/Qwerner88880/voxeltycoon-mp-public`.
-- Срез: **тег `v204`**, коммит `80b3ed6d3378bb47d7e29834a5f28d77803c0298`,
-  дата **2026-12-21**. Версия мода `v204`, протокол `37`.
+- Срез: **тег `v206`**, коммит `703f8368a600bc31d9af25185c648b5a18eb99b7`,
+  дата **2026-12-21**. Версия мода `v206`, протокол `37`.
   (История: v199 `74d0d45…` — исходный проход; v202 `7e74ba3…` — retest;
   v203 `2d6140d…`; v204 `80b3ed6…` — независимый проход v204, находки
   W-01…W-04; v205 — исправления W-01…W-04 + релизные документы, основа
-  `795b755…` / release-prep `3ca1b54…`, retested code `e6c281c`.)
-- Release/Workshop-артефакт: **`VoxelTycoonMP-v205-workshop.zip`**,
-  **878 517 байт**, содержимое `Content\multiplayer_poc` (DLL, `mod.json`,
+  `795b755…`; v206 — исправления VT205-01…28, основа `703f836…`,
+  retested code `1543a47`.)
+- Release/Workshop-артефакт: **`VoxelTycoonMP-v206-workshop.zip`**,
+  **892 135 байт**, содержимое `Content\multiplayer_poc` (DLL, `mod.json`,
   локализация, preview); `Mapping.txt` в архив не входит.
 - SHA-256 архива:
-  `c0f23456d55f392f4084c414d5ccc9c5856d24ec24c2c7df39d8c8151992b0c6`.
+  `6e1608b38f3e7c55775586b301b4933c85977c2165bfa50c40b48f1d534a5ed8`.
 - SHA-256 DLL (`VoxelTycoonMP.dll`):
-  `7c136b0ae366a33f310f61b04f8203268c672d7027e743a7404186011a39591d`.
+  `232bdc06f0b54b52cbd2e63ddbba4d4f359454f3c99e414bccd6db1f19c08220`.
 - Срок действия Release-сборки: **до 2027-12-21 UTC включительно**.
 - Живые прогоны: v200 —
   [late5 + reconnect/recovery](docs/livetest/20261221-v200-gate.md)
@@ -331,15 +341,19 @@ W-02–W-04 (privacy/log-integrity). Все четыре исправлены в
   reconnect 17/17, возврат через 61 с, STATE-CHECK ok, 0 скачков, tracked
   state 3023/3023; оба при `ShareLogs=false` подтверждают `LiveTest.Active`
   bypass).
+  v206 — [late5 gate + reconnect/recovery](docs/livetest/20261221-v206-gate.md)
+  (**ПРОЙДЕН**: 5/5 late5, 0 скачков, 0 ошибок, tracked 3015/3015, host/guest
+  fps min30; reconnect 17/17, возврат через 61 с, STATE-CHECK ok, tracked
+  3023/3023, guest fps min29).
 - Публикация артефакта:
-  https://github.com/Qwerner88880/voxeltycoon-mp-public/releases/tag/v205.
+  https://github.com/Qwerner88880/voxeltycoon-mp-public/releases/tag/v206.
 - Чек-лист готовности:
-  - [x] неизменяемый тег/коммит с документами — `v205` @ `795b755…`;
+  - [x] неизменяемый тег/коммит с документами — `v206` @ `703f836…`;
   - [x] релизная DLL/архив собраны из этого среза — Release/Workshop-сборка
-    v205, zip 878 517 байт;
+    v206, zip 892 135 байт;
   - [x] SHA-256 приложен — оба хеша выше (zip и DLL);
-  - [x] ветка/тег и артефакт совпадают по коду — артефакт собран из v205
-    (`795b755…`), протокол 37, размер и SHA-256 совпадают с опубликованными.
+  - [x] ветка/тег и артефакт совпадают по коду — артефакт собран из v206
+    (`703f836…`), протокол 37, размер и SHA-256 совпадают с опубликованными.
 - Независимый static retest: v204 (failures W-01…W-04) → fix snapshot
   `e6c281c` (W-01…W-04 `исправлено`); v205 artifact SHA/DLL независимым
   ревьюером не перепроверялся. Остатки: живые W-01 stop-sharing→rehost,
@@ -347,6 +361,14 @@ W-02–W-04 (privacy/log-integrity). Все четыре исправлены в
   compressed IPv6 вне скобок покрыт не полностью; имена/DisplayName не
   маскируются; T-11 TOCTOU/Windows-права и T-8 отсутствие MAC/HMAC (A-2)
   остаются принятыми/остаточными рисками.
+- Независимый static retest v205 → v206-кандидат `1543a47`: все VT205-01…18
+  `исправлено`, Low 19/20/22/23/24/25/27 исправлены, 21/26/28 частичны
+  (имена ростера/DisplayName; Steam-карты/socket; protocol-log rate-limit).
+  Живой v206 late5/reconnect — **ПРОЙДЕН** (см. ссылку выше). Остаются
+  live-проверки: identity/Steam join, replay+crash header, track
+  mismatch/nested removal, outbox/SNS slow-reader, route rollback, journal
+  torn-tail, ResetToSolo; v206 artifact SHA независимым ревьюером не
+  перепроверялся.
 - Внешний аудитор получает только исходники этого среза, эту модель,
   `ARCHITECTURE.md`, `PROTOCOL.md`, инструкции сборки и scope. Для слепого
   прохода — **не** передавать наши догадки/список ожидаемых находок до его
