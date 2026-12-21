@@ -953,6 +953,12 @@ public sealed partial class LiveTestScript
 			case "buy_vehicle":
 				ok = BuyVehicle(action, actor, null, out reason);
 				break;
+			case "arm_vehicle_throw_once":
+				ok = ArmVehicleFault(taint: false, out reason);
+				break;
+			case "arm_vehicle_taint_once":
+				ok = ArmVehicleFault(taint: true, out reason);
+				break;
 			case "buy_fleet":
 				ok = BuyFleet(actor, out reason);
 				break;
@@ -1021,6 +1027,9 @@ public sealed partial class LiveTestScript
 				break;
 			case "sell_vehicle":
 				ok = SellVehicleAsGuest(action, out reason);
+				break;
+			case "buy_vehicle":
+				ok = BuyVehicleAsGuest(action, ActorCompany(), out reason);
 				break;
 			case "build_factory":
 				ok = PlaceBuildingAsGuest(action, ActorCompany(), out reason);
@@ -2742,6 +2751,99 @@ public sealed partial class LiveTestScript
 		return kind == TrackKind.Road
 			? LazyManager<RoadManager>.Current.Take(assetId, rotation, RoadType.Straight, false)
 			: LazyManager<RailManager>.Current.Take(assetId, rotation, RailType.Straight, false);
+	}
+
+	private bool ArmVehicleFault(bool taint, out string reason)
+	{
+		reason = "ok";
+		ModEntry.AfterVehicleCreated = () =>
+		{
+			ModEntry.AfterVehicleCreated = null;
+			if (taint)
+			{
+				MutationJournal.NoteUncovered("test-injected");
+			}
+			throw new InvalidOperationException(
+				taint ? "livetest: injected incomplete rollback" : "livetest: injected after CreateVehicle");
+		};
+		MpLog.Info($"LIVETEST-FAULT: armed after-vehicle hook taint={taint}");
+		return true;
+	}
+
+	// Гость покупает через реальный VehiclePurchaseIntent (draft → CaptureVehicle → хост
+	// TryPurchaseVehicleForClient); черновик живёт только на клиенте и снимается в finally.
+	private bool BuyVehicleAsGuest(ScriptAction action, Company actor, out string reason)
+	{
+		reason = "ok";
+		if (actor == null)
+		{
+			reason = "no_company";
+			return false;
+		}
+		VehicleDepot depot = ServingDepot(action, null);
+		if (depot == null)
+		{
+			reason = "depot_not_found";
+			return false;
+		}
+		var recipe = PickRecipe(depot, action.RecipeId);
+		if (recipe == null)
+		{
+			reason = "no_recipe_for_depot";
+			return false;
+		}
+		Vehicle draft = null;
+		try
+		{
+			draft = depot.CreateVehicle();
+			draft.Company = actor;
+			string livery = LazyManager<VehicleRecipeLiveryManager>.Current.GetSelectedLiveryName(recipe);
+			if (string.IsNullOrEmpty(livery)) livery = "default";
+			var item = draft.Consist.Add(recipe, livery, null);
+			if (recipe.Sections != null) FillRecipeUnits(item, recipe, livery);
+			if (draft.Units.Count == 0)
+			{
+				reason = "consist_empty";
+				return false;
+			}
+			var dto = VehicleSync.CaptureVehicle(draft);
+			if (dto == null)
+			{
+				reason = "capture_failed";
+				return false;
+			}
+			var intent = new NetMessage
+			{
+				Type = MsgType.VehiclePurchaseIntent,
+				DepotRef = BuildCapture.RefOf(depot),
+				Vehicle = dto
+			};
+			if (!SessionController.CanSubmitCommands)
+			{
+				reason = "cannot_submit";
+				return false;
+			}
+			ModEntry.Net.SendToHost(MpJson.Serialize(intent));
+			_actionTarget = "vehicle:intent";
+			return true;
+		}
+		catch (Exception ex)
+		{
+			reason = "buy_failed";
+			MpLog.Error($"LIVETEST-SCRIPT: guest buy failed: {ex.Message}");
+			return false;
+		}
+		finally
+		{
+			try
+			{
+				draft?.Remove();
+			}
+			catch (Exception rollbackError)
+			{
+				MpLog.Error($"LiveTestScript.BuyVehicleAsGuest draft cleanup failed: {rollbackError.Message}");
+			}
+		}
 	}
 
 	// Покупка машины через игру: VehicleDepot.CreateVehicle + состав из рецепта игры + AddVehicle,

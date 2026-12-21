@@ -64,9 +64,13 @@ internal static class RollbackTaintTests
         MpTaint.Active = true;
         Check("T-7: incomplete rollback taints and blocks commands",
             MpTaint.Active && MpTaint.CommandsBlocked);
+        Check("T-7: tainted world blocks deferred retry",
+            !ModEntry.ShouldRunDeferredRetry(MpTaint.CommandsBlocked, 1, 100f, 0f));
         MpTaint.Reset();
         Check("T-7: reset clears taint and unblocks commands",
             !MpTaint.Active && !MpTaint.CommandsBlocked);
+        Check("T-7: after reset deferred retry is allowed again",
+            ModEntry.ShouldRunDeferredRetry(MpTaint.CommandsBlocked, 1, 100f, 0f));
         MutationJournal.Reset();
     }
 

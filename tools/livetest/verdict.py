@@ -1095,6 +1095,23 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
     if kind == "sell_vehicle":
         judge_guest_refusal(step_id, step, guest, say, fail)
         return
+    if kind == "buy_vehicle":
+        # T-7 fault-injection guest purchase: intent is asynchronous; acceptance is
+        # evidenced by the host either rolling back the injected failure or applying it.
+        actions = guest["actions"].get(step_id, [])
+        ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
+        if ok is None:
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: гость не отправил intent".format(step_id))
+            return
+        evidence = [line for line in host_lines
+                    if "VehiclePurchaseIntent) rolled back" in line
+                    or "VehiclePurchaseIntent APPLIED" in line]
+        if not evidence:
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: у хоста нет ни APPLIED, ни rolled back VehiclePurchaseIntent".format(step_id))
+            return
+        say("  ok id={} buy_vehicle: гость отправил реальный intent; хост-свидетельств: {}".format(
+            step_id, len(evidence)))
+        return
     actions = guest["actions"].get(step_id, [])
     ok = next((a for a in actions if a.get("ok") == "1"), None)
     if ok is None:

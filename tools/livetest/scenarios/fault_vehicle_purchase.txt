@@ -1,0 +1,6 @@
+# T-7 Test A: один хостовый VehiclePurchaseIntent с исключением после
+# CreateVehicle/NoteBuiltVehicle → Failed → Rollback; следующий обычный проходит.
+t=60 kind=build_depot role=host
+t=90 kind=arm_vehicle_throw_once role=host
+t=110 kind=buy_vehicle role=guest
+t=150 kind=buy_vehicle role=guest

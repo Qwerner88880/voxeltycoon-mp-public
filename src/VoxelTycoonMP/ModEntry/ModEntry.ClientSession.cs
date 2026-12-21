@@ -204,6 +204,7 @@ public partial class ModEntry
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
 		ResetOne("TrackFloodGuard", TrackFloodGuard.Reset);
 		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
+		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
 		ResetOne("ModStateSync", ModStateSync.Reset);
 		ResetOne("ModFieldSync", ModFieldSync.Reset);
 		ResetOne("ResyncPendingRefs", () => _resyncPendingRefs = null);
