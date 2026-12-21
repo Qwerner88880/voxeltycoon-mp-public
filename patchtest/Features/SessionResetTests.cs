@@ -33,6 +33,7 @@ internal static class SessionResetTests
             CheckSharedStateTypePolicy();
             CheckResetStepIsolation();
             CheckActualResetClearsRepresentativeState();
+            CheckSessionInventoryDoc();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -211,6 +212,14 @@ internal static class SessionResetTests
         Permissions.Buildings = false;
         TrackBuildSync.BuildingTracks = true;
         TrackBuildSync.FlattenUndoStore.Add(777, new[] { 4, 5, 6 });
+        OperationStreams.OnWorldStarted();
+        OperationStreams.RegisterPeer(88003, "isolation-stale-nonce", 123UL, "isolation-stale-guid");
+        HostPeerRegistry.Open(88004, "IsolationStale", "isolation-stale-host-nonce");
+        PlayerRegistry.HostAddPeer(88005, 88005, "IsolationStale", null, "isolation-stale-guid");
+        SharedState.Set("VTMP.SessionId", "isolation-stale-session");
+        SharedState.Set("VTMP.MyPlayerId", 88005);
+        SharedState.Set("VTMP.ClientJoinNonce", "isolation-stale-client-nonce");
+        SharedState.Set("VTMP.ClientOpSeq", 77L);
 
         bool escaped = false;
         try
@@ -226,5 +235,39 @@ internal static class SessionResetTests
         Check("RESET: Permissions reset to defaults", Permissions.Buildings);
         Check("RESET: TrackBuildSync state reset", !TrackBuildSync.BuildingTracks);
         Check("RESET: flatten undo cleared", TrackBuildSync.FlattenUndoStore.Take(777) == null);
+        Check("RESET: OperationStreams/PlayerIds cleared",
+            OperationStreams.PlayerIdOf(88003) == 0);
+        Check("RESET: PlayerRegistry cleared", PlayerRegistry.Find(88005) == null);
+        Check("RESET: HostPeerRegistry cleared", HostPeerRegistry.Find(88004) == null);
+        Check("RESET: SharedState identity slots cleared",
+            SharedState.Raw("VTMP.SessionId") == null
+            && SharedState.Raw("VTMP.MyPlayerId") == null
+            && SharedState.Raw("VTMP.ClientJoinNonce") == null
+            && SharedState.Get<long>("VTMP.ClientOpSeq") == 0);
+    }
+
+    private static void CheckSessionInventoryDoc()
+    {
+        string root = FindRoot();
+        string[] baseline = File.ReadAllLines(Path.Combine(root, "tools", "static_state_baseline.txt"));
+        string doc = File.ReadAllText(Path.Combine(root, "docs", "SESSION_STATE_ISOLATION.md"));
+        int missing = 0;
+        int names = 0;
+        foreach (string raw in baseline)
+        {
+            string name = raw.Trim();
+            if (name.Length == 0) continue;
+            names++;
+            int dot = name.LastIndexOf('.');
+            string type = dot > 0 ? name.Substring(0, dot) : name;
+            string field = dot > 0 ? name.Substring(dot + 1) : name;
+            if (!doc.Contains("`" + type + "`") || !doc.Contains("`" + field + "`"))
+            {
+                missing++;
+            }
+        }
+        Check("T-13: session inventory has " + names + " baseline names", names > 0);
+        Check("T-13: session inventory doc covers all baseline static fields", missing == 0);
+        Check("T-13: inventory doc states actual baseline count", doc.Contains(names + " имён"));
     }
 }

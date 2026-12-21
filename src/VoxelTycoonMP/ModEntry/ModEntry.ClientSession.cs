@@ -248,6 +248,12 @@ public partial class ModEntry
 		// ReconcileZones сносить «лишние» здания — WORLD-SYNC STUCK
 		ResetOne("LastTouchedByWorldSeq", LastTouchedByWorldSeq.Clear);
 		ResetOne("NetOrderState", NetSession.ResetOrderState);
+		// Реестры и потоки операций принадлежат партии: сбрасываем их здесь,
+		// а не только в конкретных lifecycle-ветках. Иначе вход в другой мир
+		// другим путём оставлял бы чужие PlayerId/стримы до следующего старта.
+		ResetOne("PlayerRegistry", PlayerRegistry.Clear);
+		ResetOne("HostPeerRegistry", HostPeerRegistry.Clear);
+		ResetOne("OperationStreams", OperationStreams.OnWorldStarted);
 		ResetOne("ParkedHead", () =>
 		{
 			while (NetSession.TryDequeueParkedHead(out _))
