@@ -113,6 +113,9 @@ internal static class RenameSync
 			MpOpContext.Reject("apply_error: empty name");
 			return;
 		}
+		// VT205-10: имя не имеет инверсии; исключение в сеттере/рассылке после
+		// записи обязано дать Failed → Rollback=false (NoteUncovered) → MpTaint.
+		MutationJournal.NoteUncovered("building rename; not invertible");
 		ApplyName(building, name);
 		// рассылка внутри операции уходит из буфера вместе с подтверждением самой операции
 		if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost && !ModEntry.ReplayingJournal)

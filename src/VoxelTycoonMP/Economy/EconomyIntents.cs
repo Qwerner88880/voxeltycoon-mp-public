@@ -47,6 +47,9 @@ public static class EconomyIntents
 			}
 			var route = vehicle.Route;
 			bool isHost = ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost;
+			// VT205-09/18: отвязка машины от маршрута не имеет инверсии — без пометки
+			// исключение в Unset/SendRoute «откатывалось» пустым журналом (Rollback==true).
+			MutationJournal.NoteUncovered("route unlink; not invertible");
 			route.Unset(vehicle);
 			if (isHost && !route.IsDead && route.Vehicles.Count > 0)
 			{

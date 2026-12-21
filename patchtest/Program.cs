@@ -68,6 +68,7 @@ internal static class Program
             ("--journal-repair", JournalRepairTests.Run),
             ("--pump-handoff", PumpHandoffTests.Run),
             ("--rollback-taint", RollbackTaintTests.Run),
+            ("--rollback-notes", RollbackNotesTests.Run),
             ("--save-path", SavePathTests.Run),
             ("--permissions", PermissionTests.Run),
             ("--deferred-quota", DeferredQuotaTests.Run),

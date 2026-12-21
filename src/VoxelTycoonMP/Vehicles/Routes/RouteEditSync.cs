@@ -24,6 +24,82 @@ public static class RouteEditSync
 		_dirty.Clear();
 	}
 
+	/// <summary>VT205-18: отклонённая хостом правка больше не должна уходить повторно:
+	/// снимаем отложенные dirty-записи машин, которые сейчас получит канонический resync.</summary>
+	public static void ForgetDirty(int[] vehicleIds)
+	{
+		if (vehicleIds == null)
+		{
+			return;
+		}
+		for (int i = 0; i < vehicleIds.Length; i++)
+		{
+			_dirty.Remove(vehicleIds[i]);
+		}
+	}
+
+	/// <summary>VT205-18: какие машины нужно пересинхронизировать после Rejected-ack.
+	/// Чистый разбор сообщения (без Unity-мира) — покрыт детерминированным тестом.
+	/// Name-only RouteEditIntent (VehicleIds пуст) вернёт пустой массив; вызывающий
+	/// доберёт машины локального маршрута по dto.Id.</summary>
+	public static int[] ResyncVehicleIds(NetMessage msg)
+	{
+		if (msg == null)
+		{
+			return Array.Empty<int>();
+		}
+		if (msg.Type == MsgType.RouteUnlinkIntent)
+		{
+			return msg.VehicleId != 0 ? new[] { msg.VehicleId } : Array.Empty<int>();
+		}
+		if (msg.Type != MsgType.RouteEditIntent || msg.Route?.VehicleIds == null)
+		{
+			return Array.Empty<int>();
+		}
+		var ids = msg.Route.VehicleIds;
+		List<int> valid = null;
+		for (int i = 0; i < ids.Length; i++)
+		{
+			if (ids[i] == 0)
+			{
+				continue;
+			}
+			valid ??= new List<int>();
+			if (!valid.Contains(ids[i]))
+			{
+				valid.Add(ids[i]);
+			}
+		}
+		return valid?.ToArray() ?? Array.Empty<int>();
+	}
+
+	// Машины локального маршрута для name-only RouteEditIntent: своей снапшот-рассылки
+	// по одному route id нет, а VehicleResyncRequest вернёт канонический RouteSyncMsg.
+	public static int[] LocalRouteVehicleIds(int routeId)
+	{
+		if (routeId == 0)
+		{
+			return Array.Empty<int>();
+		}
+		var routes = LazyManager<VehicleRouteManager>.Current.Routes;
+		for (int i = 0; i < routes.Count; i++)
+		{
+			var route = routes[i];
+			if (route == null || route.Id != routeId)
+			{
+				continue;
+			}
+			var vehicles = route.Vehicles;
+			int[] ids = new int[vehicles.Count];
+			for (int v = 0; v < vehicles.Count; v++)
+			{
+				ids[v] = vehicles[v]?.Id ?? 0;
+			}
+			return ids;
+		}
+		return Array.Empty<int>();
+	}
+
 	// алиас только на чтение: флаг принадлежит RouteSync, и все apply-пути пишут его
 	// напрямую у владельца (save/restore в finally) — сеттер-обёртка была бы мёртвым кодом
 	private static bool SuppressLocalEdit => RouteSync.SuppressSendDuringApply;
@@ -207,6 +283,9 @@ public static class RouteEditSync
 					return ApplyResult.Rejected;
 				}
 			}
+			// VT205-09: имя маршрута не имеет инверсии — сбой после записи обязан
+			// приводить к MpTaint, а не к «пустой Rollback == true».
+			MutationJournal.NoteUncovered("route rename; not invertible");
 			existing.Name = dto.Name;
 			RouteSync.SendRouteDebounced(existing);
 			return ApplyResult.Applied;
@@ -360,6 +439,10 @@ public static class RouteEditSync
 				return ApplyResult.Rejected;
 			}
 		}
+		// VT205-09: дальше начинаются необратимые мутации (VehicleRoute.Set/Create,
+		// RouteOwnership.Set, tombstone, расписание). До первой из них помечаем журнал
+		// неполным: любое исключение/частичный исход после неё → Rollback false → MpTaint.
+		MutationJournal.NoteUncovered("route edit; route/schedule not invertible");
 		if (sharedRoute != null && !sharedRoute.Vehicles.Contains(firstVehicle))
 		{
 			if (sharedRoute.VehicleType != firstVehicle.Type)
@@ -406,7 +489,11 @@ public static class RouteEditSync
 		}
 		if (sharedRoute.Vehicles.Count == 0)
 		{
-			return ApplyResult.Rejected;
+			// VT205-09: сюда можно дойти уже после routeManager.Create/RouteOwnership.Set —
+			// Rejected после мутации не откатывается общим путём. Честный partial, а
+			// NoteUncovered выше переведёт его в MpTaint.
+			MpOpContext.NotePartialApply("route_edit_failed");
+			return ApplyResult.Applied;
 		}
 		// Расписание применяется к машине, ЧЕРЕЗ которую клиент правил маршрут (первая в
 		// его VehicleIds — плановый набор ObjectVersions строится из неё). Раньше брали
@@ -509,6 +596,9 @@ public static class RouteEditSync
 					catch (Exception ex)
 					{
 						MpLog.Error($"ApplyIntentOnHost member rebuild failed: {ex.Message}");
+						// VT205-09: член маршрута мог остаться снятым/неперевязанным —
+						// молчаливый успех скрывал бы расхождение с клиентами.
+						MpOpContext.NotePartialApply("route_edit_failed");
 					}
 				}
 			}
@@ -521,6 +611,7 @@ public static class RouteEditSync
 		catch (Exception ex)
 		{
 			MpLog.Error($"ApplyIntentOnHost members snapshot failed: {ex.Message}");
+			MpOpContext.NotePartialApply("route_edit_failed");
 		}
 	}
 
@@ -563,7 +654,9 @@ public static class RouteEditSync
 			{
 				// Clean ниже сбрасывает TaskIndex держателя — сохраняем его позицию
 				int holderTaskIndex = holder.Schedule.TaskIndex;
-				holder.Schedule.Clean();
+				// VT205-09: известный сбой Schedule.Clean на нестартовавшей подзадаче
+				// (TryCancelCurrentSubTask/Cancel) — чистим терпимо, как на клиенте.
+				RouteSync.CleanScheduleTolerant(holder);
 				holder.Schedule.CopyFrom(edited.Schedule.GetTasks().ToList(), edited.Schedule.TraverseOrder);
 				RestoreTaskIndex(holder, holderTaskIndex);
 			}
@@ -701,7 +794,11 @@ public static class RouteEditSync
 				// Clean сбрасывает TaskIndex в 0 — сохраняем позицию машины в расписании
 				// (клиент ниже переприменит её из _latest, на хосте восстановление здесь единственное)
 				int taskIndex = vehicle.Schedule.TaskIndex;
-				vehicle.Schedule.Clean();
+				// VT205-09: Schedule.Clean бросает на назначенной нестартовавшей
+				// подзадаче (TryCancelCurrentSubTask → Cancel). Терпимая чистка
+				// снимает такие подзадачи и не оставляет расписание полупустым.
+				MutationJournal.NoteUncovered("route schedule; not invertible");
+				RouteSync.CleanScheduleTolerant(vehicle);
 				foreach (var rebuiltTask in rootTasks)
 				{
 					vehicle.Schedule.AddTask(rebuiltTask, null);

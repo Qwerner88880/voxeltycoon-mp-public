@@ -506,6 +506,11 @@ public static class SignalSync
 				}
 			}
 			double? charged = null;
+			// VT205-10: снос/установка сигнала не имеет инверсии в журнале (и
+			// восстановление снесённого сигнала зависит от живого рельса). До первой
+			// мутации помечаем журнал incomplete: любой сбой после неё (деньги,
+			// рассылка) → Rollback=false → MpTaint вместо «пустого отката».
+			MutationJournal.NoteUncovered("signal place/remove; not invertible");
 			Applying = true;
 			try
 			{
@@ -761,6 +766,10 @@ public static class SignalSync
 		catch (Exception ex)
 		{
 			MpLog.Error($"SignalSync money failed: {ex.Message}");
+			// VT205-10: сигнал уже снесён/поставлен (NoteUncovered выше) — сбой
+			// списания/возврата обязан увести операцию в Failed → taint, а не
+			// молча оставить мир с несогласованными деньгами при ack Ok.
+			MpOpContext.NotePartialApply("apply_error: signal money failed");
 		}
 	}
 

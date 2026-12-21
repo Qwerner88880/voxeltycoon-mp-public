@@ -243,7 +243,7 @@ public static class PendingCommands
 		bool raiseUnknownOutcomes = false;
 		string toastText = null;
 		string demolitionJson = null;
-		string trackRejectJson = null;
+		List<string> optimisticRejectJsons = null;
 		lock (_gate)
 		{
 			if (!_pending.TryGetValue(opSeq, out var pending))
@@ -327,7 +327,15 @@ public static class PendingCommands
 					// (fleet убирал здания, рельеф — никогда)
 					if (pending.Kind == MsgType.TrackBuildConfirmed && !string.IsNullOrEmpty(pending.Json))
 					{
-						trackRejectJson = pending.Json;
+						(optimisticRejectJsons ??= new List<string>()).Add(pending.Json);
+					}
+					// VT205-18: локальная правка расписания оптимистична — отклонённый
+					// интент обязан вернуть канонический RouteSyncMsg (через
+					// VehicleResyncRequest), иначе клиент навсегда остаётся на своей версии.
+					if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent)
+						&& !string.IsNullOrEmpty(pending.Json))
+					{
+						(optimisticRejectJsons ??= new List<string>()).Add(pending.Json);
 					}
 					break;
 			}
@@ -349,9 +357,9 @@ public static class PendingCommands
 		{
 			RollbackRejectedDemolition(demolitionJson, string.Empty);
 		}
-		if (trackRejectJson != null)
+		if (optimisticRejectJsons != null)
 		{
-			RollbackRejectedTrack(trackRejectJson, string.Empty);
+			RollbackRejectedTracks(optimisticRejectJsons, string.Empty);
 		}
 	}
 
@@ -480,6 +488,11 @@ public static class PendingCommands
 			{
 				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
 			}
+			if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent)
+				&& !string.IsNullOrEmpty(pending.Json))
+			{
+				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
+			}
 		}
 		pending.State = State.Rejected;
 		// байты сводки — терминальные исходы OperationStreams.OpRec.Outcome:
@@ -560,12 +573,49 @@ public static class PendingCommands
 	{
 		try
 		{
+			var message = MpJson.Deserialize<NetMessage>(json);
+			if (message != null && (message.Type == MsgType.RouteEditIntent || message.Type == MsgType.RouteUnlinkIntent))
+			{
+				RollbackRejectedRoute(message, where);
+				return;
+			}
 			RemovalFlow.OnDirectTrackRejected(json);
 		}
 		catch (Exception exTrack)
 		{
 			MpLog.Dbg($"PendingCommands.cs track-reject rollback{where}: {exTrack.Message}");
 		}
+	}
+
+	// VT205-18: отклонённая правка маршрута не откатывается локально (оптимистичного
+	// undo у расписания нет) — снимаем dirty-переотправку и просим хост прислать
+	// канонический снапшот через уже существующий VehicleResyncRequest (ответ вне
+	// окна операции, буфер отклонённого ack его не выбрасывает).
+	private static void RollbackRejectedRoute(NetMessage message, string where)
+	{
+		int[] vehicleIds = RouteEditSync.ResyncVehicleIds(message);
+		if (vehicleIds.Length == 0 && message.Route != null && message.Route.Id != 0)
+		{
+			vehicleIds = RouteEditSync.LocalRouteVehicleIds(message.Route.Id);
+		}
+		if (vehicleIds.Length == 0)
+		{
+			return;
+		}
+		RouteEditSync.ForgetDirty(vehicleIds);
+		var net = ModEntry.Net;
+		if (net == null || !net.IsActive || net.IsHost)
+		{
+			return;
+		}
+		net.SendToHost(MpJson.Serialize(new NetMessage
+		{
+			Type = MsgType.VehicleResyncRequest,
+			VehicleIds = vehicleIds
+		}));
+		MpLog.Info(
+			$"Route reject resync{where}: requested canonical state for vehicle(s) [{string.Join(",", vehicleIds)}] "
+				+ $"(seq={message.OpSeq})");
 	}
 
 	/// <summary>Сброс между сессиями: Sent/Unknown записи и appliedBuildKeys не

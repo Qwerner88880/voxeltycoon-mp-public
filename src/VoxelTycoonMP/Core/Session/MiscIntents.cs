@@ -37,6 +37,7 @@ public static class MiscIntents
 					MpOpContext.Reject("no_rights_other_company");
 					return;
 				}
+				MutationJournal.NoteUncovered("tnt explosion; not invertible");
 				TNT_Explode_Patch.Applying = true;
 				try
 				{
@@ -74,6 +75,7 @@ public static class MiscIntents
 				ModEntry.Net.Broadcast(MpJson.Serialize(msg));
 				return;
 			}
+			MutationJournal.NoteUncovered("tnt explosion; not invertible");
 			TNT_Explode_Patch.Applying = true;
 			try
 			{
@@ -286,6 +288,10 @@ public static class MiscIntents
 					}
 				}
 			}
+			// VT205-10: смена режима электрификации не имеет инверсии (NoteMoney
+			// покрывает только деньги). До первой записи — incomplete-пометка:
+			// исключение в сеттере/деньгах/рассылке после неё → MpTaint.
+			MutationJournal.NoteUncovered("rail electrification; not invertible");
 			Rail_SetElectrificationMode_Patch.Applying = true;
 			try
 			{
