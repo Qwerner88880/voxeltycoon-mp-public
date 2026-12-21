@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
@@ -33,6 +34,7 @@ internal static class InputFuzzTests
             CheckCommandPayloadCaps();
             CheckNewThrottleKinds();
             CheckSourceLimits();
+            CheckSaveSyncAndJournalFuzz();
             Check("FUZZ: total under 10s (" + total.ElapsedMilliseconds + "ms)", total.Elapsed.TotalSeconds < 10.0);
             return _failed == 0 ? 0 : 1;
         }
@@ -171,6 +173,83 @@ internal static class InputFuzzTests
     private static bool PayloadOverCap(NetMessage msg)
     {
         return ModEntry.CheckHostCommandGate(msg) == HostCommandGateVerdict.PayloadOverCap;
+    }
+
+    private static void CheckSaveSyncAndJournalFuzz()
+    {
+        // T-9: реальные точки SaveSync — произвольные бинарные/JSON кадры не роняют pump,
+        // decompression-bomb упирается в лимит распаковки.
+        string bombPath = Path.Combine(Path.GetTempPath(), "vtmp-bomb-" + Guid.NewGuid().ToString("N") + ".gz");
+        try
+        {
+            using (var fs = File.Create(bombPath))
+            using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionLevel.Fastest))
+            {
+                gz.Write(new byte[8 * 1024 * 1024], 0, 8 * 1024 * 1024);
+            }
+            byte[] bomb = File.ReadAllBytes(bombPath);
+            Check("FUZZ SaveSync: GZip decompression-bomb respects output cap",
+                !FrameCompression.TryDecompress(bomb, 1024, out _));
+        }
+        finally { try { File.Delete(bombPath); } catch (Exception) { } }
+
+        var sync = new SaveSync(new NetSession());
+        var enq = typeof(SaveSync).GetMethod("EnqueueBinaryChunk", BindingFlags.Instance | BindingFlags.NonPublic);
+        var drain = typeof(SaveSync).GetMethod("DrainBinaryChunks", BindingFlags.Instance | BindingFlags.Public);
+        var pumpMessage = typeof(SaveSync).GetMethod("PumpMessage", BindingFlags.Instance | BindingFlags.NonPublic);
+        Check("FUZZ SaveSync: reflection hooks found", enq != null && drain != null && pumpMessage != null);
+        if (enq == null || drain == null || pumpMessage == null) return;
+        var rng = new Random(20261221);
+        bool safe = true;
+        for (int i = 0; i < 120; i++)
+        {
+            try
+            {
+                byte[] frame = new byte[rng.Next(0, 1024)];
+                rng.NextBytes(frame);
+                enq.Invoke(sync, new object[] { frame, 0 });
+                if (i % 7 == 0) drain.Invoke(sync, null);
+                string raw = rng.Next(3) == 0 ? "" : new string((char)rng.Next(32, 127), rng.Next(0, 300));
+                pumpMessage.Invoke(sync, new object[] { raw });
+            }
+            catch (TargetInvocationException) { /* ожидаемый отказ разбора не должен ронять процесс */ }
+            catch (Exception) { safe = false; }
+        }
+        Check("FUZZ SaveSync: random binary/JSON frames return without escaping exception", safe);
+
+        // T-8: OpJournal не имеет MAC (принятый риск A-2); подмена/разрыв seq/битый JSON
+        // не должны незаметно превращаться в применённую валидную операцию.
+        string journalPath = Path.Combine(Path.GetTempPath(), "vtmp-journal-" + Guid.NewGuid().ToString("N") + ".log");
+        try
+        {
+            File.WriteAllLines(journalPath, new[]
+            {
+                "{\"s\":1,\"j\":\"{\\\"a\\\":1}\"}",
+                "{\"s\":2,\"j\":\"{broken\"}",
+                "{\"s\":3,\"j\":\"{\\\"a\\\":3}\"}",
+                "garbage line",
+                "{\"s\":3,\"j\":\"{\\\"dup\\\":3}\"}"
+            });
+            var jp = typeof(OpJournal).GetField("_journalPath", BindingFlags.Static | BindingFlags.NonPublic);
+            Check("T-8: OpJournal._journalPath hook found", jp != null);
+            if (jp != null)
+            {
+                string old = (string)jp.GetValue(null);
+                jp.SetValue(null, journalPath);
+                try
+                {
+                    var ops = OpJournal.LoadDiskEntriesAfter(0);
+                    Check("T-8: journal continuity keeps increasing seq only and drops tampered duplicates",
+                        ops.Count == 3 && ops[0].Contains("\"a\":1")
+                        && ops[1].Contains("{broken") && ops[2].Contains("\"a\":3")
+                        && !ops.Exists(x => x.Contains("\"dup\"")));
+                    var opsAfter2 = OpJournal.LoadDiskEntriesAfter(2);
+                    Check("T-8: journal resumes strictly after saved seq", opsAfter2.Count == 1 && opsAfter2[0].Contains("\"a\":3"));
+                }
+                finally { jp.SetValue(null, old); }
+            }
+        }
+        finally { try { File.Delete(journalPath); } catch (Exception) { } }
     }
 
     private static void CheckCommandPayloadCaps()
