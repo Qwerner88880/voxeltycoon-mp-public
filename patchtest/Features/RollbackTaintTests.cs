@@ -90,7 +90,11 @@ internal static class RollbackTaintTests
         string doc = File.ReadAllText(Path.Combine(root, "docs", "ROLLBACK_COVERAGE.md"));
         Check("T-7: rollback coverage doc inventories all 36 command types and call sites",
             doc.Contains("36 command-типов") && doc.Contains("MutationJournal.Note")
-            && doc.Contains("Rejected после мутации"));
+            && doc.Contains("Rejected после мутации")
+            && doc.Contains("EconomyIntents.Handle")
+            && !doc.Contains("— (см. обработчик")
+            && doc.Contains("rail.ElectrificationPrice, company.Id, 1")
+            && doc.Contains("\"vehicle tow; state not invertible\""));
     }
 
     private static string FindRoot()

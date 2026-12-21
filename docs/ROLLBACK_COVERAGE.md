@@ -18,9 +18,9 @@
 | 4 | `VehiclePurchaseIntent` | Vehicles | `HandleCase_VehiclePurchaseIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 | 5 | `VehicleEditIntent` | Vehicles | `HandleCase_VehicleEditIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 | 6 | `RouteEditIntent` | Vehicles | `HandleCase_RouteEditIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 7 | `RouteUnlinkIntent` | Vehicles | `HandleCase_EconomyIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 8 | `LabResearchIntent` | Research | — (см. обработчик в ModEntry.Intents/…) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 9 | `RegionUnlockIntent` | RegionLicense | — (см. обработчик в ModEntry.Intents/…) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
+| 7 | `RouteUnlinkIntent` | Vehicles | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
+| 8 | `LabResearchIntent` | Research | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
+| 9 | `RegionUnlockIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 | 10 | `TerrainEditIntent` | Terrain | `HandleCase_TerrainEditIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 | 11 | `RailElectrificationIntent` | Electrification | `HandleCase_RailElectrificationIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 | 12 | `ConveyorFlipIntent` | Tracks | `HandleCase_ConveyorFlipIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
@@ -46,41 +46,41 @@
 | 32 | `SignalSyncMsg` | Tracks | `HandleCase_SignalSyncMsg` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 | 33 | `WireSyncMsg` | Electrification | `HandleCase_WireSyncMsg` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 | 34 | `RenameIntent` | Buildings | `HandleCase_RenameIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 35 | `DepositSlotIntent` | RegionLicense | — (см. обработчик в ModEntry.Intents/…) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 36 | `ContractIntent` | Finance | — (см. обработчик в ModEntry.Intents/…) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
+| 35 | `DepositSlotIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
+| 36 | `ContractIntent` | Finance | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
 
 ## Фактические `MutationJournal.Note*` / `MarkIncomplete` call sites (28)
 
-| Файл:строка | Метод | Вызов | Аргумент | Что делает инверсия / статус |
+| Файл:строка | Метод | Вызов | Аргумент (полный) | Что делает инверсия / статус |
 |---|---|---|---|---|
-| `VoxelTycoonMP/Core/Session/MiscIntents.cs:320` | `ApplyRailElectrification` | `NoteMoney` | `lectrificationPrice, company.Id, 1);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/Core/Session/MiscIntents.cs:515` | `ApplyConveyorFlip` | `NoteUncovered` | `eyor flip not invertible");` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
-| `VoxelTycoonMP/Economy/CityFundIntentSteps.cs:14` | `ChargeAndFund` | `NoteMoney` | `ndingCost, payingCompany.Id, (byte)BudgetItem.Other);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/Economy/EconomyIntents.cs:361` | `ApplyExtraLicense` | `NoteMoney` | `gion.Price, company.Id, 0);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/Economy/EconomyIntents.cs:427` | `ChargeRegionPrice` | `NoteMoney` | `gion.Price, payer.Id, 0);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/Economy/EconomyIntents.cs:524` | `ApplyDepositSlotFor` | `NoteMoney` | `ce, company.Id, 0);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:570` | `TryApplyRemoteBuild` | `NoteBuiltBuilding` | `` | KindRemoveBuilding (каскад/встройки); код-прочитано |
-| `VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:1336` | `ChargeHostForRemoteBuild` | `NoteMoney` | `geAmount, company.Id);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:151` | `HandleVehicleTowIntent` | `NoteMoney` | `rice, chargedCompany.Id, (byte)BudgetItem.Vehicles);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:159` | `HandleVehicleTowIntent` | `NoteUncovered` | `hicle tow; state not invertible");` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
-| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:109` | `TryPurchaseVehicleForClient` | `NoteUncovered` | `hicle created; consist not invertible");` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
-| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:160` | `TryPurchaseVehicleForClient` | `NoteMoney` | `e, buyerCompany.Id, (byte)BudgetItem.Vehicles);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:247` | `TrySetVehicleEnabledForClient` | `NoteUncovered` | `cle set-enabled; not invertible");` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
-| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:369` | `TryEditVehicleForClient` | `NoteUncovered` | `icle removed after failed consist assembly");` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
-| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:389` | `TryEditVehicleForClient` | `NoteUncovered` | `nsist replaced; not invertible");` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
-| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:517` | `ReshapeViaDraft` | `NoteUncovered` | `nsist edit after replace:true");` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
-| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:554` | `ChargeConsistPriceDifference` | `NoteMoney` | `ceDifference, company.Id, (byte)BudgetItem.Vehicles);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/World/BuildCapture.cs:276` | `ApplyObstacles` | `NoteRemovedBuilding` | `building), building);` | KindRestoreBuilding (оболочка + extra, содержимое не восстанавливается); **частичная инверсия** |
-| `VoxelTycoonMP/World/BuildCapture.cs:338` | `ApplyFlattenOnly` | `NoteTerrain` | `, WorldManagerHeightHelper.HeightAt(x, z));` | KindRestoreHeight; код-прочитано |
-| `VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:308` | `NoteRemovedPiece` | `NoteRemovedTrack` | `` | KindRebuildSegment (+ сигналы kind6); код-прочитано |
-| `VoxelTycoonMP/World/DemolitionRefund.cs:77` | `Pay` | `NoteMoney` | ` - sum, owner.Id);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/World/TerrainSync.cs:394` | `ApplyIntentOnHost` | `NoteMoney` | `lPrice, payer.Id);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/World/TerrainSync.cs:529` | `ApplyTerrainOps` | `NoteTerrain` | `, WorldManagerHeightHelper.HeightAt(x, z));` | KindRestoreHeight; код-прочитано |
-| `VoxelTycoonMP/World/TrackSync/TrackSync.Bridges.cs:77` | `BuildBridges` | `NoteBuiltBuilding` | `` | KindRemoveBuilding (каскад/встройки); код-прочитано |
-| `VoxelTycoonMP/World/TrackSync/TrackSync.cs:1368` | `ChargeHost` | `NoteMoney` | `ce, company.Id);` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:78` | `RemoveSegments` | `NoteRemovedTrack` | `dSegment, KindOfTrack(building),` | KindRebuildSegment (+ сигналы kind6); код-прочитано |
-| `VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:557` | `BuildSegmentsInner` | `NoteBuiltTrack` | `dCapture.RefOf(built));` | KindRemoveTrack; код-прочитано |
-| `VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:289` | `RemoveTracksWithRebuild` | `NoteRemovedBuilding` | `ldCapture.RefOf(track), track);` | KindRestoreBuilding (оболочка + extra, содержимое не восстанавливается); **частичная инверсия** |
+| `VoxelTycoonMP/Core/Session/MiscIntents.cs:320` | `ApplyRailElectrification` | `NoteMoney` | `rail.ElectrificationPrice, company.Id, 1` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/Core/Session/MiscIntents.cs:515` | `ApplyConveyorFlip` | `NoteUncovered` | `"conveyor flip not invertible"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
+| `VoxelTycoonMP/Economy/CityFundIntentSteps.cs:14` | `ChargeAndFund` | `NoteMoney` | `fundingCost, payingCompany.Id, (byte)BudgetItem.Other` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/Economy/EconomyIntents.cs:361` | `ApplyExtraLicense` | `NoteMoney` | `region.Price, company.Id, 0` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/Economy/EconomyIntents.cs:427` | `ChargeRegionPrice` | `NoteMoney` | `region.Price, payer.Id, 0` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/Economy/EconomyIntents.cs:524` | `ApplyDepositSlotFor` | `NoteMoney` | `price, company.Id, 0` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:570` | `TryApplyRemoteBuild` | `NoteBuiltBuilding` | `new BuildingRefDto { AssetId = msg.AssetId, X = msg.X, Y = msg.Y, Z = msg.Z, Rotation = msg.Rotation }, msg.Extra?.EmbeddedTracks` | KindRemoveBuilding (каскад/встройки); код-прочитано |
+| `VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:1336` | `ChargeHostForRemoteBuild` | `NoteMoney` | `chargeAmount, company.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:151` | `HandleVehicleTowIntent` | `NoteMoney` | `towPrice, chargedCompany.Id, (byte)BudgetItem.Vehicles` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:159` | `HandleVehicleTowIntent` | `NoteUncovered` | `"vehicle tow; state not invertible"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
+| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:109` | `TryPurchaseVehicleForClient` | `NoteUncovered` | `"vehicle created; consist not invertible"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
+| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:160` | `TryPurchaseVehicleForClient` | `NoteMoney` | `price, buyerCompany.Id, (byte)BudgetItem.Vehicles` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:247` | `TrySetVehicleEnabledForClient` | `NoteUncovered` | `"vehicle set-enabled; not invertible"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
+| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:369` | `TryEditVehicleForClient` | `NoteUncovered` | `"vehicle removed after failed consist assembly"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
+| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:389` | `TryEditVehicleForClient` | `NoteUncovered` | `"consist replaced; not invertible"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
+| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:517` | `ReshapeViaDraft` | `NoteUncovered` | `"consist edit after replace:true"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
+| `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:554` | `ChargeConsistPriceDifference` | `NoteMoney` | `priceDifference, company.Id, (byte)BudgetItem.Vehicles` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/World/BuildCapture.cs:276` | `ApplyObstacles` | `NoteRemovedBuilding` | `RefOf(building), building` | KindRestoreBuilding (оболочка + extra, содержимое не восстанавливается); **частичная инверсия** |
+| `VoxelTycoonMP/World/BuildCapture.cs:338` | `ApplyFlattenOnly` | `NoteTerrain` | `x, z, WorldManagerHeightHelper.HeightAt(x, z)` | KindRestoreHeight; код-прочитано |
+| `VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:308` | `NoteRemovedPiece` | `NoteRemovedTrack` | `segment, segment.TrackKindForRebuild, (byte)(track.Company != null ? track.Company.Id : 0)` | KindRebuildSegment (+ сигналы kind6); код-прочитано |
+| `VoxelTycoonMP/World/DemolitionRefund.cs:77` | `Pay` | `NoteMoney` | `0.0 - sum, owner.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/World/TerrainSync.cs:394` | `ApplyIntentOnHost` | `NoteMoney` | `totalPrice, payer.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/World/TerrainSync.cs:529` | `ApplyTerrainOps` | `NoteTerrain` | `x, z, WorldManagerHeightHelper.HeightAt(x, z)` | KindRestoreHeight; код-прочитано |
+| `VoxelTycoonMP/World/TrackSync/TrackSync.Bridges.cs:77` | `BuildBridges` | `NoteBuiltBuilding` | `new BuildingRefDto { AssetId = bridge.AssetId, X = bridge.X, Y = bridge.Y, Z = bridge.Z, Rotation = bridge.Rotation }` | KindRemoveBuilding (каскад/встройки); код-прочитано |
+| `VoxelTycoonMP/World/TrackSync/TrackSync.cs:1368` | `ChargeHost` | `NoteMoney` | `price, company.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:78` | `RemoveSegments` | `NoteRemovedTrack` | `removedSegment, KindOfTrack(building), (byte)(building.Company != null ? building.Company.Id : 0)` | KindRebuildSegment (+ сигналы kind6); код-прочитано |
+| `VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:557` | `BuildSegmentsInner` | `NoteBuiltTrack` | `BuildCapture.RefOf(built)` | KindRemoveTrack; код-прочитано |
+| `VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:289` | `RemoveTracksWithRebuild` | `NoteRemovedBuilding` | `BuildCapture.RefOf(track), track` | KindRestoreBuilding (оболочка + extra, содержимое не восстанавливается); **частичная инверсия** |
 
 ## Что не покрыто инверсиями
 
