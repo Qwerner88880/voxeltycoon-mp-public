@@ -12,42 +12,42 @@
 
 | # | MsgType | Право | Handler | MutationJournal в handler-файле | Статус / пробел |
 |---|---|---|---|---|---|
-| 1 | `BuildIntent` | Buildings | `HandleCase_BuildIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 2 | `TrackBuildConfirmed` | Tracks | `HandleCase_TrackBuildConfirmed` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 3 | `DemolishConfirmed` | Demolish | `HandleCase_DemolishConfirmed` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 4 | `VehiclePurchaseIntent` | Vehicles | `HandleCase_VehiclePurchaseIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 5 | `VehicleEditIntent` | Vehicles | `HandleCase_VehicleEditIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 6 | `RouteEditIntent` | Vehicles | `HandleCase_RouteEditIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 7 | `RouteUnlinkIntent` | Vehicles | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 8 | `LabResearchIntent` | Research | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 9 | `RegionUnlockIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 10 | `TerrainEditIntent` | Terrain | `HandleCase_TerrainEditIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 11 | `RailElectrificationIntent` | Electrification | `HandleCase_RailElectrificationIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 12 | `ConveyorFlipIntent` | Tracks | `HandleCase_ConveyorFlipIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 13 | `TNTIntent` | Demolish | `HandleCase_TNTIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 14 | `VehicleSetEnabledIntent` | Vehicles | `HandleCase_VehicleSetEnabledIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 15 | `DeviceRecipeIntent` | Buildings | `HandleCase_DeviceRecipeIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 16 | `DeviceEnabledIntent` | Buildings | `HandleCase_DeviceEnabledIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 17 | `DeviceSwapIntent` | Buildings | `HandleCase_DeviceSwapIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 18 | `FilterIntent` | Buildings | `HandleCase_FilterIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 19 | `MineEnabledIntent` | Buildings | `HandleCase_MineEnabledIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 20 | `StorageItemIntent` | Buildings | `HandleCase_StorageItemIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 21 | `RemovalAnalysisRequest` | Demolish | `HandleCase_RemovalAnalysisRequest` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 22 | `RemovalConfirm` | Demolish | `HandleCase_RemovalConfirm` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 23 | `RemovalCancel` | (нет) | `HandleCase_RemovalCancel` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 24 | `RemovalStatusRequest` | Demolish | `HandleCase_RemovalStatusRequest` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 25 | `VehicleTowIntent` | Vehicles | `HandleCase_VehicleTowIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 26 | `VehicleUnitStorageIntent` | Vehicles | `HandleCase_VehicleUnitStorageIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 27 | `LoanIntent` | Finance | `HandleCase_LoanIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 28 | `CityFundIntent` | Finance | `HandleCase_CityFundIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 29 | `StorageLinkIntent` | Buildings | `HandleCase_StorageLinkIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 30 | `HqUpgradeIntent` | Finance | `HandleCase_HqUpgradeIntent` (ModEntry.Handlers.Economy.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 31 | `ReplacementSettingsIntent` | Vehicles | `HandleCase_ReplacementSettingsIntent` (ModEntry.Handlers.Vehicles.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 32 | `SignalSyncMsg` | Tracks | `HandleCase_SignalSyncMsg` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 33 | `WireSyncMsg` | Electrification | `HandleCase_WireSyncMsg` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 34 | `RenameIntent` | Buildings | `HandleCase_RenameIntent` (ModEntry.Handlers.Build.cs) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 35 | `DepositSlotIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
-| 36 | `ContractIntent` | Finance | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | код-прочитано: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск |
+| 1 | `BuildIntent` | Buildings | `HandleCase_BuildIntent` (ModEntry.Handlers.Build.cs) | — | preflight описан; инверсии есть; live fault-injection не доказан |
+| 2 | `TrackBuildConfirmed` | Tracks | `HandleCase_TrackBuildConfirmed` (ModEntry.Handlers.Build.cs) | — | preflight описан; инверсии есть; live fault-injection не доказан |
+| 3 | `DemolishConfirmed` | Demolish | `HandleCase_DemolishConfirmed` (ModEntry.Handlers.Build.cs) | — | preflight описан; NoteRemovedBuilding = Accepted (частичная инверсия) |
+| 4 | `VehiclePurchaseIntent` | Vehicles | `HandleCase_VehiclePurchaseIntent` (ModEntry.Handlers.Vehicles.cs) | — | доказано тестом: live Test A (20261221-105841) + семантический Rollback |
+| 5 | `VehicleEditIntent` | Vehicles | `HandleCase_VehicleEditIntent` (ModEntry.Handlers.Vehicles.cs) | — | preflight описан; NoteUncovered → fail-closed taint; живой инъекции нет |
+| 6 | `RouteEditIntent` | Vehicles | `HandleCase_RouteEditIntent` (ModEntry.Handlers.Vehicles.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 7 | `RouteUnlinkIntent` | Vehicles | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 8 | `LabResearchIntent` | Research | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 9 | `RegionUnlockIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 10 | `TerrainEditIntent` | Terrain | `HandleCase_TerrainEditIntent` (ModEntry.Handlers.Build.cs) | — | preflight описан; инверсии terrain/money есть; live не доказан |
+| 11 | `RailElectrificationIntent` | Electrification | `HandleCase_RailElectrificationIntent` (ModEntry.Handlers.Build.cs) | — | preflight описан; инверсия money есть; live не доказан |
+| 12 | `ConveyorFlipIntent` | Tracks | `HandleCase_ConveyorFlipIntent` (ModEntry.Handlers.Build.cs) | — | NoteUncovered → fail-closed taint; preflight описан; живой инъекции нет |
+| 13 | `TNTIntent` | Demolish | `HandleCase_TNTIntent` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 14 | `VehicleSetEnabledIntent` | Vehicles | `HandleCase_VehicleSetEnabledIntent` (ModEntry.Handlers.Vehicles.cs) | — | NoteUncovered → fail-closed taint; preflight описан; живой инъекции нет |
+| 15 | `DeviceRecipeIntent` | Buildings | `HandleCase_DeviceRecipeIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 16 | `DeviceEnabledIntent` | Buildings | `HandleCase_DeviceEnabledIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 17 | `DeviceSwapIntent` | Buildings | `HandleCase_DeviceSwapIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 18 | `FilterIntent` | Buildings | `HandleCase_FilterIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 19 | `MineEnabledIntent` | Buildings | `HandleCase_MineEnabledIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 20 | `StorageItemIntent` | Buildings | `HandleCase_StorageItemIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 21 | `RemovalAnalysisRequest` | Demolish | `HandleCase_RemovalAnalysisRequest` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 22 | `RemovalConfirm` | Demolish | `HandleCase_RemovalConfirm` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 23 | `RemovalCancel` | (нет) | `HandleCase_RemovalCancel` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 24 | `RemovalStatusRequest` | Demolish | `HandleCase_RemovalStatusRequest` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 25 | `VehicleTowIntent` | Vehicles | `HandleCase_VehicleTowIntent` (ModEntry.Handlers.Vehicles.cs) | — | NoteUncovered → fail-closed taint; preflight описан; живой инъекции нет |
+| 26 | `VehicleUnitStorageIntent` | Vehicles | `HandleCase_VehicleUnitStorageIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 27 | `LoanIntent` | Finance | `HandleCase_LoanIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 28 | `CityFundIntent` | Finance | `HandleCase_CityFundIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 29 | `StorageLinkIntent` | Buildings | `HandleCase_StorageLinkIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 30 | `HqUpgradeIntent` | Finance | `HandleCase_HqUpgradeIntent` (ModEntry.Handlers.Economy.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 31 | `ReplacementSettingsIntent` | Vehicles | `HandleCase_ReplacementSettingsIntent` (ModEntry.Handlers.Vehicles.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 32 | `SignalSyncMsg` | Tracks | `HandleCase_SignalSyncMsg` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 33 | `WireSyncMsg` | Electrification | `HandleCase_WireSyncMsg` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 34 | `RenameIntent` | Buildings | `HandleCase_RenameIntent` (ModEntry.Handlers.Build.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 35 | `DepositSlotIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 36 | `ContractIntent` | Finance | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`ModEntry.Handlers.Economy.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
 
 ## Фактические `MutationJournal.Note*` / `MarkIncomplete` call sites (26)
 
@@ -130,6 +130,16 @@
 **Не входят в `BuildingExtraDto` и не восстанавливаются:** производственные буферы/рецепты/прогресс процесса, содержимое складов и станций (грузы/пассажиры), очереди и таймеры, зарплаты/сотрудники, внутренние счётчики/состояние подписчиков, а также прочие runtime-поля конкретного здания. Восстановленный объект получает новый `Id`/свежие компоненты; ссылки и authorship-записи не являются частью extra.
 
 Решение: принимаем как **частичную инверсию / остаточный риск** для `NoteRemovedBuilding` до появления полноценного production snapshot: при падении после сноса `Rollback()` может вернуть `true`, но содержимое буферов/прогресса будет потеряно. Это должно быть явно отражено в вердикте/принятом риске; полный payload-снимок зданий — отдельный большой проект. Простые оболочки/пути/платформы/связи депо данным инверсом восстанавливаются.
+
+
+
+## Итог T-7 (закрыт с остатками)
+
+- **Test A — доказано живым прогоном**: `_livetest/20261221-105841-x8-lag40-pair`, `ИТОГ/ВЕРДИКТ: ПРОЙДЕН`; `TryPurchaseVehicleForClient failed` → `MUTATION-JOURNAL rollback OK: 1 inverse(s) applied` → `OPSTREAM op seq=17 rolled back` → `OP op=18 VehiclePurchaseIntent APPLIED`; `TAINTED` активным не стал. См. `docs/livetest/20261221-v202-t7-fault-injection.md`.
+- **Test B — только семантически**: `patchtest --rollback-taint` проверяет `MutationJournal.Rollback()==false` → `MpTaint.Active`/`CommandsBlocked`, `ShouldRunDeferredRetry([tainted])==false`, после `MpTaint.Reset()` снова `true`. **Живой `MpTaint.Begin` и фактическая блокировка следующей команды/deferred в игре НЕ запускались** — остаточная непроверенная ветка, не «закрыто тестом».
+- **Оставшиеся NoteUncovered-пути**: `ApplyConveyorFlip`, `HandleVehicleTowIntent`, `TrySetVehicleEnabledForClient`, `TryEditVehicleForClient` (consist replaced) и `ReshapeViaDraft` — preflight до мутации описан; после первой необратимой записи любое исключение ведёт в fail-closed `MpTaint`; **живой инъекции нет — это остаточный риск, а не закрыто тестом**.
+- **NoteRemovedBuilding** — принятый остаточный риск частичной инверсии (оболочка/extra/пути/платформы/связи восстанавливаются; производственные буферы, содержимое складов/станций и runtime-состояние — нет).
+- **Итоговая таблица 36 handler-ов**: статусы выше используют только `доказано тестом`, `preflight описан`, `NoteUncovered → taint` или `не доказано`; «код-прочитано» не является закрывающим статусом. Все строки с `не доказано` перечислены здесь как остаток аудита до v203/следующих T-пунктов.
 
 ## Решение по изоляции MpTaint (THREAT_MODEL.md)
 
