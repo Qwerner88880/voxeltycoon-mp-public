@@ -1,5 +1,58 @@
 # Changelog
 
+## 2026-12-21 — v206
+
+**v205 затронут находками VT205-01…VT205-28 и заменяется v206.**
+Единый security-релиз по независимому аудиту v205; протокол 37 без изменений.
+Все High/Medium (VT205-01…18) и большинство Low исправлены; для Low 21/26/28
+остатки явно зафиксированы в `docs/SECURITY_REVIEW_V205_TRIAGE.md`.
+
+- **VT205-01/02 (High, identity):** передаваемые гостю снимки мира больше не
+  содержат сырых `PlayerIdentityGuid` (`TransferPrivacy` + фильтр собственной
+  привязки); все send-пути fail-closed без санитизированной копии. Hello больше
+  не регистрирует поток/ростер и не снимает Recovering-слот до завершения
+  Steam-аутентификации/whitelist/capacity; регистрация только в
+  `AdmitHostPeer`; Hello throttle по peer/IP/SteamId.
+- **VT205-03/04 (High, tracks/removal):** mismatch-standing сегменты проходят
+  ownership/parent/journal preflight; вложенный `TrackBuildConfirmed` в
+  RemovalAnalysis/Confirm проверяет `Permissions.Tracks`, payload caps,
+  `TrackFloodGuard.TryConsumeNested`, `ModeMigration` до применения.
+- **VT205-05/14 (High/Medium, replay):** `OpJournal` пишет host-аутентифицированный
+  actor header (player/company/nonce/host-local); crash replay не доверяет
+  клиентским `CompanyId`/`ActorPlayerId`/`ContractActorGuid`, fail-closed без
+  trusted-актора; replay-research проверяет компанию актора, не MainRecord.
+- **VT205-06 (High, nonce):** `JoinNonce` привязан к каноническому потоку пира;
+  пустой/чужой/неизвестный nonce → fail-closed; `OutcomeQuery`/`OperationSummary`/
+  Removal outcomes ключуются по peer+nonce; поздние ACK и client confirmations
+  проверяют nonce/ActorPlayerId/kind.
+- **VT205-07/08 (High, outbox/relay):** per-peer outbox cap 8 MiB/8192 с
+  low-eviction и overload-disconnect; liveness только по принятым валидным
+  кадрам admitted-пира; social relay allow-list/8 KiB cap; SNS size-invalid frame
+  дропается без разрыва соединения.
+- **VT205-09/10/16/18 (Medium, rollback/route/wire):** route edits помечают
+  Journal до мутаций, используют tolerant Clean, убраны Rejected после Create,
+  отклонённые route операции запрашивают resync; post-mutation catch в
+  device/storage/mine/filter/TNT/signal/rail/rename → Failed/partial fail-closed;
+  WireSync preflight всех пар, foreign→Rejected без мутаций, unresolved→Defer.
+- **VT205-11/12/22 (Medium, journal/copies):** repair сохраняет полный валидный
+  префикс и усекает только torn tail; retained-cap вытесняет flushed head без
+  остановки журнала; oversized `Reason>1024` отклоняется; TransferCopies
+  использует CreateNew и не перезаписывает/не удаляет чужой `_nettx` файл.
+- **VT205-13/15/17/24/25:** новый мир сбрасывает весь world-scoped MpMeta;
+  Extra refs (депо/станции/конвейеры) валидируются по ownership/type/recipe/caps;
+  клиентский WorldSeq обнуляется/перештамповывается хостом; planned object keys
+  bump для Applied/deferred; имена Route/Vehicle/LocationName ограничиваются и
+  санитизируются (`NetText`).
+- **Low 19/20/23/27 частично/полностью:** LogShare не шумит обратной петлёй;
+  `DisableShareAndClear` при ResetToSolo/reset; SaveRequest throttle 30с;
+  AutoDiscovery caps. Остатки 21 (имена ростера/DisplayName не редактируются),
+  26 (Steam-карты/закрытие socket) и 28 (логи до permission/rate-limit) явно
+  приняты и перечислены в triage.
+
+Независимый статический retest `1543a47`: все VT205-01…18 `исправлено`,
+новых R-находок нет. Live-прогоны v206 и `verify_all` — см.
+`docs/livetest/20261221-v206-gate.md`.
+
 ## 2026-12-21 — v205
 
 **v204 затронут W-01 и заменяется v205.** Протокол 37 без изменений.
