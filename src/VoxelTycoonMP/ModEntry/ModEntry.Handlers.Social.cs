@@ -85,11 +85,15 @@ public partial class ModEntry
 		// Наблюдатель доставки драйвера прогона: строки LIVETEST-ACTION хоста идут драйверу
 		// независимо от местной настройки ShareLogs (настройка запрещает общий файл, а не разбор
 		// уже пришедшего сообщения)
-		FeedLiveTestLogShare(msg.LogText, msg.LogFrom == LiveTest.HistoryLabel);
+		FeedLiveTestLogShare(msg.LogText,
+			LiveTest.Active && msg.LogFrom == LiveTest.HistoryLabel);
 		// чужие строки лога только дописываются в общий файл; к миру отношения не имеют
 		if (MpSettings.Data.ShareLogs && !string.IsNullOrEmpty(msg.LogText))
 		{
-			MpLog.AppendShared(string.IsNullOrEmpty(msg.LogFrom) ? "peer" : msg.LogFrom, msg.LogText);
+			// W-04: источник определяет получатель по фактическому peer, а не
+			// произвольный LogFrom отправителя.
+			string source = senderPeerKey == 0 ? "host" : "guest-" + senderPeerKey;
+			MpLog.AppendShared(source, msg.LogText);
 		}
 	}
 

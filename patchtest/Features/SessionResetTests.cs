@@ -33,6 +33,7 @@ internal static class SessionResetTests
             CheckSharedStateTypePolicy();
             CheckResetStepIsolation();
             CheckActualResetClearsRepresentativeState();
+            CheckWorldIdentitySplit();
             CheckSessionInventoryDoc();
             return _failed == 0 ? 0 : 1;
         }
@@ -224,7 +225,7 @@ internal static class SessionResetTests
         bool escaped = false;
         try
         {
-            reset.Invoke(null, null);
+            reset.Invoke(null, new object[] { false });
         }
         catch (Exception)
         {
@@ -269,5 +270,39 @@ internal static class SessionResetTests
         Check("T-13: session inventory has " + names + " baseline names", names > 0);
         Check("T-13: session inventory doc covers all baseline static fields", missing == 0);
         Check("T-13: inventory doc states actual baseline count", doc.Contains(names + " имён"));
+    }
+
+    private static void CheckWorldIdentitySplit()
+    {
+        MethodInfo reset = typeof(ModEntry).GetMethod("ResetStaticSessionState",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Check("RESET: parameterized reset hook found", reset != null);
+        if (reset == null) return;
+        string hosting = File.ReadAllText(Path.Combine(FindRoot(), "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Hosting.cs"));
+        Check("RESET: EndHosting passes preserveWorldIdentity only for worldSwitch:false",
+            hosting.Contains("ResetStaticSessionState(preserveWorldIdentity: !worldSwitch)"));
+        OperationStreams.OnWorldStarted();
+        OperationStreams.SeedWorldSeq(500);
+        OperationStreams.RegisterPeer(88010, "identity-split-nonce-a", 1UL, "identity-split-guid");
+        int firstPlayerId = OperationStreams.PlayerIdOf(88010);
+        string hash = OperationStreams.HashOf("{}");
+        long seqBefore = 0;
+        if (OperationStreams.Begin(88010, "identity-split-nonce-a", 1, hash, out _) == OperationStreams.Verdict.Proceed)
+        {
+            OperationStreams.Complete(88010, "identity-split-nonce-a", 1, true, out seqBefore);
+        }
+        long worldBefore = OperationStreams.WorldSeq;
+        reset.Invoke(null, new object[] { true });
+        Check("RESET: same-world stop clears peer streams", OperationStreams.PlayerIdOf(88010) == 0);
+        Check("RESET: same-world stop preserves WorldSeq", worldBefore > 0 && OperationStreams.WorldSeq == worldBefore);
+        OperationStreams.RegisterPeer(88011, "identity-split-nonce-b", 1UL, "identity-split-guid");
+        Check("RESET: same-world stop preserves monotonic PlayerId",
+            firstPlayerId > 0 && OperationStreams.PlayerIdOf(88011) == firstPlayerId + 1);
+        reset.Invoke(null, new object[] { false });
+        Check("RESET: new-world/full reset clears streams and WorldSeq",
+            OperationStreams.PlayerIdOf(88011) == 0 && OperationStreams.WorldSeq == 0);
+        OperationStreams.RegisterPeer(88012, "identity-split-nonce-c", 1UL, "identity-split-guid");
+        Check("RESET: new-world/full reset restarts PlayerId at 1", OperationStreams.PlayerIdOf(88012) == 1);
+        OperationStreams.OnWorldStarted();
     }
 }

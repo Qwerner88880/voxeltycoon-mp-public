@@ -191,7 +191,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void ResetStaticSessionState()
+	private static void ResetStaticSessionState(bool preserveWorldIdentity = false)
 	{
 		// карта номеров городов принадлежит миру конкретного хоста: при заходе к другому хосту без перезапуска
 		// игры старые привязки уводили города нового мира в чужие локальные
@@ -204,6 +204,7 @@ public partial class ModEntry
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
 		ResetOne("TrackFloodGuard", TrackFloodGuard.Reset);
 		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
+		ResetOne("LogShare", MpLog.DisableShareAndClear);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
 		ResetOne("ModStateSync", ModStateSync.Reset);
 		ResetOne("ModFieldSync", ModFieldSync.Reset);
@@ -254,7 +255,9 @@ public partial class ModEntry
 		// другим путём оставлял бы чужие PlayerId/стримы до следующего старта.
 		ResetOne("PlayerRegistry", PlayerRegistry.Clear);
 		ResetOne("HostPeerRegistry", HostPeerRegistry.Clear);
-		ResetOne("OperationStreams", OperationStreams.OnWorldStarted);
+		ResetOne("OperationStreams", preserveWorldIdentity
+			? OperationStreams.ClearSessionPeersPreservingIdentity
+			: OperationStreams.OnWorldStarted);
 		ResetOne("ParkedHead", () =>
 		{
 			while (NetSession.TryDequeueParkedHead(out _))

@@ -295,7 +295,10 @@ public partial class ModEntry
 		}
 		try
 		{
-			ResetStaticSessionState();
+			// W-01: false = тот же мир (stop-sharing/rehost): нельзя сбрасывать
+			// монотонные PlayerId/WorldSeq, иначе EconomyRouter.RecentIds даёт
+			// повтор event-id. worldSwitch:true — полный сброс нового мира.
+			ResetStaticSessionState(preserveWorldIdentity: !worldSwitch);
 		}
 		catch (Exception sessionError)
 		{
