@@ -65,6 +65,7 @@ internal static class Program
             ("--input-fuzz", InputFuzzTests.Run),
             ("--lan-warning", LanWarningTests.Run),
             ("--security-fixes", SecurityFixesTests.Run),
+            ("--pump-handoff", PumpHandoffTests.Run),
             ("--permissions", PermissionTests.Run),
             ("--deferred-quota", DeferredQuotaTests.Run),
             ("--deferred-gate", DeferredGateTests.Run),

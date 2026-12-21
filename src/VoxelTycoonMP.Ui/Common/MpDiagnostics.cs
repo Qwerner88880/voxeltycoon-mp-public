@@ -199,6 +199,8 @@ public static class MpDiagnostics
 				sb.AppendLine($"Мир: {WorldSyncStats.StatusText()}; сверок получено={WorldSyncStats.BeatsReceived}, "
 					+ $"расхождений={WorldSyncStats.Mismatches}, полных пересылок={WorldSyncStats.FullFallbacks}, "
 					+ $"исправлено={WorldSyncStats.Recoveries}");
+				sb.AppendLine($"Pump: parkOverflow={NetSession.ParkOverflowCount}, "
+					+ $"parkBudgetDropped={NetSession.ParkBudgetDropCount}, parkHandoff={NetSession.ParkHandoffCount}");
 				string stateText = ModEntry.LastStateCheckText;
 				sb.AppendLine($"Состояние мода: {(stateText == null ? "ещё не сверялось" : (stateText.Length == 0 ? "совпадает с хостом" : stateText))}");
 				sb.AppendLine($"Рельеф (сверка при входе): {TerrainTrim.LastVerifySummary ?? "не сверялся"}");

@@ -62,6 +62,33 @@ public partial class NetSession
 	private static long[] InboxGlobalAccount =>
 		GetShared("VTMP.InboundBudget.InboxGlobal", () => new long[2]);
 
+	private const string KeyParkOverflow = "VTMP.Inbound.ParkOverflow";
+
+	private const string KeyParkBudgetDrop = "VTMP.Inbound.ParkBudgetDrop";
+
+	private const string KeyParkHandoff = "VTMP.Inbound.ParkHandoff";
+
+	public static int ParkOverflowCount => SharedState.Get<int>(KeyParkOverflow);
+
+	public static int ParkBudgetDropCount => SharedState.Get<int>(KeyParkBudgetDrop);
+
+	public static int ParkHandoffCount => SharedState.Get<int>(KeyParkHandoff);
+
+	internal static void NoteParkOverflow(int count = 1)
+	{
+		SharedState.Set(KeyParkOverflow, ParkOverflowCount + count);
+	}
+
+	internal static void NoteParkBudgetDrop()
+	{
+		SharedState.Set(KeyParkBudgetDrop, ParkBudgetDropCount + 1);
+	}
+
+	internal static void NoteParkHandoff(int count)
+	{
+		SharedState.Set(KeyParkHandoff, ParkHandoffCount + count);
+	}
+
 	private static ConcurrentDictionary<string, double[]> InboundRateBuckets =>
 		GetShared("VTMP.InboundBudget.RateBuckets", () => new ConcurrentDictionary<string, double[]>());
 
@@ -326,6 +353,9 @@ public partial class NetSession
 			global[1] = 0;
 			InboundRateBuckets.Clear();
 			InboundSweepState[0] = 0.0;
+			SharedState.Set(KeyParkOverflow, 0);
+			SharedState.Set(KeyParkBudgetDrop, 0);
+			SharedState.Set(KeyParkHandoff, 0);
 		}
 	}
 }
