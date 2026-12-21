@@ -50,6 +50,13 @@ public static partial class TrackSync
 	{
 		try
 		{
+			// VT205-17: эхо TrackBuildConfirmed уходит всем пирам; клиентский WorldSeq
+			// (в т.ч. из вложенного RemovalFlow-payload'а) не должен туда попасть.
+			// Живой хост обнуляет его, EndOpBuffer проставит назначенный appliedWorldSeq.
+			if (IsLiveHost && !ModEntry.ReplayingJournal && msg != null)
+			{
+				MpOpContext.ClearClientWorldSeq(msg);
+			}
 			if (!RegisterTrackOp(msg.OperationId))
 			{
 				// повтор уже применённой операции или номер не отправителя — причина в журнале хоста

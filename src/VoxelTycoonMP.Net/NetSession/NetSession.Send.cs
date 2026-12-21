@@ -288,6 +288,12 @@ public partial class NetSession
 			// и краш-реплей восстанавливает актёра из сообщения — без поля все
 			// eventId реплея вырождались в голый opSeq и коллидили между игроками
 			message.ActorPlayerId = MultiplayerState.MyPlayerId;
+			// VT205-17: WorldSeq — назначенный ХОСТОМ номер (OperationStreams/EndOpBuffer),
+			// клиент не может выбирать его сам. Раньше long.MaxValue из raw JSON уходил
+			// обратно в broadcast TrackBuildConfirmed и отравлял ClientWorldSeq/
+			// LastTouchedByWorldSeq у всех клиентов. Команда всегда идёт с 0; хост
+			// проставляет настоящий номер при публикации результата.
+			MpOpContext.ClearClientWorldSeq(message);
 			try
 			{
 				message = CommandEnricher?.Invoke(message) ?? message;

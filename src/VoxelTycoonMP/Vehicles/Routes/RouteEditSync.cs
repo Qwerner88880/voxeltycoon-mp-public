@@ -308,6 +308,18 @@ public static class RouteEditSync
 			{
 				return ApplyResult.Rejected;
 			}
+			// VT205-25: имя маршрута из сети ограничиваем/чистим ДО любых мутаций
+			// (new Route/переименование/журнал/рассылка). Слишком сырое — отказ.
+			if (dto.Name != null)
+			{
+				if (!NetText.TryCleanName(dto.Name, out var cleanRouteName) && !ModEntry.ReplayingJournal)
+				{
+					MpLog.Info($"ROUTE-EDIT-DENIED: route name too long ({dto.Name.Length})");
+					MpOpContext.Reject("rename_too_long");
+					return ApplyResult.Rejected;
+				}
+				dto.Name = cleanRouteName;
+			}
 			if (dto.VehicleIds == null || dto.VehicleIds.Length == 0)
 			{
 				// name-only интент (переименование маршрута без машин): правка имени

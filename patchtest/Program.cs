@@ -66,6 +66,7 @@ internal static class Program
             ("--lan-warning", LanWarningTests.Run),
             ("--security-fixes", SecurityFixesTests.Run),
             ("--journal-repair", JournalRepairTests.Run),
+            ("--misc-v205", MiscV205FixesTests.Run),
             ("--pump-handoff", PumpHandoffTests.Run),
             ("--rollback-taint", RollbackTaintTests.Run),
             ("--rollback-notes", RollbackNotesTests.Run),

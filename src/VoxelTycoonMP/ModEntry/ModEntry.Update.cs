@@ -1029,6 +1029,10 @@ public partial class ModEntry
 	// false = команда не исполняется (ack уже отправлен, где он нужен).
 	private static bool BeginHostOperation(NetMessage netMessage, int peerKey, string json)
 	{
+		// VT205-17: клиентский WorldSeq не доверенный — обнуляем до любых чтений/эха
+		// (sendToHostRaw/старый клиент мог прислать long.MaxValue). Настоящий номер
+		// назначается OperationStreams.Complete и рестампится EndOpBuffer при публикации.
+		MpOpContext.ClearClientWorldSeq(netMessage);
 		// Номер операции обязан помещаться в младшие 40 бит: идентификатор денежной записи
 		// собирается как «игрок << 40 | номер», и номер со старшими битами накладывался на
 		// уже проведённую запись — платёж считался сделанным, а покупка уходила бесплатно
@@ -1111,6 +1115,11 @@ public partial class ModEntry
 			if (applyResult == ApplyResult.Applied)
 			{
 				MpLog.Info($"OP op={netMessage.OpSeq} {netMessage.Type} APPLIED");
+				// VT205-24: команды без собственных NoteTouched (TrackBuildConfirmed,
+				// DemolishConfirmed, TNTIntent, VehiclePurchaseIntent) всё равно
+				// бампят заявленные ключи — иначе ExpectedKeys/needs-refresh для них
+				// были вакуумны. Свои NoteTouched остаются точнее и идут в тот же набор.
+				MpOpContext.NotePlannedTouchedAsActual();
 				ObjectVersions.BumpAll(MpOpContext.ActualTouched);
 			}
 			if (applyResult == ApplyResult.Deferred)

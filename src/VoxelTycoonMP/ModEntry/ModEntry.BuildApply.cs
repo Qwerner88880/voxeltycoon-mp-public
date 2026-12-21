@@ -475,7 +475,7 @@ public partial class ModEntry
 				newBuilding.Remove(true);
 				return false;
 			}
-			if (!ConfigurePlaceAndBuild(msg, newBuilding, connector, attachedStorage))
+			if (!ConfigurePlaceAndBuild(msg, newBuilding, connector, attachedStorage, buildRecipe))
 			{
 				RollbackRemoteBuild(newBuilding, flattenUndo);
 				return false;
@@ -525,12 +525,12 @@ public partial class ModEntry
 	// проверка после постройки. false = построить не удалось (причина уже в логе и в контексте
 	// операции); снять здание и вернуть рельеф должен вызывающий.
 	private static bool ConfigurePlaceAndBuild(NetMessage msg, Building newBuilding, ConveyorConnector connector,
-		StorageNetworkBuilding attachedStorage)
+		StorageNetworkBuilding attachedStorage, BuildingRecipe buildRecipe)
 	{
 		BuildingExtraSync.SetPlacementAnchor(new Xyz(msg.X, msg.Y, msg.Z));
 		try
 		{
-			return ConfigurePlaceAndBuildCore(msg, newBuilding, connector, attachedStorage);
+			return ConfigurePlaceAndBuildCore(msg, newBuilding, connector, attachedStorage, buildRecipe);
 		}
 		finally
 		{
@@ -539,8 +539,24 @@ public partial class ModEntry
 	}
 
 	private static bool ConfigurePlaceAndBuildCore(NetMessage msg, Building newBuilding, ConveyorConnector connector,
-		StorageNetworkBuilding attachedStorage)
+		StorageNetworkBuilding attachedStorage, BuildingRecipe buildRecipe)
 	{
+	// VT205-15: ссылки Extra (DepotSpawn/DepotDespawn, StationPlatforms.Stop1/Stop2/Tracks,
+	// ConveyorSpawnConnections) — только свои/рецептные пути ДО мутаций Extra. Иначе гость
+	// привязывал станцию/депо/конвейер к чужому пути и портил маршруты/собственность жертвы.
+	if (HostApplySide && !ReplayingJournal
+		&& !BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem))
+	{
+		MpLog.Error($"Remote build: Extra refs denied ({extraProblem}) at {msg.X},{msg.Y},{msg.Z}");
+		MpOpContext.Reject(extraProblem ?? "apply_error");
+		return false;
+	}
+	// VT205-25: имя локации из сети — санитизируем и ограничиваем ДО ApplyLocation/
+	// записи в сейв и рассылку (причина отказа по сырому размеру уже дана валидацией).
+	if (msg.Extra != null)
+	{
+		msg.Extra.LocationName = NetText.CleanName(msg.Extra.LocationName);
+	}
 	// набор рецепта нужен и перепривязке уже стоящих путей — его возвращает ApplyExtra
 	if (!ApplyExtra(msg, newBuilding, out var recipeTracks))
 	{

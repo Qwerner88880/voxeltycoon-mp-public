@@ -152,6 +152,23 @@ public static class MpOpContext
 		}
 	}
 
+	/// <summary>VT205-24: для применённой команды заявленный (PlannedTouchedOf)
+	/// набор обязан быть побамплен — иначе TrackBuildConfirmed/DemolishConfirmed/
+	/// TNTIntent/VehiclePurchaseIntent не поднимали ни одной версии (ActualTouched
+	/// пуст), и needs-refresh/optimistic concurrency для них были мёртвы.
+	/// Все ключи плановые, поэтому PartialApply не взводим.</summary>
+	public static void NotePlannedTouchedAsActual()
+	{
+		if (!_plannedTouchedArmed)
+		{
+			return;
+		}
+		foreach (string key in _plannedTouched)
+		{
+			_actualTouched.Add(key);
+		}
+	}
+
 	public static void BeginOp(long opSeq, int peerKey, int playerId, string nonce, long assignedWorldSeq)
 	{
 		CurrentOpSeq = opSeq;
@@ -341,6 +358,17 @@ public static class MpOpContext
 			msg.ActorPlayerId = ActorPlayerId;
 			msg.WorldSeq = AssignedWorldSeq;
 			msg.JoinNonce = ActorNonce;
+		}
+	}
+
+	/// <summary>VT205-17: WorldSeq команды — не клиентское поле. Обнуляем его и на
+	/// исходящей стороне (WrapCommand), и на хосте (BeginHostOperation/TrackSync).
+	/// Настоящий номер назначает хост при Complete и рестампит EndOpBuffer.</summary>
+	internal static void ClearClientWorldSeq(NetMessage msg)
+	{
+		if (msg != null)
+		{
+			msg.WorldSeq = 0;
 		}
 	}
 }
