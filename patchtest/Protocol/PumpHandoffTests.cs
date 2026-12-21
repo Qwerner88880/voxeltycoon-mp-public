@@ -124,9 +124,22 @@ internal static class PumpHandoffTests
         List<string> parked = ParkedList(sync);
         for (int i = 0; i < 9999; i++) parked.Add("dummy-" + i);
         NetSession.TryEnqueueInbox(NetSession.CurrentGeneration, Peer, "{}");
+        Invoke(sync, "HandInboxToMainThread");
+        Check("T-14: exactly 10000 handoff is not overflow",
+            NetSession.ParkOverflowCount == 0
+            && NetSession.ParkedHead.Count == 10000
+            && net.Inbox.Count == 0
+            && NetSession.ParkHandoffCount == 10000);
+
+        Cleanup();
+        net = new NetSession();
+        sync = new SaveSync(net);
+        parked = ParkedList(sync);
+        for (int i = 0; i < 9999; i++) parked.Add("dummy-" + i);
+        NetSession.TryEnqueueInbox(NetSession.CurrentGeneration, Peer, "{}");
         NetSession.TryEnqueueInbox(NetSession.CurrentGeneration, Peer, "{}");
         Invoke(sync, "HandInboxToMainThread");
-        Check("T-14: handoff at 10000 increments overflow metric", NetSession.ParkOverflowCount == 1);
+        Check("T-14: handoff with 10001 messages increments overflow metric", NetSession.ParkOverflowCount == 1);
         Check("T-14: handoff overflow leaves remaining Inbox for main thread",
             net.Inbox.Count == 1 && NetSession.ParkedHead.Count == 10000);
         Check("T-14: handoff metric counts 10000 parked", NetSession.ParkHandoffCount == 10000);
