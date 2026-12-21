@@ -215,6 +215,16 @@ public static class MutationJournal
 		MarkIncomplete(reason);
 	}
 
+	// T-7 seam: одна заведомо инвертируемая запись без обращения к Unity-миру.
+	// Нужна только для детерминированного теста ветки Rollback()==true.
+	internal static void NoteInvertibleTestProbe()
+	{
+		if (_open)
+		{
+			_entries.Add(new Inverse { Kind = byte.MaxValue });
+		}
+	}
+
 	public static void NoteMoney(double delta, byte companyId, byte budgetItem = 1)
 	{
 		if (_open && delta != 0.0)
