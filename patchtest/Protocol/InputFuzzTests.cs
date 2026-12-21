@@ -212,7 +212,20 @@ internal static class InputFuzzTests
                 string raw = rng.Next(3) == 0 ? "" : new string((char)rng.Next(32, 127), rng.Next(0, 300));
                 pumpMessage.Invoke(sync, new object[] { raw });
             }
-            catch (TargetInvocationException) { /* ожидаемый отказ разбора не должен ронять процесс */ }
+            catch (TargetInvocationException tie)
+            {
+                Exception inner = tie.InnerException;
+                bool expectedRefusal = inner is Newtonsoft.Json.JsonException
+                    || inner is FormatException
+                    || inner is ArgumentException
+                    || inner is OverflowException
+                    || inner is InvalidDataException;
+                if (!expectedRefusal)
+                {
+                    safe = false;
+                    Console.WriteLine("    unexpected SaveSync exception: " + inner);
+                }
+            }
             catch (Exception) { safe = false; }
         }
         Check("FUZZ SaveSync: random binary/JSON frames return without escaping exception", safe);
@@ -239,14 +252,23 @@ internal static class InputFuzzTests
                 try
                 {
                     var ops = OpJournal.LoadDiskEntriesAfter(0);
-                    Check("T-8: journal continuity keeps increasing seq only and drops tampered duplicates",
+                    Check("T-8: journal returns raw tail, keeps seq order and drops tampered duplicates",
                         ops.Count == 3 && ops[0].Contains("\"a\":1")
                         && ops[1].Contains("{broken") && ops[2].Contains("\"a\":3")
                         && !ops.Exists(x => x.Contains("\"dup\"")));
+                    bool brokenRejected = false;
+                    try { MpJson.Deserialize<NetMessage>(ops[1]); }
+                    catch (Newtonsoft.Json.JsonException) { brokenRejected = true; }
+                    Check("T-8: broken journal payload is rejected by downstream JSON parser", brokenRejected);
                     var opsAfter2 = OpJournal.LoadDiskEntriesAfter(2);
                     Check("T-8: journal resumes strictly after saved seq", opsAfter2.Count == 1 && opsAfter2[0].Contains("\"a\":3"));
                 }
-                finally { jp.SetValue(null, old); }
+                finally
+                {
+                    jp.SetValue(null, old);
+                    Check("T-8: OpJournal._journalPath restored after test",
+                        ReferenceEquals((string)jp.GetValue(null), old));
+                }
             }
         }
         finally { try { File.Delete(journalPath); } catch (Exception) { } }
