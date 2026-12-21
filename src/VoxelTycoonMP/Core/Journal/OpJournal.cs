@@ -50,6 +50,11 @@ public static class OpJournal
 
 	private const int EntryOverheadChars = 64;
 
+	// Пока журнал не усечён сохранением, мелкие применённые команды могли
+	// бесконечно дописываться в .opsjournal (MaxEntries ограничивает только
+	// память). Пишем не больше 64 МиБ между сбросами/усечениями.
+	private const long MaxJournalFileBytes = 64L * 1024 * 1024;
+
 	// Предел незаписанного на диск хвоста СВЕРХ MaxEntries. Кратковременный сбой
 	// диска (антивирус, медленный носитель) writer наверстает ретраями раз в
 	// секунду — хвост держим. А вот хронически мёртвый диск: эвикция в Append
@@ -180,6 +185,7 @@ public static class OpJournal
 			using var stream = new FileStream(journalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 			using var reader = new StreamReader(stream, Encoding.UTF8);
 			var entries = new List<Entry>(MaxEntries);
+			long retained = 0;
 			int unparsable = 0;
 			bool lastLineBad = false;
 			// seq строго растёт: повтор seq (дубликаты после частичного сбоя записи
@@ -194,12 +200,24 @@ public static class OpJournal
 				{
 					if (seq > lastKeptSeq)
 					{
-						entries.Add(new Entry
+						Entry loaded = new Entry
 						{
 							Seq = seq,
 							Json = json
-						});
+						};
+						entries.Add(loaded);
+						retained += EntryCost(json);
 						lastKeptSeq = seq;
+						int remove = 0;
+						while (remove < entries.Count && (entries.Count - remove > MaxEntries || retained > MaxRetainedChars))
+						{
+							retained -= EntryCost(entries[remove].Json);
+							remove++;
+						}
+						if (remove > 0)
+						{
+							entries.RemoveRange(0, remove);
+						}
 					}
 					// иначе дубль seq — строка валидна, повтор в кольце не нужен
 				}
@@ -223,19 +241,7 @@ public static class OpJournal
 				// для краш-реплея. Переписываем файл из хороших записей.
 				RepairJournalFile(journalPath, entries);
 			}
-			int skip = Math.Max(0, entries.Count - MaxEntries);
-			long retained = 0;
-			for (int i = entries.Count - 1; i >= skip; i--)
-			{
-				long cost = EntryCost(entries[i].Json);
-				if (retained + cost > MaxRetainedChars)
-				{
-					skip = i + 1;
-					break;
-				}
-				retained += cost;
-			}
-			for (int i = skip; i < entries.Count; i++)
+			for (int i = 0; i < entries.Count; i++)
 			{
 				_committed.Add(entries[i]);
 				_retainedChars += EntryCost(entries[i].Json);
@@ -920,6 +926,11 @@ public static class OpJournal
 					TryAdoptOrphanedRepair(journalPath);
 				}
 				File.AppendAllLines(journalPath, encodedEntries, Encoding.UTF8);
+				if (new FileInfo(journalPath).Length > MaxJournalFileBytes)
+				{
+					InvalidateOversizedJournal(myGeneration, journalPath);
+					return;
+				}
 				lock (_gate)
 				{
 					if (myGeneration == Volatile.Read(ref _writerGeneration))
@@ -951,6 +962,46 @@ public static class OpJournal
 			// (автосейв) перезапись всего файла фризила кадр тем дольше,
 			// чем длиннее журнал
 			TruncateFileTo(journalPath, truncateTo);
+		}
+	}
+
+	// Writer вызывает это из своего потока, поэтому здесь нельзя звать
+	// ResetWorld(): он сделал бы Join самому себе. Под тем же _gate очищаем
+	// память, удаляем слишком выросший файл и снимаем running — writer выйдет,
+	// а следующие Append не будут журналироваться до нового StartWorld.
+	private static void InvalidateOversizedJournal(int myGeneration, string journalPath)
+	{
+		bool invalidated = false;
+		lock (_gate)
+		{
+			if (myGeneration != Volatile.Read(ref _writerGeneration))
+			{
+				return;
+			}
+			_committed.Clear();
+			_retainedChars = 0;
+			_flushedThroughSeq = 0;
+			_pendingTruncateSeq = 0;
+			try
+			{
+				if (File.Exists(journalPath))
+				{
+					File.Delete(journalPath);
+				}
+			}
+			catch (Exception ex)
+			{
+				MpLog.Error($"OPJOURNAL: не удалось удалить превысивший лимит журнал: {ex.Message}");
+			}
+			Interlocked.Increment(ref _writerGeneration);
+			Interlocked.Exchange(ref _running, 0);
+			invalidated = true;
+		}
+		if (invalidated)
+		{
+			MpLog.Error(
+				$"OPJOURNAL: файл журнала превысил {MaxJournalFileBytes} байт — журнал сброшен; "
+					+ "операции после последнего сейва при краше не восстановятся.");
 		}
 	}
 

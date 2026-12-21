@@ -56,7 +56,10 @@ internal static class SecurityFixesTests
         Check("S-01: OpJournal has retained-character cap and resets it",
             journal.Contains("MaxRetainedChars")
             && journal.Contains("_retainedChars > MaxRetainedChars")
-            && Count(journal, "_retainedChars = 0") >= 3);
+            && Count(journal, "_retainedChars = 0") >= 3
+            && journal.Contains("MaxJournalFileBytes")
+            && journal.Contains("InvalidateOversizedJournal")
+            && journal.Contains("entries.RemoveRange(0, remove)"));
         Check("S-02: replay queue has byte cap, clears backlog and tracks ReplayBytes",
             replay.Contains("MaxReplayBytesPerPeer")
             && replay.Contains("peer.ReplayBytes + cost > MaxReplayBytesPerPeer")
@@ -81,7 +84,8 @@ internal static class SecurityFixesTests
             && hello.Contains("MaxHelloIdentityGuidLength")
             && hello.Contains("MaxHelloJoinNonceLength")
             && hello.Contains("Guid.TryParseExact(msg.PlayerIdentityGuid, \"N\"")
-            && hello.Contains("MpUi.Sanitize(msg.PlayerName, MaxHelloPlayerNameLength)"));
+            && hello.Contains("MpUi.Sanitize(msg.PlayerName, MaxHelloPlayerNameLength)")
+            && hello.Contains("msg.PlayerIdentityGuid = Guid.NewGuid().ToString(\"N\")"));
     }
 
     private static void CheckStreamOwnerBinding()
