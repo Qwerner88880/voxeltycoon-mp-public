@@ -1,0 +1,33 @@
+﻿# v200 reconnect/recovery: копия rejoin1.txt без шагов players_window — известный
+# отдельный UI-симптом issue #44 (не связан с recovery/throttle). Остальные шаги и суд (ж) те же.
+# Убийство гостя и подъём заново (стадия C чек-листов: INGAME 11.2 «убить процесс игры, запустить,
+# войти», 3.2 «тот же игрок», 3.4 «STATE-CHECK ok в течение минуты»). Запуск только с
+# -KillGuestAt 230: стенд убивает процесс гостя через 230 с после его запуска (≈ часы гостя 204,
+# ≈ хостовые 256) и через 15 с поднимает его снова (life=2): то же имя и личность, вход с нуля.
+# Суд вердикта (ж) включается по файлу rejoin.txt в папке прогона.
+# Шаги без life= исполняет только первая жизнь гостя, с life=2 — только вторая: действия первой
+# жизни не повторяются после перезапуска. Журналы обеих жизней лежат в guest/ и читаются вместе.
+# ЧАСЫ: хост H; гость первой жизни G1 ≈ H − 52; часы второй жизни G2 начинаются ≈ с H 300
+# (разброс ±10 с): перезапуск через 15 с, меню 25 с, вход и перенос мира ~25 с.
+# Хостовые шаги после возврата (H 350+): гость обязан получить и чат, и новую постройку.
+# Продажа поезда хостом (id 14) до убийства: у вернувшегося гостя машина правомерно отсутствует —
+# вердикт проверяет, что убравший шаг был успешным, а не считает это потерей доставки.
+# probe (жизнь 2): линия дороги, построенная хостом в первой жизни, у вернувшегося гостя цела —
+# все три куска (probe=, probe2=, probe3=).
+t=60 kind=build_factory role=host
+t=80 kind=build_depot role=host
+t=95 kind=buy_train role=host
+t=110 kind=assign_route role=host
+t=125 kind=buy_train role=host
+t=140 kind=build_road role=host
+t=150 kind=build_rail role=host
+t=162 kind=add_train_stops role=host
+t=100 kind=sell_vehicle role=guest from=buy_train
+t=170 kind=chat role=host name=hello_from_host
+t=135 kind=read_chat role=guest from=chat
+t=200 kind=sell_vehicle role=host from=buy_train
+t=350 kind=chat role=host name=after_rejoin
+t=355 kind=build_factory role=host
+t=60 kind=read_chat role=guest life=2 from=chat
+t=70 kind=probe role=guest life=2 from=build_road
+t=75 kind=open_window role=guest life=2 from=build_depot

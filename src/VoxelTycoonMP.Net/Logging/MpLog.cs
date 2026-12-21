@@ -25,7 +25,7 @@ public static class MpLog
 	//     через хост. Смешанные версии недопустимы: старый клиент не знает новых типов
 	public const int Version = 37;
 
-	public static readonly string ModVersion = "v199";
+	public static readonly string ModVersion = "v200";
 
 	public static readonly string BuildId = ComputeBuildId();
 
