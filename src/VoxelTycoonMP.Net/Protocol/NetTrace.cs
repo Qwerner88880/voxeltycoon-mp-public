@@ -9,6 +9,10 @@ public static class NetTrace
 	{
 		switch (type)
 		{
+			// VT205-19: RX LogShare логируется только в Dbg (в общий лог не попадает) —
+			// иначе при ShareLogs=true у обеих сторон RX-строка сама уходила в ShareQueue
+			// и отправлялась обратно бесконечной петлёй.
+			case MsgType.LogShare:
 			case MsgType.MoneySync:
 			case MsgType.SaveChunk:
 			case MsgType.TimeSync:
@@ -30,7 +34,54 @@ public static class NetTrace
 		}
 	}
 
+	// VT205-28: строка трейса строится из полей сетевого сообщения (PlayerName, Reason,
+	// RenameName…) и раньше могла быть произвольно длинной и содержать CR/LF/ESC —
+	// одна строка лога забивала Player.log/общий лог и подделывала записи. Обрезаем
+	// и вычищаем управляющие символы в единственной точке выхода.
 	public static string Describe(NetMessage m)
+	{
+		string text;
+		try
+		{
+			text = DescribeCore(m);
+		}
+		catch (Exception ex)
+		{
+			text = (m != null ? m.Type.ToString() : "<null>") + " <describe failed: " + ex.Message + ">";
+		}
+		return SanitizeTrace(text);
+	}
+
+	private const int MaxTraceLength = 512;
+
+	private static string SanitizeTrace(string text)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return text ?? "";
+		}
+		int length = Math.Min(text.Length, MaxTraceLength);
+		var sb = new System.Text.StringBuilder(length + 8);
+		for (int i = 0; i < length; i++)
+		{
+			char c = text[i];
+			if (c == '\r' || c == '\n' || c == '\t' || char.IsControl(c) || c == '\u2028' || c == '\u2029')
+			{
+				sb.Append(' ');
+			}
+			else
+			{
+				sb.Append(c);
+			}
+		}
+		if (text.Length > MaxTraceLength)
+		{
+			sb.Append("…[trace truncated]");
+		}
+		return sb.ToString();
+	}
+
+	private static string DescribeCore(NetMessage m)
 	{
 		if (m == null)
 		{

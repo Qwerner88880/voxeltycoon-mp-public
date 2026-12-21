@@ -82,7 +82,9 @@ public partial class NetSession
 
 	private const int ItemPositionSeq = 10;     // long: номер снимка позиций (для отбрасывания устаревших)
 
-	private const int ItemLength = 11;
+	private const int ItemBytes = 11;           // long: учтённый размер кадра (payload + накладные) в бюджете очереди
+
+	private const int ItemLength = 12;
 
 	// Бокс пира (значение PeerOutboxes): [0] и [1] — очереди, см. HighQueueOf / LowQueueOf
 	private const int BoxParked = 2;            // Queue<object[]>: кадры, отложенные лимитом отправки
@@ -93,7 +95,133 @@ public partial class NetSession
 
 	private const int BoxParkedSinceTicks = 5;  // long: с какого момента пир в паркинге (0 = не в паркинге)
 
-	private const int BoxLength = 6;
+	private const int BoxCounters = 6;          // long[]: счётчики байт/кадров очередей (см. Counter*)
+
+	private const int BoxLength = 7;
+
+	// VT205-07: пер-пировый бюджет очередей. Медленный/нечитающий гость больше не копит
+	// кадры без предела: Low-очередь (снимки, позиции) при переполнении теряет САМЫЙ
+	// СТАРЫЙ кадр, High-очередь (World/Control) — сигнал реальной перегрузки, и пир
+	// отключается. Байты считаются по кадрам, стоящим в очередях/парке.
+	internal const long OutboxMaxBytesPerPeer = 8L * 1024 * 1024;
+
+	internal const int OutboxMaxItemsPerPeer = 8192;
+
+	private const int CounterHighBytes = 0;
+
+	private const int CounterLowBytes = 1;
+
+	private const int CounterParkBytes = 2;
+
+	private const int CounterHighItems = 3;
+
+	private const int CounterLowItems = 4;
+
+	private const int CounterParkItems = 5;
+
+	private const int CounterOverload = 6;
+
+	private const int CounterDropped = 7;
+
+	private const int CounterLength = 8;
+
+	private static long[] BoxCountersOf(object[] peerBox)
+	{
+		return (long[])peerBox[BoxCounters];
+	}
+
+	private static long OutboxItemCost(byte[] payload)
+	{
+		return (payload?.Length ?? 0) + 64L;
+	}
+
+	private static long ObItemBytes(object[] item)
+	{
+		if (item.Length > ItemBytes && item[ItemBytes] is long stored)
+		{
+			return stored;
+		}
+		return OutboxItemCost(ObPayload(item));
+	}
+
+	private static void ReleaseOutboxSlot(object[] peerBox, int bytesIndex, int itemsIndex, long cost)
+	{
+		long[] counters = BoxCountersOf(peerBox);
+		Interlocked.Add(ref counters[bytesIndex], -cost);
+		Interlocked.Decrement(ref counters[itemsIndex]);
+	}
+
+	// Резервирует место в бюджете пира. При переполнении сбрасывает самые старые
+	// Low-кадры (снимки переживаемы — придёт следующий). Если места нет и после
+	// этого (High-кадр или сам кадр больше потолка) — снимает резерв и возвращает
+	// false: вызывающий завершает item ошибкой и рвёт соединение пира.
+	private static bool TryReserveOutboxSlot(int peerKey, object[] peerBox, bool hiLane, long cost, out string rejectReason)
+	{
+		rejectReason = null;
+		long[] counters = BoxCountersOf(peerBox);
+		int bytesIndex = hiLane ? CounterHighBytes : CounterLowBytes;
+		int itemsIndex = hiLane ? CounterHighItems : CounterLowItems;
+		Interlocked.Add(ref counters[bytesIndex], cost);
+		Interlocked.Increment(ref counters[itemsIndex]);
+		long totalBytes;
+		long totalItems;
+		while (true)
+		{
+			totalBytes = Interlocked.Read(ref counters[CounterHighBytes]) + Interlocked.Read(ref counters[CounterLowBytes])
+				+ Interlocked.Read(ref counters[CounterParkBytes]);
+			totalItems = Interlocked.Read(ref counters[CounterHighItems]) + Interlocked.Read(ref counters[CounterLowItems])
+				+ Interlocked.Read(ref counters[CounterParkItems]);
+			if (totalBytes <= OutboxMaxBytesPerPeer && totalItems <= OutboxMaxItemsPerPeer)
+			{
+				return true;
+			}
+			if (LowQueueOf(peerBox).TryDequeue(out object[] oldest))
+			{
+				Interlocked.Add(ref counters[CounterLowBytes], -ObItemBytes(oldest));
+				Interlocked.Decrement(ref counters[CounterLowItems]);
+				long dropped = Interlocked.Increment(ref counters[CounterDropped]);
+				OutboxDropped++;
+				CompleteItem(oldest, new Exception($"outbox overflow (low dropped) ({ObContext(oldest)})"));
+				if (dropped <= 3 || dropped % 1000 == 0)
+				{
+					MpLog.Info($"OUTBOX overflow peer {peerKey}: dropped oldest low frame ({dropped}) "
+						+ $"bytes={totalBytes}/{OutboxMaxBytesPerPeer} items={totalItems}/{OutboxMaxItemsPerPeer} ctx={ObContext(oldest)}");
+				}
+				continue;
+			}
+			break;
+		}
+		Interlocked.Add(ref counters[bytesIndex], -cost);
+		Interlocked.Decrement(ref counters[itemsIndex]);
+		rejectReason = hiLane
+			? $"high lane overflow ({totalBytes}B/{totalItems} items, cap {OutboxMaxBytesPerPeer}B/{OutboxMaxItemsPerPeer})"
+			: $"frame of {cost}B exceeds peer outbox budget ({totalBytes}/{totalItems})";
+		return false;
+	}
+
+	// Возвращает true — кадр поставлен в очередь. false — кадр отвергнут переполнением
+	// (item уже завершён ошибкой); вызывающий обязан разорвать соединение пира ВНЕ
+	// лока очередей (DisconnectPeer дренирует бокс пира).
+	private static bool TryEnqueueOutboxItem(int peerKey, object[] peerBox, object[] item, bool hiLane, out string rejectReason)
+	{
+		long cost = OutboxItemCost(ObPayload(item));
+		item[ItemBytes] = cost;
+		if (TryReserveOutboxSlot(peerKey, peerBox, hiLane, cost, out rejectReason))
+		{
+			(hiLane ? HighQueueOf(peerBox) : LowQueueOf(peerBox)).Enqueue(item);
+			return true;
+		}
+		long[] counters = BoxCountersOf(peerBox);
+		bool alreadyOverloaded = Interlocked.Exchange(ref counters[CounterOverload], 1L) == 1L;
+		long dropped = Interlocked.Increment(ref counters[CounterDropped]);
+		OutboxDropped++;
+		if (!alreadyOverloaded)
+		{
+			MpLog.Info($"OUTBOX overflow peer {peerKey}: {rejectReason} ctx={ObContext(item)} ({dropped} dropped)");
+		}
+		CompleteItem(item, new Exception(rejectReason));
+		return false;
+	}
 
 	// приоритетная очередь пира: полосы Control и World
 	private static ConcurrentQueue<object[]> HighQueueOf(object[] peerBox)
@@ -165,7 +293,8 @@ public partial class NetSession
 			null, // ItemCancel: слот зарезервирован, отмена идёт CAS ItemTryCancel
 			new int[1],
 			DateTime.UtcNow.Ticks,
-			positionSeq
+			positionSeq,
+			0L
 		};
 		object[] peerOutbox = GetPeerOutbox(peerKey);
 		// полосы. Kind 1 (JSON) классифицируется по типу: World/Control —
@@ -174,6 +303,8 @@ public partial class NetSession
 		// для не-JSON кадров (бинарные потоки kind 2-6 как раньше)
 		bool hiQueue = priority;
 		bool enqueued = false;
+		bool rejected = false;
+		string rejectReason = null;
 		if (kind == FrameKindJson)
 		{
 			var laneType = ExtractTypeSafe(payload);
@@ -192,9 +323,9 @@ public partial class NetSession
 					lock (WorldStampGate)
 					{
 						StampWorldSeq(payload, outboxItem);
-						HighQueueOf(peerOutbox).Enqueue(outboxItem);
+						enqueued = TryEnqueueOutboxItem(peerKey, peerOutbox, outboxItem, hiLane: true, out rejectReason);
+						rejected = !enqueued;
 					}
-					enqueued = true;
 				}
 			}
 			else if (MpSettings.Data.OrderedLanes && MessageClassification.LaneOf(laneType) != MsgLane.Control)
@@ -202,12 +333,23 @@ public partial class NetSession
 				hiQueue = false;
 			}
 		}
-		if (!enqueued)
+		if (!enqueued && !rejected)
 		{
-			(hiQueue ? HighQueueOf(peerOutbox) : LowQueueOf(peerOutbox)).Enqueue(outboxItem);
+			enqueued = TryEnqueueOutboxItem(peerKey, peerOutbox, outboxItem, hiLane: hiQueue, out rejectReason);
+			rejected = !enqueued;
 		}
-		NoteTxBytes(kind, (payload?.Length ?? 0) + 9);
-		EnsureOutboxWorker();
+		if (rejected)
+		{
+			// Переполнение бюджета пира: кадр уже завершён ошибкой (blocking-отправитель
+			// получит её ниже). Рвём соединение ВНЕ WorldStampGate — DisconnectPeer
+			// дренирует бокс пира.
+			DisconnectPeer(peerKey, $"outbox overflow: {rejectReason}");
+		}
+		else
+		{
+			NoteTxBytes(kind, (payload?.Length ?? 0) + 9);
+			EnsureOutboxWorker();
+		}
 		if (!blocking)
 		{
 			return;
@@ -278,12 +420,20 @@ public partial class NetSession
 			int queuedItemCount = 0;
 			int parkedItemCount = 0;
 			long maxAgeMs = 0;
+			long queuedBytes = 0;
 			long ticks = DateTime.UtcNow.Ticks;
 			var peerOutboxes = PeerOutboxes.ToArray();
 			foreach (var outbox in peerOutboxes)
 			{
 				peerCount++;
 				object[] box = outbox.Value;
+				long[] counters = box.Length > BoxCounters ? box[BoxCounters] as long[] : null;
+				if (counters != null)
+				{
+					queuedBytes += Interlocked.Read(ref counters[CounterHighBytes])
+						+ Interlocked.Read(ref counters[CounterLowBytes])
+						+ Interlocked.Read(ref counters[CounterParkBytes]);
+				}
 				// парк-очередь — BCL Queue<object[]>: воркер мутирует её под lock(peerBox)
 				// (Enqueue/Dequeue/ClearPark), перечисление без лока кидало
 				// InvalidOperationException и ронило весь отчёт в null
@@ -311,7 +461,7 @@ public partial class NetSession
 					NoteAge(queuedItem, ref maxAgeMs);
 				}
 			}
-			return $"peers:{peerCount}/items:{queuedItemCount}/parked:{parkedItemCount}/maxAge:{maxAgeMs}ms";
+			return $"peers:{peerCount}/items:{queuedItemCount}/parked:{parkedItemCount}/bytes:{queuedBytes}/maxAge:{maxAgeMs}ms";
 		}
 		catch (Exception swallowed)
 		{
@@ -486,7 +636,8 @@ public partial class NetSession
 			new Queue<object[]>(),
 			0L,
 			0,
-			0L
+			0L,
+			new long[CounterLength]
 		});
 	}
 
@@ -515,20 +666,32 @@ public partial class NetSession
 			if (queue != null && queue.Count > 0)
 			{
 				item = queue.Dequeue();
+				ReleaseOutboxSlot(peerBox, CounterParkBytes, CounterParkItems, ObItemBytes(item));
 				wasParked = true;
 				return true;
 			}
 		}
 		if (HighQueueOf(peerBox).TryDequeue(out item))
 		{
+			ReleaseOutboxSlot(peerBox, CounterHighBytes, CounterHighItems, ObItemBytes(item));
 			return true;
 		}
-		return LowQueueOf(peerBox).TryDequeue(out item);
+		if (LowQueueOf(peerBox).TryDequeue(out item))
+		{
+			ReleaseOutboxSlot(peerBox, CounterLowBytes, CounterLowItems, ObItemBytes(item));
+			return true;
+		}
+		return false;
 	}
 
 	private static bool TakeNextLowItem(object[] peerBox, out object[] item)
 	{
-		return LowQueueOf(peerBox).TryDequeue(out item);
+		if (LowQueueOf(peerBox).TryDequeue(out item))
+		{
+			ReleaseOutboxSlot(peerBox, CounterLowBytes, CounterLowItems, ObItemBytes(item));
+			return true;
+		}
+		return false;
 	}
 
 	private static void ClearPark(object[] peerBox, object[] item)
@@ -547,6 +710,7 @@ public partial class NetSession
 					if (!removed && parked == item)
 					{
 						removed = true;
+						ReleaseOutboxSlot(peerBox, CounterParkBytes, CounterParkItems, ObItemBytes(parked));
 						continue;
 					}
 					retainedParkedItems.Enqueue(parked);
@@ -746,6 +910,16 @@ public partial class NetSession
 			{
 				return ParkAfterSendLimit(peerKey, peerBox, item, enqueuedTicks);
 			}
+			// VT205-08: SNS отверг КАДР по размеру/параметрам (k_EResultInvalidParam) —
+			// это ошибка конкретного кадра, а не соединения: дропаем его, канал жив.
+			if (ex.GetType().Name == nameof(SnsFrameRejectedException))
+			{
+				ClearPark(peerBox, item);
+				CompleteItem(item, ex);
+				OutboxDropped++;
+				MpLog.Info($"OUTBOX drop rejected frame ({ObContext(item)}): {ex.Message}");
+				return 1;
+			}
 			ClearPark(peerBox, item);
 			CompleteItem(item, ex);
 			OutboxDropped++;
@@ -876,6 +1050,8 @@ public partial class NetSession
 				peerBox[BoxParked] = parkQueue;
 			}
 			parkQueue.Enqueue(item);
+			Interlocked.Add(ref BoxCountersOf(peerBox)[CounterParkBytes], ObItemBytes(item));
+			Interlocked.Increment(ref BoxCountersOf(peerBox)[CounterParkItems]);
 			// кадр снова стоит в ОЧЕРЕДИ (парк): вернуть состояние в Queued — иначе
 			// отправитель не может отменить его по таймауту (cancel взводится только
 			// из Queued). Мутация только из потока воркера, гонки нет
@@ -893,6 +1069,7 @@ public partial class NetSession
 				while (parkQueue.Count > 0)
 				{
 					object[] orphan = parkQueue.Dequeue();
+					ReleaseOutboxSlot(peerBox, CounterParkBytes, CounterParkItems, ObItemBytes(orphan));
 					OutboxDropped++;
 					CompleteItem(orphan, new Exception($"outbox stopped while sending ({ObContext(orphan)})"));
 				}
@@ -912,6 +1089,7 @@ public partial class NetSession
 				while (parkQueue.Count > 0)
 				{
 					object[] orphan = parkQueue.Dequeue();
+					ReleaseOutboxSlot(peerBox, CounterParkBytes, CounterParkItems, ObItemBytes(orphan));
 					OutboxDropped++;
 					CompleteItem(orphan, new Exception(peerGoneReason));
 				}
@@ -922,6 +1100,7 @@ public partial class NetSession
 			while (parkQueue.Count > ParkQueueCapacity)
 			{
 				object[] overflow = parkQueue.Dequeue();
+				ReleaseOutboxSlot(peerBox, CounterParkBytes, CounterParkItems, ObItemBytes(overflow));
 				OutboxDropped++;
 				MpLog.Error($"OUTBOX drop: park queue overflow ({ParkQueueCapacity}) (context {ObContext(overflow)})");
 				CompleteItem(overflow, new Exception($"park queue overflow ({ObContext(overflow)})"));
@@ -967,6 +1146,7 @@ public partial class NetSession
 					while (parkQueue.Count > 0)
 					{
 						object[] parked = parkQueue.Dequeue();
+						ReleaseOutboxSlot(box, CounterParkBytes, CounterParkItems, ObItemBytes(parked));
 						if (ObErr(parked) != null)
 						{
 							ObErr(parked)[0] = new Exception("outbox drained (session stopped)");
@@ -977,6 +1157,7 @@ public partial class NetSession
 				var highQueue = HighQueueOf(box);
 				while (highQueue.TryDequeue(out var parkedItem))
 				{
+					ReleaseOutboxSlot(box, CounterHighBytes, CounterHighItems, ObItemBytes(parkedItem));
 					if (ObErr(parkedItem) != null)
 					{
 						ObErr(parkedItem)[0] = new Exception("outbox drained (session stopped)");
@@ -986,6 +1167,7 @@ public partial class NetSession
 				var regularQueue = LowQueueOf(box);
 				while (regularQueue.TryDequeue(out var regularItem))
 				{
+					ReleaseOutboxSlot(box, CounterLowBytes, CounterLowItems, ObItemBytes(regularItem));
 					if (ObErr(regularItem) != null)
 					{
 						ObErr(regularItem)[0] = new Exception("outbox drained (session stopped)");
@@ -1016,6 +1198,7 @@ public partial class NetSession
 				while (parkQueue.Count > 0)
 				{
 					object[] parked = parkQueue.Dequeue();
+					ReleaseOutboxSlot(box, CounterParkBytes, CounterParkItems, ObItemBytes(parked));
 					if (ObErr(parked) != null)
 					{
 						ObErr(parked)[0] = new Exception(reason);
@@ -1026,6 +1209,7 @@ public partial class NetSession
 			var highQueue = HighQueueOf(box);
 			while (highQueue.TryDequeue(out var parkedItem))
 			{
+				ReleaseOutboxSlot(box, CounterHighBytes, CounterHighItems, ObItemBytes(parkedItem));
 				if (ObErr(parkedItem) != null)
 				{
 					ObErr(parkedItem)[0] = new Exception(reason);
@@ -1035,6 +1219,7 @@ public partial class NetSession
 			var lowQueue = LowQueueOf(box);
 			while (lowQueue.TryDequeue(out var regularItem))
 			{
+				ReleaseOutboxSlot(box, CounterLowBytes, CounterLowItems, ObItemBytes(regularItem));
 				if (ObErr(regularItem) != null)
 				{
 					ObErr(regularItem)[0] = new Exception(reason);

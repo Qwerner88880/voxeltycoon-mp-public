@@ -222,6 +222,11 @@ public static class SessionController
 
 	public static void ResetToSolo(string reason)
 	{
+		// VT205-20: любой уход в соло (Tainted, ReloadGame, игровое меню, конец
+		// хостинга) гасит общий лог и выбрасывает его очередь. Раньше очистка была
+		// только в ResetStaticSessionState, а эти пути её обходили — строки прошлой
+		// сессии уходили новому хосту/гостям.
+		MpLog.DisableShareAndClear();
 		ClearHostIntent(reason);
 		Transition(SessionRole.Off, SessionState.Solo, reason);
 		// вне сессии клиент не может быть заморожен: иначе флаг из SharedState режет

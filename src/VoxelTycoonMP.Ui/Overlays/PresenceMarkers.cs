@@ -164,7 +164,14 @@ internal class PresenceMarkers : MonoBehaviour
 				{
 					return;
 				}
-				net.Broadcast(MpJson.Serialize(msg));
+				// VT205-08: наружу — только канонические поля LookHere (без чужих полей
+				// исходного NetMessage) и не больше SocialRelayMaxBytes.
+				string relayJson = ModEntry.SerializeSocialRelay(msg);
+				if (relayJson == null)
+				{
+					return;
+				}
+				net.Broadcast(relayJson);
 				Apply(msg);
 			}
 		}

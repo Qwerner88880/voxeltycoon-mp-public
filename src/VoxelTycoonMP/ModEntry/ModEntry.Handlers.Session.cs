@@ -283,6 +283,14 @@ public partial class ModEntry
 	// HostSaveFileOffer
 	private void HandleCase_SaveTransfer(NetMessage msg, int senderPeerKey)
 	{
+		// VT205-23: SaveRequest — тяжёлый запрос (хост на фоне читает, хеширует и
+		// сжимает сейв). Без окна повторные запросы/abort/Hello заставляли его делать
+		// это снова и снова. Честный клиент шлёт один запрос на SaveOffer.
+		if (Net != null && Net.IsHost && msg.Type == MsgType.SaveRequest
+			&& !HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.SaveRequest, 30f))
+		{
+			return;
+		}
 		_saveSync?.HandleMessage(msg, senderPeerKey);
 	}
 

@@ -196,7 +196,14 @@ public partial class ModEntry
 			{
 				return;
 			}
-			string json = MpJson.Serialize(msg);
+			// VT205-08: социальный релей — только канонические поля (allow-list) и
+			// с байтовым потолком; исходный NetMessage с мусором в чужих полях
+			// (600 КБ RenameName) больше не уходит каждому пиру.
+			string json = IsSocialRelayType(msg.Type) ? SerializeSocialRelay(msg) : MpJson.Serialize(msg);
+			if (json == null)
+			{
+				return;
+			}
 			foreach (var peerObject in NetSession.PeerObjects)
 			{
 				// состояние сессии — только допущенному соединению (после Hello)

@@ -207,5 +207,9 @@ internal static class HostRequestThrottle
 
 	public const int HelloSteam = 26;
 
+	// VT205-23: SaveRequest был единственным тяжёлым запросом без частотного окна —
+	// повторные запросы заставляли хоста заново читать/хешировать/сжимать сейв.
+	public const int SaveRequest = 27;
+
 	internal const int StatsTargetedBurst = 8;
 }

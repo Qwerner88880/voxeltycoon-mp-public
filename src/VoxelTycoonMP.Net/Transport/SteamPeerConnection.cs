@@ -10,6 +10,17 @@ public sealed class SteamPeerConnection : IPeerConnection
 {
 	private const int SendReliable = 8;
 
+	// VT205-08: документированный предел одного сообщения SteamNetworkingSockets
+	// (k_cbMaxSteamNetworkingSocketsMessageSizeSend = 512 КБ). Кадр больше лимита
+	// SNS отвергает с k_EResultInvalidParam — раньше это рвало соединение всем
+	// Steam-гостям. Превышение считаем ошибкой КАДРА (SnsFrameRejectedException).
+	internal const int MaxSnsFrameBytes = 512 * 1024;
+
+	internal static bool IsFrameTooLarge(int frameLength)
+	{
+		return frameLength > MaxSnsFrameBytes;
+	}
+
 	private readonly int _peerKey;
 
 	private readonly Action<byte, byte[]> _onFrame;
@@ -77,6 +88,10 @@ public sealed class SteamPeerConnection : IPeerConnection
 		byte[] frame = new byte[1 + payload.Length];
 		frame[0] = kind;
 		Buffer.BlockCopy(payload, 0, frame, 1, payload.Length);
+		if (IsFrameTooLarge(frame.Length))
+		{
+			throw new SnsFrameRejectedException($"SNS frame too large (peer {_peerKey}, {frame.Length}B > {MaxSnsFrameBytes}B)");
+		}
 		fixed (byte* ptr = frame)
 		{
 			var sendResult = SteamNetworkingSockets.SendMessageToConnection(Handle,
@@ -88,6 +103,11 @@ public sealed class SteamPeerConnection : IPeerConnection
 			if (sendResult == EResult.k_EResultLimitExceeded)
 			{
 				throw new SnsSendLimitException($"send queue limit exceeded (peer {_peerKey})");
+			}
+			// k_EResultInvalidParam (например, размер) — отвергнут сам кадр, не канал.
+			if (sendResult == EResult.k_EResultInvalidParam)
+			{
+				throw new SnsFrameRejectedException($"SNS rejected frame (peer {_peerKey}, {frame.Length}B): {sendResult}");
 			}
 			throw new InvalidOperationException($"SNS send to peer {_peerKey} -> {sendResult}");
 		}

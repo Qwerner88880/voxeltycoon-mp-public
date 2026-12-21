@@ -204,12 +204,11 @@ public partial class ModEntry
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
 		ResetOne("TrackFloodGuard", TrackFloodGuard.Reset);
 		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
-		// флаг санитизированного гостевого снимка (VT205-01) не переживает сессию:
-		// исключение посреди сохранения не должно оставить будущие сейвы без привязок
 		ResetOne("TransferPrivacy", TransferPrivacy.Reset);
-		// тестовый seam SteamAuth.Begin (headless patchtest) не должен пережить сессию
 		ResetOne("SteamAuth.BeginOverride", () => SteamAuth.BeginOverride = null);
+		ResetOne("SessionWhitelistAdmitted", SessionWhitelist.ClearAdmitted);
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
+		ResetOne("LogShareNextAt", () => _nextLogShareAt = 0f);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
 		ResetOne("ModStateSync", ModStateSync.Reset);
 		ResetOne("ModFieldSync", ModFieldSync.Reset);
