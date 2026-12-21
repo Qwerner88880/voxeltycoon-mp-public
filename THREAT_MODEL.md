@@ -407,6 +407,14 @@ taint с описанным preflight, без живой инъекции; `Note
 
 ## T-8 / T-9 / T-11 / T-12 / T-19: итоговые статусы с остатками
 
+> **W-01…W-04 (независимый проход v204).** T-13 был открыт из-за W-01:
+> `EndHosting(worldSwitch:false)` больше не сбрасывает монотонные
+> `OperationStreams` (`preserveWorldIdentity`), но нужен независимый retest и
+> живой сценарий stop-sharing → rehost. W-02–W-04 — новые privacy/log-integrity
+> находки T-12/T-19; исправления внесены (Dbg endpoint, IP redaction,
+> `DisableShareAndClear`, канонический LogFrom), ожидают независимого retest.
+> Полный triage — `docs/SECURITY_REVIEW_V204_TRIAGE.md`.
+
 - **T-11 — частично.** `SaveSync.ResolveSavePathUnder` канонизирует путь внутри SavesDirectory и отклоняет существующие reparse-компоненты (symlink/junction), `patchtest --save-path` покрывает traversal и junction. Остаются TOCTOU, права Windows, пути с пробелами/иными формами и полный аудит Send/Receive.
 - **T-9 — частично.** `--input-fuzz` расширен реальными SaveSync binary/JSON путями и GZip decompression-bomb; TargetInvocationException классифицируется по InnerException. Полный fuzz заголовков/чанков/содержимого сейва ещё не исчерпан.
 - **T-8 — принятый риск A-2.** Тесты OpJournal покрывают монотонность seq, дубли, битый payload (downstream JsonException) и resume после savedSeq. MAC/HMAC для `.opsjournal`/`.mpmeta.json` отсутствует; `.mpmeta.json` отдельным tamper-тестом не покрыт; HMAC — отдельная задача.

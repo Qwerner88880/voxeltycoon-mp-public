@@ -291,6 +291,10 @@ internal static class InputFuzzTests
         }
         Check("T-19: ordinary log text is unchanged",
             MpLog.RedactSharedText("normal 123 message") == "normal 123 message");
+        Check("T-19/W-02: IPv4 endpoint is redacted",
+            !MpLog.RedactSharedText("Accepted incoming connection from 192.168.1.50:7777").Contains("192.168.1.50"));
+        Check("T-19/W-02: IPv6/endpoint is redacted",
+            !MpLog.RedactSharedText("peer [::1]:7777 and [::ffff:192.0.2.1]:9000").Contains("::1"));
         string root = FindRoot();
         string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
         Check("T-19: TickLogShare allows explicit opt-in or LiveTest bypass",
@@ -304,6 +308,8 @@ internal static class InputFuzzTests
         string social = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Social.cs"));
         string settingsWindow = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Windows", "MpSettingsWindow.cs"));
         string strings = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Common", "MpStrings.cs"));
+        string mplog = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "Logging", "MpLog.cs"));
+        string clientSession = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.ClientSession.cs"));
         Check("T-19: ShareLogs enable goes through ShowShareLogsWarning, not direct toggle",
             settingsWindow.Contains("mp_set_share_logs") && settingsWindow.Contains("ShowShareLogsWarning")
             && !settingsWindow.Contains("value => MpSettings.Data.ShareLogs = value")
@@ -313,6 +319,25 @@ internal static class InputFuzzTests
             && strings.Contains("mp_share_logs_warning_body")
             && strings.Contains("mp_share_logs_warning_btn")
             && strings.Contains("mp_share_logs_warning_detail_value"));
+        Check("T-19/W-03: DisableShareAndClear clears queue and disables sharing",
+            clientSession.Contains("ResetOne(\"LogShare\", MpLog.DisableShareAndClear)")
+            && settingsWindow.Contains("MpLog.DisableShareAndClear()")
+            && mplog.Contains("public static void DisableShareAndClear"));
+        Check("T-19/W-04: inbound LogShare uses canonical peer source, not attacker LogFrom",
+            social.Contains("string source = senderPeerKey == 0 ? \"host\" : \"guest-\" + senderPeerKey;")
+            && social.Contains("MpLog.AppendShared(source, msg.LogText);")
+            && social.Contains("LiveTest.Active && msg.LogFrom == LiveTest.HistoryLabel"));
+        bool wasShare = MpLog.ShareEnabled;
+        try
+        {
+            MpLog.ShareEnabled = true;
+            var q = SharedState.GetOrCreate("VTMP.Log.ShareQueue", () => new System.Collections.Concurrent.ConcurrentQueue<string>());
+            q.Enqueue("old-secret");
+            MpLog.DisableShareAndClear();
+            Check("T-19/W-03: old queued lines are dropped and ShareEnabled false",
+                !MpLog.ShareEnabled && q.IsEmpty);
+        }
+        finally { MpLog.ShareEnabled = wasShare; }
         int feedAt = social.IndexOf("FeedLiveTestLogShare(msg.LogText,", StringComparison.Ordinal);
         int appendAt = social.IndexOf("MpLog.AppendShared(", feedAt, StringComparison.Ordinal);
         Check("T-19: FeedLiveTestLogShare receives raw msg.LogText before AppendShared",

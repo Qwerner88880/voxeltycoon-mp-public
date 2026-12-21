@@ -883,10 +883,10 @@ public partial class NetSession
 				continue;
 			}
 			client.NoDelay = true;
-			MpLog.Info($"Accepted incoming connection from {client.Client.RemoteEndPoint}");
+		MpLog.Dbg($"Accepted incoming connection from {client.Client.RemoteEndPoint}");
 			if (!TryAcceptPendingTcpConnection(client, out string remoteIp))
 			{
-				MpLog.Info($"AcceptLoop: too many pending TCP connections from {remoteIp ?? "?"} — closing");
+			MpLog.Dbg($"AcceptLoop: too many pending TCP connections from {remoteIp ?? "?"} — closing");
 				client.Close();
 				continue;
 			}

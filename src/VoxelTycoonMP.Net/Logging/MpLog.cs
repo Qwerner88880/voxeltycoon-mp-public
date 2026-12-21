@@ -294,6 +294,18 @@ public static class MpLog
 		set => SharedState.Set(KeyShareOn, value);
 	}
 
+	// W-03: отказ от согласия / выход из сессии должен немедленно погасить
+	// отправку и выбросить накопленные строки, чтобы они не ушли после
+	// следующего включения.
+	public static void DisableShareAndClear()
+	{
+		ShareEnabled = false;
+		var queue = ShareQueue;
+		while (queue.TryDequeue(out _))
+		{
+		}
+	}
+
 	private static ConcurrentQueue<string> ShareQueue =>
 		SharedState.GetOrCreate(KeyShareQueue, () => new ConcurrentQueue<string>());
 
@@ -315,6 +327,12 @@ public static class MpLog
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"/home/[^/\s]+(?:/[^\s""']*)?", "<PATH>");
 		text = System.Text.RegularExpressions.Regex.Replace(text, @"\b\d{17,}\b", "<ID>");
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"\[[0-9A-Fa-f:.]+\](?::\d{1,5})?", "<IP>");
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"\b(?:[0-9A-Fa-f]{1,4}:){2,}[0-9A-Fa-f]{1,4}\b", "<IP>");
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b", "<IP>");
 		return text;
 	}
 

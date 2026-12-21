@@ -87,6 +87,18 @@ public static class OperationStreams
 		}
 	}
 
+	// W-01: EndHosting(worldSwitch:false) остаётся в том же мире — убираем
+	// только per-session потоки/пиров, но сохраняем монотонные PlayerId и
+	// WorldSeq (они входят в event-id с EconomyRouter.RecentIds).
+	public static void ClearSessionPeersPreservingIdentity()
+	{
+		lock (_gate)
+		{
+			_peerStream.Clear();
+			_byNonce.Clear();
+		}
+	}
+
 	public static bool RegisterPeer(int peerKey, string nonce, ulong ownerSteamId = 0, string ownerGuid = null)
 	{
 		if (peerKey == 0 || string.IsNullOrEmpty(nonce) || nonce.Length > MaxJoinNonceLength)

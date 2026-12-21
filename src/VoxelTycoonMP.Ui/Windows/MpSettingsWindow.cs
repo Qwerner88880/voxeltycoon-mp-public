@@ -338,7 +338,13 @@ public class MpSettingsWindow : TabbedRichWindow
 		AddToggleRow(root, MpStrings.Get("mp_set_map_schematic"), MpSettings.Data.MapSchematic, value => MpSettings.Data.MapSchematic = value);
 		AddToggleRow(root, MpStrings.Get("mp_set_share_logs"), MpSettings.Data.ShareLogs, value =>
 		{
-			if (!value) { MpSettings.Data.ShareLogs = false; MpSettings.Save(); return; }
+			if (!value)
+			{
+				MpSettings.Data.ShareLogs = false;
+				MpSettings.Save();
+				MpLog.DisableShareAndClear();
+				return;
+			}
 			MpConfirmDialogs.ShowShareLogsWarning(() =>
 			{
 				MpSettings.Data.ShareLogs = true;
