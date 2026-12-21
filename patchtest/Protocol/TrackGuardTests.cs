@@ -76,6 +76,7 @@ internal static class TrackGuardTests
             SharedState.Set("VTMP.IsHost", savedHost);
             SharedState.Set("VTMP.IsActive", savedActive);
             RemovalPlanStore.Clear();
+            HostPeerRegistry.Clear();
             OperationStreams.OnWorldStarted();
         }
     }
@@ -148,6 +149,7 @@ internal static class TrackGuardTests
         RemovalPlanStore.Clear();
         MpOpContext.EndOp();
         MpOpContext.BeginOp(5000 + requestId, peer, 1, "nonce-" + peer, 0);
+        HostPeerRegistry.Open(peer, "TrackGuard", "nonce-" + peer);
         RemovalFlow.OnAnalysisRequest(new NetMessage
         {
             Type = MsgType.RemovalAnalysisRequest,
@@ -159,7 +161,8 @@ internal static class TrackGuardTests
         Check(failure + ": command rejected", MpOpContext.RejectedThisOp);
         Check(failure + ": no plan created", RemovalPlanStore.FindByRequest(null, requestId) == null);
         Check(failure + ": outcome recorded as Rejected",
-            RemovalPlanStore.TryGetOutcomeByRequest(null, requestId, out var outcome) && outcome == ApplyResult.Rejected);
+            RemovalPlanStore.TryGetOutcomeByRequest(peer, "nonce-" + peer, requestId, out var outcome)
+            && outcome == ApplyResult.Rejected);
     }
 
     private static void CheckNestedPermissionAtAnalysis()

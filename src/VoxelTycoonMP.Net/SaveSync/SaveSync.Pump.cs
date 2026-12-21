@@ -493,38 +493,7 @@ public partial class SaveSync
 					}
 					if (NetSession.HasPeer(peerKey))
 					{
-						string companySnapshotJson = CompanyRegistry.SerializeSnapshot();
-						// VT205-01: в CompanyAssignment уходит только собственная привязка
-						// получателя. Раньше пустой capturedGuid (join без identity) отдавал
-						// ВЕСЬ снимок с сырыми GUID; при ошибке фильтра тоже fail-closed —
-						// шлём снимок без привязок, а не исходный.
-						try
-						{
-							var snapshot = MpJson.Deserialize<CompanyRegistry.Snapshot>(companySnapshotJson);
-							if (snapshot != null)
-							{
-								snapshot.Bindings ??= new List<PlayerBinding>();
-								if (!string.IsNullOrEmpty(capturedGuid))
-								{
-									snapshot.Bindings.RemoveAll(
-										pb => !string.Equals(pb.PlayerGuid, capturedGuid, StringComparison.Ordinal));
-								}
-								else
-								{
-									snapshot.Bindings.Clear();
-								}
-								companySnapshotJson = MpJson.Serialize(snapshot);
-							}
-							else
-							{
-								companySnapshotJson = CompanyRegistry.SerializeCompanies();
-							}
-						}
-						catch (Exception ex)
-						{
-							MpLog.Error($"Assignment snapshot filter failed: {ex.Message}");
-							companySnapshotJson = CompanyRegistry.SerializeCompanies();
-						}
+						string companySnapshotJson = FilterAssignmentSnapshot(capturedGuid);
 						NetSession.SendToPeerKey(peerKey, MpJson.Serialize(new NetMessage
 						{
 							Type = MsgType.CompanyAssignment,
@@ -543,6 +512,36 @@ public partial class SaveSync
 				MpLog.Error($"AssignCompanyOnJoin failed: {assignmentError.Message}");
 			}
 		});
+	}
+
+	// VT205-01: в CompanyAssignment уходит только собственная привязка получателя;
+	// пустой GUID или ошибка фильтра — fail-closed снимок без привязок.
+	private static string FilterAssignmentSnapshot(string capturedGuid)
+	{
+		try
+		{
+			var snapshot = MpJson.Deserialize<CompanyRegistry.Snapshot>(CompanyRegistry.SerializeSnapshot());
+			if (snapshot == null)
+			{
+				return CompanyRegistry.SerializeCompanies();
+			}
+			snapshot.Bindings ??= new List<PlayerBinding>();
+			if (!string.IsNullOrEmpty(capturedGuid))
+			{
+				snapshot.Bindings.RemoveAll(
+					pb => !string.Equals(pb.PlayerGuid, capturedGuid, StringComparison.Ordinal));
+			}
+			else
+			{
+				snapshot.Bindings.Clear();
+			}
+			return MpJson.Serialize(snapshot);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"Assignment snapshot filter failed: {ex.Message}");
+			return CompanyRegistry.SerializeCompanies();
+		}
 	}
 
 	/// <summary>Лимит игроков и «по одному»: вход сопровождается сейвом мира в общий файл и границей операций

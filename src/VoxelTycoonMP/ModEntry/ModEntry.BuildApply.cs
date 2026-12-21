@@ -538,17 +538,25 @@ public partial class ModEntry
 		}
 	}
 
+	private static bool ValidateRemoteBuildExtraOrReject(NetMessage msg, Building newBuilding, BuildingRecipe buildRecipe)
+	{
+		if (BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem))
+		{
+			return true;
+		}
+		MpLog.Error($"Remote build: Extra refs denied ({extraProblem}) at {msg.X},{msg.Y},{msg.Z}");
+		MpOpContext.Reject(extraProblem ?? "apply_error");
+		return false;
+	}
+
 	private static bool ConfigurePlaceAndBuildCore(NetMessage msg, Building newBuilding, ConveyorConnector connector,
 		StorageNetworkBuilding attachedStorage, BuildingRecipe buildRecipe)
 	{
 	// VT205-15: ссылки Extra (DepotSpawn/DepotDespawn, StationPlatforms.Stop1/Stop2/Tracks,
 	// ConveyorSpawnConnections) — только свои/рецептные пути ДО мутаций Extra. Иначе гость
 	// привязывал станцию/депо/конвейер к чужому пути и портил маршруты/собственность жертвы.
-	if (HostApplySide && !ReplayingJournal
-		&& !BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem))
+	if (HostApplySide && !ReplayingJournal && !ValidateRemoteBuildExtraOrReject(msg, newBuilding, buildRecipe))
 	{
-		MpLog.Error($"Remote build: Extra refs denied ({extraProblem}) at {msg.X},{msg.Y},{msg.Z}");
-		MpOpContext.Reject(extraProblem ?? "apply_error");
 		return false;
 	}
 	// VT205-25: имя локации из сети — санитизируем и ограничиваем ДО ApplyLocation/

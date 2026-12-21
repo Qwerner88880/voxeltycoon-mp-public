@@ -613,50 +613,9 @@ public partial class ModEntry
 			}
 			if (recipeMode)
 			{
-				Recipe recipe = null;
-				if (msg.ResearchId != 0)
+				if (!TryResolveDeviceRecipeForIntent(msg, device, out Recipe recipe))
 				{
-					var recipes = Manager<RecipeManager>.Current.GetRecipes();
-					for (int i = 0; i < recipes.Count; i++)
-					{
-						if (recipes[i].AssetId == msg.ResearchId)
-						{
-							recipe = recipes[i];
-							break;
-						}
-					}
-					if (recipe == null)
-					{
-						MpLog.Info($"DEVICE-DENIED: unknown recipe {msg.ResearchId}");
-						MpOpContext.Reject("device_recipe_unknown");
-						return;
-					}
-					if (recipe.Target != device.SharedData.RecipeTarget)
-					{
-						MpLog.Info("DEVICE-DENIED: recipe target mismatch");
-						MpOpContext.Reject("device_recipe_mismatch");
-						return;
-					}
-					if (!recipe.IsCompatible(device))
-					{
-						MpLog.Info("DEVICE-DENIED: recipe incompatible with device");
-						MpOpContext.Reject("device_recipe_mismatch");
-						return;
-					}
-					if (ReplayingJournal && recipe.Research != null && MpOpContext.ActorCompany() == null)
-					{
-						// Нет доверенной компании актора в заголовке журнала — нельзя
-						// проверять рецепт по науке MainRecord; fail-closed.
-						MpLog.Info("DEVICE-DENIED: recipe replay without trusted actor company");
-						MpOpContext.Reject("no_company_assignment");
-						return;
-					}
-					if (!ResearchHelper.IsUnlocked(recipe.Research))
-					{
-						MpLog.Info("DEVICE-DENIED: recipe locked for actor company");
-						MpOpContext.Reject("device_recipe_locked");
-						return;
-					}
+					return;
 				}
 				MutationJournal.NoteUncovered("device state; not invertible");
 				device.Recipe = recipe;
@@ -672,6 +631,55 @@ public partial class ModEntry
 		{
 			MpOpContext.Fail("apply_error", "HandleDeviceIntent", ex);
 		}
+	}
+
+	private static bool TryResolveDeviceRecipeForIntent(NetMessage msg, Device device, out Recipe recipe)
+	{
+		recipe = null;
+		if (msg.ResearchId == 0)
+		{
+			return true;
+		}
+		var recipes = Manager<RecipeManager>.Current.GetRecipes();
+		for (int i = 0; i < recipes.Count; i++)
+		{
+			if (recipes[i].AssetId == msg.ResearchId)
+			{
+				recipe = recipes[i];
+				break;
+			}
+		}
+		if (recipe == null)
+		{
+			MpLog.Info($"DEVICE-DENIED: unknown recipe {msg.ResearchId}");
+			MpOpContext.Reject("device_recipe_unknown");
+			return false;
+		}
+		if (recipe.Target != device.SharedData.RecipeTarget)
+		{
+			MpLog.Info("DEVICE-DENIED: recipe target mismatch");
+			MpOpContext.Reject("device_recipe_mismatch");
+			return false;
+		}
+		if (!recipe.IsCompatible(device))
+		{
+			MpLog.Info("DEVICE-DENIED: recipe incompatible with device");
+			MpOpContext.Reject("device_recipe_mismatch");
+			return false;
+		}
+		if (ReplayingJournal && recipe.Research != null && MpOpContext.ActorCompany() == null)
+		{
+			MpLog.Info("DEVICE-DENIED: recipe replay without trusted actor company");
+			MpOpContext.Reject("no_company_assignment");
+			return false;
+		}
+		if (!ResearchHelper.IsUnlocked(recipe.Research))
+		{
+			MpLog.Info("DEVICE-DENIED: recipe locked for actor company");
+			MpOpContext.Reject("device_recipe_locked");
+			return false;
+		}
+		return true;
 	}
 
 	public static void SendLoanIntent(bool borrow, int count)

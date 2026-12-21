@@ -35,6 +35,16 @@ internal static class TransferCopies
 	/// (урезание выключено или не удалось): тогда отдаётся обычный файл слота.</summary>
 	public static string Create(ExtendedSaveMetadata slot)
 	{
+		return Create(slot, null);
+	}
+
+	internal static string CreateWithWriter(ExtendedSaveMetadata slot, Action<ExtendedSaveMetadata, string> writer)
+	{
+		return Create(slot, writer);
+	}
+
+	private static string Create(ExtendedSaveMetadata slot, Action<ExtendedSaveMetadata, string> writer)
+	{
 		if (slot == null || string.IsNullOrEmpty(slot.Filename))
 		{
 			return null;
@@ -73,9 +83,16 @@ internal static class TransferCopies
 				// VT205-01: не File.Copy слота (в нём сырые PlayerIdentityGuid), а второй
 				// SaveManager.Save под TransferPrivacy: мир тот же, bindings пустые, постфикс
 				// сохранения не считает копию точкой журнала/LastVerifiedSave.
-				using (TransferPrivacy.Begin())
+				if (writer != null)
 				{
-					SaveManager.Save(string.IsNullOrEmpty(slot.Name) ? "Multiplayer" : slot.Name, candidate);
+					writer(slot, candidate);
+				}
+				else
+				{
+					using (TransferPrivacy.Begin())
+					{
+						SaveManager.Save(string.IsNullOrEmpty(slot.Name) ? "Multiplayer" : slot.Name, candidate);
+					}
 				}
 				if (!File.Exists(path))
 				{

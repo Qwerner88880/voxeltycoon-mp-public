@@ -272,7 +272,8 @@ internal static class JournalRepairTests
             File.WriteAllText(userCopyPath, "USER-COPY");
 
             var metadata = new ExtendedSaveMetadata { Filename = slotName };
-            string created = TransferCopies.Create(metadata);
+            string created = TransferCopies.CreateWithWriter(metadata,
+                (s, name) => File.WriteAllText(Path.Combine(folder, name), "HOST-SAVE"));
             Check("VT205-22: Create skips the occupied user copy name and returns a unique name",
                 created == "world_nettx2.sav");
             Check("VT205-22: existing user <slot>_nettx1.sav is not overwritten",
@@ -298,7 +299,8 @@ internal static class JournalRepairTests
                 File.Exists(userCopyPath) && File.ReadAllText(userCopyPath) == "USER-COPY");
 
             // следующий Create снова обходит занятое имя и создаёт новую собственную копию
-            string created2 = TransferCopies.Create(metadata);
+            string created2 = TransferCopies.CreateWithWriter(metadata,
+                (s, name) => File.WriteAllText(Path.Combine(folder, name), "HOST-SAVE"));
             string created2Path = Path.Combine(folder, created2 ?? "");
             Check("VT205-22: subsequent Create still picks a fresh unique name",
                 created2 != null && created2 != userCopyName && created2 != created

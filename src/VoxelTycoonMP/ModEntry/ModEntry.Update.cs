@@ -934,26 +934,8 @@ public partial class ModEntry
 			return false;
 		}
 		var peer = HostPeerRegistry.Find(peerKey);
-		if (peer != null)
+		if (!HostPeerCommandIdentityAllowed(netMessage, peer, peerKey))
 		{
-			if (!HostCommandActorFieldsMatch(netMessage, peer))
-			{
-				MpLog.Info($"ACTOR-DENIED: {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} claims a foreign actor/company field");
-				CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, "no_company_assignment");
-				return false;
-			}
-			if (string.IsNullOrEmpty(peer.JoinNonce)
-				|| !string.Equals(netMessage.JoinNonce, peer.JoinNonce, StringComparison.Ordinal))
-			{
-				MpLog.Info($"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not the peer's canonical nonce");
-				CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, "apply_error");
-				return false;
-			}
-		}
-		if (!HasCanonicalPeerNonce(netMessage, peerKey, out _))
-		{
-			MpLog.Info($"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not bound to this peer");
-			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
 			return false;
 		}
 		bool peerReady = peer != null && peer.Phase == HostPeerPhase.Ready;
@@ -982,6 +964,33 @@ public partial class ModEntry
 			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
 		}
 		return false;
+	}
+
+	private static bool HostPeerCommandIdentityAllowed(NetMessage netMessage, HostPeerState peer, int peerKey)
+	{
+		if (peer != null)
+		{
+			if (!HostCommandActorFieldsMatch(netMessage, peer))
+			{
+				MpLog.Info($"ACTOR-DENIED: {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} claims a foreign actor/company field");
+				CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, "no_company_assignment");
+				return false;
+			}
+			if (string.IsNullOrEmpty(peer.JoinNonce)
+				|| !string.Equals(netMessage.JoinNonce, peer.JoinNonce, StringComparison.Ordinal))
+			{
+				MpLog.Info($"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not the peer's canonical nonce");
+				CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, "apply_error");
+				return false;
+			}
+		}
+		if (!HasCanonicalPeerNonce(netMessage, peerKey, out _))
+		{
+			MpLog.Info($"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not bound to this peer");
+			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
+			return false;
+		}
+		return true;
 	}
 
 	// Живая команда: клиентские actor/company-поля обязаны совпадать с компанией,

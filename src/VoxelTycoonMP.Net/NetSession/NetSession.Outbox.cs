@@ -927,15 +927,19 @@ public partial class NetSession
 			// таймаут записи (10с WriteTimeout) = перегруженный, но живой канал:
 			// дропаем кадр и отдаём решение watchdog'ам (20-30с). Разрыв — только
 			// для фатальных ошибок: частично записанный кадр десинхронизирует фрейминг
-			bool isWriteTimeout = ex is IOException ioEx
-				&& ioEx.InnerException is SocketException se
-				&& se.SocketErrorCode == SocketError.TimedOut;
-			if (!isWriteTimeout)
+			if (!IsWriteTimeout(ex))
 			{
 				DisconnectPeer(peerKey, $"send failed: {ex.Message}");
 			}
 			return 1;
 		}
+	}
+
+	private static bool IsWriteTimeout(Exception ex)
+	{
+		return ex is IOException ioEx
+			&& ioEx.InnerException is SocketException se
+			&& se.SocketErrorCode == SocketError.TimedOut;
 	}
 
 	// Кадр прождал в очереди больше секунды — предупреждение, не чаще раза в 5 с.

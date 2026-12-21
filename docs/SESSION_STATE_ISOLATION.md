@@ -1,10 +1,6 @@
 # Изоляция сессий: инвентаризация статического состояния (T-13)
 
-<<<<<<< HEAD
-Сгенерировано из `tools/static_state_baseline.txt` (актуально **833 имён**, **149 типов**; в исходной постановке указано 825 — с тех пор baseline вырос на 4 поля: `HostRequestThrottle`, `OpJournal._retainedChars`, а также новые поля v202; в v205 добавлены поля VT205-01/02: `CompanyClient.MyIdentityGuid`, `TransferPrivacy.Active`, `SteamAuth.BeginOverride`).
-=======
-Сгенерировано из `tools/static_state_baseline.txt` (актуально **832 имён**, **148 типов**; в исходной постановке указано 825 — с тех пор baseline вырос на 6 полей: `HostRequestThrottle`, `OpJournal._retainedChars`, новые поля v202, а также `MpOpContext._replayHostLocal` и `MpOpContext._trustedActorCompanyGuid`).
->>>>>>> 1b9e497 (Crash replay: restore host-authenticated actor company context)
+Сгенерировано из `tools/static_state_baseline.txt` (актуально **835 имён**, **149 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`).
 
 Колонки: **Тип / поля baseline** → **область жизни** → **где сбрасывается** → **что остаётся намеренно**.
 Полный список полей каждого типа приведён в приложении; ни одно имя baseline не потеряно. Для process/UI/patch-инфраструктуры сброс не требуется: это не состояние мира/сессии (кэши, пулы спрайтов, ссылки на патчи, счётчики логов и диагностика), либо сброс уже входит в перечисленный lifecycle-метод.

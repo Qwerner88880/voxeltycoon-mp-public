@@ -199,7 +199,7 @@ public partial class ModEntry
 			ulong verifiedSteamId = SteamIdentityRegistry.SteamIdOf(peerKey);
 			DeduplicateRecoveringPeersForHello(resolvedIdentityGuid, verifiedSteamId, msg.PlayerName);
 			PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, resolvedIdentityGuid);
-			SendOperationSummary(peerKey, msg.JoinNonce);
+			SendOperationSummary(peerKey);
 			try
 			{
 				var cursorSync = _instance?._cursorSync;
@@ -274,7 +274,6 @@ public partial class ModEntry
 		if (verdict != SteamAuth.Verdict.Proceed)
 		{
 			return;
->>>>>>> fe32c37 (VT205-01/02: sanitized transfer snapshots, post-auth Hello admission)
 		}
 		_saveSync?.HandleMessage(msg, senderPeerKey);
 	}

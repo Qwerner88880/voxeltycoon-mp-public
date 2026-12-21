@@ -60,7 +60,7 @@ public static partial class RemovalFlow
 				// диалога/отката. Подмена вида (снос в перестройку) расходилась с тем,
 				// что реально исполнит вложенный payload.
 				MpLog.Info($"REMOVAL-ANALYSIS: removal kind mismatch outer={msg.RemovalKind} payload={kind} — reject");
-				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce);
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
 				SendRejectedPlan(net, peerKey, "bad payload", msg.RequestId, msg.RemovalKind);
 				MpOpContext.Reject("apply_error");
 				return;
@@ -73,7 +73,7 @@ public static partial class RemovalFlow
 				// До CollectTargetsFromPayload/ValidateRemoval: вложенные массивы не должны
 				// успевать делать дорогую работу до отказа.
 				MpLog.Info($"REMOVAL-ANALYSIS: nested payload denied ({nestedReportReason})");
-				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce);
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
 				SendRejectedPlan(net, peerKey, nestedReportReason, msg.RequestId, msg.RemovalKind);
 				MpOpContext.Reject(nestedDenied);
 				return;
@@ -113,7 +113,7 @@ public static partial class RemovalFlow
 					// RemovalAnalysisRequest его обходил. Тратим ведро только в момент
 					// применения (не на анализе плана), чтобы большой план не оплачивался дважды.
 					MpLog.Info("REMOVAL-AUTO-APPLY: track_rate_limited");
-					RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce);
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
 					SendRejectedPlan(net, peerKey, "track_rate_limited", msg.RequestId, msg.RemovalKind);
 					MpOpContext.Reject("track_rate_limited");
 					return;
