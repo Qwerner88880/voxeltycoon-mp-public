@@ -87,6 +87,12 @@ internal static class RollbackTaintTests
         Check("T-7: uncovered mutations make Rollback fail closed",
             journal.Contains("MarkIncomplete") && journal.Contains("if (!_open || _incomplete)")
             && journal.Contains("NoteInvertibleTestProbe"));
+        string vehicles = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Vehicles.cs"));
+        Check("T-7: created vehicle has rollback inverse, not manual Remove→Rejected",
+            journal.Contains("NoteBuiltVehicle") && journal.Contains("KindRemoveCreatedVehicle")
+            && vehicles.Contains("MutationJournal.NoteBuiltVehicle(purchasedVehicle.Id)")
+            && !vehicles.Contains("vehicle created; consist not invertible")
+            && !vehicles.Contains("vehicle removed after failed consist assembly"));
         string doc = File.ReadAllText(Path.Combine(root, "docs", "ROLLBACK_COVERAGE.md"));
         Check("T-7: rollback coverage doc inventories all 36 command types and call sites",
             doc.Contains("36 command-типов") && doc.Contains("MutationJournal.Note")
