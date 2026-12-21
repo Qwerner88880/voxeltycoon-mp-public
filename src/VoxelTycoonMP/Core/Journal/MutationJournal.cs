@@ -26,6 +26,8 @@ public static class MutationJournal
 
 	private const byte KindRebuildSignal = 6;
 
+	private const byte KindRemoveCreatedVehicle = 7;
+
 	private sealed class Inverse
 	{
 		public byte Kind;
@@ -57,6 +59,8 @@ public static class MutationJournal
 		public TrackRefDto Signal;
 
 		public int SignalAssetId;
+
+		public int VehicleId;
 	}
 
 	private static readonly List<Inverse> _entries = new();
@@ -190,6 +194,18 @@ public static class MutationJournal
 			{
 				Kind = KindRemoveTrack,
 				Building = built
+			});
+		}
+	}
+
+	public static void NoteBuiltVehicle(int vehicleId)
+	{
+		if (_open)
+		{
+			_entries.Add(new Inverse
+			{
+				Kind = KindRemoveCreatedVehicle,
+				VehicleId = vehicleId
 			});
 		}
 	}
@@ -424,6 +440,20 @@ public static class MutationJournal
 					int moneyKey = (inverse.MoneyCompanyId << 8) | inverse.MoneyBudgetItem;
 					refunds.TryGetValue(moneyKey, out var refund);
 					refunds[moneyKey] = refund + inverse.Money;
+					return true;
+				}
+			case KindRemoveCreatedVehicle:
+				{
+					var vehicle = VehicleSync.FindByIdSafe(inverse.VehicleId);
+					if (vehicle == null)
+					{
+						return true;
+					}
+					if (vehicle.Depot != null)
+					{
+						vehicle.Depot.RemoveVehicle(vehicle);
+					}
+					vehicle.Remove();
 					return true;
 				}
 			default:

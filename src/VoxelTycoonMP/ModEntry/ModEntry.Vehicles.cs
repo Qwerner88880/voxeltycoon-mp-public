@@ -106,7 +106,9 @@ public partial class ModEntry
 				return ApplyResult.Rejected;
 			}
 			var purchasedVehicle = createdVehicle = depot.CreateVehicle();
-			MutationJournal.NoteUncovered("vehicle created; consist not invertible");
+			// Создание машины теперь имеет инверсию: Failed ниже откатит её
+			// полноценным Rollback, а не ручным Remove с Rejected без отката.
+			MutationJournal.NoteBuiltVehicle(purchasedVehicle.Id);
 			purchasedVehicle.Company = buyerCompany;
 			if (!string.IsNullOrEmpty(msg.Vehicle.Name))
 			{
@@ -114,20 +116,18 @@ public partial class ModEntry
 			}
 			if (!VehicleSync.ApplyConsist(purchasedVehicle, msg.Vehicle.Consist) || purchasedVehicle.Units.Count == 0)
 			{
-				MpLog.Error("VehiclePurchaseIntent: consist assembly FAILED, discarding vehicle, no charge");
-				purchasedVehicle.Remove();
+				MpLog.Error("VehiclePurchaseIntent: consist assembly FAILED, rolling back created vehicle");
 				// out-параметр обязан обнуляться: иначе вызывающий скопирует расписание
 				// на УДАЛЁННУЮ машину — «призрак» с Id=0 попадёт в маршрут и испортит сейв
 				createdVehicle = null;
-				return ApplyResult.Rejected;
+				return ApplyResult.Failed;
 			}
 			double price = purchasedVehicle.GetPrice(false);
 			if (!CanAfford(buyerCompany, price))
 			{
-				MpLog.Error($"VehiclePurchaseIntent: not enough money ({price} > {buyerCompany.Money}), discarding");
-				purchasedVehicle.Remove();
+				MpLog.Error($"VehiclePurchaseIntent: not enough money ({price} > {buyerCompany.Money}), rolling back");
 				createdVehicle = null;
-				return ApplyResult.Rejected;
+				return ApplyResult.Failed;
 			}
 			// авторство машины: актёр операции; в реплее
 			// не перезаписываем — автор уже зафиксирован в мете до краха
@@ -363,25 +363,8 @@ public partial class ModEntry
 			{
 				return ApplyResult.Rejected;
 			}
-			if (originalVehicle.Units.Count == 0)
-			{
-				MpLog.Error("VehicleEditIntent: consist assembly FAILED, removing broken vehicle, no charge");
-				MutationJournal.NoteUncovered("vehicle removed after failed consist assembly");
-				MpOpContext.NotePartialApply("consist_edit_failed");
-				// сначала из списка депо, потом Remove: продажа игры всегда делает
-				// RemoveVehicle первой — TrackUnit.Remove список не трогает, и висячая
-				// ссылка роняла UI депо/повторный Remove при сносе
-				try
-				{
-					originalVehicle.Depot.RemoveVehicle(originalVehicle);
-				}
-				catch (Exception depotRemoveError)
-				{
-					MpLog.Error($"VehicleEditIntent: depot RemoveVehicle failed: {depotRemoveError.Message}");
-				}
-				originalVehicle.Remove();
-				return ApplyResult.Rejected;
-			}
+			// ReshapeViaDraft уже проверил Units.Count > 0 у черновика до
+			// CopyConsistFrom на оригинал; здесь больше нет Remove→Rejected.
 			// состав оригинала уже заменён — мутация без инверсии в журнале: без этой
 			// пометки сбой в хвосте ниже (событие Edited/деньги) «откатывался» вакуумно
 			// (Rollback по журналу без записи возвращал true) и оставлял мир изменённым
