@@ -96,12 +96,18 @@ public partial class ModEntry
 			MpLog.Info($"HELLO-DENIED: peer {senderPeerKey} nonce/attempt too long");
 			return false;
 		}
-		if (!string.IsNullOrEmpty(msg.PlayerIdentityGuid)
-			&& (msg.PlayerIdentityGuid.Length > MaxHelloIdentityGuidLength
-				|| !Guid.TryParseExact(msg.PlayerIdentityGuid, "N", out _)))
+		if (string.IsNullOrEmpty(msg.PlayerIdentityGuid)
+			|| msg.PlayerIdentityGuid.Length > MaxHelloIdentityGuidLength
+			|| !Guid.TryParseExact(msg.PlayerIdentityGuid, "N", out _))
 		{
-			MpLog.Info($"HELLO-DENIED: peer {senderPeerKey} invalid PlayerIdentityGuid — fresh identity will be issued");
-			msg.PlayerIdentityGuid = null;
+			if (!string.IsNullOrEmpty(msg.PlayerIdentityGuid))
+			{
+				MpLog.Info($"HELLO-DENIED: peer {senderPeerKey} invalid PlayerIdentityGuid — fresh identity will be issued");
+			}
+			// Один GUID на весь вход: HostAddPeer/RegisterPeer и последующий
+			// SaveSync.AssignCompanyOnJoin должны видеть одну личность, а не
+			// два разных случайных GUID при пустой/невалидной заявке.
+			msg.PlayerIdentityGuid = Guid.NewGuid().ToString("N");
 		}
 		if (!string.IsNullOrEmpty(msg.PlayerName))
 		{
