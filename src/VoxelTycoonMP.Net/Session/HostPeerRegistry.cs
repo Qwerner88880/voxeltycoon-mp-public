@@ -14,6 +14,8 @@ public static class HostPeerRegistry
 
 	private const int MaxReplayPerPeer = 10000;
 
+	private const long MaxReplayBytesPerPeer = 16L * 1024 * 1024;
+
 	private static readonly HashSet<int> IntentionalPeerKeys = new();
 
 	// схлопывание — из MessageClassification (прежде магические числа
@@ -175,16 +177,32 @@ public static class HostPeerRegistry
 		}
 		lock (peer.ReplayGate)
 		{
-			if (peer.Replay.Count >= MaxReplayPerPeer)
+			if (peer.ReplayOverflow)
 			{
-				MpLog.Error($"REPLAY-OVERFLOW peer {peerKey} (>={MaxReplayPerPeer}) — disconnecting for fresh baseline");
+				return;
+			}
+			long cost = ReplayCost(json);
+			if (peer.Replay.Count >= MaxReplayPerPeer || peer.ReplayBytes + cost > MaxReplayBytesPerPeer)
+			{
+				MpLog.Error(
+					$"REPLAY-OVERFLOW peer {peerKey} (count={peer.Replay.Count}, bytes={peer.ReplayBytes}, next={cost}) — dropping backlog and disconnecting for fresh baseline");
 				peer.ReplayOverflow = true;
+				while (peer.Replay.TryDequeue(out _))
+				{
+				}
+				peer.ReplayBytes = 0;
 			}
 			else
 			{
 				peer.Replay.Enqueue(json);
+				peer.ReplayBytes += cost;
 			}
 		}
+	}
+
+	private static long ReplayCost(string json)
+	{
+		return string.IsNullOrEmpty(json) ? 0 : (long)json.Length * 2 + 64;
 	}
 
 	private static string CollapsibleKey(string json)
@@ -279,6 +297,7 @@ public static class HostPeerRegistry
 			{
 				drained.Add(drainedItem);
 			}
+			peer.ReplayBytes = 0;
 			// ключ схлопывания — один раз на кадр: FlushReplay периодичен (0.25 с) и
 			// перекладывает весь непустой бэклог на каждом вызове, а без кэша второй
 			// проход парсил бы тот же json заново — до 2×MaxReplayPerPeer повторных
@@ -300,15 +319,21 @@ public static class HostPeerRegistry
 				if (keepKey == null || lastByKey[keepKey] == r)
 				{
 					peer.Replay.Enqueue(drained[r]);
+					peer.ReplayBytes += ReplayCost(drained[r]);
 				}
 			}
 		}
 		int i;
 		for (i = 0; i < maxPerFlush; i++)
 		{
-			if (!peer.Replay.TryDequeue(out var queuedJson))
+			string queuedJson;
+			lock (peer.ReplayGate)
 			{
-				break;
+				if (!peer.Replay.TryDequeue(out queuedJson))
+				{
+					break;
+				}
+				peer.ReplayBytes = Math.Max(0, peer.ReplayBytes - ReplayCost(queuedJson));
 			}
 			send(queuedJson, peerKey);
 		}
@@ -333,9 +358,13 @@ public static class HostPeerRegistry
 			return 0;
 		}
 		int dropped = 0;
-		while (peer.Replay.TryDequeue(out string discarded))
+		lock (peer.ReplayGate)
 		{
-			dropped++;
+			while (peer.Replay.TryDequeue(out string discarded))
+			{
+				dropped++;
+			}
+			peer.ReplayBytes = 0;
 		}
 		return dropped;
 	}
@@ -421,6 +450,7 @@ public static class HostPeerRegistry
 		for (int i = 0; i < expired.Count; i++)
 		{
 			PlayerRegistry.HostRemovePeer(expired[i]);
+			OperationStreams.ForgetPeer(expired[i]);
 			MpLog.Info($"RECOVERY-EXPIRED: peer {expired[i]} не вернулся в окно — убран из ростера");
 		}
 	}

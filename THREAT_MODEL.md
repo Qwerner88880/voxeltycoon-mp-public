@@ -281,6 +281,9 @@ continue/reconnect и при подключении к найденной LAN-с
 Пакет для внешнего/независимого ревью. Он не является результатом
 проведённого аудита и не заменяет его.
 
+Первый независимый проход по срезу и его триаж:
+[docs/SECURITY_REVIEW_V199_TRIAGE.md](docs/SECURITY_REVIEW_V199_TRIAGE.md).
+
 ### 9.1. Зафиксированный срез и артефакт
 
 - Репозиторий: `https://github.com/Qwerner88880/voxeltycoon-mp-public`.

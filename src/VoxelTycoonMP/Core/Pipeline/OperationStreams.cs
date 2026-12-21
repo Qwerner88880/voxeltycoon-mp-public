@@ -40,6 +40,10 @@ public static class OperationStreams
 
 		public int PlayerId;
 
+		public ulong OwnerSteamId;
+
+		public string OwnerGuid = "";
+
 		public long Prefix;
 
 		public readonly Dictionary<long, OpRec> Ops = new();
@@ -54,6 +58,8 @@ public static class OperationStreams
 	private static int _nextPlayerId = 1;
 
 	private static long _worldSeq;
+
+	private const int MaxJoinNonceLength = 128;
 
 	public static long WorldSeq
 	{
@@ -81,54 +87,31 @@ public static class OperationStreams
 		}
 	}
 
-	public static void RegisterPeer(int peerKey, string nonce)
+	public static bool RegisterPeer(int peerKey, string nonce, ulong ownerSteamId = 0, string ownerGuid = null)
 	{
-		if (peerKey == 0 || string.IsNullOrEmpty(nonce))
+		if (peerKey == 0 || string.IsNullOrEmpty(nonce) || nonce.Length > MaxJoinNonceLength)
 		{
-			return;
+			return false;
 		}
+		ownerGuid ??= "";
 		lock (_gate)
 		{
 			if (_byNonce.TryGetValue(nonce, out var stream))
 			{
-				bool ownedByLivePeer = false;
-				List<int> deadPeers = null;
-				foreach (var entry in _peerStream)
+				if (!TryAdoptExistingStreamLocked(peerKey, stream, ownerSteamId, ownerGuid))
 				{
-					if (entry.Value == stream && entry.Key != peerKey)
-					{
-						if (!NetSession.HasPeer(entry.Key))
-						{
-							(deadPeers ??= new List<int>()).Add(entry.Key);
-						}
-						else
-						{
-							ownedByLivePeer = true;
-						}
-					}
+					return false;
 				}
-				if (deadPeers != null)
-				{
-					for (int i = 0; i < deadPeers.Count; i++)
-					{
-						_peerStream.Remove(deadPeers[i]);
-					}
-				}
-				if (ownedByLivePeer)
-				{
-					MpLog.Error(
-						$"OPSTREAM peer {peerKey} tried to resume stream of player {stream.PlayerId} owned by ANOTHER live peer — denied");
-					return;
-				}
-				MpLog.Info(
-					$"OPSTREAM peer {peerKey} resumes stream of player {stream.PlayerId} (ops={stream.Ops.Count}, prefix={stream.Prefix})");
 			}
 			else
 			{
+				RemoveDeadStreamsOfSameOwnerLocked(peerKey, null, ownerSteamId, ownerGuid);
 				stream = new StreamRec
 				{
 					Nonce = nonce,
-					PlayerId = _nextPlayerId++
+					PlayerId = _nextPlayerId++,
+					OwnerSteamId = ownerSteamId,
+					OwnerGuid = ownerGuid
 				};
 				_byNonce[nonce] = stream;
 				MpLog.Info($"OPSTREAM peer {peerKey} opens new stream: player {stream.PlayerId}");
@@ -140,24 +123,138 @@ public static class OperationStreams
 			// тот же рост, против которого ForgetPeer на дисконнекте
 			_peerStream.TryGetValue(peerKey, out var previous);
 			_peerStream[peerKey] = stream;
-			if (previous == null || previous == stream)
+			if (previous != null && previous != stream)
 			{
-				return;
+				DropPreviousStreamLocked(peerKey, previous);
 			}
-			bool keptByOtherPeer = false;
+			RemoveDeadStreamsOfSameOwnerLocked(peerKey, stream, ownerSteamId, ownerGuid);
+			return true;
+		}
+	}
+
+	private static bool TryAdoptExistingStreamLocked(int peerKey, StreamRec stream, ulong ownerSteamId, string ownerGuid)
+	{
+		if (!SameStreamOwner(stream, ownerSteamId, ownerGuid))
+		{
+			MpLog.Error(
+				$"OPSTREAM peer {peerKey} tried to resume stream of player {stream.PlayerId} with foreign identity — denied");
+			return false;
+		}
+		if (stream.OwnerSteamId == 0 && string.IsNullOrEmpty(stream.OwnerGuid)
+			&& (ownerSteamId != 0 || ownerGuid.Length != 0))
+		{
+			stream.OwnerSteamId = ownerSteamId;
+			stream.OwnerGuid = ownerGuid;
+		}
+		bool ownedByLivePeer = false;
+		List<int> deadPeers = null;
+		foreach (var entry in _peerStream)
+		{
+			if (entry.Value != stream || entry.Key == peerKey)
+			{
+				continue;
+			}
+			if (!NetSession.HasPeer(entry.Key))
+			{
+				(deadPeers ??= new List<int>()).Add(entry.Key);
+			}
+			else
+			{
+				ownedByLivePeer = true;
+			}
+		}
+		if (deadPeers != null)
+		{
+			for (int i = 0; i < deadPeers.Count; i++)
+			{
+				_peerStream.Remove(deadPeers[i]);
+			}
+		}
+		if (ownedByLivePeer)
+		{
+			MpLog.Error(
+				$"OPSTREAM peer {peerKey} tried to resume stream of player {stream.PlayerId} owned by ANOTHER live peer — denied");
+			return false;
+		}
+		MpLog.Info(
+			$"OPSTREAM peer {peerKey} resumes stream of player {stream.PlayerId} (ops={stream.Ops.Count}, prefix={stream.Prefix})");
+		return true;
+	}
+
+	private static void DropPreviousStreamLocked(int peerKey, StreamRec previous)
+	{
+		bool keptByOtherPeer = false;
+		foreach (var entry in _peerStream)
+		{
+			if (entry.Value == previous)
+			{
+				keptByOtherPeer = true;
+				break;
+			}
+		}
+		if (keptByOtherPeer)
+		{
+			return;
+		}
+		_byNonce.Remove(previous.Nonce);
+		MpLog.Info(
+			$"OPSTREAM peer {peerKey} nonce change: orphaned stream of player {previous.PlayerId} dropped (ops={previous.Ops.Count})");
+	}
+
+	private static bool SameStreamOwner(StreamRec stream, ulong ownerSteamId, string ownerGuid)
+	{
+		if (stream.OwnerSteamId != 0)
+		{
+			return ownerSteamId == stream.OwnerSteamId;
+		}
+		if (!string.IsNullOrEmpty(stream.OwnerGuid))
+		{
+			return string.Equals(stream.OwnerGuid, ownerGuid ?? "", StringComparison.Ordinal);
+		}
+		return ownerSteamId == 0 && string.IsNullOrEmpty(ownerGuid);
+	}
+
+	private static void RemoveDeadStreamsOfSameOwnerLocked(int newPeerKey, StreamRec keep, ulong ownerSteamId, string ownerGuid)
+	{
+		if (ownerSteamId == 0 && string.IsNullOrEmpty(ownerGuid))
+		{
+			return;
+		}
+		List<int> deadKeys = null;
+		foreach (var entry in _peerStream)
+		{
+			if (entry.Key == newPeerKey || entry.Value == null || entry.Value == keep)
+			{
+				continue;
+			}
+			if (!SameStreamOwner(entry.Value, ownerSteamId, ownerGuid) || NetSession.HasPeer(entry.Key))
+			{
+				continue;
+			}
+			(deadKeys ??= new List<int>()).Add(entry.Key);
+		}
+		if (deadKeys == null)
+		{
+			return;
+		}
+		for (int i = 0; i < deadKeys.Count; i++)
+		{
+			StreamRec orphan = _peerStream[deadKeys[i]];
+			_peerStream.Remove(deadKeys[i]);
+			bool stillUsed = false;
 			foreach (var entry in _peerStream)
 			{
-				if (entry.Value == previous)
+				if (entry.Value == orphan)
 				{
-					keptByOtherPeer = true;
+					stillUsed = true;
 					break;
 				}
 			}
-			if (!keptByOtherPeer)
+			if (!stillUsed)
 			{
-				_byNonce.Remove(previous.Nonce);
+				_byNonce.Remove(orphan.Nonce);
 				MpLog.Info(
-					$"OPSTREAM peer {peerKey} nonce change: orphaned stream of player {previous.PlayerId} dropped (ops={previous.Ops.Count})");
+					$"OPSTREAM dead same-owner stream of player {orphan.PlayerId} dropped (peer {deadKeys[i]}, ops={orphan.Ops.Count})");
 			}
 		}
 	}

@@ -837,6 +837,14 @@ public partial class ModEntry
 				return;
 			}
 			string companyGuid = msg.CompanyGuid;
+			if (!CompanyRegistry.IsSeparate && !string.IsNullOrEmpty(companyGuid))
+			{
+				// В coop нет per-company контекста: непустой GUID от клиента не должен
+				// создавать политики/строки в мете и рассылаться другим клиентам.
+				MpLog.Info("REPLACEMENT-SETTINGS-DENIED: per-company guid is not valid in coop mode");
+				MpOpContext.Reject("apply_error: per-company replacement policy unavailable in coop");
+				return;
+			}
 			if (CompanyRegistry.IsSeparate && string.IsNullOrEmpty(companyGuid))
 			{
 				// fail-closed: пустой guid в separate раньше проваливался в глобальную ветку —
@@ -887,6 +895,11 @@ public partial class ModEntry
 			if (!string.IsNullOrEmpty(companyGuid))
 			{
 				var policy = ReplacementPolicy.GetOrCreate(companyGuid);
+				if (policy == null)
+				{
+					MpOpContext.Reject("apply_error: replacement policy unavailable");
+					return;
+				}
 				if (msg.ReplacementMoneyThreshold != float.MinValue)
 				{
 					policy.MoneyMultiplier = msg.ReplacementMoneyThreshold;
@@ -924,6 +937,11 @@ public partial class ModEntry
 	{
 		try
 		{
+			if (!CompanyRegistry.IsSeparate && !string.IsNullOrEmpty(msg.CompanyGuid))
+			{
+				MpLog.Info("REPLACEMENT-SETTINGS-SYNC ignored: per-company guid in coop mode");
+				return;
+			}
 			var replacementManager = LazyManager<VehicleReplacementManager>.Current;
 			bool perCompanyApply = !string.IsNullOrEmpty(msg.CompanyGuid) && CompanyRegistry.IsSeparate;
 			bool applying = VehicleReplacementManager_SetMoneyThreshold_Patch.Applying;
@@ -953,6 +971,10 @@ public partial class ModEntry
 			if (!string.IsNullOrEmpty(msg.CompanyGuid))
 			{
 				var policy = ReplacementPolicy.GetOrCreate(msg.CompanyGuid);
+				if (policy == null)
+				{
+					return;
+				}
 				if (msg.ReplacementMoneyThreshold != float.MinValue)
 				{
 					policy.MoneyMultiplier = msg.ReplacementMoneyThreshold;

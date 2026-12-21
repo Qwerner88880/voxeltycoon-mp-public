@@ -80,9 +80,82 @@ public partial class ModEntry
 		return false;
 	}
 
+	private const int MaxHelloPlayerNameLength = 64;
+
+	private const int MaxHelloIdentityGuidLength = 64;
+
+	private const int MaxHelloJoinNonceLength = 128;
+
+	private const int MaxHelloJoinAttemptLength = 128;
+
+	private static bool SanitizeHelloFields(NetMessage msg, int senderPeerKey)
+	{
+		if (!string.IsNullOrEmpty(msg.JoinNonce) && msg.JoinNonce.Length > MaxHelloJoinNonceLength
+			|| !string.IsNullOrEmpty(msg.JoinAttemptId) && msg.JoinAttemptId.Length > MaxHelloJoinAttemptLength)
+		{
+			MpLog.Info($"HELLO-DENIED: peer {senderPeerKey} nonce/attempt too long");
+			return false;
+		}
+		if (!string.IsNullOrEmpty(msg.PlayerIdentityGuid)
+			&& (msg.PlayerIdentityGuid.Length > MaxHelloIdentityGuidLength
+				|| !Guid.TryParseExact(msg.PlayerIdentityGuid, "N", out _)))
+		{
+			MpLog.Info($"HELLO-DENIED: peer {senderPeerKey} invalid PlayerIdentityGuid — fresh identity will be issued");
+			msg.PlayerIdentityGuid = null;
+		}
+		if (!string.IsNullOrEmpty(msg.PlayerName))
+		{
+			msg.PlayerName = MpUi.Sanitize(msg.PlayerName, MaxHelloPlayerNameLength)
+				.Replace("<", "").Replace(">", "").Trim();
+		}
+		return true;
+	}
+
+	private void DeduplicateRecoveringPeersForHello(NetMessage msg, int senderPeerKey, ulong steamId)
+	{
+		try
+		{
+			if (string.IsNullOrEmpty(msg.PlayerIdentityGuid))
+			{
+				return;
+			}
+			foreach (int recoveringPeerKey in PlayerRegistry.PeerKeysInState(PlayerRegistry.PlayerState.Recovering))
+			{
+				ulong recoveringSteamId = NetSession.PeerSteamIdOf(recoveringPeerKey);
+				// Матчинг личности — только по подтверждённому транспортом SteamId;
+				// GUID-фолбэк — лишь когда Steam нет ни у слота, ни у входящего.
+				bool sameIdentity = recoveringSteamId != 0 && steamId != 0 && recoveringSteamId == steamId;
+				if (!sameIdentity && steamId == 0 && recoveringSteamId == 0)
+				{
+					sameIdentity = string.Equals(PlayerRegistry.IdentityGuidOfPeer(recoveringPeerKey),
+						msg.PlayerIdentityGuid, StringComparison.Ordinal);
+				}
+				if (!sameIdentity)
+				{
+					continue;
+				}
+				MpLog.Info(
+					$"HELLO-DEDUP: снимаю Recovering-слот {recoveringPeerKey} (игрок "
+						+ $"'{msg.PlayerName ?? "?"}' заходит заново)");
+				HostPeerRegistry.DropReplay(recoveringPeerKey);
+				HostPeerRegistry.Remove(recoveringPeerKey);
+				PlayerRegistry.HostRemovePeer(recoveringPeerKey);
+				ForgetOperationStream(recoveringPeerKey);
+			}
+		}
+		catch (Exception dedupError)
+		{
+			MpLog.Swallowed("ModEntry.HandleCase_Hello: dedup probe", dedupError);
+		}
+	}
+
 	// MsgType.Hello
 	private void HandleCase_Hello(NetMessage msg, int senderPeerKey)
 	{
+		if (Net.IsHost && !SanitizeHelloFields(msg, senderPeerKey))
+		{
+			return;
+		}
 		// MpLog.Version вместо захардкоженного 28: рассинхрон с реальной версией
 		// молча отвергал бы каждый in-game Hello
 		if (Net.IsHost && IsRepeatedHello(msg, senderPeerKey, applyRateLimit: true))
@@ -110,49 +183,19 @@ public partial class ModEntry
 				NetSession.DisconnectPeer(peerKey, "steam_auth_failed");
 				return;
 			}
-			OperationStreams.RegisterPeer(peerKey, msg.JoinNonce);
+			string resolvedIdentityGuid = SteamIdentityRegistry.ResolvedIdentityGuid(msg, peerKey);
+			if (!OperationStreams.RegisterPeer(peerKey, msg.JoinNonce,
+				hasSteamId ? steamId : 0, resolvedIdentityGuid))
+			{
+				MpLog.Error($"In-game Hello denied: peer {peerKey} could not establish an operation stream");
+				NetSession.DisconnectPeer(peerKey, "operation_stream_denied");
+				return;
+			}
 			int playerId = OperationStreams.PlayerIdOf(peerKey);
 			if (playerId != 0)
 			{
-				try
-				{
-					if (!string.IsNullOrEmpty(msg.PlayerIdentityGuid))
-					{
-						foreach (int recoveringPeerKey in PlayerRegistry.PeerKeysInState(PlayerRegistry.PlayerState.Recovering))
-						{
-							ulong recoveringSteamId = NetSession.PeerSteamIdOf(recoveringPeerKey);
-							// Матчинг личности — только по подтверждённому транспортом SteamId
-							// (msg.SteamId для TCP-пира — заявленное клиентом значение).
-							bool sameIdentity = recoveringSteamId != 0 && steamId != 0 && recoveringSteamId == steamId;
-							// IdentityGuid-фолбэк — лишь когда Steam нет ни у слота, ни у входящего:
-							// рассылать чужие guidы хост больше не должен (F031-а), но заявленный
-							// guid всё ещё может знать посторонний, и матчинг
-							// «Steam-слот по GUID-заявке с неавторизованного пира» позволял
-							// любому знающему guid снять Recovering-слот восстанавливающегося
-							// игрока. Неснятый слот прибирает SweepExpiredRecovery по TTL.
-							if (!sameIdentity && steamId == 0 && recoveringSteamId == 0)
-							{
-								sameIdentity = string.Equals(PlayerRegistry.IdentityGuidOfPeer(recoveringPeerKey),
-									msg.PlayerIdentityGuid, StringComparison.Ordinal);
-							}
-							if (sameIdentity)
-							{
-								MpLog.Info(
-									$"HELLO-DEDUP: снимаю Recovering-слот {recoveringPeerKey} (игрок "
-										+ $"'{msg.PlayerName ?? "?"}' заходит заново)");
-								HostPeerRegistry.DropReplay(recoveringPeerKey);
-								HostPeerRegistry.Remove(recoveringPeerKey);
-								PlayerRegistry.HostRemovePeer(recoveringPeerKey);
-							}
-						}
-					}
-				}
-				catch (Exception dedupError)
-				{
-					// дедуп входа по имени: при неудаче максимум повторный вход того же игрока под новым пиром
-					MpLog.Swallowed("ModEntry.HandleCase_Hello: dedup probe", dedupError);
-				}
-				PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, SteamIdentityRegistry.ResolvedIdentityGuid(msg, peerKey));
+				DeduplicateRecoveringPeersForHello(msg, senderPeerKey, steamId);
+				PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, resolvedIdentityGuid);
 				SendOperationSummary(peerKey, msg.JoinNonce);
 				try
 				{
