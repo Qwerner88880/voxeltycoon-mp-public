@@ -350,7 +350,10 @@ public partial class ModEntry
 	{
 		if (Net.IsHost)
 		{
-			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.Ping, 0.5f))
+			// Клиентский ping и эхо хост-зонда — независимые штатные потоки (оба ~2с);
+			// нельзя делить один kind, иначе при совпадении фаз один из них теряется.
+			int kind = msg.CursorSeq < 0 ? HostRequestThrottle.PingProbeEcho : HostRequestThrottle.Ping;
+			if (!HostRequestThrottle.Allow(senderPeerKey, kind, 0.5f))
 			{
 				return;
 			}

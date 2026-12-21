@@ -85,6 +85,7 @@ VoxelTycoonMP.EconomyIntents.Applying
 VoxelTycoonMP.FreeEndHeal._answerCounter
 VoxelTycoonMP.FreeEndHeal._lastRequestAt
 VoxelTycoonMP.HostRequestThrottle.Clock
+VoxelTycoonMP.HostRequestThrottle._buckets
 VoxelTycoonMP.HostRequestThrottle._lastAt
 VoxelTycoonMP.HostRequestThrottle._lastLogAt
 VoxelTycoonMP.MainMenuEntry.AbortedByDuplicate

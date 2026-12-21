@@ -40,8 +40,10 @@
 - Дополнительно локально: `VehiclePurchaseIntent`/`VehicleEditIntent`
   `Consist <= 64`; `VehicleResyncRequest.VehicleIds > 1024` и
   `BuildingResyncRequest.BuildingRefs > 4096` обрезаются, а не отклоняются.
-- T-6: `HostRequestThrottle` дополнен `StatsTargeted` 0.5с, `OutcomeQuery`
-  1с, `Ping` 0.5с, `BuildGhost` 0.05с, `TerrainTrimReport` 2с,
+- T-6: `HostRequestThrottle` дополнен `StatsTargeted` (token bucket: 8 burst,
+  один токен за 0.5с), `OutcomeQuery` 1с, `Ping` 0.5с (`PingProbeEcho`
+  0.5с — отдельный kind для эхо хост-зондов), `BuildGhost` 0.05с,
+  `TerrainTrimReport` 2с,
   `PlayerLeaving` 1с; строковые/array входы ограничены до тяжёлой обработки
   (см. таблицы). Для команд новые reason-id — только `rename_too_long`
   (конец wire-таблицы, pinned-эталон, `_reasonIdToKey`, RU/EN); T-18 caps
@@ -54,7 +56,11 @@
 
 1. **Закрыто T-6:** `RemovalAnalysisRequest` 10 с / `RemovalConfirm` 5 с с
    `removal_rate_limited` (Rejected ack, до Deserialize/Validate); адресный
-   `StatsRequest` 0.5 с; `OutcomeQuery` 1 с; `Ping` 0.5 с + echo ≤16 КиБ;
+   `StatsRequest` token bucket burst8 / 0.5с за токен (два разных target в
+   пределах 0.1с оба проходят; жёсткий интервал больше не режет окна);
+   `OutcomeQuery` 1 с; `Ping` 0.5 с для клиентского ping и отдельный
+   `PingProbeEcho` 0.5 с для эха хост-зонда + echo ≤16 КиБ; два потока не
+   делят окно;
    `BuildGhostSync` 0.05 с + сырой JSON ≤256 КиБ до санитайза/relay;
    `TerrainTrimFailed` 2 с; `PlayerLeaving` 1 с; `StateHealGroups` ≤512
    символов и ≤16 групп до Split; `ZoneKeys` >16 отклоняется до цикла;
@@ -63,7 +69,11 @@
    после sanitize сохранён).
 2. **Закрыто T-18:** `TerrainEditIntent.FlattenTargets` ≤3072 int и кратно 4
    (клиент режет большие мазки на чанки по 3072 int); `RailRefs` ≤4096
-   (клиент режет по 4096); `TrackBuildConfirmed` сумма четырёх массивов
+   (клиент режет по 4096); **осознанно: это разные command с разными OpSeq —
+   большое действие больше не атомарно**, средний чанк может быть rejected
+   после принятых предыдущих (деньги/права/цена), cross-chunk rollback или
+   предварительной проверки суммы нет; клиент обязан корректно обработать
+   частичный успех, это остаток (см. ниже); `TrackBuildConfirmed` сумма четырёх массивов
    ≤8192 и `FlattenTargets` ≤8192 int; существующий кейс 3000 сегментов
    проходит, ровно 8192/8193 проверяются границей, deferred-повтор получает
    тот же `PayloadOverCap`. `TrackFloodGuard` остаётся дополнительным
@@ -103,8 +113,8 @@
 | `RouteUnlinkIntent` | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` → `ApplyUnlink` | — | throttle — | Проверяет владельца машины, снимает привязку | Нет отдельного cap/rate |
 | `LabResearchIntent` | `HandleCase_EconomyIntent` → `ApplyLabResearch` | — | throttle — | Проверяет лабораторию/право/исследование, меняет исследование | Нет отдельного cap/rate |
 | `RegionUnlockIntent` | `HandleCase_EconomyIntent` → `ApplyRegionUnlock` | — | throttle — | Проверяет плательщика/лицензию/цену, списывает и открывает регион | Нет отдельного cap/rate; ledger-цена на каждый unique OpSeq |
-| `TerrainEditIntent` | `HandleCase_TerrainEditIntent` → `TerrainSync.ApplyIntentOnHost` | `FlattenTargets <= 3072 int` и кратно 4; общий gate `CommandPayloadOverCap`; клиент режет `_ops` на чанки по 3072 int | throttle — (array cap закрывает стоимость) | Проверяет высоты/координаты/лицензию/чужие клетки/цену по ≤768 целям, выравнивает рельеф | T-18 cap закрыт (`--input-fuzz`); отдельный rate не добавлен — чанки ограничены 3072 int; суммарная цена нескольких чанков укладывается в обычный ledger |
-| `RailElectrificationIntent` | `HandleCase_RailElectrificationIntent` → `MiscIntents.ApplyRailElectrification` | `RailRefs <= 4096`; общий gate `CommandPayloadOverCap`; клиент режет `RailRefs` на чанки по 4096 | throttle — (array cap закрывает стоимость) | Проверяет владельцев/цену по ≤4096 rails, электрифицирует пакет | T-18 cap закрыт (`--input-fuzz`); нет отдельного rate; один чанк до 4096 всё ещё может быть дорогим |
+| `TerrainEditIntent` | `HandleCase_TerrainEditIntent` → `TerrainSync.ApplyIntentOnHost` | `FlattenTargets <= 3072 int` и кратно 4; общий gate `CommandPayloadOverCap`; клиент режет `_ops` на чанки по 3072 int | throttle — (array cap закрывает стоимость) | Проверяет высоты/координаты/лицензию/чужие клетки/цену по ≤768 целям, выравнивает рельеф | T-18 cap закрыт (`--input-fuzz`); **чанки — разные command/OpSeq, не атомарно: средний отказ не откатывает предыдущие; нужен partial-success handling** |
+| `RailElectrificationIntent` | `HandleCase_RailElectrificationIntent` → `MiscIntents.ApplyRailElectrification` | `RailRefs <= 4096`; общий gate `CommandPayloadOverCap`; клиент режет `RailRefs` на чанки по 4096 | throttle — (array cap закрывает стоимость) | Проверяет владельцев/цену по ≤4096 rails, электрифицирует пакет | T-18 cap закрыт (`--input-fuzz`); нет отдельного rate; **чанки разные command/OpSeq — частичный успех возможен, не атомарно** |
 | `ConveyorFlipIntent` | `HandleCase_ConveyorFlipIntent` → `MiscIntents.ApplyConveyorFlip` | `FlipStates<=1024` | `ReferencePayloadOverCap`; throttle — | Проверяет владельца каждого конвейера, разворачивает | Нет rate limit; 1024 элемента на unique OpSeq |
 | `TNTIntent` | `HandleCase_TNTIntent` → `MiscIntents.ApplyTnt` | — | throttle — | Проверяет чужие объекты в радиусе, взрывает | Нет rate/cap; повтор unique OpSeq |
 | `VehicleSetEnabledIntent` | `HandleCase_VehicleSetEnabledIntent` | — | throttle — | Проверяет владельца, включает/выключает машину | Нет rate/cap |
@@ -143,7 +153,7 @@
 | `TransferAbort` | `HandleCase_SaveTransfer` → SaveSync pump | — | throttle — | `NoteClientTransferAbort` / остановка передачи | Нет rate limit; повторные аборты |
 | `CameraPosition` | `HandleCase_CameraPosition` | — | `HostRequestThrottle` 0.5 с | Нормализует игрока, валидирует attempt, релеит камеру другим | Только общий 8 МиБ; rate есть |
 | `BuildGhostSync` | `HandleCase_BuildGhostSync` | сырой сериализованный `NetMessage` ≤256 КиБ до санитайза/обрезки; `TrackSegments<=400`, `Bridges<=400`; relay JSON ≤256 КиБ | `HostRequestThrottle.BuildGhost` 0.05 с (20 Гц; relay 10 Гц); `GhostJsonBatch` хостом обнуляется | Проверяет регистрацию, обрезает/сериализует, обновляет ghost и релеит | Закрыто: rate + raw cap до обработки (`--input-fuzz`); общий inbound JSON ≤8 МиБ остаётся внешним пределом |
-| `Ping` | `HandleCase_Ping` → `PingSync.HandlePingOnHost` | эхо обычного Ping ≤16 КиБ JSON; больше — не эхируется; `CursorSeq<0` только обновляет RTT | `HostRequestThrottle.Ping` 0.5 с на пира | Для обычного Ping отправляет тот же payload обратно; шт. частота 2 с | Закрыто: throttle + echo cap16 КиБ (`--input-fuzz`); 0.5 с допускает до 2 пингов/с (клиент 2 с + зонды хоста 2 с) |
+| `Ping` | `HandleCase_Ping` → `PingSync.HandlePingOnHost` | эхо обычного Ping ≤16 КиБ JSON; больше — не эхируется; `CursorSeq<0` только обновляет RTT | `HostRequestThrottle.Ping` 0.5 с — клиентский ping; `PingProbeEcho` 0.5 с — отдельный kind для эха хост-зонда | Для обычного Ping отправляет тот же payload обратно; шт. частота 2 с | Закрыто: независимые окна двух потоков + echo cap16 КиБ (`--input-fuzz`, source-level branch); 0.5 с допускает до 2 пингов/с каждого потока |
 | `ClientReady` | `HandleCase_ClientReady` | — | state guard: только прошедший Hello и не Playing; throttle — | Ставит Playing, запускает `OnClientReady`, полный Stats/World resync | Нет HostRequestThrottle; защита только state-дедупом, при реджойне повтор проходит |
 | `VehicleResyncRequest` | `HandleCase_VehicleResyncRequest` | `VehicleIds<=1024` (лишние обрезаются) | `HostRequestThrottle.VehicleFleet` 15 с для полного флота; `VehicleFleetPoint` 1 с для point; иначе — | Выгружает состояние флота/выбранных машин | Точки до 1024 id раз в 1 с; полный fleet раз в 15 с; payload cap только truncate |
 | `BuildingResyncRequest` | `HandleCase_BuildingResyncRequest` | `BuildingRefs<=4096` (truncate); полная выдача потоком | полный поток: `BuildingStream` 30 с (chunk 0) / 3 с (chunk>0); адресный батч — **без throttle** | Адресный resync до 4096 ссылок или поток полного списка | Адресные батчи без rate/бюджета — только 4096/запрос; full stream throttle есть |
@@ -158,7 +168,7 @@
 | `TerrainTrimFailed` | `HandleCase_TerrainTrimFailed` | `ZoneCounts` пара int; JSON ≤8 МиБ | `HostRequestThrottle.TerrainTrimReport` 2 с; требует `HostPeerPhase.Ready` | Проверяет пару mismatch/cells, отключает terrain trim на сессию, шлёт уведомление | Закрыто: throttle2с после проверки фазы; эффект idempotent, повторные уведомления ограничены |
 | `ProductionResyncRequest` | `HandleCase_ProductionResyncRequest` | `VehicleId` скаляр; 8 МиБ JSON | `HostRequestThrottle.Production` 10 с (полный) / 1 с (VehicleId) | Полный/точечный производственный snapshot/force full | Rate есть; payload cap общий |
 | `OutcomeQuery` | `HandleCase_OutcomeQuery` → `SendOperationSummary` | `JoinNonce` строка; ответ — до 128 terminal ops | `HostRequestThrottle.OutcomeQuery` 1 с на пира | `GetSummary` по потоку nonce, шлёт `OperationSummary` до 128 элементов | Закрыто: throttle1с (`--input-fuzz`); response остаётся до 128 элементов |
-| `StatsRequest` | `HandleCase_StatsRequest` → `StatsSync.SendTargeted` | `StatsScope`+`StatsTargetId`; ответ — DTO города/здания/производства | `StatsFull` 10 с для `FullSnapshot`; `StatsTargeted` 0.5 с для City/Lab/Warehouse/Mine/Device | Город: counters/demands; Lab/Warehouse/Mine/Device: production counters; Full — полный снимок | Закрыто: адресные scope throttle0.5с (`--input-fuzz`); payload/response cap остаётся архитектурным прежним |
+| `StatsRequest` | `HandleCase_StatsRequest` → `StatsSync.SendTargeted` | `StatsScope`+`StatsTargetId`; ответ — DTO города/здания/производства | `StatsFull` 10 с для `FullSnapshot`; `StatsTargeted` token bucket: 8 burst, 0.5с за токен, для City/Lab/Warehouse/Mine/Device | Город: counters/demands; Lab/Warehouse/Mine/Device: production counters; Full — полный снимок | Закрыто: два разных target в пределах0.1с оба проходят, burst ограничен (`--input-fuzz`); payload/response cap прежний |
 | `DependencyQuery` | `HandleCase_DependencyQuery` → `HandleDependencyQuery` | `DependencyKeys<=32` (иначе ignore); 8 МиБ JSON | `HostRequestThrottle.DependencyQuery` 4 с; проверка world | Строит liveKeys и отвечает статусом по ключам | Rate/cap есть; только 32 ключа |
 
 Вне таблицы (не имеют обработчика): `CursorPosition` (`LegacyDead`, JSON-путь
@@ -179,8 +189,8 @@
 | `DemolishConfirmed.Obstacles` | ≤4096 — `ReferencePayloadOverCap` |
 | `VehiclePurchaseIntent.Vehicle.Consist`, `VehicleEditIntent.Vehicle.Consist` | ≤64 — существующий локальный `MaxConsistItems`; `VehicleConsistItemDto.SectionCounts≤256` на item и ≤4096 суммарно — `CommandPayloadOverCap` |
 | `RouteEditIntent.Route.Tasks` | ≤512 — `ReferencePayloadOverCap`; `Route.VehicleIds≤1024`, сумма `PlatformIndexes + SubTasks + UnitIndexes` по всем tasks ≤65536 — `CommandPayloadOverCap` |
-| `TerrainEditIntent.FlattenTargets` | ≤3072 int и длина %4==0 — `CommandPayloadOverCap`; клиент режет по 3072 int |
-| `RailElectrificationIntent.RailRefs` | ≤4096 — `CommandPayloadOverCap`; клиент режет по 4096 |
+| `TerrainEditIntent.FlattenTargets` | ≤3072 int и длина %4==0 — `CommandPayloadOverCap`; клиент режет по 3072 int; чанки независимы (не атомарно) |
+| `RailElectrificationIntent.RailRefs` | ≤4096 — `CommandPayloadOverCap`; клиент режет по 4096; чанки независимы (не атомарно) |
 | `ConveyorFlipIntent.FlipStates` | ≤1024 — `ReferencePayloadOverCap`; `FlipStateDto.PathFlips≤1024` на состояние и ≤32768 суммарно — `CommandPayloadOverCap` |
 | `WireSyncMsg.WireA`, `WireSyncMsg.WireB` | по ≤256 — `ReferencePayloadOverCap` |
 | `RemovalAnalysisRequest.PayloadJson` (строка с inner-массивами) | throttle 10с; inner `Obstacles+RemovedSegments≤3000`, `TrackSegments≤20000` после десериализации; outer JSON ≤8 МиБ |
@@ -232,6 +242,15 @@ per-identity rate-limiter только для `HandleCase_TrackBuildConfirmed` �
   отдельный дизайн нарезки. Строковые/array входы вне списка (например,
   огромные скалярные GUID/имена в прочих командах) по-прежнему ограничены
   общим JSON ≤8 МиБ и `OperationStreams`/ownership; это не array-поля.
+- **Атомарность чанков terrain/rail:** после T-18 большое действие рельефа
+  или электрификации уходит несколькими `TerrainEditIntent`/
+  `RailElectrificationIntent` с разными `OpSeq`; хост валидирует и применяет
+  каждый независимо. Если первый чанк прошёл, а средний/последующий получил
+  `Rejected` (деньги, права, цена), принятые чанки остаются. Cross-chunk
+  rollback/preflight не реализованы; это осознанный остаток, клиент обязан
+  корректно обработать частичный успех (сообщить/пересинхронизировать
+  состояние). Тест `--input-fuzz` проверяет только независимую судьбу
+  чанков (accepted/rejected/accepted на gate), не live-применение мира.
 - **Проверка:** `patchtest --input-fuzz` (детерминированный мусор/обрезка/
   глубина/огромные строки/числа, compression, бинарные декодеры, границы
   новых caps, throttle-окна, source-level wiring) идёт в `--all` и укладывается

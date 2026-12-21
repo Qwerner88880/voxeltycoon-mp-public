@@ -40,7 +40,8 @@ public partial class ModEntry
 				return;
 			}
 			if (msg.StatsScope != StatsRequestScope.FullSnapshot
-				&& !HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.StatsTargeted, 0.5f))
+				&& !HostRequestThrottle.AllowBurst(senderPeerKey, HostRequestThrottle.StatsTargeted, 0.5f,
+					HostRequestThrottle.StatsTargetedBurst))
 			{
 				return;
 			}

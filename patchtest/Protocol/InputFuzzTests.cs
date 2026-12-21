@@ -180,6 +180,10 @@ internal static class InputFuzzTests
             && PayloadOverCap(new NetMessage { Type = MsgType.TerrainEditIntent, FlattenTargets = new int[3073] }));
         Check("CAP: TerrainEditIntent FlattenTargets must be multiple of 4",
             PayloadOverCap(new NetMessage { Type = MsgType.TerrainEditIntent, FlattenTargets = new int[5] }));
+        Check("CHUNKING: terrain chunks are independent commands (non-atomic; middle can reject)",
+            !PayloadOverCap(new NetMessage { Type = MsgType.TerrainEditIntent, FlattenTargets = new int[3072] })
+            && PayloadOverCap(new NetMessage { Type = MsgType.TerrainEditIntent, FlattenTargets = new int[3073] })
+            && !PayloadOverCap(new NetMessage { Type = MsgType.TerrainEditIntent, FlattenTargets = new int[8] }));
         var negativeDuplicates = new int[3072];
         for (int i = 0; i < negativeDuplicates.Length; i++) negativeDuplicates[i] = (i & 1) == 0 ? -32768 : -1;
         Check("CAP: Terrain zero-length allowed, negative/duplicate coordinates still capped",
@@ -291,11 +295,32 @@ internal static class InputFuzzTests
     {
         const int peer = 88031;
         HostRequestThrottle.Clock = () => _now;
+        _now = 5000f;
+        HostRequestThrottle.Reset();
+        bool twoTargets = HostRequestThrottle.AllowBurst(peer, HostRequestThrottle.StatsTargeted, 0.5f,
+            HostRequestThrottle.StatsTargetedBurst);
+        _now += 0.1f;
+        twoTargets &= HostRequestThrottle.AllowBurst(peer, HostRequestThrottle.StatsTargeted, 0.5f,
+            HostRequestThrottle.StatsTargetedBurst);
+        Check("THROTTLE: StatsTargeted burst allows two different targets within 0.1s", twoTargets);
+        bool burstExhausted = true;
+        for (int i = 0; i < HostRequestThrottle.StatsTargetedBurst - 2; i++)
+        {
+            burstExhausted &= HostRequestThrottle.AllowBurst(peer, HostRequestThrottle.StatsTargeted, 0.5f,
+                HostRequestThrottle.StatsTargetedBurst);
+        }
+        Check("THROTTLE: StatsTargeted burst is bounded", burstExhausted
+            && !HostRequestThrottle.AllowBurst(peer, HostRequestThrottle.StatsTargeted, 0.5f,
+                HostRequestThrottle.StatsTargetedBurst));
+        _now += 0.51f;
+        Check("THROTTLE: StatsTargeted refills after interval",
+            HostRequestThrottle.AllowBurst(peer, HostRequestThrottle.StatsTargeted, 0.5f,
+                HostRequestThrottle.StatsTargetedBurst));
         var kinds = new (int Kind, float Interval, string Name)[]
         {
-            (HostRequestThrottle.StatsTargeted, 0.5f, "StatsTargeted"),
             (HostRequestThrottle.OutcomeQuery, 1f, "OutcomeQuery"),
             (HostRequestThrottle.Ping, 0.5f, "Ping"),
+            (HostRequestThrottle.PingProbeEcho, 0.5f, "PingProbeEcho"),
             (HostRequestThrottle.BuildGhost, 0.05f, "BuildGhost"),
             (HostRequestThrottle.TerrainTrimReport, 2f, "TerrainTrimReport"),
             (HostRequestThrottle.PlayerLeaving, 1f, "PlayerLeaving")
@@ -315,6 +340,13 @@ internal static class InputFuzzTests
             Check("THROTTLE: " + item.Name + " allowed -> rejected -> allowed, peers/host independent",
                 first && !inner && otherPeer && after && host);
         }
+        _now = 7000f;
+        HostRequestThrottle.Reset();
+        Check("THROTTLE: client Ping and host-probe echo use independent windows (both streams pass)",
+            HostRequestThrottle.Allow(peer, HostRequestThrottle.Ping, 0.5f)
+            && HostRequestThrottle.Allow(peer, HostRequestThrottle.PingProbeEcho, 0.5f)
+            && !HostRequestThrottle.Allow(peer, HostRequestThrottle.Ping, 0.5f)
+            && !HostRequestThrottle.Allow(peer, HostRequestThrottle.PingProbeEcho, 0.5f));
     }
 
     private static void CheckSourceLimits()
@@ -332,11 +364,16 @@ internal static class InputFuzzTests
         string terrain = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "TerrainSync.cs"));
         string rail = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Patches", "Build", "Rail_SetElectrificationMode_Patch.cs"));
         Check("LIMITS: StatsTargeted throttle present", economy.Contains("HostRequestThrottle.StatsTargeted"));
+        Check("LIMITS: StatsTargeted uses burst token bucket, not hard interval",
+            economy.Contains("HostRequestThrottle.AllowBurst(senderPeerKey, HostRequestThrottle.StatsTargeted")
+            && economy.Contains("HostRequestThrottle.StatsTargetedBurst"));
         Check("LIMITS: StateHeal length/group caps present before Split",
             InOrder(economy, "MaxStateHealGroupsLength", "MaxStateHealGroupsCount", ".Split(',')"));
         Check("LIMITS: OutcomeQuery throttle present", session.Contains("HostRequestThrottle.OutcomeQuery"));
         Check("LIMITS: Ping throttle and echo cap present",
             session.Contains("HostRequestThrottle.Ping") && ping.Contains("MaxPingEchoJsonLength"));
+        Check("LIMITS: Ping client and host-probe echo use different kinds",
+            session.Contains("msg.CursorSeq < 0 ? HostRequestThrottle.PingProbeEcho : HostRequestThrottle.Ping"));
         Check("LIMITS: BuildGhost throttle and raw JSON cap present",
             build.Contains("HostRequestThrottle.BuildGhost") && build.Contains("rawGhostJson.Length > MaxGhostJsonLength"));
         Check("LIMITS: TerrainTrimFailed throttle present", terrainVerify.Contains("HostRequestThrottle.TerrainTrimReport"));
