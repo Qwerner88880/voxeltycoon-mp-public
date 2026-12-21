@@ -4,6 +4,7 @@ using System.IO;
 using Newtonsoft.Json;
 using VoxelTycoon.Serialization;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
@@ -83,7 +84,14 @@ public static class WorldExtension
 				stateWriter.WriteLong(worldSeq);
 				stateWriter.WriteString(mode);
 				stateWriter.WriteString(MpJson.Serialize(CompanyRegistry.Companies));
-				stateWriter.WriteString(MpJson.Serialize(CompanyRegistry.Bindings));
+				// VT205-01: сырой PlayerIdentityGuid — креденшал личности (non-Steam), и
+				// передаваемый гостю снимок не должен его содержать. Хост-слот пишется
+				// первым обычным сейвом (TransferPrivacy.Active=false) и остаётся полным;
+				// своя привязка приходит гостю CompanyAssignment-снапшотом.
+				var bindingsForSave = TransferPrivacy.Active
+					? new List<PlayerBinding>()
+					: CompanyRegistry.Bindings;
+				stateWriter.WriteString(MpJson.Serialize(bindingsForSave));
 				stateWriter.WriteString(MpJson.Serialize(RouteOwnership.Snapshot()));
 				stateWriter.WriteString(MpJson.Serialize(CompanyResearch.Snapshot()));
 				stateWriter.WriteString(MpJson.Serialize(CompanyResearch.InheritanceBase));
@@ -242,16 +250,30 @@ public static class WorldExtension
 			OperationStreams.SeedWorldSeq(Pending.BaseWorldSeq);
 			if (SessionController.Role == SessionRole.Client && Pending.Bindings != null)
 			{
-				string mine = CompanyClient.MyCompanyGuid;
+				// VT205-01: раньше сравнивали PlayerGuid с CompanyClient.MyCompanyGuid — это
+				// GUID компании, а не личности, поэтому фильтр удалял ВСЕ привязки (и прятал
+				// тот факт, что файл уже нёс чужие сырые GUID). Своя личность — назначенная
+				// хостом в CompanyAssignment (PlayerIdentityGuid), до неё — локальная заявка.
+				string mine = CompanyClient.MyIdentityGuid;
 				if (string.IsNullOrEmpty(mine))
 				{
-					// guid ещё не назначен (джойн без assignment): НЕ вычищаем привязки —
-					// хост пришлёт актуальный снапшот; раньше пустой guid стирал всех
-					MpLog.Info($"EXT apply: MyCompanyGuid not set yet — bindings kept ({Pending.Bindings.Count})");
+					mine = MpSettings.IdentityGuid;
+				}
+				int before = Pending.Bindings.Count;
+				if (!string.IsNullOrEmpty(mine))
+				{
+					Pending.Bindings.RemoveAll(pb => pb == null
+						|| !string.Equals(pb.PlayerGuid, mine, StringComparison.Ordinal));
 				}
 				else
 				{
-					Pending.Bindings.RemoveAll(pb => !string.Equals(pb.PlayerGuid, mine, StringComparison.Ordinal));
+					// личность неизвестна — fail-closed: чужой с биндингами не грузим
+					Pending.Bindings.Clear();
+				}
+				int dropped = before - Pending.Bindings.Count;
+				if (dropped > 0)
+				{
+					MpLog.Info($"EXT apply: dropped {dropped} foreign player binding(s) from client save");
 				}
 			}
 			CompanyRegistry.LoadFrom(Pending.Companies, Pending.Bindings, Pending.Mode);

@@ -40,6 +40,16 @@ public static class SessionWhitelist
 		}
 	}
 
+	// VT205-26: снять все отметки допуска сессии (EndHosting/новый мир). Иначе peerKey
+	// прошлой сессии оставался «допущенным» до переиспользования/конца процесса.
+	public static void ClearAdmitted()
+	{
+		lock (Gate)
+		{
+			_admittedPeers.Clear();
+		}
+	}
+
 	public static bool Enabled
 	{
 		get
@@ -248,6 +258,10 @@ public static class SessionWhitelist
 					if (SteamIdentityRegistry.SteamIdOf(peerKey) == steamId)
 					{
 						HostPeerRegistry.MarkIntentional(peerKey);
+						// VT205-26: снимаем допуск МГНОВЕННО, не ожидая фонового
+						// reject+disconnect (до ~1.65с): в это окно команды пира уже
+						// не должны приниматься (HostDropsUnadmitted/AcceptsSessionState).
+						ForgetPeer(peerKey);
 						NetSession.SendAdmissionDeniedAndDisconnect(peerKey, "whitelist_removed");
 					}
 				}

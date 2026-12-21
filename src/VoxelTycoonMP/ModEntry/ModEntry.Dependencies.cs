@@ -226,12 +226,17 @@ public partial class ModEntry
 		}
 		_deferredCommands.Remove(cmd);
 		string reasonId = applyResult == ApplyResult.Applied ? null : (MpOpContext.PartialReason ?? MpOpContext.RejectReason);
+		var journalActor = MpOpContext.CaptureJournalActor();
+		if (applyResult == ApplyResult.Applied)
+		{
+			MpOpContext.NotePlannedTouchedAsActual();
+		}
 		MpOpContext.EndOp();
 		OperationStreams.Complete(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq, applyResult == ApplyResult.Applied, out var worldSeq,
 			RejectReasonCodes.CodeOf(reasonId));
 		if (applyResult == ApplyResult.Applied)
 		{
-			OpJournal.Append(worldSeq, cmd.Json);
+			OpJournal.Append(worldSeq, cmd.Json, journalActor);
 			// тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
 			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
 			ObjectVersions.BumpAll(MpOpContext.ActualTouched);
@@ -457,7 +462,7 @@ public partial class ModEntry
 							}
 							else if (IsOwnDeferredOp(message, MultiplayerState.ClientJoinNonce))
 							{
-								PendingCommands.OnConfirmed(message.OpSeq);
+								PendingCommands.OnConfirmed(message.OpSeq, message.Type);
 							}
 						}
 					}

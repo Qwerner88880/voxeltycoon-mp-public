@@ -135,12 +135,11 @@ public class MpSettingsWindow : TabbedRichWindow
 			return;
 		}
 		Clear(root);
-		string resumeSlot = MultiplayerState.ResumeHostSlot;
-		if (!string.IsNullOrEmpty(resumeSlot))
-		{
-			MpMeta.LoadOrCreate(resumeSlot);
-		}
-		AddRulesBar(root);
+		// VT205-13: НЕ звали LoadOrCreate(resumeSlot) из UI — он подменял
+		// CurrentWhitelist/Current активного мира (а в меню — прошлого), и
+		// следующий MarkSaved записывал чужой список в этот мир. Показываем только
+		// уже загруженное состояние текущего мира; загрузка меты — дело мира.
+		AddRulesBar(root, MpMeta.Current);
 		AddLabel(root, "mp_who_you_are");
 		AddNameRow(root);
 		AddColorRow(root);
@@ -156,7 +155,7 @@ public class MpSettingsWindow : TabbedRichWindow
 		}
 	}
 
-	private void AddRulesBar(Transform root)
+	private void AddRulesBar(Transform root, MpMeta.Rules rules)
 	{
 		var bar = LayoutHelper.AddUIChild(root, "SettingsRules");
 		var panel = bar.AddComponent<Panel>();
@@ -167,10 +166,10 @@ public class MpSettingsWindow : TabbedRichWindow
 			TextAnchor.MiddleLeft, LayoutHelper.ChildSizing.ChildControlsSize);
 		var label = RefText(bar.transform, MpStrings.Get("mp_party_rules") + " (" + MpStrings.Get("mp_rules_by_host") + "): "
 			+ MpStrings.Get("mp_rules_now",
-				MpMeta.Current.AutosaveMinutes > 0
-					? MpStrings.Get("mp_min", MpMeta.Current.AutosaveMinutes)
+				rules.AutosaveMinutes > 0
+					? MpStrings.Get("mp_min", rules.AutosaveMinutes)
 					: MpStrings.Get("mp_autosave_off"),
-				MpMeta.Current.AcceptSaveRequests ? MpStrings.Get("mp_requests_accepted") : MpStrings.Get("mp_requests_disabled")),
+				rules.AcceptSaveRequests ? MpStrings.Get("mp_requests_accepted") : MpStrings.Get("mp_requests_disabled")),
 			12f, new Color32(0xdd, 0xdd, 0xdd, 0xff));
 		label.alignment = TextAnchor.MiddleLeft;
 		label.horizontalOverflow = HorizontalWrapMode.Wrap;

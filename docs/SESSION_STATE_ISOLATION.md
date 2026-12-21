@@ -1,6 +1,6 @@
 # Изоляция сессий: инвентаризация статического состояния (T-13)
 
-Сгенерировано из `tools/static_state_baseline.txt` (актуально **830 имён**, **148 типов**; в исходной постановке указано 825 — с тех пор baseline вырос на 4 поля: `HostRequestThrottle`, `OpJournal._retainedChars`, а также новые поля v202).
+Сгенерировано из `tools/static_state_baseline.txt` (актуально **835 имён**, **149 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`).
 
 Колонки: **Тип / поля baseline** → **область жизни** → **где сбрасывается** → **что остаётся намеренно**.
 Полный список полей каждого типа приведён в приложении; ни одно имя baseline не потеряно. Для process/UI/patch-инфраструктуры сброс не требуется: это не состояние мира/сессии (кэши, пулы спрайтов, ссылки на патчи, счётчики логов и диагностика), либо сброс уже входит в перечисленный lifecycle-метод.
@@ -55,7 +55,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.Ui.MpSettings` | `MpSettings (намеренно: настройки игрока)` | да; переживает сессию/мир по дизайну |
 | `VoxelTycoonMP.Ui.MpStrings` | `локализация процесса` | да; переживает сессию/мир по дизайну |
 
-## Приложение: все 829 полей baseline по типам
+## Приложение: все 832 полей baseline по типам
 
 | Тип | Поля baseline (полный список) | Область жизни | Где сбрасывается | Намеренно остаётся |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.CityGrowthSync` | `SuppressRestore`, `_pendingCityBindings`, `_pendingRoads` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.CityIdMap` | `_absent`, `_hostToLocal`, `_localToHost` | сессия/мир | ResetStaticSessionState → CityIdMap.Reset | нет (сброшено) |
 | `VoxelTycoonMP.CitySync` | `PropertyCache` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
-| `VoxelTycoonMP.CompanyClient` | `<MyCompanyGuid>k__BackingField`, `<Snapshot>k__BackingField`, `_pending` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
+| `VoxelTycoonMP.CompanyClient` | `<MyCompanyGuid>k__BackingField`, `<MyIdentityGuid>k__BackingField`, `<Snapshot>k__BackingField`, `_pending` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.CompanyResearchSync` | `_dirty` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.ContractRegistry` | `NowProvider`, `StockProvider`, `_all`, `_banUntil`, `_cityClaims`, `_dayGain`, `_deliverers`, `_deliveryVisitAt`, `_dirty`, `_firstRight`, `_lastTickDay`, `_nextId`, `_unitVisit` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
 | `VoxelTycoonMP.ContractSync` | `_nextFlushAt`, `_seenActive`, `_seenGeneration`, `_seenInitialized` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
@@ -89,7 +89,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.ModFieldSync` | `Refs`, `_diag`, `_failed`, `_lastTickAt`, `_oversizedKeys`, `_sent`, `_snapshotFailures`, `_staticTypes` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.ModStateSync` | `_failedKeys`, `_lastTickAt`, `_oversizedKeys`, `_sentHash`, `_writeFailures` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.MoneySync` | `_companyHooks`, `_dirtyCompanies`, `_hostedCompany`, `_hostedHandler`, `_lastCompanyHook`, `_lastMoneySync`, `_setMoneyMethod` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
-| `VoxelTycoonMP.MpOpContext` | `ActorNonce`, `ActorPeerKey`, `ActorPlayerId`, `ApplyDeferred`, `AssignedWorldSeq`, `CurrentOpSeq`, `DeferDepConnections`, `DeferDepKinds`, `DeferMissingRefs`, `DeferReason`, `PartialApply`, `PartialReason`, `RejectReason`, `RejectedThisOp`, `_actualTouched`, `_plannedTouched`, `_plannedTouchedArmed` | сессия/мир | ResetStaticSessionState → EndOp | нет (сброшено) |
+| `VoxelTycoonMP.MpOpContext` | `ActorNonce`, `ActorPeerKey`, `ActorPlayerId`, `ApplyDeferred`, `AssignedWorldSeq`, `CurrentOpSeq`, `DeferDepConnections`, `DeferDepKinds`, `DeferMissingRefs`, `DeferReason`, `PartialApply`, `PartialReason`, `RejectReason`, `RejectedThisOp`, `_actualTouched`, `_plannedTouched`, `_plannedTouchedArmed`, `_replayHostLocal`, `_trustedActorCompanyGuid` | сессия/мир | ResetStaticSessionState → EndOp | нет (сброшено) |
 | `VoxelTycoonMP.MpTaint` | `Active`, `Locked`, `_loadAttempted` | жизнь мира/сессии | MpTaint.OnWorldStarted | нет (lifecycle сбрасывает) |
 | `VoxelTycoonMP.MpWorldSave` | `_slotFilename`, `_slotName` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.MutationJournal` | `_entries`, `_incomplete`, `_incompleteReason`, `_open` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
@@ -114,6 +114,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.Net.RouteOwnership` | `Owners`, `_legacyWarned` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
 | `VoxelTycoonMP.Net.SaveSync` | `LoadingNetSave`, `_instance`, `_lastCheckpoint`, `_nextSendTransferId`, `_pumpGenerationSlot` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.Net.TransferCopies` | `_byFilename`, `_counter`, `_created`, `_transferRefs` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
+| `VoxelTycoonMP.Net.TransferPrivacy` | `<Active>k__BackingField` | сессия/мир | ResetStaticSessionState → Reset (плюс try/finally вокруг сейва) | нет (сброшено) |
 | `VoxelTycoonMP.ObjectVersions` | `_clientCache`, `_versions` | жизнь мира/сессии | ClientApply(null,null) (ResetStateForNewWorld) | нет (lifecycle сбрасывает) |
 | `VoxelTycoonMP.OperationImpact` | `_unitPathField` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.OperationStreams` | `_byNonce`, `_nextPlayerId`, `_peerStream`, `_worldSeq` | жизнь мира/сессии | OperationStreams.OnWorldStarted (+ ResetStaticSessionState после T-13) | нет (lifecycle сбрасывает) |
@@ -168,7 +169,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.SignalSync` | `Applying`, `_lastFullSend`, `_lastSentState`, `_lastSentStateOrder`, `_pendingClientSignals`, `_signalDirectionRendererField`, `_signalGetDirectionMaterial`, `_signalGetMesh`, `_signalKeyCache`, `_signalKeyCacheOrder`, `_signalMeshColliderField`, `_signalMeshFilterField`, `_signalStateField` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.StaleGuard` | `_evictedOrder`, `_evictedWorldMaxSeq`, `_lastAcceptedByWorld`, `_outgoing`, `_worldRecency` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.StatsSync` | `LastBroadcastEnvelopeBytes`, `LastBroadcastJsonBytes`, `LastEncodeMs`, `_bypassDedup`, `_fullStatsRequestedAt`, `_fullStatsTotalRequests`, `_lastBudgetKey`, `_lastCityCountersKey`, `_lastColdBaselineAt`, `_lastDemandKey`, `_lastFullBaselineAt`, `_lastProdCounterKey`, `_lastSendTime`, `_lastStatsRequestAt` | сессия/мир | ResetStaticSessionState → ResetCache | нет (сброшено) |
-| `VoxelTycoonMP.SteamAuth` | `PeerToSteam`, `PendingBySteam`, `_callback`, `_onAuthenticated` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
+| `VoxelTycoonMP.SteamAuth` | `BeginOverride`, `PeerToSteam`, `PendingBySteam`, `_callback`, `_onAuthenticated` | процесс/UI/патч-инфраструктура или диагностический кэш | Shutdown/ResetStaticSessionState → null (тестовый seam) | да — process-wide, намеренно |
 | `VoxelTycoonMP.SteamIdentity` | `_ticketCallback`, `_ticketData`, `_ticketFailed`, `_ticketHandle`, `_ticketLength`, `_ticketReady`, `_ticketRequestedAt` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.SteamIdentityRegistry` | `BySteamId`, `PeerToSteam` | жизнь мира/сессии | Clear (ResetStateForNewWorld) | нет (lifecycle сбрасывает) |
 | `VoxelTycoonMP.TaskStateSync` | `_appliedFlags`, `_dirtyVehicles`, `_lastDirtySend`, `_lastForceSend`, `_lastStateKey`, `_lastStateSend`, `_lastStatsKey`, `_lastStatsSend`, `_latest`, `_overrideKey` | сессия/мир | ResetStaticSessionState → ResetCache | нет (сброшено) |

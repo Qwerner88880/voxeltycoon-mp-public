@@ -211,7 +211,13 @@ public partial class SaveSync
 		string displayName = metadata.Name;
 		int generation = NetSession.CurrentGeneration;
 		// Держим ref: иначе Release/PurgeOld могут удалить снимок, пока оффер его читает.
-		string path = TransferCopies.AcquireForTransfer(filename) ?? Path.Combine(SaveManager.SavesDirectory, filename);
+		// VT205-01: предлагаем только санитизированную копию, сырой слот хоста — никогда.
+		string path = TransferCopies.AcquireForTransfer(filename);
+		if (path == null)
+		{
+			MpLog.Error($"HostSave copy offer: no guest-facing transfer snapshot for '{filename}' — refusing to offer the raw host slot");
+			return;
+		}
 		var offerThread = new Thread(() => RunExportOffer(filename, displayName, requesterPeerKey, path, generation))
 		{
 			IsBackground = true,

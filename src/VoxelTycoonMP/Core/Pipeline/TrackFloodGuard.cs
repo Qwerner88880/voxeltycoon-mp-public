@@ -61,6 +61,19 @@ internal static class TrackFloodGuard
 
 	public static bool TryConsume(int peerKey, NetMessage msg)
 	{
+		return TryConsumeCore(peerKey, msg, useOpSeqDedupe: true);
+	}
+
+	// Вложенный payload removal-команды (TrackBuildConfirmed в RemovalAnalysisRequest/
+	// RemovalConfirm): его OpSeq — клиентское поле, не дедуп внешней команды. Без
+	// отдельного входа подмена OpSeq на уже списанный освобождала бы от charge.
+	internal static bool TryConsumeNested(int peerKey, NetMessage msg)
+	{
+		return TryConsumeCore(peerKey, msg, useOpSeqDedupe: false);
+	}
+
+	private static bool TryConsumeCore(int peerKey, NetMessage msg, bool useOpSeqDedupe)
+	{
 		if (!MpSettings.Data.HostTrackFloodGuard || msg == null)
 		{
 			return true;
@@ -74,7 +87,7 @@ internal static class TrackFloodGuard
 			_buckets[who] = bucket;
 		}
 		// повтор той же операции (отложенный ретрай Handle из Dependencies) не платит дважды
-		if (msg.OpSeq != 0 && bucket.Charged.Contains(msg.OpSeq))
+		if (useOpSeqDedupe && msg.OpSeq != 0 && bucket.Charged.Contains(msg.OpSeq))
 		{
 			return true;
 		}
@@ -104,7 +117,7 @@ internal static class TrackFloodGuard
 		}
 		bucket.Ops -= 1f;
 		bucket.Segments -= need;
-		if (msg.OpSeq != 0 && bucket.Charged.Add(msg.OpSeq))
+		if (useOpSeqDedupe && msg.OpSeq != 0 && bucket.Charged.Add(msg.OpSeq))
 		{
 			bucket.ChargedOrder.Enqueue(msg.OpSeq);
 			while (bucket.ChargedOrder.Count > 64)

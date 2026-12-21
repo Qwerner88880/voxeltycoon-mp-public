@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using VoxelTycoon.Buildings;
+using VoxelTycoon.Tools.Builder;
+using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
+
+namespace PatchTest;
+
+// Аудит v205: fix/vt205-misc — VT205-13/15/17/24/25.
+// Детерминированные поведенческие проверки чистых частей + source-контракты
+// для путей, требующих Unity-мир (ApplyExtra, host-конвейер).
+internal static class MiscV205FixesTests
+{
+    private static int _failed;
+
+    private static void Check(string name, bool ok)
+    {
+        if (ok) Console.WriteLine("  PASS  " + name);
+        else { _failed++; Console.WriteLine("  FAIL  " + name); }
+    }
+
+    public static int Run()
+    {
+        _failed = 0;
+        Console.WriteLine("-- misc v205 fixes (13/15/17/24/25) --");
+        try
+        {
+            CheckWorldScopedMetaReset();
+            CheckExtraRefValidation();
+            CheckWorldSeqSanitized();
+            CheckPlannedVersionsBumped();
+            CheckBoundedNames();
+            return _failed == 0 ? 0 : 1;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("  FAIL  misc v205 fixes suite crashed: " + ex);
+            return 1;
+        }
+        finally
+        {
+            MpOpContext.SetPlannedTouched(null);
+            MpOpContext.EndOp();
+            ObjectVersions.Clear();
+            MpMeta.ResetRulesToDefaults();
+        }
+    }
+
+    private static void CheckWorldScopedMetaReset()
+    {
+        MpMeta.CurrentWhitelist.Enabled = false;
+        MpMeta.CurrentWhitelist.Entries.Add(new MpMeta.WhitelistEntry
+        {
+            SteamId = 76561198000000017UL,
+            Name = "OldWorldFriend"
+        });
+        MpMeta.CurrentAuthorship.Entries.Add(new MpMeta.AuthorshipEntry
+        {
+            ObjectKey = "1@1,1,1",
+            AuthorGuid = "old-guid",
+            AtUtcTicks = 1
+        });
+        MpMeta.CurrentIdentities.Entries.Add(new MpMeta.IdentityEntry
+        {
+            Guid = "old-guid",
+            SteamId = 76561198000000017UL,
+            Name = "OldWorldFriend"
+        });
+        MpMeta.CurrentChronicleEvents.Add("old-chronicle");
+        MpMeta.Current.AutosaveMinutes = 77;
+
+        MpMeta.ResetRulesToDefaults();
+
+        Check("VT205-13: new world resets whitelist Enabled=true",
+            MpMeta.CurrentWhitelist != null && MpMeta.CurrentWhitelist.Enabled);
+        Check("VT205-13: new world resets whitelist entries to zero",
+            SessionWhitelist.Count == 0 && SessionWhitelist.Snapshot().Count == 0);
+        Check("VT205-13: new world resets authorship/identities/chronicle/policies/rules",
+            MpMeta.CurrentAuthorship.Entries.Count == 0
+            && MpMeta.CurrentIdentities.Entries.Count == 0
+            && MpMeta.CurrentChronicleEvents.Count == 0
+            && string.IsNullOrEmpty(MpMeta.CurrentReplacementPoliciesJson)
+            && MpMeta.Current.AutosaveMinutes == 10);
+
+        string root = FindRoot();
+        string lifecycle = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Lifecycle.cs"));
+        string settings = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Windows", "MpSettingsWindow.cs"));
+        string meta = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "Session", "MpMeta.cs"));
+        Check("VT205-13: new-world branch calls the world-scoped reset",
+            lifecycle.Contains("MpMeta.ResetRulesToDefaults();"));
+        Check("VT205-13: reset covers whitelist/authorship/identities/chronicle/cache",
+            meta.Contains("CurrentWhitelist = new WhitelistData();")
+            && meta.Contains("CurrentAuthorship = new AuthorshipData();")
+            && meta.Contains("CurrentIdentities = new IdentitiesData();")
+            && meta.Contains("CurrentChronicleEvents = new List<string>();")
+            && meta.Contains("_cache = null;"));
+        Check("VT205-13: settings no longer LoadOrCreate(resumeSlot) as a side effect",
+            !settings.Contains("MpMeta.LoadOrCreate(resumeSlot)")
+            && settings.Contains("AddRulesBar(root, MpMeta.Current)"));
+    }
+
+    private static void CheckExtraRefValidation()
+    {
+        var roadRecipe = new RoadStationRecipe
+        {
+            Roads = new[]
+            {
+                new RoadStationRecipe.RoadStationRecipeRoad { TrackIndex = 0 },
+                new RoadStationRecipe.RoadStationRecipeRoad { TrackIndex = 0 },
+                new RoadStationRecipe.RoadStationRecipeRoad { TrackIndex = 1 },
+                new RoadStationRecipe.RoadStationRecipeRoad { TrackIndex = null }
+            }
+        };
+        Check("VT205-15: road station expected platform count = distinct TrackIndex",
+            BuildingExtraSync.ExpectedPlatformCount(roadRecipe) == 2);
+        var emptyRecipe = new BuildingRecipe();
+        Check("VT205-15: unknown recipe does not invent a platform count",
+            BuildingExtraSync.ExpectedPlatformCount(emptyRecipe) == -1);
+
+        string root = FindRoot();
+        string validation = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "BuildingExtraSync",
+            "BuildingExtraSync.ExtraValidation.cs"));
+        string buildApply = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.BuildApply.cs"));
+        Check("VT205-15: Extra refs ownership-checked via OwnershipPolicy.CanModify",
+            validation.Contains("OwnershipPolicy.CanModify(ctx.Actor, existingTrack)"));
+        Check("VT205-15: parented (embedded) track refs are rejected",
+            validation.Contains("existingTrack.Parent != null"));
+        Check("VT205-15: track kind checked (rail/road/conveyor)",
+            validation.Contains("ExtraTrackMatchesKind")
+            && validation.Contains("TrackKind.Rail => track is Rail")
+            && validation.Contains("TrackKind.Road => track is Road")
+            && validation.Contains("TrackKind.Conveyor => track is Conveyor"));
+        Check("VT205-15: all Extra connection families validated",
+            validation.Contains("extra.DepotSpawn")
+            && validation.Contains("extra.DepotDespawn")
+            && validation.Contains("extra.StationPlatforms")
+            && validation.Contains("platform.Stop1")
+            && validation.Contains("platform.Stop2")
+            && validation.Contains("platform.Tracks")
+            && validation.Contains("extra.ConveyorSpawnConnections"));
+        Check("VT205-15: platform count/16/64 caps and recipe membership enforced",
+            validation.Contains("platforms.Length != expectedPlatforms")
+            && validation.Contains("platforms.Length > 16")
+            && validation.Contains("platform.Tracks.Length > 64")
+            && validation.Contains("RecipeEmbeddedKeys = recipeTracks ?? new HashSet<string>()")
+            && validation.Contains("platformTrackKeys.Contains(TrackRefKey(stop))"));
+        Check("VT205-15: host validates BEFORE ApplyExtra and rejects",
+            buildApply.Contains("BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem)")
+            && buildApply.IndexOf("ValidateRequestedExtra", StringComparison.Ordinal)
+                < buildApply.IndexOf("if (!ApplyExtra(msg, newBuilding, out var recipeTracks))", StringComparison.Ordinal)
+            && buildApply.Contains("MpOpContext.Reject(extraProblem ?? \"apply_error\");"));
+    }
+
+    private static void CheckWorldSeqSanitized()
+    {
+        var msg = new NetMessage
+        {
+            Type = MsgType.TrackBuildConfirmed,
+            OpSeq = 7,
+            JoinNonce = "nonce",
+            ActorPlayerId = 3,
+            WorldSeq = long.MaxValue
+        };
+        MpOpContext.ClearClientWorldSeq(msg);
+        Check("VT205-17: client WorldSeq long.MaxValue is cleared",
+            msg.WorldSeq == 0 && msg.OpSeq == 7 && msg.JoinNonce == "nonce" && msg.ActorPlayerId == 3);
+        var negative = new NetMessage { WorldSeq = -5 };
+        MpOpContext.ClearClientWorldSeq(negative);
+        Check("VT205-17: negative WorldSeq also cleared", negative.WorldSeq == 0);
+
+        string root = FindRoot();
+        string send = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "NetSession", "NetSession.Send.cs"));
+        string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
+        string track = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "TrackSync", "TrackSync.cs"));
+        Check("VT205-17: WrapCommand clears client WorldSeq before serializing",
+            send.Contains("MpOpContext.ClearClientWorldSeq(message);"));
+        Check("VT205-17: BeginHostOperation clears untrusted WorldSeq",
+            update.Contains("MpOpContext.ClearClientWorldSeq(netMessage);"));
+        Check("VT205-17: live host TrackSync.Apply clears before broadcast (incl. removal payload)",
+            track.Contains("if (IsLiveHost && !ModEntry.ReplayingJournal && msg != null)")
+            && track.Contains("MpOpContext.ClearClientWorldSeq(msg);"));
+        Check("VT205-17: EndOpBuffer still restamps the host-assigned seq",
+            File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "NetSession", "NetSession.Outbox.cs"))
+                .Contains("message.WorldSeq = worldSeq;"));
+    }
+
+    private static void CheckPlannedVersionsBumped()
+    {
+        ObjectVersions.Clear();
+        MpOpContext.EndOp();
+        MpOpContext.SetPlannedTouched(new[] { "Z:1,2", "S:7", "C:7" });
+        Check("VT205-24: planned keys start with empty actual set",
+            MpOpContext.ActualTouched.Count == 0);
+        MpOpContext.NotePlannedTouchedAsActual();
+        Check("VT205-24: applied planned keys become actual without PartialApply",
+            MpOpContext.ActualTouched.Contains("Z:1,2")
+            && MpOpContext.ActualTouched.Contains("S:7")
+            && MpOpContext.ActualTouched.Contains("C:7")
+            && !MpOpContext.PartialApply);
+        ObjectVersions.BumpAll(MpOpContext.ActualTouched);
+        Check("VT205-24: ObjectVersions.Get grows for planned zone/vehicle keys",
+            ObjectVersions.Get("Z:1,2") == 1UL
+            && ObjectVersions.Get("S:7") == 1UL
+            && ObjectVersions.Get("C:7") == 1UL);
+
+        string root = FindRoot();
+        string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
+        string deps = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Dependencies.cs"));
+        string ctx = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "MpOpContext.cs"));
+        Check("VT205-24: CompleteHostOperation bumps planned keys on Applied",
+            update.Contains("MpOpContext.NotePlannedTouchedAsActual();")
+            && update.IndexOf("NotePlannedTouchedAsActual", StringComparison.Ordinal)
+                < update.IndexOf("ObjectVersions.BumpAll(MpOpContext.ActualTouched);", StringComparison.Ordinal));
+        Check("VT205-24: deferred retry path also bumps planned keys",
+            deps.Contains("MpOpContext.NotePlannedTouchedAsActual();"));
+        Check("VT205-24: helper only adds planned keys (never PartialApply)",
+            ctx.Contains("NotePlannedTouchedAsActual")
+            && ctx.Contains("foreach (string key in _plannedTouched)"));
+    }
+
+    private static void CheckBoundedNames()
+    {
+        Check("VT205-25: overlong raw name is rejected (513 chars)",
+            !NetText.TryCleanName(new string('x', 513), out string rejected)
+            && rejected.Length <= NetText.MaxNameLength);
+        Check("VT205-25: 200-char name is bounded to MaxNameLength",
+            NetText.TryCleanName(new string('y', 200), out string bounded)
+            && bounded.Length == NetText.MaxNameLength);
+        Check("VT205-25: control characters are removed and whitespace trimmed",
+            NetText.TryCleanName("  ab\ncd\tef  ", out string sanitized)
+            && sanitized == "ab cd ef");
+
+        string root = FindRoot();
+        string buildApply = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.BuildApply.cs"));
+        string validation = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "BuildingExtraSync",
+            "BuildingExtraSync.ExtraValidation.cs"));
+        string routeEdit = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "Routes", "RouteEditSync.cs"));
+        string routeSync = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "Routes", "RouteSync.cs"));
+        string vehicles = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Vehicles.cs"));
+        string vehicleClient = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleSync",
+            "VehicleSync.Client.cs"));
+        Check("VT205-25: BuildIntent LocationName validated + cleaned on host",
+            validation.Contains("NetText.TryCleanName(extra.LocationName, out _)")
+            && buildApply.Contains("msg.Extra.LocationName = NetText.CleanName(msg.Extra.LocationName);"));
+        Check("VT205-25: RouteEditIntent.Route.Name validated + cleaned on host",
+            routeEdit.Contains("NetText.TryCleanName(dto.Name, out var cleanRouteName)")
+            && routeEdit.Contains("MpOpContext.Reject(\"rename_too_long\");"));
+        Check("VT205-25: vehicle intent names validated + cleaned on host",
+            vehicles.Contains("private static bool ValidateAndCleanVehicleName(NetMessage msg)")
+            && vehicles.Contains("NetText.TryCleanName(name, out string clean)")
+            && Count(vehicles, "ValidateAndCleanVehicleName(msg)") >= 2);
+        Check("VT205-25: host->client snapshots bounded as defense in depth",
+            routeSync.Contains("dto.Name = NetText.CleanName(dto.Name);")
+            && vehicleClient.Contains("string cleanName = NetText.CleanName(dto.Name);"));
+    }
+
+    private static int Count(string text, string value)
+    {
+        int count = 0, at = 0;
+        while ((at = text.IndexOf(value, at, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            at += value.Length;
+        }
+        return count;
+    }
+
+    private static string FindRoot()
+    {
+        string folder = AppContext.BaseDirectory;
+        while (folder != null)
+        {
+            if (File.Exists(Path.Combine(folder, "tools", "verify_all.cmd"))) return folder;
+            folder = Directory.GetParent(folder)?.FullName;
+        }
+        throw new InvalidOperationException("repo root not found");
+    }
+}

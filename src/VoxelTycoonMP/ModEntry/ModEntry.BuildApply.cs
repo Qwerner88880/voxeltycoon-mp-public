@@ -475,7 +475,7 @@ public partial class ModEntry
 				newBuilding.Remove(true);
 				return false;
 			}
-			if (!ConfigurePlaceAndBuild(msg, newBuilding, connector, attachedStorage))
+			if (!ConfigurePlaceAndBuild(msg, newBuilding, connector, attachedStorage, buildRecipe))
 			{
 				RollbackRemoteBuild(newBuilding, flattenUndo);
 				return false;
@@ -525,12 +525,12 @@ public partial class ModEntry
 	// проверка после постройки. false = построить не удалось (причина уже в логе и в контексте
 	// операции); снять здание и вернуть рельеф должен вызывающий.
 	private static bool ConfigurePlaceAndBuild(NetMessage msg, Building newBuilding, ConveyorConnector connector,
-		StorageNetworkBuilding attachedStorage)
+		StorageNetworkBuilding attachedStorage, BuildingRecipe buildRecipe)
 	{
 		BuildingExtraSync.SetPlacementAnchor(new Xyz(msg.X, msg.Y, msg.Z));
 		try
 		{
-			return ConfigurePlaceAndBuildCore(msg, newBuilding, connector, attachedStorage);
+			return ConfigurePlaceAndBuildCore(msg, newBuilding, connector, attachedStorage, buildRecipe);
 		}
 		finally
 		{
@@ -538,9 +538,33 @@ public partial class ModEntry
 		}
 	}
 
-	private static bool ConfigurePlaceAndBuildCore(NetMessage msg, Building newBuilding, ConveyorConnector connector,
-		StorageNetworkBuilding attachedStorage)
+	private static bool ValidateRemoteBuildExtraOrReject(NetMessage msg, Building newBuilding, BuildingRecipe buildRecipe)
 	{
+		if (BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem))
+		{
+			return true;
+		}
+		MpLog.Error($"Remote build: Extra refs denied ({extraProblem}) at {msg.X},{msg.Y},{msg.Z}");
+		MpOpContext.Reject(extraProblem ?? "apply_error");
+		return false;
+	}
+
+	private static bool ConfigurePlaceAndBuildCore(NetMessage msg, Building newBuilding, ConveyorConnector connector,
+		StorageNetworkBuilding attachedStorage, BuildingRecipe buildRecipe)
+	{
+	// VT205-15: ссылки Extra (DepotSpawn/DepotDespawn, StationPlatforms.Stop1/Stop2/Tracks,
+	// ConveyorSpawnConnections) — только свои/рецептные пути ДО мутаций Extra. Иначе гость
+	// привязывал станцию/депо/конвейер к чужому пути и портил маршруты/собственность жертвы.
+	if (HostApplySide && !ReplayingJournal && !ValidateRemoteBuildExtraOrReject(msg, newBuilding, buildRecipe))
+	{
+		return false;
+	}
+	// VT205-25: имя локации из сети — санитизируем и ограничиваем ДО ApplyLocation/
+	// записи в сейв и рассылку (причина отказа по сырому размеру уже дана валидацией).
+	if (msg.Extra != null)
+	{
+		msg.Extra.LocationName = NetText.CleanName(msg.Extra.LocationName);
+	}
 	// набор рецепта нужен и перепривязке уже стоящих путей — его возвращает ApplyExtra
 	if (!ApplyExtra(msg, newBuilding, out var recipeTracks))
 	{
@@ -1260,18 +1284,6 @@ public partial class ModEntry
 	{
 		try
 		{
-			// доверяем companyId из сообщения ТОЛЬКО в краш-реплее: там пира уже нет
-			// и запись журнала — единственный источник. В живом потоке (deferred-операция
-			// после отключения актора) это позволяло применить мутацию и списание
-			// за ЛЮБУЮ названную клиентом компанию
-			if (CompanyRegistry.IsSeparate && MpOpContext.ActorPeerKey == 0 && dtoCompanyId != 0 && ReplayingJournal)
-			{
-				var resolvedCompany = CompanyResolver.Resolve(dtoCompanyId);
-				if (resolvedCompany != null)
-				{
-					return resolvedCompany;
-				}
-			}
 			var actor = MpOpContext.ActorCompany();
 			if (actor != null)
 			{
@@ -1281,13 +1293,17 @@ public partial class ModEntry
 					return registeredCompany;
 				}
 			}
+			// Краш-реплей без доверенного актора из заголовка журнала — fail-closed:
+			// CompanyId/Vehicle.CompanyId из клиентского JSON плательщика не называют.
+			if (ReplayingJournal)
+			{
+				return null;
+			}
 			// separate — fail-closed: актор неизвестен, компании не будет. История
 			// (FIX_LOG): фолбэк на Company.Current превращал все проверки val==null
 			// выше по потоку в мёртвые, а доверие dtoCompanyId вне реплея брало
 			// компанию из сообщения клиента. Отдельного реплейного фолбэка на
-			// Resolve(dtoCompanyId) здесь не нужно: в реплее ActorPeerKey всегда 0
-			// (реестр пиров пуст — реплей идёт до BeginHosting), значит Resolve уже
-			// пробован первым if и вернул null, либо dtoCompanyId == 0 (Resolve(0) — null).
+			// Resolve(dtoCompanyId) больше нет: реплей берёт компанию только из заголовка.
 			if (CompanyRegistry.IsSeparate)
 			{
 				return null;

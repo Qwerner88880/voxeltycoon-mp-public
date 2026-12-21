@@ -243,19 +243,34 @@ public partial class ModEntry
 		}
 	}
 
-	private static void SendOperationSummary(int peerKey, string nonce)
+	/// <summary>VT205-06: сводка исхода адресуется пиру по его каноническому nonce.
+	/// Вызывающий не передаёт nonce из сообщения — берём его из HostPeerRegistry, а
+	/// до Open (Hello-путь) — из потока, только что зарегистрированного за пиром.</summary>
+	private static void SendOperationSummary(int peerKey)
 	{
 		try
 		{
 			var opSeqs = new List<long>();
 			var outcomes = new List<byte>();
 			var worldSeqs = new List<long>();
-			OperationStreams.GetSummary(nonce, opSeqs, outcomes, worldSeqs);
+			string nonce = HostPeerRegistry.Find(peerKey)?.JoinNonce;
+			if (string.IsNullOrEmpty(nonce))
+			{
+				nonce = OperationStreams.NonceOfPeer(peerKey);
+			}
+			if (string.IsNullOrEmpty(nonce))
+			{
+				MpLog.Info($"OPSTREAM summary skipped for peer {peerKey}: no registered nonce");
+				return;
+			}
+			OperationStreams.GetSummary(peerKey, nonce, opSeqs, outcomes, worldSeqs);
 			if (opSeqs.Count != 0)
 			{
 				NetSession.SendToPeerKey(peerKey, MpJson.Serialize(new NetMessage
 				{
 					Type = MsgType.OperationSummary,
+					// ответ адресован владельцу nonce: клиент сверяет его со своим
+					JoinNonce = nonce,
 					SummaryOpSeqs = opSeqs.ToArray(),
 					SummaryOutcomes = outcomes.ToArray(),
 					SummaryWorldSeqs = worldSeqs.ToArray()

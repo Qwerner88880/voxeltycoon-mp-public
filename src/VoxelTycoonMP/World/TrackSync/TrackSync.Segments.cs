@@ -499,7 +499,7 @@ public static partial class TrackSync
 				// остальных путей пропуска, без пометки операция репортилась полностью
 				// применённой при незаменённом куске. id — из застолбленной таблицы
 				// RejectReasonCodes (снос куска не удался), новый код на проводе не вводим
-				bool mismatchNotRemoved = standing != null && !standingMatches && !RemoveMismatchedSegment(standing, segment);
+				bool mismatchNotRemoved = standing != null && !standingMatches && !RemoveMismatchedSegment(standing, segment, company);
 				if (standingMatches || mismatchNotRemoved)
 				{
 					if (mismatchNotRemoved)
@@ -701,14 +701,54 @@ public static partial class TrackSync
 	}
 
 	// Стоящий сегмент не совпадает с DTO — сносим, чтобы построить заново.
-	// false = снести не удалось, сегмент пропускается (дубликат не строим).
-	private static bool RemoveMismatchedSegment(Building existing, TrackSegmentDto trackSegmentDto)
+	// false = снести не удалось (или хост отказал по владению/родителю), сегмент
+	// пропускается (дубликат не строим).
+	// Снос пишется в MutationJournal ДО Remove: тогда откат операции (например,
+	// последующий нехваток денег/сбой) отстраивает кусок с прежней компанией, а не
+	// оставляет чужой/встроенный путь снесённым без записи.
+	private static bool RemoveMismatchedSegment(Building existing, TrackSegmentDto trackSegmentDto, Company company)
 	{
+		// Defence in depth: TrackSync.Apply уже прогнал MismatchedSegmentsAllowed до
+		// мутаций, но BuildSegments зовут и минуя Apply. Живой хост не должен сносить
+		// чужой/встроенный кусок даже здесь. company == null — хост-local/откат
+		// (журнальный RebuildSingleSegment), им проверка владения не нужна.
+		if (IsLiveHost && !ModEntry.ReplayingJournal && company != null)
+		{
+			if (existing.Parent != null)
+			{
+				MpLog.Info(
+					$"REBUILD-DENIED: parented mismatch piece asset={existing.AssetId} @ {existing.Position} cannot be replaced");
+				MpOpContext.Reject("track_occupied");
+				return false;
+			}
+			var actorRecord = CompanyRegistry.ByGameId(company.Id);
+			if (!OwnershipPolicy.CanModify(actorRecord, existing))
+			{
+				MpLog.Info(
+					$"OWNERSHIP-DENIED track mismatch replace: asset={existing.AssetId} @ {existing.Position} is not owned by the actor");
+				MpOpContext.Reject(actorRecord != null ? "no_rights_other_company" : "no_company_assignment");
+				return false;
+			}
+		}
 		try
 		{
 			MpLog.Info(
 				$"TRACK-RESYNC: segment mismatch at {trackSegmentDto.X},{trackSegmentDto.Y},{trackSegmentDto.Z} "
 					+ $"({DescribeSegmentDiff(existing, trackSegmentDto)}) — rebuilding with full DTO (was restored incompletely)");
+			// SegmentDtoOf/SnapshotOf сами ловят свои сбои (возвращают неполный снимок/null);
+			// исключение здесь поймает внешний catch — снос тогда не начнётся.
+			TrackSegmentDto removedSegment = (existing is Track removedTrack ? SegmentDtoOf(removedTrack) : null) ?? SnapshotOf(existing);
+			if (removedSegment == null)
+			{
+				// без снимка откат невозможен — не покрываем мутацию молча (NoteUncovered
+				// вне открытого журнала ничего не делает)
+				MutationJournal.NoteUncovered("track mismatch: no snapshot for rollback");
+			}
+			else
+			{
+				MutationJournal.NoteRemovedTrack(removedSegment, KindOfTrack(existing),
+					(byte)(existing.Company != null ? existing.Company.Id : 0));
+			}
 			existing.Remove(true);
 		}
 		catch (Exception swallowed)

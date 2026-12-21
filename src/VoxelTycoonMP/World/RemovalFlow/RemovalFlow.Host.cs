@@ -54,6 +54,30 @@ public static partial class RemovalFlow
 				return;
 			}
 			byte kind = KindOf(payload);
+			if (msg.RemovalKind != kind)
+			{
+				// Внешний RemovalKind — часть контракта: клиент выбирает по нему вид
+				// диалога/отката. Подмена вида (снос в перестройку) расходилась с тем,
+				// что реально исполнит вложенный payload.
+				MpLog.Info($"REMOVAL-ANALYSIS: removal kind mismatch outer={msg.RemovalKind} payload={kind} — reject");
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
+				SendRejectedPlan(net, peerKey, "bad payload", msg.RequestId, msg.RemovalKind);
+				MpOpContext.Reject("apply_error");
+				return;
+			}
+			string nestedDenied = NestedPayloadDeniedReason(payload, kind, out string nestedReportReason);
+			if (nestedDenied != null)
+			{
+				// право/лимиты/миграция — по ФАКТИЧЕСКОМУ payload (TrackBuildConfirmed →
+				// Tracks, caps TrackBuildConfirmed), а не по внешнему типу команды (Demolish).
+				// До CollectTargetsFromPayload/ValidateRemoval: вложенные массивы не должны
+				// успевать делать дорогую работу до отказа.
+				MpLog.Info($"REMOVAL-ANALYSIS: nested payload denied ({nestedReportReason})");
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
+				SendRejectedPlan(net, peerKey, nestedReportReason, msg.RequestId, msg.RemovalKind);
+				MpOpContext.Reject(nestedDenied);
+				return;
+			}
 			string payloadJson = MpJson.Serialize(payload);
 			var actor = MpOpContext.ActorCompany();
 			var targets = CollectTargetsFromPayload(payload);
@@ -78,13 +102,24 @@ public static partial class RemovalFlow
 			if (report.IsForbidden)
 			{
 				MpLog.Info($"REMOVAL-DENIED: {string.Join("; ", report.ForbiddenReasons.ToArray())}");
-				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce);
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
 				SendPlan(net, peerKey, 0, report, autoApplied: false, kind, msg.RequestId);
 			}
 			else if (!report.HasConsequences)
 			{
+				if (kind == RemovalPlanStore.KindTrackRebuild && !TrackFloodGuard.TryConsumeNested(peerKey, payload))
+				{
+					// anti-flood, который раньше стоял только в HandleCase_TrackBuildConfirmed:
+					// RemovalAnalysisRequest его обходил. Тратим ведро только в момент
+					// применения (не на анализе плана), чтобы большой план не оплачивался дважды.
+					MpLog.Info("REMOVAL-AUTO-APPLY: track_rate_limited");
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
+					SendRejectedPlan(net, peerKey, "track_rate_limited", msg.RequestId, msg.RemovalKind);
+					MpOpContext.Reject("track_rate_limited");
+					return;
+				}
 				var applyResult = ApplyPayloadChecked(kind, payloadJson);
-				RemovalPlanStore.Complete(0, applyResult, msg.RequestId, peerNonce);
+				RemovalPlanStore.Complete(0, applyResult, msg.RequestId, peerNonce, peerKey);
 				if (applyResult == ApplyResult.Applied)
 				{
 					JournalPayloadForReplay(payloadJson);
@@ -161,61 +196,76 @@ public static partial class RemovalFlow
 		var buildings = new List<Building>();
 		// проверка «уже добавлен» — по множеству, а не перебором растущего списка (O(n²) на подделанном запросе)
 		var added = new HashSet<Building>();
+		// Один батч-резолв на каждый массив вместо FindByRef на элемент: FindByRef
+		// — полная копия списка зданий мира, и 20k TrackSegments давали 20k проходов
+		// по всему миру в одном запросе (управляемое зависание главного потока хоста).
 		if (payload.Type == MsgType.DemolishConfirmed && payload.Obstacles != null)
 		{
-			for (int i = 0; i < payload.Obstacles.Length; i++)
+			var found = BuildCapture.FindByRefs(payload.Obstacles);
+			for (int i = 0; i < found.Length; i++)
 			{
-				var obstacleBuilding = payload.Obstacles[i] != null ? BuildCapture.FindByRef(payload.Obstacles[i]) : null;
-				if (obstacleBuilding != null)
+				if (found[i] != null)
 				{
-					AddOnce(buildings, added, obstacleBuilding);
+					AddOnce(buildings, added, found[i]);
 				}
 			}
 		}
 		else if (payload.Type == MsgType.TrackBuildConfirmed)
 		{
-			if (payload.RemovedSegments != null)
+			if (payload.RemovedSegments != null && payload.RemovedSegments.Length > 0)
 			{
+				var removedRefs = new BuildingRefDto[payload.RemovedSegments.Length];
 				for (int i = 0; i < payload.RemovedSegments.Length; i++)
 				{
 					var segment = payload.RemovedSegments[i];
 					if (segment != null)
 					{
-						var dependencyBuilding = BuildCapture.FindByRef(new BuildingRefDto
+						removedRefs[i] = new BuildingRefDto
 						{
 							AssetId = segment.AssetId,
 							X = segment.X,
 							Y = segment.Y,
 							Z = segment.Z,
 							Rotation = segment.Rotation
-						});
-						if (dependencyBuilding != null)
-						{
-							AddOnce(buildings, added, dependencyBuilding);
-						}
+						};
+					}
+				}
+				var removedFound = BuildCapture.FindByRefs(removedRefs);
+				for (int i = 0; i < removedFound.Length; i++)
+				{
+					if (removedFound[i] != null)
+					{
+						AddOnce(buildings, added, removedFound[i]);
 					}
 				}
 			}
-			if (payload.TrackSegments != null)
+			if (payload.TrackSegments != null && payload.TrackSegments.Length > 0)
 			{
+				var segmentRefs = new BuildingRefDto[payload.TrackSegments.Length];
 				for (int i = 0; i < payload.TrackSegments.Length; i++)
 				{
 					var segmentRef = payload.TrackSegments[i];
 					if (segmentRef != null)
 					{
-						var segmentBuilding = BuildCapture.FindByRef(new BuildingRefDto
+						segmentRefs[i] = new BuildingRefDto
 						{
 							AssetId = segmentRef.AssetId,
 							X = segmentRef.X,
 							Y = segmentRef.Y,
 							Z = segmentRef.Z,
 							Rotation = segmentRef.Rotation
-						});
-						if (segmentBuilding != null
-							&& !TrackSync.SegmentMatches(segmentBuilding, segmentRef))
-						{
-							AddOnce(buildings, added, segmentBuilding);
-						}
+						};
+					}
+				}
+				var segmentFound = BuildCapture.FindByRefs(segmentRefs);
+				for (int i = 0; i < segmentFound.Length; i++)
+				{
+					var segmentBuilding = segmentFound[i];
+					if (segmentBuilding != null
+						&& payload.TrackSegments[i] != null
+						&& !TrackSync.SegmentMatches(segmentBuilding, payload.TrackSegments[i]))
+					{
+						AddOnce(buildings, added, segmentBuilding);
 					}
 				}
 			}
@@ -259,13 +309,34 @@ public static partial class RemovalFlow
 			}
 			var actor = string.IsNullOrEmpty(plan.ActorGuid) ? null : CompanyRegistry.ByGuid(plan.ActorGuid);
 			var payload = DeserializePayload(plan.PayloadJson);
-			var targets = payload != null ? CollectTargetsFromPayload(payload) : new List<Building>();
+			if (payload == null || KindOf(payload) != plan.Kind)
+			{
+				// план мог быть создан до смены формата/подмены: Kind плана и payload
+				// обязаны совпадать, иначе исполнился бы не тот применитель
+				MpLog.Info($"REMOVAL-CONFIRM plan {plan.PlanId}: bad payload/kind mismatch — reject");
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				SendRejectedPlan(net, peerKey, "bad payload", plan.RequestId, plan.Kind);
+				MpOpContext.Reject("apply_error");
+				return;
+			}
+			string confirmNestedDenied = NestedPayloadDeniedReason(payload, plan.Kind, out string confirmReportReason);
+			if (confirmNestedDenied != null)
+			{
+				// подтверждение плана исполняет тот же вложенный payload: право Tracks и
+				// лимиты проверяются заново (право могли отозвать после анализа).
+				MpLog.Info($"REMOVAL-CONFIRM plan {plan.PlanId}: nested payload denied ({confirmReportReason})");
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				SendRejectedPlan(net, peerKey, confirmReportReason, plan.RequestId, plan.Kind);
+				MpOpContext.Reject(confirmNestedDenied);
+				return;
+			}
+			var targets = CollectTargetsFromPayload(payload);
 			if (CompanyRegistry.IsSeparate && actor == null
 				&& (targets.Count > 0 || RebuildCarriesMutations(plan.Kind, payload)))
 			{
 				MpLog.Info($"REMOVAL-CONFIRM: actor unresolved ({plan.ActorGuid ?? "<null>"}) — reject");
 				// раньше тихий return: клиент ждал исхода до таймаута, план занимал слот стора
-				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				SendRejectedPlan(net, peerKey, "no_company_assignment", msg.RequestId, plan.Kind);
 				MpOpContext.Reject("no_company_assignment");
 				return;
@@ -274,7 +345,7 @@ public static partial class RemovalFlow
 			var report = OperationImpact.ValidateRemoval(targets, actor);
 			if (report.IsForbidden)
 			{
-				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				MpLog.Info($"REMOVAL-CONFIRM-DENIED plan {plan.PlanId}: {string.Join("; ", report.ForbiddenReasons.ToArray())}");
 				SendPlan(net, peerKey, 0, report, autoApplied: false, plan.Kind, plan.RequestId);
 				return;
@@ -288,7 +359,7 @@ public static partial class RemovalFlow
 				|| !SameStrings(plan.Report.IncompleteReasons, report.IncompleteReasons)
 				|| report.IsComplete != plan.Report.IsComplete)
 			{
-				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				var revisedPlan = RemovalPlanStore.Create(peerKey, plan.ActorGuid, plan.Kind, plan.PayloadJson, RefsOf(targets),
 					report, plan.RequestId, plan.JoinNonce);
 				MpLog.Info($"REMOVAL-CHANGED plan {plan.PlanId} -> {revisedPlan.PlanId}: {report.Describe()}");
@@ -296,8 +367,16 @@ public static partial class RemovalFlow
 			}
 			else
 			{
+				if (plan.Kind == RemovalPlanStore.KindTrackRebuild && !TrackFloodGuard.TryConsumeNested(peerKey, payload))
+				{
+					MpLog.Info($"REMOVAL-CONFIRM plan {plan.PlanId}: track_rate_limited");
+					RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+					SendRejectedPlan(net, peerKey, "track_rate_limited", plan.RequestId, plan.Kind);
+					MpOpContext.Reject("track_rate_limited");
+					return;
+				}
 				var applyResult = ApplyPayloadChecked(plan.Kind, plan.PayloadJson);
-				RemovalPlanStore.Complete(plan.PlanId, applyResult, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, applyResult, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				if (applyResult == ApplyResult.Applied)
 				{
 					JournalPayloadForReplay(plan.PayloadJson);
@@ -343,7 +422,20 @@ public static partial class RemovalFlow
 			{
 				return;
 			}
-			var plan = RemovalPlanStore.FindByRequest(msg.JoinNonce, msg.RequestId);
+			// VT205-06: nonce из запроса — публичное client-поле; статус отдаём только по
+			// каноническому nonce пира из HostPeerRegistry. Чужой nonce больше не открывает
+			// ни план, ни исход чужого request'а (исходы дополнительно ключуются по peerKey).
+			string peerNonce = HostPeerRegistry.Find(peerKey)?.JoinNonce;
+			if (string.IsNullOrEmpty(peerNonce))
+			{
+				MpLog.Info($"REMOVAL-STATUS: peer {peerKey} has no registered nonce — rejected");
+				return;
+			}
+			if (!string.Equals(peerNonce, msg.JoinNonce ?? "", StringComparison.Ordinal))
+			{
+				MpLog.Info($"REMOVAL-STATUS: peer {peerKey} sent a foreign nonce — using canonical peer nonce");
+			}
+			var plan = RemovalPlanStore.FindByRequest(peerNonce, msg.RequestId);
 			if (plan != null && plan.PeerKey != 0 && plan.PeerKey != peerKey)
 			{
 				// чужой nonce+requestId не должен отдавать чужой отчёт о сносе
@@ -356,7 +448,7 @@ public static partial class RemovalFlow
 				MpLog.Info($"REMOVAL-STATUS: request {msg.RequestId} plan {plan.PlanId} alive — resending report");
 				SendPlan(net, peerKey, plan.PlanId, plan.Report, autoApplied: false, plan.Kind, msg.RequestId);
 			}
-			else if (RemovalPlanStore.TryGetOutcomeByRequest(msg.JoinNonce, msg.RequestId, out var outcome))
+			else if (RemovalPlanStore.TryGetOutcomeByRequest(peerKey, peerNonce, msg.RequestId, out var outcome))
 			{
 				MpLog.Info($"REMOVAL-STATUS: request {msg.RequestId} outcome {outcome}");
 				if (outcome == ApplyResult.Applied)
@@ -386,7 +478,13 @@ public static partial class RemovalFlow
 		{
 			if (RemovalPlanStore.Get(msg.PlanId, peerKey) != null)
 			{
-				RemovalPlanStore.Complete(msg.PlanId, ApplyResult.Rejected, msg.RequestId, msg.JoinNonce);
+				string peerNonce = HostPeerRegistry.Find(peerKey)?.JoinNonce;
+				if (string.IsNullOrEmpty(peerNonce))
+				{
+					MpLog.Info($"REMOVAL-CANCEL: peer {peerKey} has no registered nonce — rejected");
+					return;
+				}
+				RemovalPlanStore.Complete(msg.PlanId, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
 				MpLog.Info($"REMOVAL-CANCELED plan {msg.PlanId} by peer {peerKey}");
 			}
 		}
@@ -394,6 +492,44 @@ public static partial class RemovalFlow
 		{
 			MpLog.Error($"OnCancel failed: {ex.Message}");
 		}
+	}
+
+	// Право/лимиты/миграция вложенного payload removal-команды. Внешняя команда
+	// RemovalAnalysisRequest/RemovalConfirm имеет право Demolish, но исполняет
+	// вложенный TrackBuildConfirmed (стройка путей). Раньше право проверялось только
+	// по внешнему типу в ModEntry.Dispatch, а caps/flood/mode-guard жили только в
+	// HandleCase_TrackBuildConfirmed и не применялись. Возвращает reason-id для
+	// MpOpContext.Reject либо null; reportReason — текст отказа для RemovalPlan.
+	internal static string NestedPayloadDeniedReason(NetMessage payload, byte kind, out string reportReason)
+	{
+		reportReason = null;
+		if (payload == null || KindOf(payload) != kind)
+		{
+			reportReason = "bad payload";
+			return "apply_error";
+		}
+		if (kind == RemovalPlanStore.KindTrackRebuild)
+		{
+			if (!Permissions.Tracks)
+			{
+				reportReason = "no_rights_tracks";
+				return "no_rights_tracks";
+			}
+			if (ModeMigration.MutationsBlocked)
+			{
+				reportReason = "no_rights_tracks";
+				return "no_rights_tracks";
+			}
+		}
+		// те же caps, что у прямой команды TrackBuildConfirmed: FlattenTargets, сумма
+		// TrackSegments+RemovedSegments+Bridges+ParentLinks, Flipped-флаги, а для
+		// DemolishConfirmed — потолок Obstacles (ReferencePayloadOverCap).
+		if (ModEntry.CheckHostCommandGate(payload) != HostCommandGateVerdict.Allowed)
+		{
+			reportReason = "too many objects in one removal request";
+			return "apply_error";
+		}
+		return null;
 	}
 
 	// Краш-реплей: команда анализа/подтверждения сама мутацию не несёт (план живёт в

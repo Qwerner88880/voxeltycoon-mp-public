@@ -91,7 +91,7 @@
 | MoneySync | 3 | Snapshot |  |  | CompanyId, LoanCount, Money |
 | NoSaveAvailable | 7 | Control | bypass pump |  |  |
 | OperationResult | 54 | World |  |  | ActorPlayerId, JoinNonce, OpSeq, RejectReason, ResultCode, WorldSeq |
-| OperationSummary | 58 | Snapshot |  |  | SummaryOpSeqs, SummaryOutcomes, SummaryWorldSeqs |
+| OperationSummary | 58 | Snapshot |  |  | JoinNonce, SummaryOpSeqs, SummaryOutcomes, SummaryWorldSeqs |
 | PartyRules | 61 | World |  |  | AcceptSaveRequests, AutosaveMinutes, Mode, PermBuildings, PermDemolish, PermElectrification, PermFinance, PermOwnCompanyOnly, PermPersonalAuthorship, PermRegionLicense, PermResearch, PermTerrain, PermTracks, PermVehicles, SavedAtUtc |
 | PermissionSync | 29 | World |  |  | PermBuildings, PermDemolish, PermElectrification, PermFinance, PermOwnCompanyOnly, PermPersonalAuthorship, PermRegionLicense, PermResearch, PermTerrain, PermTracks, PermVehicles, RulesRevision |
 | PlayersSync | 60 | Snapshot | bulk |  | PlayerColors, PlayerIdentityGuids, PlayerIds, PlayerNames, PlayerPings, PlayerStates |
@@ -128,16 +128,16 @@
 | Тип | № | Полоса | Флаги | Право | Поля |
 |---|---|---|---|---|---|
 | BuildGhostSync | 55 | Ephemeral | collapse/actor |  | ActorPlayerId, AssetId, AssetName, Bridges, BuildPrice, Extra, FootprintD, FootprintW, GhostCenterX, GhostCenterY, GhostCenterZ, GhostJsonBatch, GhostSizeX, GhostSizeZ, GhostValid, PlacementIllegal, PlayerName, PreviewId, PreviewSeq, PreviewStage, Rotation, TrackKind, TrackSegments |
-| CameraPosition | 107 | Ephemeral | collapse/actor |  | ActionX, ActionY, ActionZ, ActorPlayerId, CameraDistance, JoinAttemptId |
+| CameraPosition | 107 | Ephemeral | collapse/actor |  | ActionX, ActionY, ActionZ, ActorPlayerId, CameraDistance, JoinAttemptId, PlayerName |
 | Chat | 63 | Ephemeral |  |  | ActorPlayerId, ChatLocalId, ChatText, PlayerName |
 | ConveyorFlipIntent | 40 | World | cmd | Tracks | FlipStates |
 | CursorPosition | 9 | Ephemeral | collapse/actor legacy |  |  |
 | DemolishConfirmed | 12 | World | cmd | Demolish | Obstacles, OperationId |
 | LabResearchIntent | 36 | World | cmd | Research | LabRef, ResearchId |
 | LogShare | 121 | Ephemeral |  |  | LogFrom, LogText |
-| LookHere | 65 | Ephemeral |  |  | ActionX, ActionY, ActionZ, PlayerName |
+| LookHere | 65 | Ephemeral |  |  | ActionX, ActionY, ActionZ, ActorPlayerId, PlayerName |
 | Ping | 59 | Control | collapse |  | CursorSeq, RttMs, WorldTime |
-| PlayerLeaving | 67 | World |  |  | PlayerName |
+| PlayerLeaving | 67 | World |  |  | ActorPlayerId, JoinAttemptId, PlayerName |
 | RailElectrificationIntent | 39 | World | cmd | Electrification | ElectrificationMode, RailRefs |
 | RegionUnlockIntent | 37 | World | cmd | RegionLicense | CompanyGuid, CompanyId, RegionId |
 | SignalSyncMsg | 31 | World | cmd | Tracks | SignalAssetId, SignalConnection, SignalRemoved |

@@ -65,14 +65,6 @@ public partial class NetSession
 
 	internal void DeliverFrame(int peerKey, int generation, byte kind, byte[] payload)
 	{
-		try
-		{
-			Liveness.NoteReceived(peerKey, LivenessNow());
-		}
-		catch (Exception swallowed)
-		{
-			MpLog.Swallowed("NetSession.OnFrameReceived: Liveness.NoteReceived", swallowed);
-		}
 		bool jsonFrame = kind == FrameKindJson || kind == FrameKindJsonDeflate;
 		if (jsonFrame && payload == null)
 		{
@@ -138,6 +130,7 @@ public partial class NetSession
 					{
 						return;
 					}
+					NoteFrameLiveness(peerKey, generation);
 					break;
 				}
 			case 3:
@@ -155,6 +148,7 @@ public partial class NetSession
 				}
 				if (generation == SessionGeneration)
 				{
+					NoteFrameLiveness(peerKey, generation);
 					MpLog.Info($"RX-SAVECHUNK: {payload.Length}B gen={generation} (peer {peerKey})");
 					try
 					{
@@ -193,6 +187,7 @@ public partial class NetSession
 				if (generation == SessionGeneration)
 				{
 					EnqueueStreamFrame(kind, payload);
+					NoteFrameLiveness(peerKey, generation);
 				}
 				break;
 			case 7:
@@ -200,17 +195,44 @@ public partial class NetSession
 				if (generation == SessionGeneration && payload != null && payload.Length == CursorPacket.Length && CursorBinInbox.Count < 2048)
 				{
 					CursorBinInbox.Enqueue(new KeyValuePair<int, byte[]>(peerKey, payload));
+					NoteFrameLiveness(peerKey, generation);
 				}
 				break;
 			case 2:
 				if (generation == SessionGeneration)
 				{
 					StreamInbox.Enqueue(payload);
+					NoteFrameLiveness(peerKey, generation);
 				}
 				break;
 			default:
 				MpLog.Error($"ReadLoop (peer {peerKey}): unknown frame kind {kind}");
 				break;
+		}
+	}
+
+	// VT205-07: живость отмечается ТОЛЬКО по валидному принятому кадру. Раньше
+	// NoteReceived стоял в начале DeliverFrame — до проверки размера/бюджета/допуска,
+	// поэтому мелкий kind-7 keepalive или мусорный кадр бесконечно продлевали жизнь
+	// соединению. Хост не засчитывает кадры пира, ещё не прошедшего допуск: его часы
+	// тишины идут от регистрации (CheckPeerLiveness: UnadmittedSilenceLimitSeconds).
+	private static void NoteFrameLiveness(int peerKey, int generation)
+	{
+		try
+		{
+			if (generation != SessionGeneration)
+			{
+				return;
+			}
+			if (IsHostSession && peerKey != 0 && !SessionWhitelist.IsAdmitted(peerKey))
+			{
+				return;
+			}
+			Liveness.NoteReceived(peerKey, LivenessNow());
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.Swallowed("NetSession.NoteFrameLiveness", swallowed);
 		}
 	}
 

@@ -47,6 +47,9 @@ public static class EconomyIntents
 			}
 			var route = vehicle.Route;
 			bool isHost = ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost;
+			// VT205-09/18: отвязка машины от маршрута не имеет инверсии — без пометки
+			// исключение в Unset/SendRoute «откатывалось» пустым журналом (Rollback==true).
+			MutationJournal.NoteUncovered("route unlink; not invertible");
 			route.Unset(vehicle);
 			if (isHost && !route.IsDead && route.Vehicles.Count > 0)
 			{
@@ -280,7 +283,7 @@ public static class EconomyIntents
 			string localGuid = null;
 			if (CompanyRegions.IsSeparateActive)
 			{
-				var localCompany = PayerCompanyOf(msg) ?? Company.Current;
+				var localCompany = PayerCompanyOf();
 				localGuid = localCompany == null ? null : CompanyRegistry.ByGameId(localCompany.Id)?.Guid;
 				if (!string.IsNullOrEmpty(localGuid))
 				{
@@ -336,9 +339,7 @@ public static class EconomyIntents
 		{
 			return;
 		}
-		// PayerCompanyOf: в живом потоке это та же компания актора, а в реплее пир
-		// не резолвится — плательщик восстанавливается из журнального CompanyId
-		var company = PayerCompanyOf(msg);
+		var company = PayerCompanyOf();
 		if (company == null)
 		{
 			MpOpContext.Reject("no_company_assignment");
@@ -377,24 +378,11 @@ public static class EconomyIntents
 		MpLog.Info($"REGION second license sold to {companyGuid ?? "?"}");
 	}
 
-	// Компания плательщика покупки. Живой поток — только MpOpContext.ActorCompany():
-	// пир авторитетен, а companyId из сообщения изменившийся клиент подделал бы, чтобы
-	// купить за чужую компанию. Краш-реплей — пир после рестарта не резолвится
-	// (ActorCompany fail-closed по непустому JoinNonce записи), и журнальный json —
-	// единственный источник актёра: там доверяем CompanyId, заштампованному клиентом
-	// при отправке (тот же приём, что CompanyOfActorOrFallback у BuildIntent).
-	private static Company PayerCompanyOf(NetMessage msg)
+	// Компания плательщика покупки — только доверенный контекст операции
+	// (живой пир или заголовок журнальной записи), не CompanyId из JSON.
+	private static Company PayerCompanyOf()
 	{
-		var actor = CompanyRegistry.GameCompany(MpOpContext.ActorCompany());
-		if (actor != null)
-		{
-			return actor;
-		}
-		if (ModEntry.ReplayingJournal && MpOpContext.ActorPeerKey == 0 && CompanyRegistry.IsSeparate && msg.CompanyId != 0)
-		{
-			return CompanyResolver.Resolve(msg.CompanyId);
-		}
-		return null;
+		return CompanyRegistry.GameCompany(MpOpContext.ActorCompany());
 	}
 
 	// Хост: списать цену региона с компании актора (в общем режиме — с текущей компании).
@@ -404,7 +392,7 @@ public static class EconomyIntents
 		Company payer;
 		if (CompanyRegistry.IsSeparate)
 		{
-			payer = PayerCompanyOf(msg);
+			payer = PayerCompanyOf();
 			if (payer == null)
 			{
 				MpOpContext.Reject("no_company_assignment");
@@ -458,7 +446,7 @@ public static class EconomyIntents
 		{
 			return;
 		}
-		var company = PayerCompanyOf(msg);
+		var company = PayerCompanyOf();
 		if (company == null)
 		{
 			MpOpContext.Reject("no_company_assignment");

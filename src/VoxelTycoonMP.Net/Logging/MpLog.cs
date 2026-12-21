@@ -315,8 +315,14 @@ public static class MpLog
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"\\\\\?\\(?:[A-Za-z]:[\\/][^\s""']*|\\\\[^\s""']*)", "<PATH>",
 			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		// VT205-21: путь с пробелами в имени пользователя («C:\Users\First Last\…»)
+		// и «%USERPROFILE%\…». Раньше сегмент после Users обрывался на первом пробеле и
+		// хвост пути уходил в общий лог; здесь путь тянется до кавычки/конца строки.
 		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"[A-Za-z]:[\\/]Users[\\/][^\\/\s]+(?:[\\/][^\s""']*)?", "<PATH>",
+			@"[A-Za-z]:[\\/]Users[\\/][^\\/\r\n""']+(?:[\\/][^\r\n""']*)?", "<PATH>",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"%USERPROFILE%[\\/][^\r\n""']*", "<PATH>",
 			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"(?:\\\\\?\\)?\\\\[^\\\s]+\\[^\s""']*", "<PATH>",
@@ -326,13 +332,23 @@ public static class MpLog
 			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"/home/[^/\s]+(?:/[^\s""']*)?", "<PATH>");
-		text = System.Text.RegularExpressions.Regex.Replace(text, @"\b\d{17,}\b", "<ID>");
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"/(?:Users|home)/[^/\r\n""']+(?:/[^\r\n""']*)?", "<PATH>",
+			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+		// who=s<SteamID>/who=i<IP>: цифры идут вплотную к букве-префиксу, поэтому старые
+		// \b-границы не срабатывали и INBOUND-DROP-строки уходили в общий лог как есть.
+		text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<![0-9])[0-9]{17,}(?![0-9])", "<ID>");
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"\[[0-9A-Fa-f:.]+\](?::\d{1,5})?", "<IP>");
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"\b(?:[0-9A-Fa-f]{1,4}:){2,}[0-9A-Fa-f]{1,4}\b", "<IP>");
 		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b", "<IP>");
+			@"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![0-9])", "<IP>");
+		// GUID: и 32 hex без дефисов, и каноническая 8-4-4-4-12 форма.
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"(?<![0-9A-Fa-f])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])", "<GUID>");
+		text = System.Text.RegularExpressions.Regex.Replace(text,
+			@"(?<![0-9A-Fa-f])[0-9A-Fa-f]{32}(?![0-9A-Fa-f])", "<GUID>");
 		return text;
 	}
 
@@ -524,8 +540,46 @@ public static class MpLog
 		return summary.ToString();
 	}
 
+	// VT205-28: одна запись лога — ОДНА строка не длиннее потолка. Сетевые строки
+	// (Hello/Reason/LogText/имена) раньше писались как есть: CR/LF/ESC подделывали
+	// записи терминала/Player.log, а многомегабайтные значения заливали файл и
+	// очередь общего лога. Чистим централизованно, до файла/консоли/шара.
+	private const int MaxLogMessageChars = 4096;
+
+	private static string SanitizeLogMessage(string message)
+	{
+		if (string.IsNullOrEmpty(message))
+		{
+			return message ?? "";
+		}
+		int length = Math.Min(message.Length, MaxLogMessageChars);
+		var sb = new StringBuilder(length + 16);
+		for (int i = 0; i < length; i++)
+		{
+			char c = message[i];
+			if (c == '\r' || c == '\n' || c == '\t')
+			{
+				sb.Append(' ');
+			}
+			else if (char.IsControl(c) || c == '\u2028' || c == '\u2029')
+			{
+				sb.Append(' ');
+			}
+			else
+			{
+				sb.Append(c);
+			}
+		}
+		if (message.Length > MaxLogMessageChars)
+		{
+			sb.Append("…[truncated]");
+		}
+		return sb.ToString();
+	}
+
 	private static void TryLog(string message, bool fatal, bool dbg = false)
 	{
+		message = SanitizeLogMessage(message);
 		// share = !dbg: собеседнику уходят Info/Error, трассировки Dbg — нет
 		WriteFile((fatal ? "ERROR " : "") + message, share: !dbg);
 		// Файл — всегда (полные логи сессии). Консоль Unity: Info/Error — всегда,

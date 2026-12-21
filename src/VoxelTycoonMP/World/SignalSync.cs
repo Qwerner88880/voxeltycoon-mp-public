@@ -506,6 +506,11 @@ public static class SignalSync
 				}
 			}
 			double? charged = null;
+			// VT205-10: снос/установка сигнала не имеет инверсии в журнале (и
+			// восстановление снесённого сигнала зависит от живого рельса). До первой
+			// мутации помечаем журнал incomplete: любой сбой после неё (деньги,
+			// рассылка) → Rollback=false → MpTaint вместо «пустого отката».
+			MutationJournal.NoteUncovered("signal place/remove; not invertible");
 			Applying = true;
 			try
 			{
@@ -549,11 +554,11 @@ public static class SignalSync
 			}
 			// клиент: эхо своей команды закрывает её ожидание. SignalSyncMsg не входит в
 			// подтверждения мира (IsWorldConfirmation), и без этого команда ждала таймаута и сводки.
-			// Номера операций у каждого клиента свои — чужое эхо отсекает nonce
-			if (!flagHost && msg.OpSeq != 0
-				&& string.Equals(msg.JoinNonce, MultiplayerState.ClientJoinNonce, StringComparison.Ordinal))
+			// VT205-06: номера операций у каждого клиента свои — чужое эхо отсекают nonce и
+			// ActorPlayerId (хост штампует его из потока отправителя)
+			if (!flagHost && PendingCommands.IsOwnConfirmation(msg, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
 			{
-				PendingCommands.OnConfirmed(msg.OpSeq);
+				PendingCommands.OnConfirmed(msg.OpSeq, MsgType.SignalSyncMsg);
 			}
 		}
 		catch (Exception ex)
@@ -671,15 +676,13 @@ public static class SignalSync
 				return false;
 			}
 			company = CompanyResolver.Resolve(actor?.CompanyId ?? 0);
-				// реплей без актора — компания из мира (сигнал ставится не бесплатно;
-				// списание обязано происходить и при null-компании в отдельном режиме)
-				if (company == null && ModEntry.ReplayingJournal)
-				{
-					// CompanyId в SignalSyncMsg никто не заполняет (Resolve(0)=null):
-					// касса — компания-владелец пути (актёр прошёл владение до краша),
-					// иначе списание/возврат уходили Company.Current — компании хоста
-					company = railConnection.Track?.Company ?? Company.Current;
-				}
+			if (company == null && ModEntry.ReplayingJournal)
+			{
+				// Реплей: касса — только компания доверенного актора из заголовка
+				// журнала; Company.Current/владелец пути не фолбэк.
+				MpOpContext.Reject("no_company_assignment");
+				return false;
+			}
 		}
 		catch (Exception ex)
 		{
@@ -761,6 +764,10 @@ public static class SignalSync
 		catch (Exception ex)
 		{
 			MpLog.Error($"SignalSync money failed: {ex.Message}");
+			// VT205-10: сигнал уже снесён/поставлен (NoteUncovered выше) — сбой
+			// списания/возврата обязан увести операцию в Failed → taint, а не
+			// молча оставить мир с несогласованными деньгами при ack Ok.
+			MpOpContext.NotePartialApply("apply_error: signal money failed");
 		}
 	}
 

@@ -128,15 +128,21 @@ internal static class LatencyTests
         Check("deferred TTL: 300s expired (honest reject)", ModEntry.ShouldExpireDeferred(0f, 300f));
         Check("deferred TTL constant is 300s", Math.Abs(ModEntry.DeferredTtlSeconds - 300f) < 0.001f);
 
-        // ---- Т4c: Д1 — чужой отказ НЕ отклоняет свою операцию (nonce-гард) ----
-        var ownNonceOp = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "my-nonce" };
-        var foreignSameSeq = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "other-nonce" };
+        // ---- Т4c: Д1 — чужой отказ НЕ отклоняет свою операцию (nonce+actor-гард, VT205-06) ----
+        int savedMyPlayerId = MultiplayerState.MyPlayerId;
+        MultiplayerState.MyPlayerId = 7;
+        var ownNonceOp = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "my-nonce", ActorPlayerId = 7 };
+        var foreignSameSeq = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "other-nonce", ActorPlayerId = 7 };
+        var foreignActorSameNonce = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "my-nonce", ActorPlayerId = 8 };
         Check("own op recognized by nonce", ModEntry.IsOwnDeferredOp(ownNonceOp, "my-nonce"));
         Check("FOREIGN op with SAME OpSeq is NOT ours (no local reject)",
             !ModEntry.IsOwnDeferredOp(foreignSameSeq, "my-nonce"));
+        Check("FOREIGN actor with SAME nonce+OpSeq is NOT ours (nonce is public)",
+            !ModEntry.IsOwnDeferredOp(foreignActorSameNonce, "my-nonce"));
         Check("zero OpSeq never own", !ModEntry.IsOwnDeferredOp(
             new VoxelTycoonMP.Net.NetMessage { OpSeq = 0, JoinNonce = "my-nonce" }, "my-nonce"));
         Check("empty local nonce never own", !ModEntry.IsOwnDeferredOp(ownNonceOp, ""));
+        MultiplayerState.MyPlayerId = savedMyPlayerId;
 
         // ---- Т4d: Д2 — ротация парковки: застрявшая голова не держит готовый хвост ----
         var parkedOrder = new List<int> { 1, 2, 3, 4, 5 };

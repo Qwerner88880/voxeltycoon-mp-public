@@ -489,6 +489,12 @@ public class RouteSync
 		{
 			return;
 		}
+		// VT205-25: имя из снапшота (хост/реплей) не должно быть многомегабайтной
+		// строкой — очищаем/ограничиваем на входе, покрывая и name-only, и Create.
+		if (dto.Name != null)
+		{
+			dto.Name = NetText.CleanName(dto.Name);
+		}
 		// хост ответил по этому id — он больше не «локальный клиентский»
 		ClientCreatedIds.Remove(dto.Id);
 		bool suppressRouteEvents = SuppressRouteEvents;

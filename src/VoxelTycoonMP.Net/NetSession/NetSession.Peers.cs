@@ -199,12 +199,19 @@ public partial class NetSession
 				null, // ItemCancel: слот зарезервирован, отмена идёт CAS ItemTryCancel
 				new int[1],
 				DateTime.UtcNow.Ticks,
-				0
+				0,
+				0L
 			};
 			object[] peerOutbox = GetPeerOutbox(peerKey);
-			HighQueueOf(peerOutbox).Enqueue(outboxItem);
-			NoteTxBytes(FrameKindJson, payload.Length + 9);
-			EnsureOutboxWorker();
+			if (TryEnqueueOutboxItem(peerKey, peerOutbox, outboxItem, hiLane: true, out string rejectReason))
+			{
+				NoteTxBytes(FrameKindJson, payload.Length + 9);
+				EnsureOutboxWorker();
+			}
+			else
+			{
+				MpLog.Dbg($"{context}: outbox refused before-close frame: {rejectReason}");
+			}
 			if (ObDone(outboxItem).Wait(1500))
 			{
 				if (ObErr(outboxItem)[0] != null)

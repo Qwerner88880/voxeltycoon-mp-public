@@ -129,6 +129,28 @@ public static class WireSync
 		}
 	}
 
+	internal enum WireBatchDecision
+	{
+		Apply,
+		Defer,
+		Reject,
+	}
+
+	// VT205-16: чистое предполётное решение по батчу проводов. Ни одна пара не
+	// мутируется, пока не разрешились и не прошли ownership ВСЕ пары.
+	internal static WireBatchDecision DecideWireBatch(int pairCount, int unresolved, bool ownershipDenied)
+	{
+		if (ownershipDenied)
+		{
+			return WireBatchDecision.Reject;
+		}
+		if (pairCount <= 0 || unresolved > 0)
+		{
+			return WireBatchDecision.Defer;
+		}
+		return WireBatchDecision.Apply;
+	}
+
 	public static void Apply(NetMessage msg)
 	{
 		try
@@ -149,6 +171,15 @@ public static class WireSync
 				}
 				return;
 			}
+			if (msg.WireA.Length != msg.WireB.Length)
+			{
+				// VT205-16: рассинхрон длин — не батч пар; не применяем ни одной.
+				if (isHost)
+				{
+					MpOpContext.Reject("wire_poles_unresolved");
+				}
+				return;
+			}
 			// провода — Electrification, не Buildings
 			if (isHost && !Permissions.Electrification)
 			{
@@ -163,11 +194,46 @@ public static class WireSync
 			// входе гостя (SendAll) несёт все провода мира
 			Building[] polesA = BuildCapture.FindByRefs(msg.WireA);
 			Building[] polesB = BuildCapture.FindByRefs(msg.WireB);
-			int applied = 0;
+			int pairCount = msg.WireA.Length;
+			// VT205-16: ПРЕДПОЛЁТНАЯ проверка ВСЕХ пар ДО первой мутации. Раньше
+			// [свой полюс, чужой полюс] создавал первый провод и только потом падал
+			// в Rejected: провод оставался только у хоста, rollback не запускался.
+			// Теперь чужой полюс → Rejected без единого провода, неразрешённый →
+			// DeferApply всего батча (ничего не применено, повторим по TTL).
 			int unresolved = 0;
+			bool ownershipDenied = false;
+			string ownershipReason = null;
+			for (int i = 0; i < pairCount; i++)
+			{
+				var poleA = polesA[i] as Pole;
+				var poleB = polesB[i] as Pole;
+				if (poleA == null || poleB == null || poleA == poleB)
+				{
+					unresolved++;
+					continue;
+				}
+				if (isHost && !WirePairOwnershipAllowed(poleA, poleB, out ownershipReason))
+				{
+					ownershipDenied = true;
+					break;
+				}
+			}
+			if (isHost)
+			{
+				switch (DecideWireBatch(pairCount, unresolved, ownershipDenied))
+				{
+					case WireBatchDecision.Reject:
+						MpOpContext.Reject(ownershipReason ?? "no_rights_other_company");
+						return;
+					case WireBatchDecision.Defer:
+						MpOpContext.DeferApply("wire poles not found yet");
+						return;
+				}
+			}
+			int applied = 0;
 			List<BuildingRefDto> appliedA = null;
 			List<BuildingRefDto> appliedB = null;
-			for (int i = 0; i < polesA.Length && i < polesB.Length; i++)
+			for (int i = 0; i < pairCount; i++)
 			{
 				if (ApplyOne(polesA[i], polesB[i]))
 				{
@@ -177,26 +243,12 @@ public static class WireSync
 					appliedA.Add(msg.WireA[i]);
 					appliedB.Add(msg.WireB[i]);
 				}
-				else if (!MpOpContext.RejectedThisOp)
-				{
-					// пара отброшена не из-за отказа по правам — опоры не нашлись по ref
-					unresolved++;
-				}
 			}
-			if (isHost && unresolved > 0)
+			if (isHost && applied < pairCount)
 			{
-				// прежде молчаливый discard: при applied==0 операция резолвилась Applied
-				// с ack Ok, хотя клиентский ApplyPrefix уже снёс локальный провод —
-				// «успех» без провода. Опоры чаще всего просто в полёте (гонка со стройкой):
-				// пустой батч откладываем на повтор, частично применённый — честный PartialApply
-				if (applied == 0)
-				{
-					MpOpContext.DeferApply("wire poles not found yet");
-				}
-				else
-				{
-					MpOpContext.NotePartialApply("wire_poles_unresolved");
-				}
+				// после предполётной проверки это лишь гонка/сбой без исключения:
+				// частично применённый батч не должен уходить клиентам как Ok.
+				MpOpContext.NotePartialApply("wire_poles_unresolved");
 			}
 			if (isHost && applied > 0)
 			{
@@ -233,58 +285,58 @@ public static class WireSync
 		}
 	}
 
-	// buildingA и buildingB — постройки, уже разрешённые по ссылкам (могут быть null
-	// или не опорами)
+	// VT205-16: ownership всех пар проверяется ДО мутаций (ApplyOne больше не решает
+	// судьбу батча по одной паре).
+	private static bool WirePairOwnershipAllowed(Pole poleA, Pole poleB, out string reason)
+	{
+		reason = null;
+		try
+		{
+			var actor = MpOpContext.ActorCompany();
+			if (!OwnershipPolicy.CanModify(actor, poleA) || !OwnershipPolicy.CanModify(actor, poleB))
+			{
+				MpLog.Info($"OWNERSHIP-DENIED wire: pole of another company (actor '{actor?.Name ?? "<unresolved>"}')");
+				reason = "no_rights_other_company";
+				return false;
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"WireSync ownership check failed — DENY: {ex.Message}");
+			reason = "wire_ownership_check_failed";
+			return false;
+		}
+		return true;
+	}
+
+	// buildingA и buildingB — постройки, уже разрешённые и проверенные preflight'ом.
 	private static bool ApplyOne(Building buildingA, Building buildingB)
 	{
 		var poleA = buildingA as Pole;
-		if (poleA != null)
+		var poleB = buildingB as Pole;
+		if (poleA == null || poleB == null || poleA == poleB)
 		{
-			var poleB = buildingB as Pole;
-			if (poleB != null && !(poleA == poleB))
-			{
-				if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
-				{
-					// fail-closed: сбой проверки владения = отказ, а не провал в создание провода
-					CompanyRecord actor;
-					try
-					{
-						actor = MpOpContext.ActorCompany();
-						if (!OwnershipPolicy.CanModify(actor, poleA) || !OwnershipPolicy.CanModify(actor, poleB))
-						{
-							MpLog.Info($"OWNERSHIP-DENIED wire: pole of another company (actor '{actor?.Name ?? "<unresolved>"}')");
-							// квитанция отказа: WireSyncMsg не командный тип, без неё клиент
-							// не узнавал бы об отказе вообще (аудит-находка «молчаливый отказ»)
-							MpOpContext.Reject("no_rights_other_company");
-							return false;
-						}
-					}
-					catch (Exception ex)
-					{
-						MpLog.Error($"WireSync ownership check failed — DENY: {ex.Message}");
-						MpOpContext.Reject("wire_ownership_check_failed");
-						return false;
-					}
-				}
-				if (FindWire(poleA, poleB).HasValue)
-				{
-					return true;
-				}
-				Applying = true;
-				try
-				{
-					var wire = poleA.ConnectTo(poleB);
-					wire.Apply();
-					poleA.UpdateAnglesAndWires(true);
-				}
-				finally
-				{
-					Applying = false;
-				}
-				return true;
-			}
+			return false;
 		}
-		return false;
+		if (FindWire(poleA, poleB).HasValue)
+		{
+			return true;
+		}
+		// VT205-16: провод необратим — помечаем журнал ДО ConnectTo/Apply, чтобы
+		// исключение в середине создания не «откатилось» вакуумным журналом.
+		MutationJournal.NoteUncovered("wire; not invertible");
+		Applying = true;
+		try
+		{
+			var wire = poleA.ConnectTo(poleB);
+			wire.Apply();
+			poleA.UpdateAnglesAndWires(true);
+		}
+		finally
+		{
+			Applying = false;
+		}
+		return true;
 	}
 
 	private static Wire? FindWire(Pole p1, Pole p2)

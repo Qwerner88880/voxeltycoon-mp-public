@@ -55,6 +55,26 @@ public partial class ModEntry
 	// выбрасывать десятки тысяч юнитов (SectionCounts клампятся ради того же)
 	private const int MaxConsistItems = 64;
 
+	// VT205-25: VehiclePurchaseIntent/VehicleEditIntent нecут имя машины из сети —
+	// ограничиваем/чистим до мутаций (сырой многосоткилобайтный payload отвергаем;
+	// в реплее усекаем детерминированно, чтобы совпасть с живым применением).
+	private static bool ValidateAndCleanVehicleName(NetMessage msg)
+	{
+		var name = msg?.Vehicle?.Name;
+		if (name == null)
+		{
+			return true;
+		}
+		if (!NetText.TryCleanName(name, out string clean) && !ReplayingJournal)
+		{
+			MpLog.Info($"VEHICLE-INTENT-DENIED: vehicle name too long ({name.Length})");
+			MpOpContext.Reject("rename_too_long");
+			return false;
+		}
+		msg.Vehicle.Name = clean;
+		return true;
+	}
+
 	// Тестовый seam (InternalsVisibleTo PatchTest / live fault-injection): вызывается
 	// после CreateVehicle + журнальной записи и до остальной части handler-а.
 	// Сетевых данных не содержит; в production остаётся null.
@@ -73,6 +93,10 @@ public partial class ModEntry
 			if (msg.Vehicle.Consist.Length > MaxConsistItems)
 			{
 				MpLog.Error($"VehiclePurchaseIntent: consist too large ({msg.Vehicle.Consist.Length} > {MaxConsistItems}), ignoring");
+				return ApplyResult.Rejected;
+			}
+			if (!ValidateAndCleanVehicleName(msg))
+			{
 				return ApplyResult.Rejected;
 			}
 			var depotBuilding = BuildCapture.FindByRef(msg.DepotRef);
@@ -322,6 +346,10 @@ public partial class ModEntry
 			if (msg.Vehicle.Consist.Length > MaxConsistItems)
 			{
 				MpLog.Error($"VehicleEditIntent: consist too large ({msg.Vehicle.Consist.Length} > {MaxConsistItems}), ignoring");
+				return ApplyResult.Rejected;
+			}
+			if (!ValidateAndCleanVehicleName(msg))
+			{
 				return ApplyResult.Rejected;
 			}
 			var unit = LazyManager<TrackUnitManager>.Current.FindById(msg.Vehicle.Id);

@@ -1,4 +1,4 @@
-﻿# T-7: Rollback / taint coverage
+# T-7: Rollback / taint coverage
 
 Срез: `main` после T-13/T-14 (v202 + изоляция сессий и handoff-счётчики). Инвентаризация статическая: статусы `код-прочитано` / `покрыто тестом`; живые fault-injection PoC в этом PR не заявляются.
 
@@ -144,3 +144,11 @@
 ## Решение по изоляции MpTaint (THREAT_MODEL.md)
 
 `MpTaint.CommandsBlocked` остаётся **глобальным** до восстановления: taint — признак того, что опубликованный мир мог быть частично изменён; продолжать принимать команды других пиров в этом мире нельзя. Per-peer изоляция недопустима (taint не привязан к автору, ошибка может быть в хостовом/мирном состоянии), per-command — оставила бы другие команды менять уже повреждённый мир. Безопасный выход — `Tainted` broadcast, запрет autosave/save, загрузка `LastVerifiedSave` или `Locked`; после `MpTaint.Reset()`/нового мира команды снова работают.
+
+## VT205 группа 6: rollback-заметки, WireSync preflight и route resync
+
+- `RouteEditSync` помечает журнал `NoteUncovered` до первой мутации (имя маршрута, создание/привязка/расписание), а `Schedule.Clean` в `ReplaceSchedule`/`SyncCanonicalScheduleHolder` заменён на `RouteSync.CleanScheduleTolerant`. Ветка «пустой маршрут после Create» больше не возвращает `Rejected` после мутации — это `NotePartialApply`.
+- `Device/Storage/Filter/Mine/Replacement/Link/Swap`, `TNT`, `Signal`, `RailElectrification`, `Rename` и `RouteUnlinkIntent` помечают необратимую мутацию `NoteUncovered` до записи; catch после мутации переведён с `RejectApply`/`Reject` на `MpOpContext.Fail`/`NotePartialApply` (Failed → Rollback/taint).
+- `WireSync.Apply` делает предполётную проверку всех пар (тип/ownership): чужой полюс → `Rejected` без единого провода, неразрешённый → `DeferApply` всего батча. `ApplyOne` помечает `wire; not invertible` до `ConnectTo`.
+- Отклонённый `RouteEditIntent`/`RouteUnlinkIntent` (ack и сводка) снимает dirty-переотправку (`RouteEditSync.ForgetDirty`) и шлёт `VehicleResyncRequest` по затронутым машинам; хост отвечает каноническим `RouteSyncMsg`.
+- Детерминированные регрессии: `patchtest --rollback-notes` (исходники + чистые помощники `DecideWireBatch`, `ResyncVehicleIds`, семантика `MutationJournal`), без игрового мира.

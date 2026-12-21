@@ -12,11 +12,18 @@ public static class CompanyClient
 
 	public static string MyCompanyGuid { get; private set; }
 
+	// Личность, которую хост подтвердил и закрепил за этим клиентом (PlayerIdentityGuid
+	// из CompanyAssignment — он же PlayerGuid собственной привязки в снимке компаний).
+	// Локальная заявка MpSettings.IdentityGuid могла быть переназначена хостом (Steam-
+	// закрепление), поэтому фильтры сейва/снапшота сравнивают именно с этой личностью.
+	public static string MyIdentityGuid { get; private set; }
+
 	public static CompanyRegistry.Snapshot Snapshot { get; private set; }
 
 	public static void Reset()
 	{
 		MyCompanyGuid = null;
+		MyIdentityGuid = null;
 		Snapshot = null;
 		_pending = false;
 	}
@@ -40,8 +47,21 @@ public static class CompanyClient
 				MpLog.Error("COMPANY assignment ignored: CompaniesJson is empty or unparsable");
 				return;
 			}
+			// VT205-01: в назначении допустима только собственная привязка (хост уже
+			// фильтрует снимок; это защита от старого/чужого хоста и от лишних записей).
+			// Свою личность берём из самого назначения — хост мог переназначить заявку.
+			if (snapshot.Bindings != null)
+			{
+				string ownIdentity = msg.PlayerIdentityGuid;
+				snapshot.Bindings.RemoveAll(pb => pb == null || string.IsNullOrEmpty(ownIdentity)
+					|| !string.Equals(pb.PlayerGuid, ownIdentity, StringComparison.Ordinal));
+			}
 			CompanyRegistry.LoadFrom(snapshot.Companies, snapshot.Bindings, snapshot.Mode);
 			MyCompanyGuid = msg.AssignedCompanyGuid;
+			if (!string.IsNullOrEmpty(msg.PlayerIdentityGuid))
+			{
+				MyIdentityGuid = msg.PlayerIdentityGuid;
+			}
 			Snapshot = snapshot;
 			MpLog.Info(
 				$"COMPANY assignment received: my={MyCompanyGuid ?? "<null>"} companies={(Snapshot?.Companies?.Count).GetValueOrDefault()} "

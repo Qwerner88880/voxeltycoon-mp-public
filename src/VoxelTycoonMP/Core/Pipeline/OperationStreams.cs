@@ -506,11 +506,41 @@ public static class OperationStreams
 		}
 	}
 
-	public static void GetSummary(string nonce, List<long> seqs, List<byte> outcomes, List<long> worldSeqs)
+	/// <summary>Канонический nonce потока, привязанного к пиру (null — потока нет).</summary>
+	public static string NonceOfPeer(int peerKey)
 	{
 		lock (_gate)
 		{
-			if (string.IsNullOrEmpty(nonce) || !_byNonce.TryGetValue(nonce, out var stream))
+			return peerKey != 0 && _peerStream.TryGetValue(peerKey, out var stream) && stream != null ? stream.Nonce : null;
+		}
+	}
+
+	/// <summary>true — nonce принадлежит потоку, который зарегистрирован за этим пиром.
+	/// VT205-06: nonce публичен (уходит в broadcast), поэтому привязка потока к пиру —
+	/// единственный доверенный признак владельца.</summary>
+	public static bool IsNonceOfPeer(int peerKey, string nonce)
+	{
+		if (peerKey == 0 || string.IsNullOrEmpty(nonce))
+		{
+			return false;
+		}
+		lock (_gate)
+		{
+			return _byNonce.TryGetValue(nonce, out var byNonce)
+				&& _peerStream.TryGetValue(peerKey, out var own)
+				&& ReferenceEquals(byNonce, own);
+		}
+	}
+
+	public static void GetSummary(int peerKey, string nonce, List<long> seqs, List<byte> outcomes, List<long> worldSeqs)
+	{
+		lock (_gate)
+		{
+			// VT205-06: сводка отдаётся только владельцу потока. Чужой nonce (даже
+			// дословно переданный) не должен открывать 128 последних исходов жертвы:
+			// stream обязан быть потоком, привязанным к peerKey.
+			if (peerKey == 0 || string.IsNullOrEmpty(nonce) || !_byNonce.TryGetValue(nonce, out var stream)
+				|| !_peerStream.TryGetValue(peerKey, out var own) || !ReferenceEquals(own, stream))
 			{
 				return;
 			}
@@ -555,27 +585,27 @@ public static class OperationStreams
 
 	private static StreamRec Resolve(int peerKey, string nonce)
 	{
-		// nonce — первичный ключ, когда он есть: повтор отложенной команды
-		// после реконнекта пира обязан попадать в поток ВЛАДЕЛЬЦА nonce, а не в
-		// тот поток, который сейчас числится за peerKey. Но владелец сверяется
-		// по игроку: чужой nonce раньше пускал команды отправителя в поток жертвы —
-		// отравлялась её дедупликация (ContentMismatch → откат легитимных построек)
-		if (!string.IsNullOrEmpty(nonce) && _byNonce.TryGetValue(nonce, out var byNonce))
+		// VT205-06: fail-closed. nonce — ключ потока, поток привязан к пиру, который
+		// его зарегистрировал. Раньше чужой/неизвестный/пустой nonce молча падал в
+		// «собственный поток» отправителя: любой пир мог начать/завершить операцию
+		// под nonce жертвы (поддельное world-подтверждение чужого pending K и чтение
+		// её сводки). Возвращаем null, если nonce не является nonce'ом ИМЕННО этого
+		// пира; пустой nonce командой тоже больше ничего не открывает.
+		if (peerKey == 0 || string.IsNullOrEmpty(nonce))
 		{
-			// PlayerId потока всегда >= 1 (единственная запись — из _nextPlayerId,
-			// который стартует с 1), отдельной проверки на 0 не требуется
-			int senderPlayerId = PlayerIdOf(peerKey);
-			if (senderPlayerId != 0 && byNonce.PlayerId == senderPlayerId)
-			{
-				return byNonce;
-			}
-			MpLog.Info($"OPSTREAM: peer {peerKey} (player {senderPlayerId}) прислал чужой nonce — резолв в его собственный поток");
+			return null;
 		}
-		if (peerKey != 0 && _peerStream.TryGetValue(peerKey, out var stream))
+		if (!_byNonce.TryGetValue(nonce, out var byNonce))
 		{
-			return stream;
+			MpLog.Info($"OPSTREAM: peer {peerKey} прислал неизвестный nonce — отказ (fail-closed)");
+			return null;
 		}
-		return null;
+		if (!_peerStream.TryGetValue(peerKey, out var own) || !ReferenceEquals(own, byNonce))
+		{
+			MpLog.Info($"OPSTREAM: peer {peerKey} прислал чужой nonce — отказ (fail-closed)");
+			return null;
+		}
+		return byNonce;
 	}
 
 	private static void AdvancePrefix(StreamRec stream)

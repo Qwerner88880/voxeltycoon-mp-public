@@ -204,7 +204,11 @@ public partial class ModEntry
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
 		ResetOne("TrackFloodGuard", TrackFloodGuard.Reset);
 		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
+		ResetOne("TransferPrivacy", TransferPrivacy.Reset);
+		ResetOne("SteamAuth.BeginOverride", () => SteamAuth.BeginOverride = null);
+		ResetOne("SessionWhitelistAdmitted", SessionWhitelist.ClearAdmitted);
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
+		ResetOne("LogShareNextAt", () => _nextLogShareAt = 0f);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
 		ResetOne("ModStateSync", ModStateSync.Reset);
 		ResetOne("ModFieldSync", ModFieldSync.Reset);
@@ -657,7 +661,7 @@ public partial class ModEntry
 				OpJournal.StartWorld(MpWorldSave.CurrentSlotFilename);
 				return;
 			}
-			var entries = OpJournal.LoadDiskEntriesAfter(lastSavedWorldSeq);
+			var entries = OpJournal.LoadDiskReplayEntriesAfter(lastSavedWorldSeq);
 			if (entries == null || entries.Count == 0)
 			{
 				return;
@@ -669,14 +673,16 @@ public partial class ModEntry
 			int numRejected = 0;
 			int numDeferred = 0;
 			int numPartial = 0;
-			foreach (string json in entries)
+			foreach (var entry in entries)
 			{
 				try
 				{
-					var message = MpJson.Deserialize<NetMessage>(json);
+					var message = MpJson.Deserialize<NetMessage>(entry.Json);
 					if (message != null)
 					{
-						MpOpContext.BeginApply(message);
+						// Контекст актора — только из доверенного заголовка журнала,
+						// клиентские CompanyId/ActorPlayerId/JoinNonce не используем.
+						MpOpContext.BeginReplay(message, entry);
 						Handle(message);
 						replayed++;
 						// Reject/Defer в реплее — не тихий успех

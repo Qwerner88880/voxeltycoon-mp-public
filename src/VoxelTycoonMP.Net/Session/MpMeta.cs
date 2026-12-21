@@ -294,12 +294,22 @@ public static class MpMeta
 		return meta;
 	}
 
-	/// <summary>Мир без файла меты не наследует правила прошлого мира: иначе окно
-	/// настроек показало бы и применило чужие права, а первый сейв записал бы их
-	/// в мету нового мира. Белый список, личности и летопись не трогает</summary>
+	/// <summary>Мир без файла меты не наследует НИЧЕГО от прошлого/resume-мира: не только
+	/// Rules, но и Whitelist (VT205-13: иначе новый мир открывался с Enabled=false или
+	/// чужими entries A), реестр авторства, привязки личностей, летопись и политики
+	/// автозамены. Сброс также отвязывает _cache, чтобы первый MarkSaved нового мира
+	/// не взял объекты меты предыдущего.</summary>
 	public static void ResetRulesToDefaults()
 	{
 		Current = new Rules();
+		CurrentWhitelist = new WhitelistData();
+		CurrentAuthorship = new AuthorshipData();
+		CurrentIdentities = new IdentitiesData();
+		CurrentChronicleEvents = new List<string>();
+		CurrentReplacementPoliciesJson = "";
+		SavedAtUtc = "";
+		_cache = null;
+		_cacheFile = null;
 	}
 
 	public static bool Save(string saveFilename, MetaData data)

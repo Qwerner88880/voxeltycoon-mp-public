@@ -50,6 +50,13 @@ public static partial class TrackSync
 	{
 		try
 		{
+			// VT205-17: эхо TrackBuildConfirmed уходит всем пирам; клиентский WorldSeq
+			// (в т.ч. из вложенного RemovalFlow-payload'а) не должен туда попасть.
+			// Живой хост обнуляет его, EndOpBuffer проставит назначенный appliedWorldSeq.
+			if (IsLiveHost && !ModEntry.ReplayingJournal && msg != null)
+			{
+				MpOpContext.ClearClientWorldSeq(msg);
+			}
 			if (!RegisterTrackOp(msg.OperationId))
 			{
 				// повтор уже применённой операции или номер не отправителя — причина в журнале хоста
@@ -148,6 +155,15 @@ public static partial class TrackSync
 			// куски, которые операция ставит в мир: считают ворота связей, читает применение связей
 			List<BuildingRefDto> newPieces = null;
 			if (IsLiveHost && msg.ParentLinks != null && !ParentLinksAllowed(msg, company, out newPieces))
+			{
+				ForgetAppliedTrackOp(msg.OperationId);
+				return;
+			}
+			// стоящие куски, не совпавшие с DTO TrackSegments, BuildSegments пересоберёт
+			// (снесёт и построит заново). Это такие же цели сноса, как RemovedSegments:
+			// до мутаций проверяем владение/занятость/родителя, иначе гость с Tracks
+			// сносил чужой или встроенный кусок, подсунув другой DTO по тому же ref.
+			if (IsLiveHost && !MismatchedSegmentsAllowed(msg, company))
 			{
 				ForgetAppliedTrackOp(msg.OperationId);
 				return;
@@ -533,6 +549,65 @@ public static partial class TrackSync
 		if (report.HasConsequences)
 		{
 			MpLog.Info($"REBUILD-IMPACT: {report.Describe()}");
+		}
+		return true;
+	}
+
+	// Стоящие куски по ref'ам msg.TrackSegments, которые SegmentMatches не признаёт
+	// совпавшими (и потому BuildSegmentsInner снесёт их через RemoveMismatchedSegment):
+	// тот же набор проверок, что у RemovalAllowed — Parent запрещён, владение/занятость
+	// через OperationImpact.ValidateRemoval. Вызывается до любых мутаций операции.
+	// false = операция отклонена (MpOpContext.Reject уже выставлен).
+	private static bool MismatchedSegmentsAllowed(NetMessage msg, Company company)
+	{
+		if (msg.TrackSegments == null || msg.TrackSegments.Length == 0)
+		{
+			return true;
+		}
+		var found = BuildCapture.FindByRefs(RefsOfSegments(msg.TrackSegments));
+		var mismatched = new List<Building>();
+		var seen = new HashSet<Building>();
+		for (int i = 0; i < found.Length; i++)
+		{
+			var standing = found[i];
+			var segment = msg.TrackSegments[i];
+			if (standing == null || segment == null || SegmentMatches(standing, segment))
+			{
+				continue;
+			}
+			// FindByRefs, как и FindByRef, может вернуть один кусок на две одинаковые ссылки
+			if (seen.Add(standing))
+			{
+				mismatched.Add(standing);
+			}
+		}
+		if (mismatched.Count == 0)
+		{
+			return true;
+		}
+		// Кусок с родителем (выезд депо, элемент моста) не заменяется: Remove его
+		// молча пропускает, а новый лёг бы поверх. Тот же отказ, что в RemovalAllowed.
+		for (int i = 0; i < mismatched.Count; i++)
+		{
+			if (mismatched[i].Parent != null)
+			{
+				MpLog.Info(
+					$"REBUILD-DENIED: parented mismatch piece asset={mismatched[i].AssetId} @ {mismatched[i].Position} cannot be replaced");
+				MpOpContext.Reject("track_occupied");
+				return false;
+			}
+		}
+		var actorRecord = company != null ? CompanyRegistry.ByGameId(company.Id) : CompanyRegistry.MainRecord;
+		var report = OperationImpact.ValidateRemoval(mismatched, actorRecord);
+		if (report.IsForbidden)
+		{
+			MpLog.Info($"REBUILD-DENIED: mismatch piece(s): {string.Join("; ", report.ForbiddenReasons.ToArray())}");
+			MpOpContext.Reject(OperationImpact.RejectCodeOf(report));
+			return false;
+		}
+		if (report.HasConsequences)
+		{
+			MpLog.Info($"REBUILD-IMPACT: mismatch piece(s): {report.Describe()}");
 		}
 		return true;
 	}

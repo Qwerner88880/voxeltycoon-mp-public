@@ -291,7 +291,12 @@ public partial class VehicleSync
 			vehicle.Company = CompanyResolver.Resolve(dto.CompanyId);
 			if (!string.IsNullOrEmpty(dto.Name))
 			{
-				vehicle.Name = dto.Name;
+				// VT205-25: имя из снапшота ограничено/очищено на входе
+				string cleanName = NetText.CleanName(dto.Name);
+				if (cleanName.Length > 0)
+				{
+					vehicle.Name = cleanName;
+				}
 			}
 			if (dto.BuyTime > 0f)
 			{

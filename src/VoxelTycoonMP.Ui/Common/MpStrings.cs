@@ -263,6 +263,7 @@ public static class MpStrings
 		["mp_reason_track_rate_limited"] = "Слишком быстрая постройка путей — подождите пару секунд",
 		["mp_reason_removal_rate_limited"] = "Слишком частые запросы на снос — подождите несколько секунд",
 		["mp_reason_rename_too_long"] = "Слишком длинное имя",
+		["mp_reason_reason_too_long"] = "Слишком большое служебное поле команды",
 		["mp_reason_route_edit_late_exception"] = "Маршрут применён не полностью: ошибка позднего применения, состояние согласуется со следующим срезом",
 		["mp_owner_yours"] = "Ваша",
 		["mp_author_by"] = "Построил",
@@ -1003,6 +1004,7 @@ public static class MpStrings
 		["mp_reason_track_rate_limited"] = "Building tracks too fast — wait a couple of seconds",
 		["mp_reason_removal_rate_limited"] = "Removal requests too frequent — wait a few seconds",
 		["mp_reason_rename_too_long"] = "Name is too long",
+		["mp_reason_reason_too_long"] = "Command service field is too large",
 		["mp_reason_route_edit_late_exception"] = "Route applied partially: late-apply error; state converges with the next snapshot",
 		["mp_owner_yours"] = "Yours",
 		["mp_author_by"] = "Built by",
@@ -1626,7 +1628,8 @@ public static class MpStrings
 		["already_in_mode"] = "mp_reason_mig_already_in_mode",
 		["unresolved_owners"] = "mp_reason_mig_unresolved_owners",
 		["removal_rate_limited"] = "mp_reason_removal_rate_limited",
-		["rename_too_long"] = "mp_reason_rename_too_long"
+		["rename_too_long"] = "mp_reason_rename_too_long",
+		["reason_too_long"] = "mp_reason_reason_too_long"
 	};
 
 	private static string Language

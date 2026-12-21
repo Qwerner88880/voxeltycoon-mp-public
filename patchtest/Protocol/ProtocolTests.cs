@@ -121,7 +121,8 @@ internal static class ProtocolTests
         "invalid_electrification_mode",
         "region_locked",
         "removal_rate_limited",
-        "rename_too_long"
+        "rename_too_long",
+        "reason_too_long"
     };
 
     // Эталон сверяется через публичный кодек (IdOf/CodeOf), а не чтением исходника: застолблено

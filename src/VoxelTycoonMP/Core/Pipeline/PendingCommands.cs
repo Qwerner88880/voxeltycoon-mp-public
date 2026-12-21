@@ -234,6 +234,65 @@ public static class PendingCommands
 		}
 	}
 
+	/// <summary>VT205-06: подтверждение относится к моей операции — совпадают nonce,
+	/// ActorPlayerId и (проверяется в OnConfirmed) вид. Nonce публичен: он ездит в
+	/// broadcast подтверждений, поэтому одной его сверки недостаточно.</summary>
+	internal static bool IsOwnConfirmation(NetMessage msg, string localNonce, int myPlayerId)
+	{
+		return msg != null && msg.OpSeq != 0
+			&& myPlayerId != 0
+			&& msg.ActorPlayerId == myPlayerId
+			&& !string.IsNullOrEmpty(localNonce)
+			&& string.Equals(msg.JoinNonce, localNonce, StringComparison.Ordinal);
+	}
+
+	/// <summary>VT205-06: вид мирового подтверждения обязан соответствовать виду
+	/// ожидающей операции. Раньше OnConfirmed(K) принимал любой кадр с тем же OpSeq:
+	/// чужой DemolishConfirmed «подтверждал» ожидающий TrackBuildConfirmed.</summary>
+	internal static bool IsConfirmationOfKind(MsgType pendingKind, MsgType confirmationType)
+	{
+		switch (pendingKind)
+		{
+			case MsgType.BuildIntent:
+				return confirmationType == MsgType.BuildConfirmed;
+			case MsgType.TrackBuildConfirmed:
+				return confirmationType == MsgType.TrackBuildConfirmed;
+			case MsgType.DemolishConfirmed:
+				return confirmationType == MsgType.DemolishConfirmed;
+			case MsgType.VehiclePurchaseIntent:
+			case MsgType.VehicleEditIntent:
+				return confirmationType == MsgType.VehicleLifecycle || confirmationType == MsgType.RouteSyncMsg;
+			case MsgType.RouteEditIntent:
+			case MsgType.RouteUnlinkIntent:
+				return confirmationType == MsgType.RouteSyncMsg || confirmationType == MsgType.VehicleLifecycle;
+			case MsgType.VehicleSetEnabledIntent:
+				return confirmationType == MsgType.VehicleSetEnabledIntent;
+			case MsgType.RenameIntent:
+				return confirmationType == MsgType.Renamed;
+			case MsgType.SignalSyncMsg:
+				return confirmationType == MsgType.SignalSyncMsg;
+			default:
+				return false;
+		}
+	}
+
+	// VT205-06: поздний ack после того, как запись уже стала Applied по world-подтверждению.
+	// Ok/NoStream ничего не меняют; NeedsRefresh возвращает в Sent (штатный ретрай по
+	// версиям), а терминальный отказ хоста обязан перекрыть ранний Applied и
+	// запустить обычный путь отказа (откат оптимизма/тост).
+	internal static bool IsLateAckAfterApplied(int resultCode)
+	{
+		return resultCode != NetSession.OpResultCodes.Ok && resultCode != NetSession.OpResultCodes.NoStream;
+	}
+
+	/// <summary>VT205-06: OperationSummary адресуется владельцу nonce (хост штампует
+	/// JoinNonce каноническим nonce получателя).</summary>
+	internal static bool IsOwnOperationSummary(NetMessage msg, string localNonce)
+	{
+		return msg != null && !string.IsNullOrEmpty(localNonce)
+			&& string.Equals(msg.JoinNonce, localNonce, StringComparison.Ordinal);
+	}
+
 	public static void OnAck(long opSeq, int resultCode, long worldSeq = 0, int rejectReason = 0)
 	{
 		// под _gate — только мутации журнала и логи: чужой код (UI-тосты, событие
@@ -243,7 +302,7 @@ public static class PendingCommands
 		bool raiseUnknownOutcomes = false;
 		string toastText = null;
 		string demolitionJson = null;
-		string trackRejectJson = null;
+		List<string> optimisticRejectJsons = null;
 		lock (_gate)
 		{
 			if (!_pending.TryGetValue(opSeq, out var pending))
@@ -268,7 +327,15 @@ public static class PendingCommands
 				{
 					pending.AppliedWorldSeq = worldSeq;
 				}
-				return;
+				if (!IsLateAckAfterApplied(resultCode))
+				{
+					return;
+				}
+				MpLog.Info(
+					$"PENDING seq={opSeq} ({pending.Kind}) late ack code={resultCode} after Applied — re-resolving");
+				pending.State = State.Sent;
+				pending.ResultCode = -1;
+				pending.AppliedWorldSeq = 0;
 			}
 			clearBuildPreview = pending.Kind == MsgType.BuildIntent;
 			switch (resultCode)
@@ -327,7 +394,15 @@ public static class PendingCommands
 					// (fleet убирал здания, рельеф — никогда)
 					if (pending.Kind == MsgType.TrackBuildConfirmed && !string.IsNullOrEmpty(pending.Json))
 					{
-						trackRejectJson = pending.Json;
+						(optimisticRejectJsons ??= new List<string>()).Add(pending.Json);
+					}
+					// VT205-18: локальная правка расписания оптимистична — отклонённый
+					// интент обязан вернуть канонический RouteSyncMsg (через
+					// VehicleResyncRequest), иначе клиент навсегда остаётся на своей версии.
+					if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent)
+						&& !string.IsNullOrEmpty(pending.Json))
+					{
+						(optimisticRejectJsons ??= new List<string>()).Add(pending.Json);
 					}
 					break;
 			}
@@ -349,13 +424,13 @@ public static class PendingCommands
 		{
 			RollbackRejectedDemolition(demolitionJson, string.Empty);
 		}
-		if (trackRejectJson != null)
+		if (optimisticRejectJsons != null)
 		{
-			RollbackRejectedTrack(trackRejectJson, string.Empty);
+			RollbackRejectedTracks(optimisticRejectJsons, string.Empty);
 		}
 	}
 
-	public static void OnConfirmed(long opSeq)
+	public static void OnConfirmed(long opSeq, MsgType confirmationType)
 	{
 		// как в OnAck: ClearMine делает сетевую отправку (BuildGhostSync), поэтому
 		// под _gate — только флаг, а сам вызов — строго после лока
@@ -364,6 +439,12 @@ public static class PendingCommands
 		{
 			if (_pending.TryGetValue(opSeq, out var pending))
 			{
+				if (!IsConfirmationOfKind(pending.Kind, confirmationType))
+				{
+					MpLog.Info(
+						$"PENDING seq={opSeq} ({pending.Kind}) confirmation kind {confirmationType} does not match — ignored");
+					return;
+				}
 				if (pending.Kind == MsgType.BuildIntent)
 				{
 					clearBuildPreview = true;
@@ -480,6 +561,11 @@ public static class PendingCommands
 			{
 				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
 			}
+			if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent)
+				&& !string.IsNullOrEmpty(pending.Json))
+			{
+				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
+			}
 		}
 		pending.State = State.Rejected;
 		// байты сводки — терминальные исходы OperationStreams.OpRec.Outcome:
@@ -560,12 +646,49 @@ public static class PendingCommands
 	{
 		try
 		{
+			var message = MpJson.Deserialize<NetMessage>(json);
+			if (message != null && (message.Type == MsgType.RouteEditIntent || message.Type == MsgType.RouteUnlinkIntent))
+			{
+				RollbackRejectedRoute(message, where);
+				return;
+			}
 			RemovalFlow.OnDirectTrackRejected(json);
 		}
 		catch (Exception exTrack)
 		{
 			MpLog.Dbg($"PendingCommands.cs track-reject rollback{where}: {exTrack.Message}");
 		}
+	}
+
+	// VT205-18: отклонённая правка маршрута не откатывается локально (оптимистичного
+	// undo у расписания нет) — снимаем dirty-переотправку и просим хост прислать
+	// канонический снапшот через уже существующий VehicleResyncRequest (ответ вне
+	// окна операции, буфер отклонённого ack его не выбрасывает).
+	private static void RollbackRejectedRoute(NetMessage message, string where)
+	{
+		int[] vehicleIds = RouteEditSync.ResyncVehicleIds(message);
+		if (vehicleIds.Length == 0 && message.Route != null && message.Route.Id != 0)
+		{
+			vehicleIds = RouteEditSync.LocalRouteVehicleIds(message.Route.Id);
+		}
+		if (vehicleIds.Length == 0)
+		{
+			return;
+		}
+		RouteEditSync.ForgetDirty(vehicleIds);
+		var net = ModEntry.Net;
+		if (net == null || !net.IsActive || net.IsHost)
+		{
+			return;
+		}
+		net.SendToHost(MpJson.Serialize(new NetMessage
+		{
+			Type = MsgType.VehicleResyncRequest,
+			VehicleIds = vehicleIds
+		}));
+		MpLog.Info(
+			$"Route reject resync{where}: requested canonical state for vehicle(s) [{string.Join(",", vehicleIds)}] "
+				+ $"(seq={message.OpSeq})");
 	}
 
 	/// <summary>Сброс между сессиями: Sent/Unknown записи и appliedBuildKeys не

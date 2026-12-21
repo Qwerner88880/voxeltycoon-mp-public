@@ -31,6 +31,14 @@ public class AutoDiscovery
 	// сколь угодно длинным и с управляющими символами, а имя идёт в кнопки диалогов UI
 	private const int MaxPlayerNameLength = 40;
 
+	// VT205-27: LAN-флуд UDP-датаграммами не должен растить словарь находок и
+	// раздувать UI: ограничиваем датаграмму, длину ключа SessionId и число пиров.
+	private const int MaxDatagramBytes = 2048;
+
+	private const int MaxSessionIdLength = 64;
+
+	private const int MaxPeers = 256;
+
 	public readonly string SessionId = Guid.NewGuid().ToString("N");
 
 	public readonly int TcpPort;
@@ -155,10 +163,10 @@ public class AutoDiscovery
 	// у хоста новый на каждый цикл хостинга, и без вычистки _peers рос бы весь процесс. Записи
 	// добавляет только ListenLoop, поэтому чистим по факту upsert'а, но не чаще раза в таймаут —
 	// чтобы не перебирать словарь на каждый пакет (пакеты идут раз в 2 с от каждого хоста)
-	private void PruneStalePeers()
+	private void PruneStalePeers(bool force = false)
 	{
 		var now = DateTime.UtcNow;
-		if ((now - _lastPrunedUtc).TotalSeconds < PeerTimeoutSeconds)
+		if (!force && (now - _lastPrunedUtc).TotalSeconds < PeerTimeoutSeconds)
 		{
 			return;
 		}
@@ -235,6 +243,10 @@ public class AutoDiscovery
 				Thread.Sleep(Math.Min(consecutiveFailures, 10) * 100);
 				continue;
 			}
+			if (bytes.Length > MaxDatagramBytes)
+			{
+				continue;
+			}
 			DiscoveryPacket packet;
 			try
 			{
@@ -245,7 +257,8 @@ public class AutoDiscovery
 				MpLog.Swallowed("AutoDiscovery.ListenLoop: JsonConvert.DeserializeObject", swallowed);
 				continue;
 			}
-			if (packet != null && packet.SessionId != null && !(packet.SessionId == SessionId))
+			if (packet != null && packet.SessionId != null && packet.SessionId.Length <= MaxSessionIdLength
+				&& !(packet.SessionId == SessionId))
 			{
 				if (packet.TcpPort is < 1 or > 65535)
 				{
@@ -255,6 +268,14 @@ public class AutoDiscovery
 					continue;
 				}
 				var displayName = MpUi.Sanitize(packet.PlayerName, MaxPlayerNameLength);
+				if (!_peers.ContainsKey(packet.SessionId) && _peers.Count >= MaxPeers)
+				{
+					PruneStalePeers(force: true);
+					if (_peers.Count >= MaxPeers)
+					{
+						continue;
+					}
+				}
 				_peers[packet.SessionId] = new PeerInfo
 				{
 					SessionId = packet.SessionId,

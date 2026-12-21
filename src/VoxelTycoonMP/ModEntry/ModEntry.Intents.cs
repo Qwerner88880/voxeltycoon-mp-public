@@ -213,14 +213,18 @@ public partial class ModEntry
 			}
 			else
 			{
+				// VT205-10: обмен соединений необратим; сбой после него обязан дать
+				// Rollback=false → MpTaint, а не «откат» пустого журнала.
+				MutationJournal.NoteUncovered("device swap connections; not invertible");
 				device.SwapConnections(signalConnection, cargoConnection);
 				Production?.BroadcastDeviceNow(device);
 			}
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleDeviceSwapIntent: {ex.Message}");
-			MpOpContext.RejectApply($"apply_error: swap {ex.Message}");
+			// VT205-10: исключение могло упасть уже ПОСЛЕ мутации — Failed (Rollback/taint),
+			// а не Rejected, который бросал изменённый мир без отката и без записи.
+			MpOpContext.Fail("apply_error", "HandleDeviceSwapIntent", ex);
 		}
 	}
 
@@ -307,6 +311,7 @@ public partial class ModEntry
 				var connector = building as ConveyorConnector;
 				if (connector != null)
 				{
+					MutationJournal.NoteUncovered("connector filter; not invertible");
 					connector.Filter = filterItem;
 					Production?.BroadcastBuildingNow(connector);
 					return;
@@ -317,6 +322,7 @@ public partial class ModEntry
 				var filter = building as ConveyorFilter;
 				if (filter != null)
 				{
+					MutationJournal.NoteUncovered("conveyor filter; not invertible");
 					filter.Filter = filterItem;
 					Production?.BroadcastBuildingNow(filter);
 					return;
@@ -328,8 +334,8 @@ public partial class ModEntry
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleFilterIntent: {ex.Message}");
-			MpOpContext.RejectApply($"apply_error: filter {ex.Message}");
+			// VT205-10: мутация сеттера уже могла произойти — Failed, а не Rejected.
+			MpOpContext.Fail("apply_error", "HandleFilterIntent", ex);
 		}
 	}
 
@@ -384,6 +390,9 @@ public partial class ModEntry
 					return;
 				}
 			}
+			// VT205-10: содержимое склада не имеет инверсии; любой сбой после Set —
+			// Failed с непокрытым журналом → MpTaint, а не Rejected без отката.
+			MutationJournal.NoteUncovered("storage item; not invertible");
 			StorageHelper_Set_Patch.Applying = true;
 			try
 			{
@@ -400,8 +409,7 @@ public partial class ModEntry
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleStorageItemIntent: {ex.Message}");
-			MpOpContext.RejectApply($"apply_error: storage {ex.Message}");
+			MpOpContext.Fail("apply_error", "HandleStorageItemIntent", ex);
 		}
 	}
 
@@ -439,6 +447,7 @@ public partial class ModEntry
 					return;
 				}
 			}
+			MutationJournal.NoteUncovered("vehicle unit storage; not invertible");
 			StorageHelper_Set_Patch.Applying = true;
 			try
 			{
@@ -451,8 +460,7 @@ public partial class ModEntry
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleVehicleUnitStorageIntent: {ex.Message}");
-			MpOpContext.RejectApply($"apply_error: unit storage {ex.Message}");
+			MpOpContext.Fail("apply_error", "HandleVehicleUnitStorageIntent", ex);
 		}
 	}
 
@@ -482,6 +490,7 @@ public partial class ModEntry
 					MpOpContext.Reject("no_rights_other_company");
 					return;
 				}
+				MutationJournal.NoteUncovered("lab enabled; not invertible");
 				lab.IsEnabled = msg.VehicleEnabled;
 				// BroadcastBuildingNow для не-Mine/Device уходит в ForceFullSnapshot
 				// (чистит кэши дельт всего производства): тумблер доедет регулярной
@@ -498,13 +507,13 @@ public partial class ModEntry
 				MpOpContext.Reject("no_rights_other_company");
 				return;
 			}
+			MutationJournal.NoteUncovered("mine enabled; not invertible");
 			mine.IsEnabled = msg.VehicleEnabled;
 			Production?.BroadcastBuildingNow(mine);
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleMineEnabledIntent: {ex.Message}");
-			MpOpContext.RejectApply($"apply_error: mine {ex.Message}");
+			MpOpContext.Fail("apply_error", "HandleMineEnabledIntent", ex);
 		}
 	}
 
@@ -604,56 +613,73 @@ public partial class ModEntry
 			}
 			if (recipeMode)
 			{
-				Recipe recipe = null;
-				if (msg.ResearchId != 0)
+				if (!TryResolveDeviceRecipeForIntent(msg, device, out Recipe recipe))
 				{
-					var recipes = Manager<RecipeManager>.Current.GetRecipes();
-					for (int i = 0; i < recipes.Count; i++)
-					{
-						if (recipes[i].AssetId == msg.ResearchId)
-						{
-							recipe = recipes[i];
-							break;
-						}
-					}
-					if (recipe == null)
-					{
-						MpLog.Info($"DEVICE-DENIED: unknown recipe {msg.ResearchId}");
-						MpOpContext.Reject("device_recipe_unknown");
-						return;
-					}
-					if (recipe.Target != device.SharedData.RecipeTarget)
-					{
-						MpLog.Info("DEVICE-DENIED: recipe target mismatch");
-						MpOpContext.Reject("device_recipe_mismatch");
-						return;
-					}
-					if (!recipe.IsCompatible(device))
-					{
-						MpLog.Info("DEVICE-DENIED: recipe incompatible with device");
-						MpOpContext.Reject("device_recipe_mismatch");
-						return;
-					}
-					if (!ResearchHelper.IsUnlocked(recipe.Research))
-					{
-						MpLog.Info("DEVICE-DENIED: recipe locked for actor company");
-						MpOpContext.Reject("device_recipe_locked");
-						return;
-					}
+					return;
 				}
+				MutationJournal.NoteUncovered("device state; not invertible");
 				device.Recipe = recipe;
 			}
 			else
 			{
+				MutationJournal.NoteUncovered("device state; not invertible");
 				device.IsEnabled = msg.VehicleEnabled;
 			}
 			Production?.BroadcastDeviceNow(device);
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleDeviceIntent failed: {ex.Message}");
-			MpOpContext.RejectApply($"apply_error: device {ex.Message}");
+			MpOpContext.Fail("apply_error", "HandleDeviceIntent", ex);
 		}
+	}
+
+	private static bool TryResolveDeviceRecipeForIntent(NetMessage msg, Device device, out Recipe recipe)
+	{
+		recipe = null;
+		if (msg.ResearchId == 0)
+		{
+			return true;
+		}
+		var recipes = Manager<RecipeManager>.Current.GetRecipes();
+		for (int i = 0; i < recipes.Count; i++)
+		{
+			if (recipes[i].AssetId == msg.ResearchId)
+			{
+				recipe = recipes[i];
+				break;
+			}
+		}
+		if (recipe == null)
+		{
+			MpLog.Info($"DEVICE-DENIED: unknown recipe {msg.ResearchId}");
+			MpOpContext.Reject("device_recipe_unknown");
+			return false;
+		}
+		if (recipe.Target != device.SharedData.RecipeTarget)
+		{
+			MpLog.Info("DEVICE-DENIED: recipe target mismatch");
+			MpOpContext.Reject("device_recipe_mismatch");
+			return false;
+		}
+		if (!recipe.IsCompatible(device))
+		{
+			MpLog.Info("DEVICE-DENIED: recipe incompatible with device");
+			MpOpContext.Reject("device_recipe_mismatch");
+			return false;
+		}
+		if (ReplayingJournal && recipe.Research != null && MpOpContext.ActorCompany() == null)
+		{
+			MpLog.Info("DEVICE-DENIED: recipe replay without trusted actor company");
+			MpOpContext.Reject("no_company_assignment");
+			return false;
+		}
+		if (!ResearchHelper.IsUnlocked(recipe.Research))
+		{
+			MpLog.Info("DEVICE-DENIED: recipe locked for actor company");
+			MpOpContext.Reject("device_recipe_locked");
+			return false;
+		}
+		return true;
 	}
 
 	public static void SendLoanIntent(bool borrow, int count)
@@ -732,7 +758,7 @@ public partial class ModEntry
 			}
 
 			var payingCompany = CompanyOfActorOrFallback(msg.CompanyId);
-			if (payingCompany == null && CompanyRegistry.IsSeparate)
+			if (payingCompany == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info("FUND-DENIED: actor without company assignment");
 				MpOpContext.Reject("no_company_assignment");
@@ -872,6 +898,19 @@ public partial class ModEntry
 			}
 			var replacementManager = LazyManager<VehicleReplacementManager>.Current;
 			bool perCompany = !string.IsNullOrEmpty(companyGuid) && CompanyRegistry.IsSeparate;
+			// VT205-10: политику резолвим ДО первой мутации: null-ветка не должна
+			// оставаться Rejected уже после записи глобальных порогов.
+			ReplacementPolicy.CompanyPolicy policy = null;
+			if (!string.IsNullOrEmpty(companyGuid))
+			{
+				policy = ReplacementPolicy.GetOrCreate(companyGuid);
+				if (policy == null)
+				{
+					MpOpContext.Reject("apply_error: replacement policy unavailable");
+					return;
+				}
+			}
+			MutationJournal.NoteUncovered("replacement settings; not invertible");
 			// per-company политика НЕ трогает глобальные пороги игры —
 			// раньше порог компании A протекал в дефолт и резал машины других
 			// компаний без собственной политики
@@ -892,14 +931,8 @@ public partial class ModEntry
 				}
 			}
 			// per-company политика (separate): свои пороги для машин своей компании
-			if (!string.IsNullOrEmpty(companyGuid))
+			if (policy != null)
 			{
-				var policy = ReplacementPolicy.GetOrCreate(companyGuid);
-				if (policy == null)
-				{
-					MpOpContext.Reject("apply_error: replacement policy unavailable");
-					return;
-				}
 				if (msg.ReplacementMoneyThreshold != float.MinValue)
 				{
 					policy.MoneyMultiplier = msg.ReplacementMoneyThreshold;
@@ -927,9 +960,10 @@ public partial class ModEntry
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleReplacementSettingsIntent failed: {ex.Message}");
 			// без Reject сбой применения резолвился APPLIED — клиент получал ack OK
-			MpOpContext.RejectApply($"apply_error: replacement settings {ex.Message}");
+			// VT205-10: мутации порогов уже могли произойти — Failed → Rollback(нет
+			// инверсий, NoteUncovered) → MpTaint, а не Rejected с живой мутацией.
+			MpOpContext.Fail("apply_error", "HandleReplacementSettingsIntent", ex);
 		}
 	}
 
@@ -1064,12 +1098,13 @@ public partial class ModEntry
 				MpOpContext.Reject("no_rights_other_company");
 				return;
 			}
+			// VT205-10: линк складов необратим; сбой после SetIsEnabled → Failed/taint.
+			MutationJournal.NoteUncovered("storage link; not invertible");
 			networkManager.SetIsEnabled(sourceNode, targetNode, msg.LinkEnabled);
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"HandleStorageLinkIntent failed: {ex.Message}");
-			MpOpContext.Reject("apply_error");
+			MpOpContext.Fail("apply_error", "HandleStorageLinkIntent", ex);
 		}
 	}
 
@@ -1123,7 +1158,10 @@ public partial class ModEntry
 				MpOpContext.Reject("no_company_assignment");
 				return;
 			}
-			company ??= CompanyResolver.Resolve(msg.CompanyId);
+			if (!ReplayingJournal)
+			{
+				company ??= CompanyResolver.Resolve(msg.CompanyId);
+			}
 			if (company == null || count <= 0)
 			{
 				// молчаливый return резолвился как APPLIED и попадал в OpJournal,
