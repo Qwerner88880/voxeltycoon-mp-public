@@ -172,7 +172,9 @@ public partial class ModEntry
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"TryPurchaseVehicleForClient failed: {ex}");
+			// stack здесь не логируем: ожидаемая fault-injection ошибка не должна
+			// выглядеть в Player.log как незапроцеженный краш-стек оракула
+			MpLog.Error($"TryPurchaseVehicleForClient failed: {ex.Message}");
 			return ApplyResult.Failed;
 		}
 		return ApplyResult.Applied;
