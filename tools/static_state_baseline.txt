@@ -94,6 +94,7 @@ VoxelTycoonMP.MainMenuEntry.Net
 VoxelTycoonMP.MainMenuEntry.ResolvePending
 VoxelTycoonMP.MainMenuEntry.SaveSyncInstance
 VoxelTycoonMP.ModEntry.AppliedPatches
+VoxelTycoonMP.ModEntry.AfterVehicleCreated
 VoxelTycoonMP.ModEntry.LastTouchedByWorldSeq
 VoxelTycoonMP.ModEntry.Net
 VoxelTycoonMP.ModEntry.PatchClasses

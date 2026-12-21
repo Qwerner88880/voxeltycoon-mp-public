@@ -55,6 +55,11 @@ public partial class ModEntry
 	// выбрасывать десятки тысяч юнитов (SectionCounts клампятся ради того же)
 	private const int MaxConsistItems = 64;
 
+	// Тестовый seam (InternalsVisibleTo PatchTest / live fault-injection): вызывается
+	// после CreateVehicle + журнальной записи и до остальной части handler-а.
+	// Сетевых данных не содержит; в production остаётся null.
+	internal static Action AfterVehicleCreated;
+
 	private ApplyResult TryPurchaseVehicleForClient(NetMessage msg, out Vehicle createdVehicle)
 	{
 		createdVehicle = null;
@@ -109,6 +114,7 @@ public partial class ModEntry
 			// Создание машины теперь имеет инверсию: Failed ниже откатит её
 			// полноценным Rollback, а не ручным Remove с Rejected без отката.
 			MutationJournal.NoteBuiltVehicle(purchasedVehicle.Id);
+			AfterVehicleCreated?.Invoke();
 			purchasedVehicle.Company = buyerCompany;
 			if (!string.IsNullOrEmpty(msg.Vehicle.Name))
 			{
