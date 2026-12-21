@@ -82,6 +82,8 @@ SHA-256 DLL `f624d967153278c4a258384f4c7cae316fdb45ffc5dfa54c2d1b111588d1c32f`;
 ## Область после v202
 
 Независимый проход и retest относились к v199–v202. В v203 вошли изменения
-T-13 (изоляция сессий), T-14 (pump handoff) и T-7 (rollback/taint) после
-retest v202; отдельным независимым проходом или retest они не проверялись.
-См. `ROLLBACK_COVERAGE.md` и `SESSION_STATE_ISOLATION.md`.
+T-13 (изоляция сессий), T-14 (pump handoff) и T-7 (rollback/taint), в v204 —
+T-11 (save path), T-8/T-9 (OpJournal/SaveSync тесты) и T-12/T-19
+(ShareLogs opt-in, redaction, UI-подтверждение) после retest v202;
+отдельным независимым проходом или retest они не проверялись.
+См. `ROLLBACK_COVERAGE.md`, `SESSION_STATE_ISOLATION.md` и `THREAT_MODEL.md`.
