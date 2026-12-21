@@ -81,6 +81,7 @@ internal static class Program
             ("--cursor", CursorCompressionTests.Run),
             ("--statics", () => StaticStateTests.Run(args.Contains("--update"))),
             ("--session-reset", SessionResetTests.Run),
+            ("--track-guards", TrackGuardTests.Run),
         };
     }
 

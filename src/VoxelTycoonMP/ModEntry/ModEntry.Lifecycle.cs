@@ -227,6 +227,15 @@ public partial class ModEntry
 		};
 		RemovalFlow.ApplyTrackRebuildPayload = payload =>
 		{
+			// defence in depth: RemovalFlow уже проверил вложенный payload (право Tracks,
+			// caps, режим миграции); повторяем право/guard на самом применителе, чтобы
+			// другой/будущий вызов не исполнил TrackBuildConfirmed без права Tracks.
+			if (!Permissions.Tracks || ModeMigration.MutationsBlocked)
+			{
+				MpLog.Info("REMOVAL-APPLY-DENIED: track payload without Tracks right or during mode migration");
+				MpOpContext.Reject("no_rights_tracks");
+				return;
+			}
 			var company = CompanyOfActorOrFallback(payload.CompanyId);
 			if (company == null && CompanyRegistry.IsSeparate)
 			{
