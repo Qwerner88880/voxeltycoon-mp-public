@@ -41,6 +41,11 @@ public static class SteamAuth
 
 	private static readonly long TimeoutTicks = TimeSpan.FromSeconds(10.0).Ticks / 10000000 * Stopwatch.Frequency;
 
+	// Тестовый seam (InternalsVisibleTo PatchTest): в headless-тестах нет Steam-рантайма,
+	// поэтому вердикт Begin задаётся детерминированно. В продакшене поле всегда null;
+	// сбрасывается в Shutdown и в ResetStaticSessionState.
+	internal static Func<int, NetMessage, bool, Verdict> BeginOverride;
+
 	public static bool SteamAvailable
 	{
 		get
@@ -83,6 +88,7 @@ public static class SteamAuth
 		}
 		_callback = null;
 		_onAuthenticated = null;
+		BeginOverride = null;
 		lock (Gate)
 		{
 			foreach (var pair in PendingBySteam)
@@ -98,6 +104,11 @@ public static class SteamAuth
 	{
 		try
 		{
+			var beginOverride = BeginOverride;
+			if (beginOverride != null)
+			{
+				return beginOverride(peerKey, hello, transportVerified);
+			}
 			// Хост живого прогона с steam=0: на одной машине все процессы под одним Steam-аккаунтом,
 			// и второй пир с тем же SteamId ниже заменяет первого — «трое и больше» иначе не прогнать.
 			// Такой хост принимает пиры без билета, как хост без Steam (путь LAN). Только процесс

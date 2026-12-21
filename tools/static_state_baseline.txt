@@ -32,6 +32,7 @@ VoxelTycoonMP.CityIdMap._hostToLocal
 VoxelTycoonMP.CityIdMap._localToHost
 VoxelTycoonMP.CitySync.PropertyCache
 VoxelTycoonMP.CompanyClient.<MyCompanyGuid>k__BackingField
+VoxelTycoonMP.CompanyClient.<MyIdentityGuid>k__BackingField
 VoxelTycoonMP.CompanyClient.<Snapshot>k__BackingField
 VoxelTycoonMP.CompanyClient._pending
 VoxelTycoonMP.CompanyResearchSync._dirty
@@ -330,6 +331,7 @@ VoxelTycoonMP.Net.TransferCopies._byFilename
 VoxelTycoonMP.Net.TransferCopies._counter
 VoxelTycoonMP.Net.TransferCopies._created
 VoxelTycoonMP.Net.TransferCopies._transferRefs
+VoxelTycoonMP.Net.TransferPrivacy.<Active>k__BackingField
 VoxelTycoonMP.ObjectVersions._clientCache
 VoxelTycoonMP.ObjectVersions._versions
 VoxelTycoonMP.OpJournal._committed
@@ -501,6 +503,7 @@ VoxelTycoonMP.StatsSync._lastFullBaselineAt
 VoxelTycoonMP.StatsSync._lastProdCounterKey
 VoxelTycoonMP.StatsSync._lastSendTime
 VoxelTycoonMP.StatsSync._lastStatsRequestAt
+VoxelTycoonMP.SteamAuth.BeginOverride
 VoxelTycoonMP.SteamAuth.PeerToSteam
 VoxelTycoonMP.SteamAuth.PendingBySteam
 VoxelTycoonMP.SteamAuth._callback

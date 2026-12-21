@@ -76,6 +76,8 @@ internal static class Program
             ("--inbound-budget", InboundBudgetTests.Run),
             ("--identity", IdentityWireTests.Run),
             ("--nonce-binding", NonceBindingTests.Run),
+            ("--identity-privacy", IdentityPrivacyTests.Run),
+            ("--hello-admission", HelloAdmissionTests.Run),
             ("--contracts", ContractTests.Run),
             ("--mods", ModTests.Run),
             ("--hygiene", HygieneTests.Run),

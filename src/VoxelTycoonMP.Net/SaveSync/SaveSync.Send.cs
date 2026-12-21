@@ -138,12 +138,20 @@ public partial class SaveSync
 			MpLog.Info($"SaveSync: peer {fileTargetKey} уже получает передачу — повторный запрос проигнорирован");
 			return;
 		}
-		// урезанная копия вместо полного слота (если сделана для этого входа). Захват —
-		// ПОСЛЕ занятия слота пира (отказ дубликата не удерживает копию) и СО СЧЁТЧИКОМ
-		// в TransferCopies: при параллельных передачах одной копии (экспорт двум клиентам)
-		// файл удаляет только последняя — раньше первый Release снимал его из-под
-		// File.ReadAllBytes второй передачи (mp_sm_send_failed)
-		path = TransferCopies.AcquireForTransfer(filename) ?? path;
+		// VT205-01: гостю уходит ТОЛЬКО санитизированная копия (без сырых PlayerIdentityGuid).
+		// Фолбэк на сам слот хоста убран: нет копии — отказ, а не утечка. Захват — ПОСЛЕ
+		// занятия слота пира (отказ дубликата не удерживает копию) и СО СЧЁТЧИКОМ в
+		// TransferCopies: при параллельных передачах одной копии файл удаляет только
+		// последняя — раньше первый Release снимал его из-под File.ReadAllBytes второй
+		// передачи (mp_sm_send_failed)
+		string transferPath = TransferCopies.AcquireForTransfer(filename);
+		if (transferPath == null)
+		{
+			MpLog.Error($"SaveSync: no guest-facing transfer snapshot for '{filename}' — refusing to send the raw save");
+			EndSendFile(fileTargetKey);
+			return;
+		}
+		path = transferPath;
 		var sendThread = new Thread(() =>
 		{
 			SendFileCore(path, filename, fileTargetKey);
@@ -753,11 +761,14 @@ public partial class SaveSync
 			var metadata = MpWorldSave.Save("Multiplayer");
 			saveWatch.Stop();
 			long transferCopyMs = 0;
+			bool transferCopyOk = true;
 			// копия нужна только тому, кто просит свежий файл мира; обычное «сохранить партию» её не делает
 			if (msg != null && msg.SaveFreshCopy)
 			{
 				Stopwatch copyWatch = Stopwatch.StartNew();
-				TransferCopies.Create(metadata);
+				// VT205-01: свежая копия строится санитизированной (TransferPrivacy);
+				// без неё оффер не выставляем — сырой слот хоста не отдаём.
+				transferCopyOk = !string.IsNullOrEmpty(TransferCopies.Create(metadata));
 				copyWatch.Stop();
 				transferCopyMs = copyWatch.ElapsedMilliseconds;
 			}
@@ -799,6 +810,23 @@ public partial class SaveSync
 			if (msg == null || !msg.SaveFreshCopy)
 			{
 				return true;
+			}
+			if (!transferCopyOk)
+			{
+				MpLog.Error("HostSave: guest-facing transfer snapshot failed — refusing to offer the raw host slot");
+				// SendToPeerKey не бросает (void + внутренние catch) — отказ в копии
+				// не должен ронять сохранение партии.
+				if (requesterPeerKey != 0)
+				{
+					NetSession.SendToPeerKey(requesterPeerKey, MpJson.Serialize(new NetMessage
+					{
+						Type = MsgType.HostSaveResult,
+						SaveOk = false,
+						SaveFreshCopy = true,
+						Reason = HostDeclinedReason
+					}));
+				}
+				return false;
 			}
 			try
 			{

@@ -117,24 +117,44 @@ public partial class ModEntry
 		return true;
 	}
 
-	private void DeduplicateRecoveringPeersForHello(NetMessage msg, int senderPeerKey, ulong steamId)
+	// VT205-02: dedup Recovering-слота ТОЛЬКО по подтверждённой личности и только после
+	// допуска (вызывается из AdmitHostPeer — после Steam-auth + whitelist/capacity).
+	// RecoveryKey слота снят при обрыве из подтверждённых данных (s:<steamId> / g:<guid>),
+	// поэтому заявленный в Hello GUID сам по себе больше ничего не снимает.
+	private static void DeduplicateRecoveringPeersForHello(string resolvedIdentityGuid, ulong verifiedSteamId, string playerName)
 	{
 		try
 		{
-			if (string.IsNullOrEmpty(msg.PlayerIdentityGuid))
+			if (string.IsNullOrEmpty(resolvedIdentityGuid) && verifiedSteamId == 0)
 			{
 				return;
 			}
 			foreach (int recoveringPeerKey in PlayerRegistry.PeerKeysInState(PlayerRegistry.PlayerState.Recovering))
 			{
-				ulong recoveringSteamId = NetSession.PeerSteamIdOf(recoveringPeerKey);
-				// Матчинг личности — только по подтверждённому транспортом SteamId;
-				// GUID-фолбэк — лишь когда Steam нет ни у слота, ни у входящего.
-				bool sameIdentity = recoveringSteamId != 0 && steamId != 0 && recoveringSteamId == steamId;
-				if (!sameIdentity && steamId == 0 && recoveringSteamId == 0)
+				var recovering = HostPeerRegistry.Find(recoveringPeerKey);
+				string recoveryKey = recovering?.RecoveryKey ?? "";
+				bool sameIdentity = false;
+				if (verifiedSteamId != 0)
 				{
-					sameIdentity = string.Equals(PlayerRegistry.IdentityGuidOfPeer(recoveringPeerKey),
-						msg.PlayerIdentityGuid, StringComparison.Ordinal);
+					sameIdentity = string.Equals(recoveryKey, "s:" + verifiedSteamId, StringComparison.Ordinal);
+				}
+				else if (!string.IsNullOrEmpty(resolvedIdentityGuid))
+				{
+					sameIdentity = string.Equals(recoveryKey, "g:" + resolvedIdentityGuid, StringComparison.Ordinal);
+				}
+				if (!sameIdentity && string.IsNullOrEmpty(recoveryKey))
+				{
+					// Слот без RecoveryKey: только подтверждённые поля, без заявки из Hello.
+					ulong recoveringSteamId = SteamIdentityRegistry.SteamIdOf(recoveringPeerKey);
+					if (verifiedSteamId != 0)
+					{
+						sameIdentity = recoveringSteamId == verifiedSteamId;
+					}
+					else if (recoveringSteamId == 0)
+					{
+						sameIdentity = string.Equals(PlayerRegistry.IdentityGuidOfPeer(recoveringPeerKey),
+							resolvedIdentityGuid, StringComparison.Ordinal);
+					}
 				}
 				if (!sameIdentity)
 				{
@@ -142,7 +162,7 @@ public partial class ModEntry
 				}
 				MpLog.Info(
 					$"HELLO-DEDUP: снимаю Recovering-слот {recoveringPeerKey} (игрок "
-						+ $"'{msg.PlayerName ?? "?"}' заходит заново)");
+						+ $"'{playerName ?? "?"}' заходит заново)");
 				HostPeerRegistry.DropReplay(recoveringPeerKey);
 				HostPeerRegistry.Remove(recoveringPeerKey);
 				PlayerRegistry.HostRemovePeer(recoveringPeerKey);
@@ -151,14 +171,62 @@ public partial class ModEntry
 		}
 		catch (Exception dedupError)
 		{
-			MpLog.Swallowed("ModEntry.HandleCase_Hello: dedup probe", dedupError);
+			MpLog.Swallowed("ModEntry.DeduplicateRecoveringPeersForHello", dedupError);
 		}
+	}
+
+	/// <summary>Хост: единственная точка регистрации пира по Hello — поток операций,
+	/// PlayerId, ростер, dedup Recovering-слота и OperationSummary. Вызывается из
+	/// SaveSync.OnClientJoined ПОСЛЕ Steam-auth и проверок whitelist/capacity (VT205-02):
+	/// до этого Hello не создаёт ни потока, ни записи ростера и не трогает чужой слот.</summary>
+	internal static bool AdmitHostPeer(int peerKey, NetMessage msg)
+	{
+		if (peerKey == 0 || msg == null)
+		{
+			return false;
+		}
+		ulong steamId = NetSession.PeerSteamIdOf(peerKey);
+		string resolvedIdentityGuid = SteamIdentityRegistry.ResolvedIdentityGuid(msg, peerKey);
+		if (!OperationStreams.RegisterPeer(peerKey, msg.JoinNonce, steamId, resolvedIdentityGuid))
+		{
+			MpLog.Error($"In-game Hello denied: peer {peerKey} could not establish an operation stream");
+			NetSession.DisconnectPeer(peerKey, "operation_stream_denied");
+			return false;
+		}
+		int playerId = OperationStreams.PlayerIdOf(peerKey);
+		if (playerId != 0)
+		{
+			ulong verifiedSteamId = SteamIdentityRegistry.SteamIdOf(peerKey);
+			DeduplicateRecoveringPeersForHello(resolvedIdentityGuid, verifiedSteamId, msg.PlayerName);
+			PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, resolvedIdentityGuid);
+			SendOperationSummary(peerKey, msg.JoinNonce);
+			try
+			{
+				var cursorSync = _instance?._cursorSync;
+				cursorSync?.NoteConfirmedAttempt(playerId, msg.JoinAttemptId);
+				cursorSync?.NotePeerAttempt(peerKey, msg.JoinAttemptId);
+			}
+			catch (Exception helloError)
+			{
+				// запись попытки входа для коллапса курсоров: на сам вход не влияет
+				MpLog.Swallowed("ModEntry.AdmitHostPeer: cursor attempt", helloError);
+			}
+		}
+		return true;
 	}
 
 	// MsgType.Hello
 	private void HandleCase_Hello(NetMessage msg, int senderPeerKey)
 	{
 		if (Net.IsHost && !SanitizeHelloFields(msg, senderPeerKey))
+		{
+			return;
+		}
+		// VT205-02: throttle ДО SteamAuth.Begin и до любой регистрации. Повторный Hello
+		// до допуска не виден IsRepeatedHello (пира ещё нет в HostPeerRegistry) — раньше
+		// он каждый раз открывал новый OperationStream и инкрементировал PlayerId.
+		if (Net.IsHost && !HostRequestThrottle.AllowHello(senderPeerKey,
+			NetSession.PeerTcpAddressOf(senderPeerKey), NetSession.PeerSteamIdOf(senderPeerKey)))
 		{
 			return;
 		}
@@ -183,37 +251,30 @@ public partial class ModEntry
 				msg.SteamId = steamId;
 				msg.SteamAuthTicket = null;
 			}
-			if (SteamAuth.Begin(peerKey, msg, hasSteamId) == SteamAuth.Verdict.Failed)
-			{
-				MpLog.Error($"In-game Hello with failed Steam auth from peer {peerKey}, disconnecting");
-				NetSession.DisconnectPeer(peerKey, "steam_auth_failed");
-				return;
-			}
-			string resolvedIdentityGuid = SteamIdentityRegistry.ResolvedIdentityGuid(msg, peerKey);
-			if (!OperationStreams.RegisterPeer(peerKey, msg.JoinNonce,
-				hasSteamId ? steamId : 0, resolvedIdentityGuid))
-			{
-				MpLog.Error($"In-game Hello denied: peer {peerKey} could not establish an operation stream");
-				NetSession.DisconnectPeer(peerKey, "operation_stream_denied");
-				return;
-			}
-			int playerId = OperationStreams.PlayerIdOf(peerKey);
-			if (playerId != 0)
-			{
-				DeduplicateRecoveringPeersForHello(msg, senderPeerKey, steamId);
-				PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, resolvedIdentityGuid);
-				SendOperationSummary(peerKey);
-				try
-				{
-					_cursorSync?.NoteConfirmedAttempt(OperationStreams.PlayerIdOf(peerKey), msg.JoinAttemptId);
-					_cursorSync?.NotePeerAttempt(peerKey, msg.JoinAttemptId);
-				}
-				catch (Exception helloError)
-				{
-					// запись попытки входа для коллапса курсоров: на сам вход не влияет
-					MpLog.Swallowed("ModEntry.HandleCase_Hello: cursor attempt", helloError);
-				}
-			}
+			SteamAuth.Verdict verdict = SteamAuth.Begin(peerKey, msg, hasSteamId);
+			ContinueHostHelloAfterAuth(verdict, msg, senderPeerKey);
+			return;
+		}
+		_saveSync?.HandleMessage(msg, senderPeerKey);
+	}
+
+	/// <summary>Продолжение host-Hello после ответа SteamAuth.Begin. Pending (билет ещё
+	/// проверяется) НЕ регистрирует пира и не трогает Recovering-слоты: после успешной
+	/// валидации тикета SteamAuth сам вызовет _saveSync.OnSteamAuthenticated →
+	/// OnClientJoined → AdmitHostPeer. Proceed (Steam недоступен/транспорт подтверждён)
+	/// идёт в SaveSync.HandleMessage → OnClientJoined, где допуск и регистрация.</summary>
+	internal void ContinueHostHelloAfterAuth(SteamAuth.Verdict verdict, NetMessage msg, int senderPeerKey)
+	{
+		if (verdict == SteamAuth.Verdict.Failed)
+		{
+			MpLog.Error($"In-game Hello with failed Steam auth from peer {senderPeerKey}, disconnecting");
+			NetSession.DisconnectPeer(senderPeerKey, "steam_auth_failed");
+			return;
+		}
+		if (verdict != SteamAuth.Verdict.Proceed)
+		{
+			return;
+>>>>>>> fe32c37 (VT205-01/02: sanitized transfer snapshots, post-auth Hello admission)
 		}
 		_saveSync?.HandleMessage(msg, senderPeerKey);
 	}

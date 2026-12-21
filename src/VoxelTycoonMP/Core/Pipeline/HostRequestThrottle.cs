@@ -58,11 +58,22 @@ internal static class HostRequestThrottle
 		{
 			return true;
 		}
+		return AllowBurstKey(((long)peerKey << 8) | (uint)(kind & 0xFF), peerKey, kind, minIntervalSeconds, burst);
+	}
+
+	// Синтетическое ведро не по peerKey (адрес/SteamId): отрицательный префикс не
+	// пересекается с положительными ключами пиров, kind разводит виды.
+	private static bool AllowBurstSynthetic(long prefix, int kind, float minIntervalSeconds, int burst)
+	{
+		return AllowBurstKey((prefix << 8) | (uint)(kind & 0xFF), 0, kind, minIntervalSeconds, burst);
+	}
+
+	private static bool AllowBurstKey(long key, int peerKey, int kind, float minIntervalSeconds, int burst)
+	{
 		if (burst < 1)
 		{
 			burst = 1;
 		}
-		long key = ((long)peerKey << 8) | (uint)(kind & 0xFF);
 		float now = Clock();
 		if (!_buckets.TryGetValue(key, out var bucket))
 		{
@@ -88,6 +99,51 @@ internal static class HostRequestThrottle
 		bucket.Tokens -= 1f;
 		_buckets[key] = bucket;
 		return true;
+	}
+
+	// VT205-02: throttle Hello ДО любой регистрации (поток операций, ростер, dedup
+	// Recovering-слота) и до SteamAuth.Begin. Per-connection ведро — против спама по
+	// одному соединению; per-address (TCP) и per-steamId — против переподключений с
+	// того же адреса/аккаунта. Burst подобран с запасом: штатный вход шлёт один Hello
+	// на соединение, повтор реджойна — не чаще 15 с.
+	internal static bool AllowHello(int peerKey, string tcpAddress, ulong steamId)
+	{
+		if (peerKey == 0)
+		{
+			return true;
+		}
+		if (!AllowBurst(peerKey, HelloConnection, 1f, 3))
+		{
+			return false;
+		}
+		if (!string.IsNullOrEmpty(tcpAddress))
+		{
+			long addressPrefix = -((long)(StableHash(tcpAddress) & 0x7FFFFFFF) + 1);
+			if (!AllowBurstSynthetic(addressPrefix, HelloAddress, 1f, 20))
+			{
+				return false;
+			}
+		}
+		if (steamId != 0)
+		{
+			long steamPrefix = -((long)(StableHash("steam:" + steamId) & 0x7FFFFFFF) + 1);
+			if (!AllowBurstSynthetic(steamPrefix, HelloSteam, 1f, 10))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static uint StableHash(string text)
+	{
+		uint hash = 2166136261u;
+		for (int i = 0; i < text.Length; i++)
+		{
+			hash ^= text[i];
+			hash *= 16777619u;
+		}
+		return hash;
 	}
 
 	public static void Reset()
@@ -144,6 +200,12 @@ internal static class HostRequestThrottle
 	public const int PlayerLeaving = 22;
 
 	public const int PingProbeEcho = 23;
+
+	public const int HelloConnection = 24;
+
+	public const int HelloAddress = 25;
+
+	public const int HelloSteam = 26;
 
 	internal const int StatsTargetedBurst = 8;
 }

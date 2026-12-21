@@ -494,22 +494,36 @@ public partial class SaveSync
 					if (NetSession.HasPeer(peerKey))
 					{
 						string companySnapshotJson = CompanyRegistry.SerializeSnapshot();
-						if (capturedGuid != null)
+						// VT205-01: в CompanyAssignment уходит только собственная привязка
+						// получателя. Раньше пустой capturedGuid (join без identity) отдавал
+						// ВЕСЬ снимок с сырыми GUID; при ошибке фильтра тоже fail-closed —
+						// шлём снимок без привязок, а не исходный.
+						try
 						{
-							try
+							var snapshot = MpJson.Deserialize<CompanyRegistry.Snapshot>(companySnapshotJson);
+							if (snapshot != null)
 							{
-								var snapshot = MpJson.Deserialize<CompanyRegistry.Snapshot>(companySnapshotJson);
-								if (snapshot != null && snapshot.Bindings != null)
+								snapshot.Bindings ??= new List<PlayerBinding>();
+								if (!string.IsNullOrEmpty(capturedGuid))
 								{
 									snapshot.Bindings.RemoveAll(
 										pb => !string.Equals(pb.PlayerGuid, capturedGuid, StringComparison.Ordinal));
-									companySnapshotJson = MpJson.Serialize(snapshot);
 								}
+								else
+								{
+									snapshot.Bindings.Clear();
+								}
+								companySnapshotJson = MpJson.Serialize(snapshot);
 							}
-							catch (Exception ex)
+							else
 							{
-								MpLog.Error($"Assignment snapshot filter failed: {ex.Message}");
+								companySnapshotJson = CompanyRegistry.SerializeCompanies();
 							}
+						}
+						catch (Exception ex)
+						{
+							MpLog.Error($"Assignment snapshot filter failed: {ex.Message}");
+							companySnapshotJson = CompanyRegistry.SerializeCompanies();
 						}
 						NetSession.SendToPeerKey(peerKey, MpJson.Serialize(new NetMessage
 						{
@@ -665,6 +679,14 @@ public partial class SaveSync
 		// это конкретное соединение прошло допуск — быстрые пути (SendFile reconnect-инстант)
 		// сверяются с этой отметкой, а не гоняют CheckAdmission заново на каждое сообщение
 		SessionWhitelist.MarkAdmitted(senderKey);
+		// VT205-02: поток операций, PlayerId, ростер и dedup Recovering-слота создаются
+		// ТОЛЬКО здесь — после Steam-auth, whitelist и capacity. Раньше это делал
+		// HandleCase_Hello ещё до проверки тикета/whitelist (pre-auth DoS и снятие
+		// чужого Recovering-слота заявленным GUID).
+		if (!ModEntry.AdmitHostPeer(senderKey, hello))
+		{
+			return;
+		}
 		_joiningPeerKey = senderKey;
 		MultiplayerState.JoiningPeerKey = senderKey;
 		// реальный nonce из Hello: по нему BeginApply(msg) восстанавливает контекст актора
@@ -692,8 +714,16 @@ public partial class SaveSync
 					TerrainSync.FlushBeforeSnapshot();
 					metadata = MpWorldSave.Save("Multiplayer");
 					_offerManifest = ModCompatibility.BuildManifest();
-					// слот хоста остаётся полным; клиенту уходит отдельная урезанная копия
-					TransferCopies.Create(metadata);
+					// слот хоста остаётся полным; клиенту уходит отдельная санитизированная
+					// копия без сырых PlayerIdentityGuid (VT205-01). Не смогли её сделать —
+					// честно отказываем, а не отдаём полный слот хоста как раньше.
+					if (string.IsNullOrEmpty(TransferCopies.Create(metadata)))
+					{
+						MpLog.Error("JoinReplay: guest-facing transfer snapshot failed — refusing to offer the raw host slot");
+						StatusMessages.Enqueue(MpStrings.Get("mp_sm_snapshot_failed", "transfer snapshot"));
+						SendNoSaveAvailable(senderKey);
+						return;
+					}
 					string probeJson = TerrainTrim.TakeProbeJson();
 					if (probeJson != null && senderKey != 0)
 					{
@@ -760,7 +790,15 @@ public partial class SaveSync
 
 	private void OfferSave(ExtendedSaveMetadata metadata, int forPeerKey = 0)
 	{
-		string savePath = TransferCopies.PathFor(metadata.Filename) ?? Path.Combine(SaveManager.SavesDirectory, metadata.Filename);
+		// VT205-01: отдаём ТОЛЬКО санитизированную копию. Фолбэк на сам слот хоста
+		// (сырые PlayerIdentityGuid) убран: нет копии — честный отказ.
+		string savePath = TransferCopies.PathFor(metadata.Filename);
+		if (savePath == null)
+		{
+			MpLog.Error($"OfferSave: no guest-facing transfer snapshot for '{metadata.Filename}' — refusing to offer the raw host slot");
+			SendNoSaveAvailable(forPeerKey != 0 ? forPeerKey : _joiningPeerKey);
+			return;
+		}
 		MpLog.Info($"SaveSync: offering '{metadata.Filename}' ({metadata.Name})");
 		MpLog.Dbg($"OfferSave: path={savePath}, exists={File.Exists(savePath)}");
 		if (!File.Exists(savePath))

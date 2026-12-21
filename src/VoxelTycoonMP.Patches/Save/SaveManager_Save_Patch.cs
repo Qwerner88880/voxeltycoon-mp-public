@@ -55,6 +55,13 @@ public static class SaveManager_Save_Patch
 
 	private static void Postfix(ExtendedSaveMetadata __result)
 	{
+		// Гостевой снимок для передачи пишется вторым синхронным SaveManager.Save
+		// под TransferPrivacy.Active: это не проверенный сейв партии, не точка
+		// журнала операций и не новая мета — только файл для отправки (VT205-01).
+		if (TransferPrivacy.Active)
+		{
+			return;
+		}
 		// одноразовая урезанная копия для передачи: не «проверенный сейв», не в метаданные
 		// партии и не точка усечения журнала; предсжатие нужно и ей
 		if (TerrainTrim.Active)

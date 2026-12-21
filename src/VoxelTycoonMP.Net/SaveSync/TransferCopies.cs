@@ -43,81 +43,58 @@ internal static class TransferCopies
 		string createdCopyName = null;
 		try
 		{
-			// TerrainTrim (скрытый TrimTerrainOnTransfer) на мире 38 МБ тратит ~8 с на
-			// перебор генератора, тогда как полный снимок — 11 мс, а сжатая передача
-			// 19 МБ идёт 0.1 с. Для быстрой выдачи копии trim не используем; настройка
-			// остаётся совместимой, но игнорируется при создании снимка.
 			if (VoxelTycoonMP.Ui.MpSettings.Data.TrimTerrainOnTransfer)
 			{
 				MpLog.Info("TRANSFER-SNAPSHOT: TrimTerrainOnTransfer ignored — ~8s trim is slower than sending the full snapshot");
 			}
 			string directory = NetCopyMarker.SavesDirectory();
-			string sourcePath = Path.Combine(directory, slot.Filename);
 			string path = null;
 			for (int attempt = 0; attempt < MaxCopyNameAttempts && createdCopyName == null; attempt++)
 			{
 				string candidate = $"{Path.GetFileNameWithoutExtension(slot.Filename)}{Marker}{Interlocked.Increment(ref _counter)}.sav";
 				string candidatePath = Path.Combine(directory, candidate);
-				// имя занято пользовательским <slot>_nettxN.sav (или прежней копией) —
-				// чужой файл не трогаем, берём следующее имя
-				if (File.Exists(candidatePath))
-				{
-					continue;
-				}
+				if (File.Exists(candidatePath)) continue;
 				FileStream destination;
 				try
 				{
-					// FileMode.CreateNew: существующий пользовательский файл с тем же
-					// именем не перезаписывается и не помечается на удаление
 					destination = new FileStream(candidatePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
 				}
 				catch (IOException openError)
 				{
-					// имя заняли в гонке — чужой файл не трогаем, пробуем следующее;
-					// не связанная с именем ошибка (нет каталога/диска) — выходим
 					MpLog.Dbg($"TRANSFER-COPY: {candidate} не создан: {openError.Message}");
-					if (!File.Exists(candidatePath))
-					{
-						break;
-					}
+					if (!File.Exists(candidatePath)) break;
 					continue;
 				}
 				createdCopyName = candidate;
 				path = candidatePath;
-				// владение и маркер фиксируем СРАЗУ после CreateNew: частично записанная
-				// копия — наша, её удалит catch/Discard или SweepStale после краша
-				lock (_gate)
-				{
-					_created.Add(new KeyValuePair<string, DateTime>(candidate, DateTime.UtcNow));
-				}
+				destination.Dispose();
+				lock (_gate) _created.Add(new KeyValuePair<string, DateTime>(candidate, DateTime.UtcNow));
 				NetCopyMarker.Add(candidate);
-				using (destination)
+				// VT205-01: не File.Copy слота (в нём сырые PlayerIdentityGuid), а второй
+				// SaveManager.Save под TransferPrivacy: мир тот же, bindings пустые, постфикс
+				// сохранения не считает копию точкой журнала/LastVerifiedSave.
+				using (TransferPrivacy.Begin())
 				{
-					using var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-					source.CopyTo(destination);
-					destination.Flush(true);
+					SaveManager.Save(string.IsNullOrEmpty(slot.Name) ? "Multiplayer" : slot.Name, candidate);
+				}
+				if (!File.Exists(path))
+				{
+					Discard(candidate);
+					return null;
 				}
 			}
 			if (createdCopyName == null)
 			{
-				MpLog.Error($"TRANSFER-COPY failed: свободное имя копии не найдено, отдаётся полный слот {slot.Filename}");
+				MpLog.Error($"TRANSFER-COPY failed: свободное имя копии не найдено");
 				return null;
 			}
-			lock (_gate)
-			{
-				_byFilename[slot.Filename] = createdCopyName;
-			}
+			lock (_gate) _byFilename[slot.Filename] = createdCopyName;
 			MpLog.Info($"TRANSFER-SNAPSHOT: {createdCopyName} ({new FileInfo(path).Length}B) для слота {slot.Filename}");
 			return createdCopyName;
 		}
 		catch (Exception ex)
 		{
-			// созданную нами (CreateNew) копию убираем вместе с владением и маркером;
-			// чужой файл с совпавшим именем сюда не попадает — его не открывали
-			if (createdCopyName != null)
-			{
-				Discard(createdCopyName);
-			}
+			if (createdCopyName != null) Discard(createdCopyName);
 			MpLog.Error($"TRANSFER-COPY failed, отдаётся полный слот: {ex.Message}");
 			return null;
 		}
