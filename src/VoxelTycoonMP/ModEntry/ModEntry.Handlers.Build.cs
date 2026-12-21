@@ -212,13 +212,14 @@ public partial class ModEntry
 			// актора со списанием, иначе reject) — бесхозяйное применение гасит списание
 			// (BuildSegments/ChargeHost игнорируют null) и живому трафику его открывать
 			// нельзя
-			if (CompanyRegistry.IsSeparate && msg.CompanyId == 0 && (ReplayingJournal || MpOpContext.ActorPeerKey == 0))
+			if (CompanyRegistry.IsSeparate && msg.CompanyId == 0
+				&& (ReplayingJournal ? MpOpContext.ReplayHostLocal : MpOpContext.ActorPeerKey == 0))
 			{
 				TrackSync.Apply(msg, null);
 				return;
 			}
 			var actorCompany = CompanyOfActorOrFallback(msg.CompanyId);
-			if (actorCompany == null && CompanyRegistry.IsSeparate)
+			if (actorCompany == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info($"TRACK-DENIED: actor without company assignment (seq={msg.OpSeq})");
 				MpOpContext.Reject("no_company_assignment");

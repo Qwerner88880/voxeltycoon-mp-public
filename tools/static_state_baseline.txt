@@ -243,6 +243,8 @@ VoxelTycoonMP.MpOpContext.RejectedThisOp
 VoxelTycoonMP.MpOpContext._actualTouched
 VoxelTycoonMP.MpOpContext._plannedTouched
 VoxelTycoonMP.MpOpContext._plannedTouchedArmed
+VoxelTycoonMP.MpOpContext._replayHostLocal
+VoxelTycoonMP.MpOpContext._trustedActorCompanyGuid
 VoxelTycoonMP.MpTaint.Active
 VoxelTycoonMP.MpTaint.Locked
 VoxelTycoonMP.MpTaint._loadAttempted

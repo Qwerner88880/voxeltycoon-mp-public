@@ -85,6 +85,7 @@ internal static class Program
             ("--statics", () => StaticStateTests.Run(args.Contains("--update"))),
             ("--session-reset", SessionResetTests.Run),
             ("--track-guards", TrackGuardTests.Run),
+            ("--replay-actor", ReplayActorTests.Run),
         };
     }
 

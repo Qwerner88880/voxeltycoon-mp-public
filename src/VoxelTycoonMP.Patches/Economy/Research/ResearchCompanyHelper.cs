@@ -32,12 +32,19 @@ internal static class ResearchCompanyHelper
 			}
 			// 2) хост в контексте операции (DeviceRecipeIntent и т.п.)
 			var net = ModEntry.Net;
-			if (net != null && net.IsActive && net.IsHost && MpOpContext.ActorPeerKey != 0)
+			if (ModEntry.ReplayingJournal
+				|| (net != null && net.IsActive && net.IsHost && MpOpContext.ActorPeerKey != 0))
 			{
 				string actorGuid = MpOpContext.ActorCompany()?.Guid;
 				if (!string.IsNullOrEmpty(actorGuid))
 				{
 					return actorGuid;
+				}
+				if (ModEntry.ReplayingJournal)
+				{
+					// Запись журнала без доверенного актора не должна проверяться
+					// по науке MainRecord (хост-компании).
+					return null;
 				}
 			}
 			// 3) клиент — своя компания (прежнее поведение), даже когда его сессия
@@ -55,7 +62,7 @@ internal static class ResearchCompanyHelper
 		catch (Exception swallowed)
 		{
 			MpLog.Swallowed("ResearchCompanyHelper.ResolveResearchCompanyGuid", swallowed);
-			return CompanyRegistry.MainRecord?.Guid;
+			return ModEntry.ReplayingJournal ? null : CompanyRegistry.MainRecord?.Guid;
 		}
 	}
 }

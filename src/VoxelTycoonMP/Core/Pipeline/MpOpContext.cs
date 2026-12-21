@@ -15,6 +15,14 @@ public static class MpOpContext
 
 	private static string ActorNonce;
 
+	// Доверенный guid компании актора: для живой операции берётся из HostPeerRegistry,
+	// для краш-реплея — из заголовка журнальной записи (не из клиентского JSON).
+	private static string _trustedActorCompanyGuid;
+
+	// Запись журнала применена хостом локально (не клиентская команда): при реплее
+	// только такие записи с CompanyId==0 остаются бесхозяйными (городские пути/дроиды).
+	private static bool _replayHostLocal;
+
 	public static bool RejectedThisOp;
 
 	public static string RejectReason;
@@ -48,6 +56,27 @@ public static class MpOpContext
 	// операции — BumpAll зовётся по нему и ПОСЛЕ EndOp (контракт выживания — см. EndOp)
 	public static HashSet<string> ActualTouched => _actualTouched;
 
+	public readonly struct JournalActor
+	{
+		public readonly int PlayerId;
+
+		public readonly string CompanyGuid;
+
+		public readonly string Nonce;
+
+		public readonly bool HostLocal;
+
+		public JournalActor(int playerId, string companyGuid, string nonce, bool hostLocal)
+		{
+			PlayerId = playerId;
+			CompanyGuid = companyGuid ?? "";
+			Nonce = nonce ?? "";
+			HostLocal = hostLocal;
+		}
+	}
+
+	public static bool ReplayHostLocal => _replayHostLocal;
+
 	public static void SetPlannedTouched(IEnumerable<string> keys)
 	{
 		_plannedTouched.Clear();
@@ -67,6 +96,16 @@ public static class MpOpContext
 	{
 		try
 		{
+			if (ModEntry.ReplayingJournal)
+			{
+				// Реплей без доверенного заголовка журнала: fail-closed, никакого MainRecord.
+				if (string.IsNullOrEmpty(_trustedActorCompanyGuid))
+				{
+					MpLog.Dbg("ActorCompany: replay entry without trusted actor company — fail-closed");
+					return null;
+				}
+				return CompanyRegistry.ByGuid(_trustedActorCompanyGuid);
+			}
 			if (ActorPeerKey != 0)
 			{
 				var peer = HostPeerRegistry.Find(ActorPeerKey);
@@ -119,6 +158,8 @@ public static class MpOpContext
 		ActorPeerKey = peerKey;
 		ActorPlayerId = playerId;
 		ActorNonce = nonce;
+		_trustedActorCompanyGuid = peerKey != 0 ? HostPeerRegistry.Find(peerKey)?.CompanyGuid ?? "" : "";
+		_replayHostLocal = false;
 		AssignedWorldSeq = assignedWorldSeq;
 		RejectedThisOp = false;
 		RejectReason = null;
@@ -136,6 +177,8 @@ public static class MpOpContext
 
 	public static void BeginApply()
 	{
+		_trustedActorCompanyGuid = null;
+		_replayHostLocal = false;
 		RejectedThisOp = false;
 		RejectReason = null;
 		ApplyDeferred = false;
@@ -164,6 +207,33 @@ public static class MpOpContext
 		AssignedWorldSeq = msg.WorldSeq;
 		var peer = HostPeerRegistry.FindByNonce(msg.JoinNonce);
 		ActorPeerKey = peer?.PeerKey ?? 0;
+		_trustedActorCompanyGuid = peer?.CompanyGuid;
+	}
+
+	/// <summary>Начало применения записи краш-реплея: контекст актора берётся
+	/// ТОЛЬКО из доверенного заголовка журнала, клиентские ActorPlayerId/JoinNonce/
+	/// CompanyId из тела записи не используются.</summary>
+	public static void BeginReplay(NetMessage msg, OpJournal.ReplayEntry entry)
+	{
+		BeginApply();
+		bool trusted = entry != null && entry.HasHeader;
+		CurrentOpSeq = msg != null ? msg.OpSeq : 0;
+		AssignedWorldSeq = msg != null ? msg.WorldSeq : 0;
+		ActorPeerKey = 0;
+		ActorPlayerId = trusted ? entry.ActorPlayerId : 0;
+		ActorNonce = trusted ? entry.Nonce ?? "" : null;
+		_trustedActorCompanyGuid = trusted ? entry.ActorCompanyGuid ?? "" : null;
+		_replayHostLocal = trusted && entry.HostLocal;
+	}
+
+	/// <summary>Снимок доверенного актора для записи в журнал (делается ДО EndOp).</summary>
+	public static JournalActor CaptureJournalActor()
+	{
+		if (CurrentOpSeq != 0 || ActorPeerKey != 0 || !string.IsNullOrEmpty(ActorNonce))
+		{
+			return new JournalActor(ActorPlayerId, _trustedActorCompanyGuid ?? "", ActorNonce ?? "", false);
+		}
+		return new JournalActor(0, CompanyRegistry.MainRecord?.Guid ?? "", "", true);
 	}
 
 	public static void NotePartialApply(string reason)
@@ -254,6 +324,8 @@ public static class MpOpContext
 		ActorPeerKey = 0;
 		ActorPlayerId = 0;
 		ActorNonce = null;
+		_trustedActorCompanyGuid = null;
+		_replayHostLocal = false;
 		RejectedThisOp = false;
 		PartialApply = false;
 		ApplyDeferred = false;

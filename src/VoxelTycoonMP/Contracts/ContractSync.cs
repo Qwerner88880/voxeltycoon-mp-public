@@ -204,11 +204,9 @@ public static class ContractSync
 		{
 			return;
 		}
-		// краш-реплей: реестр пиров пуст, актора называет само сообщение из журнала.
-		// Живому хосту заявленное поле не нужно — актор взят из потока операций
-		var actorRecord = ModEntry.ReplayingJournal && !string.IsNullOrEmpty(msg.ContractActorGuid)
-			? CompanyRegistry.ByGuid(msg.ContractActorGuid)
-			: MpOpContext.ActorCompany();
+		// Актор — только из доверенного контекста операции (живой пир / заголовок
+		// журнальной записи). ContractActorGuid из клиентского JSON не источник.
+		var actorRecord = MpOpContext.ActorCompany();
 		var company = CompanyRegistry.GameCompany(actorRecord);
 		string guid = company == null ? null : DepositRules.GuidOf(company);
 		if (string.IsNullOrEmpty(guid))

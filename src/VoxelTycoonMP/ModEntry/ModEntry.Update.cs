@@ -934,10 +934,25 @@ public partial class ModEntry
 			return false;
 		}
 		var peer = HostPeerRegistry.Find(peerKey);
+		if (peer != null)
+		{
+			if (!HostCommandActorFieldsMatch(netMessage, peer))
+			{
+				MpLog.Info($"ACTOR-DENIED: {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} claims a foreign actor/company field");
+				CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, "no_company_assignment");
+				return false;
+			}
+			if (string.IsNullOrEmpty(peer.JoinNonce)
+				|| !string.Equals(netMessage.JoinNonce, peer.JoinNonce, StringComparison.Ordinal))
+			{
+				MpLog.Info($"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not the peer's canonical nonce");
+				CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, "apply_error");
+				return false;
+			}
+		}
 		if (!HasCanonicalPeerNonce(netMessage, peerKey, out _))
 		{
-			MpLog.Info(
-				$"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not bound to this peer");
+			MpLog.Info($"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not bound to this peer");
 			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
 			return false;
 		}
@@ -967,6 +982,46 @@ public partial class ModEntry
 			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
 		}
 		return false;
+	}
+
+	// Живая команда: клиентские actor/company-поля обязаны совпадать с компанией,
+	// назначенной хосту этому пиру. Сами обработчики всё равно берут актора из
+	// HostPeerRegistry; отказ здесь — явный fail-closed вместо тихого игнора подделки.
+	private static bool HostCommandActorFieldsMatch(NetMessage msg, HostPeerState peer)
+	{
+		if (msg == null || peer == null || string.IsNullOrEmpty(peer.CompanyGuid))
+		{
+			return true;
+		}
+		var actor = CompanyRegistry.ByGuid(peer.CompanyGuid);
+		if (actor == null)
+		{
+			return true;
+		}
+		if (msg.CompanyId != 0 && msg.CompanyId != actor.CompanyId)
+		{
+			return false;
+		}
+		if (msg.HqCompanyId != 0 && msg.HqCompanyId != actor.CompanyId)
+		{
+			return false;
+		}
+		if (msg.Type == MsgType.VehiclePurchaseIntent && msg.Vehicle != null
+			&& msg.Vehicle.CompanyId != 0 && msg.Vehicle.CompanyId != actor.CompanyId)
+		{
+			return false;
+		}
+		if (!string.IsNullOrEmpty(msg.ContractActorGuid)
+			&& !string.Equals(msg.ContractActorGuid, actor.Guid, StringComparison.Ordinal))
+		{
+			return false;
+		}
+		if (!string.IsNullOrEmpty(msg.CompanyGuid)
+			&& !string.Equals(msg.CompanyGuid, actor.Guid, StringComparison.Ordinal))
+		{
+			return false;
+		}
+		return true;
 	}
 
 	// Хост: открыть операцию для команды — дубликаты (OperationStreams),
@@ -1091,12 +1146,15 @@ public partial class ModEntry
 			}
 			string operationReason = operationApplied ? null : (MpOpContext.PartialReason ?? MpOpContext.RejectReason);
 			int operationReasonCode = RejectReasonCodes.CodeOf(operationReason);
+			// Снимок доверенного актора ДО EndOp: в журнал не должен попасть
+			// клиентский JSON как источник актора/плательщика.
+			var journalActor = MpOpContext.CaptureJournalActor();
 			MpOpContext.EndOp();
 			OperationStreams.Complete(peerKey, netMessage.JoinNonce, netMessage.OpSeq,
 				operationApplied, out var appliedWorldSeq, operationReasonCode);
 			if (operationApplied)
 			{
-				OpJournal.Append(appliedWorldSeq, json);
+				OpJournal.Append(appliedWorldSeq, json, journalActor);
 				// заглушки-замены, отложенные применением этой команды, — в журнал СТРОКОЙ после
 				// записи самой команды: иначе краш-реплей применял бы их до сноса на занятых клетках
 				VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();

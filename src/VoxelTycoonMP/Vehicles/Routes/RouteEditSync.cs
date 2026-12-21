@@ -748,27 +748,12 @@ public static class RouteEditSync
 		}
 	}
 
-	/// <summary>владелец нового маршрута. На реплее актор не резолвится: реестр пиров
-	/// пуст (реплей идёт до BeginHosting), и вызывающий уже получил null из
-	/// MpOpContext.ActorCompany() — повторный вызов здесь вернул бы тот же null.
-	/// RouteDto, в отличие от BuildIntent/VehiclePurchase, компанию не несёт, поэтому
-	/// восстановленный клиентский маршрут атрибутируется MainRecord (компании хоста) —
-	/// осознанный трейдофф: иначе separate-маршрут остаётся без владельца
-	/// (RouteOwnership.Set пропускает пустой GUID) и доступ запрещён всем.</summary>
+	/// <summary>Владелец нового маршрута — компания доверенного актора операции
+	/// (живой пир или заголовок журнальной записи). Без актора — null, без подмены
+	/// на компанию хоста.</summary>
 	private static string ResolveRouteOwnerGuid(CompanyRecord actorRecord)
 	{
-		if (actorRecord != null)
-		{
-			return actorRecord.Guid;
-		}
-		if (ModEntry.ReplayingJournal)
-		{
-			// MainRecord?.Guid не бросает (лок + скан списка, Guid — plain-поле):
-			// локальный catch был бы мёртвой защитой; гипотетический сбой ниже
-			// поймал бы внешний catch ApplyIntentOnHost как честный PartialApply
-			return CompanyRegistry.MainRecord?.Guid;
-		}
-		return null;
+		return actorRecord?.Guid;
 	}
 
 	public static bool ReplaceSchedule(Vehicle vehicle, RouteDto dto)

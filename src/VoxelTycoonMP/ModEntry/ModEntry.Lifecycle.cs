@@ -237,7 +237,7 @@ public partial class ModEntry
 				return;
 			}
 			var company = CompanyOfActorOrFallback(payload.CompanyId);
-			if (company == null && CompanyRegistry.IsSeparate)
+			if (company == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info("REMOVAL-APPLY-DENIED: track payload without company");
 			}

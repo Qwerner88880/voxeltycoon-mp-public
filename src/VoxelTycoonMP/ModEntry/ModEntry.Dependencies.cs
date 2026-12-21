@@ -226,12 +226,13 @@ public partial class ModEntry
 		}
 		_deferredCommands.Remove(cmd);
 		string reasonId = applyResult == ApplyResult.Applied ? null : (MpOpContext.PartialReason ?? MpOpContext.RejectReason);
+		var journalActor = MpOpContext.CaptureJournalActor();
 		MpOpContext.EndOp();
 		OperationStreams.Complete(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq, applyResult == ApplyResult.Applied, out var worldSeq,
 			RejectReasonCodes.CodeOf(reasonId));
 		if (applyResult == ApplyResult.Applied)
 		{
-			OpJournal.Append(worldSeq, cmd.Json);
+			OpJournal.Append(worldSeq, cmd.Json, journalActor);
 			// тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
 			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
 			ObjectVersions.BumpAll(MpOpContext.ActualTouched);

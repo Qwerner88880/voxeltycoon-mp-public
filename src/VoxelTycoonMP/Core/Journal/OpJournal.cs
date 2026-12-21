@@ -21,6 +21,35 @@ public static class OpJournal
 		public long Seq;
 
 		public string Json;
+
+		public bool HasHeader;
+
+		public int ActorPlayerId;
+
+		public string ActorCompanyGuid;
+
+		public string Nonce;
+
+		public bool HostLocal;
+	}
+
+	/// <summary>Запись краш-реплея вместе с доверенным заголовком актора.
+	/// HasHeader=false — журнал старого формата (актора нет, контекст fail-closed).</summary>
+	public sealed class ReplayEntry
+	{
+		public long Seq;
+
+		public string Json;
+
+		public bool HasHeader;
+
+		public int ActorPlayerId;
+
+		public string ActorCompanyGuid;
+
+		public string Nonce;
+
+		public bool HostLocal;
 	}
 
 	private static readonly object _gate = new();
@@ -210,11 +239,7 @@ public static class OpJournal
 				{
 					if (seq > lastKeptSeq)
 					{
-						Entry loaded = new Entry
-						{
-							Seq = seq,
-							Json = json
-						};
+						Entry loaded = LoadEntry(seq, json, line);
 						entries.Add(loaded);
 						retained += EntryCost(json);
 						lastKeptSeq = seq;
@@ -501,10 +526,17 @@ public static class OpJournal
 		}
 	}
 
-	/// <summary>Записать применённую операцию (вызывается после Complete(applied=true)).</summary>
 	public static void Append(long worldSeq, string json)
 	{
-		if (worldSeq <= 0 || string.IsNullOrEmpty(json) || Volatile.Read(ref _running) == 0)
+		Append(worldSeq, json, MpOpContext.CaptureJournalActor());
+	}
+
+	/// <summary>Запись с явным снимком доверенного актора (для путей, где EndOp уже
+	/// вызван до Append: обычный CompleteHostOperation и retry отложенной команды).</summary>
+	public static void Append(long worldSeq, string json, MpOpContext.JournalActor actor)
+	{
+		if (worldSeq <= 0 || string.IsNullOrEmpty(json) || Volatile.Read(ref _running) == 0
+			|| ModEntry.ReplayingJournal)
 		{
 			return;
 		}
@@ -515,7 +547,12 @@ public static class OpJournal
 			_committed.Add(new Entry
 			{
 				Seq = worldSeq,
-				Json = json
+				Json = json,
+				HasHeader = true,
+				ActorPlayerId = actor.PlayerId,
+				ActorCompanyGuid = actor.CompanyGuid ?? "",
+				Nonce = actor.Nonce ?? "",
+				HostLocal = actor.HostLocal
 			});
 			_retainedChars += entryCost;
 			// эвикция — только уже записанного на диск (seq <= _flushedThroughSeq):
@@ -859,7 +896,20 @@ public static class OpJournal
 	/// (память пуста после рестарта). Вызывается при старте мира до подъёма листенера.</summary>
 	public static List<string> LoadDiskEntriesAfter(long savedSeq)
 	{
-		var operations = new List<string>();
+		var replay = LoadDiskReplayEntriesAfter(savedSeq);
+		var operations = new List<string>(replay.Count);
+		for (int i = 0; i < replay.Count; i++)
+		{
+			operations.Add(replay[i].Json);
+		}
+		return operations;
+	}
+
+	/// <summary>То же, но с доверенным заголовком актора каждой записи. Записи старого
+	/// формата возвращаются с HasHeader=false (контекст актора будет fail-closed).</summary>
+	public static List<ReplayEntry> LoadDiskReplayEntriesAfter(long savedSeq)
+	{
+		var operations = new List<ReplayEntry>();
 		try
 		{
 			string journalPath = _journalPath;
@@ -894,7 +944,7 @@ public static class OpJournal
 					// и давали ложный ERROR «операции НЕ восстановятся»
 					if (seq > lastKeptSeq)
 					{
-						operations.Add(json);
+						operations.Add(ToReplayEntry(seq, json, line));
 						lastKeptSeq = seq;
 					}
 				}
@@ -1158,10 +1208,116 @@ public static class OpJournal
 		}
 	}
 
+	private static string EscapeField(string value)
+	{
+		return (value ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
+	}
+
 	private static string Encode(Entry entry)
 	{
-		string json = (entry.Json ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
-		return $"{{\"s\":{entry.Seq},\"j\":\"{json}\"}}";
+		string json = EscapeField(entry.Json);
+		if (!entry.HasHeader)
+		{
+			return $"{{\"s\":{entry.Seq},\"j\":\"{json}\"}}";
+		}
+		string companyGuid = EscapeField(entry.ActorCompanyGuid);
+		string nonce = EscapeField(entry.Nonce);
+		return $"{{\"s\":{entry.Seq},\"a\":{entry.ActorPlayerId},\"c\":\"{companyGuid}\",\"n\":\"{nonce}\","
+			+ $"\"h\":{(entry.HostLocal ? 1 : 0)},\"j\":\"{json}\"}}";
+	}
+
+	private static Entry LoadEntry(long seq, string json, string line)
+	{
+		var entry = new Entry
+		{
+			Seq = seq,
+			Json = json
+		};
+		if (TryExtractHeader(line, out int actorPlayerId, out string companyGuid, out string nonce, out bool hostLocal))
+		{
+			entry.HasHeader = true;
+			entry.ActorPlayerId = actorPlayerId;
+			entry.ActorCompanyGuid = companyGuid;
+			entry.Nonce = nonce;
+			entry.HostLocal = hostLocal;
+		}
+		return entry;
+	}
+
+	private static ReplayEntry ToReplayEntry(long seq, string json, string line)
+	{
+		Entry loaded = LoadEntry(seq, json, line);
+		return new ReplayEntry
+		{
+			Seq = loaded.Seq,
+			Json = loaded.Json,
+			HasHeader = loaded.HasHeader,
+			ActorPlayerId = loaded.ActorPlayerId,
+			ActorCompanyGuid = loaded.ActorCompanyGuid,
+			Nonce = loaded.Nonce,
+			HostLocal = loaded.HostLocal
+		};
+	}
+
+	private static bool TryExtractHeader(string line, out int actorPlayerId, out string companyGuid,
+		out string nonce, out bool hostLocal)
+	{
+		actorPlayerId = 0;
+		companyGuid = "";
+		nonce = "";
+		hostLocal = false;
+		if (string.IsNullOrEmpty(line))
+		{
+			return false;
+		}
+		int aKey = line.IndexOf("\"a\":", StringComparison.Ordinal);
+		int hKey = line.IndexOf("\"h\":", StringComparison.Ordinal);
+		if (aKey < 0 || hKey < 0)
+		{
+			return false;
+		}
+		int aStart = aKey + 4;
+		int aEnd = line.IndexOf(',', aStart);
+		if (aEnd < 0 || !int.TryParse(line.Substring(aStart, aEnd - aStart), out actorPlayerId))
+		{
+			return false;
+		}
+		int hStart = hKey + 4;
+		int hEnd = line.IndexOf(',', hStart);
+		if (hEnd < 0)
+		{
+			return false;
+		}
+		string hValue = line.Substring(hStart, hEnd - hStart);
+		if (hValue != "0" && hValue != "1")
+		{
+			return false;
+		}
+		hostLocal = hValue == "1";
+		if (!TryReadHeaderString(line, "\"c\":\"", out companyGuid)
+			|| !TryReadHeaderString(line, "\"n\":\"", out nonce))
+		{
+			return false;
+		}
+		return companyGuid.Length <= 64 && nonce.Length <= 128;
+	}
+
+	private static bool TryReadHeaderString(string line, string prefix, out string value)
+	{
+		value = "";
+		int key = line.IndexOf(prefix, StringComparison.Ordinal);
+		if (key < 0)
+		{
+			return false;
+		}
+		int start = key + prefix.Length;
+		int end = line.IndexOf('"', start);
+		if (end < start)
+		{
+			return false;
+		}
+		value = UnescapeJson(line.Substring(start, end - start));
+		return true;
 	}
 
 	private static bool TryParseSeq(string line, out long seq)

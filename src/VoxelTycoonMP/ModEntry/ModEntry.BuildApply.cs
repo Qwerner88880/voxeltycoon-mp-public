@@ -1260,18 +1260,6 @@ public partial class ModEntry
 	{
 		try
 		{
-			// доверяем companyId из сообщения ТОЛЬКО в краш-реплее: там пира уже нет
-			// и запись журнала — единственный источник. В живом потоке (deferred-операция
-			// после отключения актора) это позволяло применить мутацию и списание
-			// за ЛЮБУЮ названную клиентом компанию
-			if (CompanyRegistry.IsSeparate && MpOpContext.ActorPeerKey == 0 && dtoCompanyId != 0 && ReplayingJournal)
-			{
-				var resolvedCompany = CompanyResolver.Resolve(dtoCompanyId);
-				if (resolvedCompany != null)
-				{
-					return resolvedCompany;
-				}
-			}
 			var actor = MpOpContext.ActorCompany();
 			if (actor != null)
 			{
@@ -1281,13 +1269,17 @@ public partial class ModEntry
 					return registeredCompany;
 				}
 			}
+			// Краш-реплей без доверенного актора из заголовка журнала — fail-closed:
+			// CompanyId/Vehicle.CompanyId из клиентского JSON плательщика не называют.
+			if (ReplayingJournal)
+			{
+				return null;
+			}
 			// separate — fail-closed: актор неизвестен, компании не будет. История
 			// (FIX_LOG): фолбэк на Company.Current превращал все проверки val==null
 			// выше по потоку в мёртвые, а доверие dtoCompanyId вне реплея брало
 			// компанию из сообщения клиента. Отдельного реплейного фолбэка на
-			// Resolve(dtoCompanyId) здесь не нужно: в реплее ActorPeerKey всегда 0
-			// (реестр пиров пуст — реплей идёт до BeginHosting), значит Resolve уже
-			// пробован первым if и вернул null, либо dtoCompanyId == 0 (Resolve(0) — null).
+			// Resolve(dtoCompanyId) больше нет: реплей берёт компанию только из заголовка.
 			if (CompanyRegistry.IsSeparate)
 			{
 				return null;

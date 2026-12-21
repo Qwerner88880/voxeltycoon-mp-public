@@ -792,13 +792,13 @@ internal static class TrackBuildSync
 
 	// Отложенные журнальные записи заглушек-замен (см. SubmitTrackBuild). Главный поток;
 	// опустошается каждым Complete применения команды (Flush/Discard)
-	private static readonly List<string> _deferredRebuildJournals = new();
+	private static readonly List<KeyValuePair<string, MpOpContext.JournalActor>> _deferredRebuildJournals = new();
 
 	private const int MaxDeferredRebuildJournals = 16;
 
 	private static void DeferRebuildJournal(string json)
 	{
-		_deferredRebuildJournals.Add(json);
+		_deferredRebuildJournals.Add(new KeyValuePair<string, MpOpContext.JournalActor>(json, MpOpContext.CaptureJournalActor()));
 		while (_deferredRebuildJournals.Count > MaxDeferredRebuildJournals)
 		{
 			MpLog.Error("TrackBuildSync: переполнение очереди отложенных журнальных записей заглушек — старейшая отброшена");
@@ -813,10 +813,10 @@ internal static class TrackBuildSync
 	{
 		try
 		{
-			foreach (string deferredJson in _deferredRebuildJournals)
+			foreach (var deferred in _deferredRebuildJournals)
 			{
 				OperationStreams.BumpWorldSeq();
-				OpJournal.Append(OperationStreams.WorldSeq, deferredJson);
+				OpJournal.Append(OperationStreams.WorldSeq, deferred.Key, deferred.Value);
 			}
 		}
 		catch (Exception ex)

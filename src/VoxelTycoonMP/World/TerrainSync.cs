@@ -350,7 +350,7 @@ public class TerrainSync
 				return;
 			}
 			var worldManager = Manager<WorldManager>.Current;
-			if (!TryResolveTerrainPayer(msg, replay, out var payer))
+			if (!TryResolveTerrainPayer(replay, out var payer))
 			{
 				return;
 			}
@@ -416,17 +416,17 @@ public class TerrainSync
 
 	// Кто платит: в общем режиме — текущая компания, в раздельном — компания актора.
 	// false = у актора нет компании (операция отклонена).
-	private static bool TryResolveTerrainPayer(NetMessage msg, bool replay, out Company payer)
+	private static bool TryResolveTerrainPayer(bool replay, out Company payer)
 	{
-		payer = Company.Current;
-		if (!CompanyRegistry.IsSeparate)
+		payer = null;
+		if (!CompanyRegistry.IsSeparate && !replay)
 		{
+			payer = Company.Current;
 			return true;
 		}
-		// в реплее компания актёра — из самой записи (byte id), реестра пиров нет
-		var actorCompany = replay
-			? (CompanyResolver.Resolve(msg.CompanyId) ?? Company.Current)
-			: CompanyRegistry.GameCompany(MpOpContext.ActorCompany());
+		// В реплее (в т.ч. coop) плательщик — только компания из доверенного
+		// заголовка журнала; CompanyId из записи и Company.Current не фолбэк.
+		var actorCompany = CompanyRegistry.GameCompany(MpOpContext.ActorCompany());
 		if (actorCompany == null)
 		{
 			MpLog.Info("TERRAIN-DENIED: actor without company assignment");

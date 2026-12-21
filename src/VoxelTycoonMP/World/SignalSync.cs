@@ -676,15 +676,13 @@ public static class SignalSync
 				return false;
 			}
 			company = CompanyResolver.Resolve(actor?.CompanyId ?? 0);
-				// реплей без актора — компания из мира (сигнал ставится не бесплатно;
-				// списание обязано происходить и при null-компании в отдельном режиме)
-				if (company == null && ModEntry.ReplayingJournal)
-				{
-					// CompanyId в SignalSyncMsg никто не заполняет (Resolve(0)=null):
-					// касса — компания-владелец пути (актёр прошёл владение до краша),
-					// иначе списание/возврат уходили Company.Current — компании хоста
-					company = railConnection.Track?.Company ?? Company.Current;
-				}
+			if (company == null && ModEntry.ReplayingJournal)
+			{
+				// Реплей: касса — только компания доверенного актора из заголовка
+				// журнала; Company.Current/владелец пути не фолбэк.
+				MpOpContext.Reject("no_company_assignment");
+				return false;
+			}
 		}
 		catch (Exception ex)
 		{

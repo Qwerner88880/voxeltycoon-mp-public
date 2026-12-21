@@ -643,6 +643,14 @@ public partial class ModEntry
 						MpOpContext.Reject("device_recipe_mismatch");
 						return;
 					}
+					if (ReplayingJournal && recipe.Research != null && MpOpContext.ActorCompany() == null)
+					{
+						// Нет доверенной компании актора в заголовке журнала — нельзя
+						// проверять рецепт по науке MainRecord; fail-closed.
+						MpLog.Info("DEVICE-DENIED: recipe replay without trusted actor company");
+						MpOpContext.Reject("no_company_assignment");
+						return;
+					}
 					if (!ResearchHelper.IsUnlocked(recipe.Research))
 					{
 						MpLog.Info("DEVICE-DENIED: recipe locked for actor company");
@@ -742,7 +750,7 @@ public partial class ModEntry
 			}
 
 			var payingCompany = CompanyOfActorOrFallback(msg.CompanyId);
-			if (payingCompany == null && CompanyRegistry.IsSeparate)
+			if (payingCompany == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info("FUND-DENIED: actor without company assignment");
 				MpOpContext.Reject("no_company_assignment");
@@ -1142,7 +1150,10 @@ public partial class ModEntry
 				MpOpContext.Reject("no_company_assignment");
 				return;
 			}
-			company ??= CompanyResolver.Resolve(msg.CompanyId);
+			if (!ReplayingJournal)
+			{
+				company ??= CompanyResolver.Resolve(msg.CompanyId);
+			}
 			if (company == null || count <= 0)
 			{
 				// молчаливый return резолвился как APPLIED и попадал в OpJournal,
