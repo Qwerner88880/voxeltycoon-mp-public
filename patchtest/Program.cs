@@ -65,6 +65,7 @@ internal static class Program
             ("--input-fuzz", InputFuzzTests.Run),
             ("--lan-warning", LanWarningTests.Run),
             ("--security-fixes", SecurityFixesTests.Run),
+            ("--journal-repair", JournalRepairTests.Run),
             ("--pump-handoff", PumpHandoffTests.Run),
             ("--rollback-taint", RollbackTaintTests.Run),
             ("--save-path", SavePathTests.Run),

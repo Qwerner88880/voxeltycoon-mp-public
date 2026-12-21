@@ -62,7 +62,8 @@ public static class RejectReasonCodes
 		"invalid_electrification_mode",
 		"region_locked",
 		"removal_rate_limited",
-		"rename_too_long"
+		"rename_too_long",
+		"reason_too_long"
 	};
 
 	// статическая инициализация потокобезопасна по определению CLR — раньше

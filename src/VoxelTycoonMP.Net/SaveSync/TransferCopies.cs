@@ -29,6 +29,8 @@ internal static class TransferCopies
 
 	private static int _counter;
 
+	private const int MaxCopyNameAttempts = 1000;
+
 	/// <summary>Сохранить урезанную копию мира для передачи. null — копия не сделана
 	/// (урезание выключено или не удалось): тогда отдаётся обычный файл слота.</summary>
 	public static string Create(ExtendedSaveMetadata slot)
@@ -38,9 +40,7 @@ internal static class TransferCopies
 			return null;
 		}
 		PurgeOld();
-		string copyName = $"{Path.GetFileNameWithoutExtension(slot.Filename)}{Marker}{Interlocked.Increment(ref _counter)}.sav";
-		string path = Path.Combine(SaveManager.SavesDirectory, copyName);
-		NetCopyMarker.Add(copyName);
+		string createdCopyName = null;
 		try
 		{
 			// TerrainTrim (скрытый TrimTerrainOnTransfer) на мире 38 МБ тратит ~8 с на
@@ -51,24 +51,74 @@ internal static class TransferCopies
 			{
 				MpLog.Info("TRANSFER-SNAPSHOT: TrimTerrainOnTransfer ignored — ~8s trim is slower than sending the full snapshot");
 			}
-			File.Copy(Path.Combine(SaveManager.SavesDirectory, slot.Filename), path, overwrite: true);
-			if (!File.Exists(path))
+			string directory = NetCopyMarker.SavesDirectory();
+			string sourcePath = Path.Combine(directory, slot.Filename);
+			string path = null;
+			for (int attempt = 0; attempt < MaxCopyNameAttempts && createdCopyName == null; attempt++)
 			{
-				Discard(copyName);
+				string candidate = $"{Path.GetFileNameWithoutExtension(slot.Filename)}{Marker}{Interlocked.Increment(ref _counter)}.sav";
+				string candidatePath = Path.Combine(directory, candidate);
+				// имя занято пользовательским <slot>_nettxN.sav (или прежней копией) —
+				// чужой файл не трогаем, берём следующее имя
+				if (File.Exists(candidatePath))
+				{
+					continue;
+				}
+				FileStream destination;
+				try
+				{
+					// FileMode.CreateNew: существующий пользовательский файл с тем же
+					// именем не перезаписывается и не помечается на удаление
+					destination = new FileStream(candidatePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+				}
+				catch (IOException openError)
+				{
+					// имя заняли в гонке — чужой файл не трогаем, пробуем следующее;
+					// не связанная с именем ошибка (нет каталога/диска) — выходим
+					MpLog.Dbg($"TRANSFER-COPY: {candidate} не создан: {openError.Message}");
+					if (!File.Exists(candidatePath))
+					{
+						break;
+					}
+					continue;
+				}
+				createdCopyName = candidate;
+				path = candidatePath;
+				// владение и маркер фиксируем СРАЗУ после CreateNew: частично записанная
+				// копия — наша, её удалит catch/Discard или SweepStale после краша
+				lock (_gate)
+				{
+					_created.Add(new KeyValuePair<string, DateTime>(candidate, DateTime.UtcNow));
+				}
+				NetCopyMarker.Add(candidate);
+				using (destination)
+				{
+					using var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+					source.CopyTo(destination);
+					destination.Flush(true);
+				}
+			}
+			if (createdCopyName == null)
+			{
+				MpLog.Error($"TRANSFER-COPY failed: свободное имя копии не найдено, отдаётся полный слот {slot.Filename}");
 				return null;
 			}
 			lock (_gate)
 			{
-				_byFilename[slot.Filename] = copyName;
-				_created.Add(new KeyValuePair<string, DateTime>(copyName, DateTime.UtcNow));
+				_byFilename[slot.Filename] = createdCopyName;
 			}
-			MpLog.Info($"TRANSFER-SNAPSHOT: {copyName} ({new FileInfo(path).Length}B) для слота {slot.Filename}");
-			return copyName;
+			MpLog.Info($"TRANSFER-SNAPSHOT: {createdCopyName} ({new FileInfo(path).Length}B) для слота {slot.Filename}");
+			return createdCopyName;
 		}
 		catch (Exception ex)
 		{
+			// созданную нами (CreateNew) копию убираем вместе с владением и маркером;
+			// чужой файл с совпавшим именем сюда не попадает — его не открывали
+			if (createdCopyName != null)
+			{
+				Discard(createdCopyName);
+			}
 			MpLog.Error($"TRANSFER-COPY failed, отдаётся полный слот: {ex.Message}");
-			Discard(copyName);
 			return null;
 		}
 	}
@@ -84,7 +134,7 @@ internal static class TransferCopies
 		{
 			if (_byFilename.TryGetValue(slotFilename, out string copyName))
 			{
-				string path = Path.Combine(SaveManager.SavesDirectory, copyName);
+				string path = Path.Combine(NetCopyMarker.SavesDirectory(), copyName);
 				if (File.Exists(path))
 				{
 					return path;
@@ -109,7 +159,7 @@ internal static class TransferCopies
 		{
 			if (_byFilename.TryGetValue(slotFilename, out string copyName))
 			{
-				string path = Path.Combine(SaveManager.SavesDirectory, copyName);
+				string path = Path.Combine(NetCopyMarker.SavesDirectory(), copyName);
 				if (File.Exists(path))
 				{
 					_transferRefs[copyName] = _transferRefs.TryGetValue(copyName, out int refs) ? refs + 1 : 1;
@@ -202,9 +252,20 @@ internal static class TransferCopies
 
 	private static void Discard(string copyName)
 	{
+		lock (_gate)
+		{
+			// Удаляем ТОЛЬКО созданные этим классом файлы: имя, не попавшее в
+			// _created (пользовательский <slot>_nettxN.sav, имя из коллизии до
+			// CreateNew), не наше — не трогаем даже при прямом вызове.
+			if (string.IsNullOrEmpty(copyName)
+				|| !_created.Exists(item => string.Equals(item.Key, copyName, StringComparison.OrdinalIgnoreCase)))
+			{
+				return;
+			}
+		}
 		try
 		{
-			string path = Path.Combine(SaveManager.SavesDirectory, copyName);
+			string path = Path.Combine(NetCopyMarker.SavesDirectory(), copyName);
 			foreach (string candidate in new[] { path, path + ".tmp", path + ".mpmeta.json" })
 			{
 				if (File.Exists(candidate))

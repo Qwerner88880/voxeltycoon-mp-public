@@ -26,6 +26,12 @@ public partial class ModEntry
 			NoteMisdirected(msg.Type, senderPeerKey);
 			return;
 		}
+		if (HostApplySide && !ReplayingJournal && HasOversizedCommandReason(msg))
+		{
+			MpLog.Info($"RX-REASON-TOO-LONG: {msg.Type} len={msg.Reason.Length} peer={senderPeerKey} — отклонено");
+			MpOpContext.Reject("reason_too_long");
+			return;
+		}
 		// Права гостей проверяются здесь один раз, по таблице MessageClassification —
 		// обработчики команд их не перепроверяют. В краш-реплее не проверяем: запись
 		// журнала уже прошла права до краха.
@@ -64,6 +70,21 @@ public partial class ModEntry
 			default:
 				return true;
 		}
+	}
+
+	// Поле Reason читают только служебные сообщения хоста (AdmissionDenied/Tainted/
+	// ChronicleEvent); у команд это свободный хвост, который никто не использует
+	// (RenameIntent его не читает). Многомегабайтный Reason раздувал JSON команды,
+	// а с ним — удерживаемое кольцо OpJournal (до ResetWorld). Живые команды с
+	// таким хвостом отклоняем до применения; краш-реплей доверяет журналу.
+	internal const int MaxCommandReasonChars = 1024;
+
+	internal static bool HasOversizedCommandReason(NetMessage msg)
+	{
+		return msg != null
+			&& MessageClassification.IsCommand(msg.Type)
+			&& msg.Reason != null
+			&& msg.Reason.Length > MaxCommandReasonChars;
 	}
 
 	private static readonly Dictionary<MsgType, float> _misdirectedLoggedAt = new();

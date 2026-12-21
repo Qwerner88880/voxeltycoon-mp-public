@@ -177,6 +177,14 @@ public static class OpJournal
 			{
 				return;
 			}
+			if (EndsWithoutNewline(journalPath))
+			{
+				// Оборванный крашем хвост: отрезаем его по последнему '\n', сохраняя
+				// ВСЕ валидные записи файла. Раньше файл переписывался из LRU-кольца,
+				// и журнал длиннее 4096 записей / 32 МиБ терял ранние операции после
+				// сейва — краш-реплей их уже не находил и отклонялся.
+				RepairJournalFile(journalPath);
+			}
 			// читаем ХВОСТ файла, а не первые 4096 строк: кольцо
 			// памяти держит последние записи, а краш-реплей судит по _committed
 			// (ReplayCoversFrom — первая запись, LastCommittedSeq — хвост) —
@@ -191,7 +199,6 @@ public static class OpJournal
 			var entries = new List<Entry>(MaxEntries);
 			long retained = 0;
 			int unparsable = 0;
-			bool lastLineBad = false;
 			// seq строго растёт: повтор seq (дубликаты после частичного сбоя записи
 			// старых запусков) в кольцо не берём — кольцо хранит строго
 			// возрастающий seq, на который опираются порог флеша и усечение
@@ -199,7 +206,6 @@ public static class OpJournal
 			string line;
 			while ((line = reader.ReadLine()) != null)
 			{
-				lastLineBad = false;
 				if (TryParseSeq(line, out var seq) && TryExtractJson(line, out var json))
 				{
 					if (seq > lastKeptSeq)
@@ -228,7 +234,6 @@ public static class OpJournal
 				else if (!string.IsNullOrEmpty(line))
 				{
 					unparsable++;
-					lastLineBad = true;
 				}
 			}
 			// Обрыв последней строки — нормальное следствие краша ПОСЛЕ Append
@@ -238,13 +243,6 @@ public static class OpJournal
 			// логировался как успешный, а ReplayCoversFrom (смотрит только на
 			// _committed[0]) дыру на хвосте не видел вовсе.
 			NoteUnparsableLines(unparsable, "OPJOURNAL: disk load");
-			if (lastLineBad)
-			{
-				// РЕМОНТ хвоста: оборванная строка иначе склеивается со следующей
-				// записью при AppendAllLines (разделителя нет) — и ОБЕ пропадают
-				// для краш-реплея. Переписываем файл из хороших записей.
-				RepairJournalFile(journalPath, entries);
-			}
 			for (int i = 0; i < entries.Count; i++)
 			{
 				_committed.Add(entries[i]);
@@ -264,45 +262,86 @@ public static class OpJournal
 		}
 	}
 
-	// Перепись файла журнала из распарсенных записей: убирает оборванный крашем
-	// хвост, чтобы следующая AppendAllLines-запись не склеилась с обрывком.
-	// Delete+Move вместо File.Move(overwrite): мод исполняется на Unity Mono.
-	private static void RepairJournalFile(string journalPath, List<Entry> goodEntries)
+	// Оборванный крашем хвост (последняя строка без '\n') иначе склеивается со
+	// следующей записью AppendAllLines — обе пропадают для реплея. Отрезаем
+	// ТОЛЬКО хвост по байту последнего '\n': валидный префикс (в том числе старше
+	// 4096 записей / 32 МиБ кольца) остаётся на диске байт-в-байт и читается
+	// LoadDiskEntriesAfter. Перезапись файла из усечённого кольца теряла ранние
+	// операции после сейва и ложно отклоняла реплей.
+	private static void RepairJournalFile(string journalPath)
 	{
 		try
 		{
-			var encoded = new List<string>(goodEntries.Count);
-			for (int i = 0; i < goodEntries.Count; i++)
+			using var stream = new FileStream(journalPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+			long length = stream.Length;
+			if (length == 0)
 			{
-				encoded.Add(Encode(goodEntries[i]));
+				return;
 			}
-			string tempPath = journalPath + ".repair";
-			File.WriteAllLines(tempPath, encoded, Encoding.UTF8);
-			try
+			long lastNewline = -1;
+			byte[] buffer = new byte[64 * 1024];
+			long pos = length;
+			while (pos > 0 && lastNewline < 0)
 			{
-				File.Delete(journalPath);
-				File.Move(tempPath, journalPath);
-			}
-			catch (Exception exMove)
-			{
-				// окно между Delete и Move без отката: если Move падал (AV/IO),
-				// журнал исчезал, данные оставались только в осиротевшем .repair,
-				// и следующий краш-реплей откатывал мир к более старому сейву.
-				// Возвращаем темп на место журнала; если и это упало — осиротевший
-				// .repair примет TryAdoptOrphanedRepair при следующем старте
-				MpLog.Dbg($"OpJournal repair move: {exMove.Message}");
-				if (!File.Exists(journalPath))
+				int chunk = (int)Math.Min(buffer.Length, pos);
+				pos -= chunk;
+				stream.Seek(pos, SeekOrigin.Begin);
+				int read = 0;
+				while (read < chunk)
 				{
-					File.Move(tempPath, journalPath);
-					MpLog.Info("OPJOURNAL: журнал восстановлен из .repair после сбоя замены");
+					int n = stream.Read(buffer, read, chunk - read);
+					if (n <= 0)
+					{
+						break;
+					}
+					read += n;
+				}
+				for (int i = read - 1; i >= 0; i--)
+				{
+					if (buffer[i] == (byte)'\n')
+					{
+						lastNewline = pos + i;
+						break;
+					}
 				}
 			}
-			MpLog.Info($"OPJOURNAL: оборванный хвост удалён, файл перезаписан ({encoded.Count} записей)");
+			long newLength = lastNewline + 1;
+			if (newLength >= length)
+			{
+				return;
+			}
+			stream.SetLength(newLength);
+			stream.Flush();
+			MpLog.Info(
+				$"OPJOURNAL: оборванный хвост удалён усечением по последнему переводу строки ({length - newLength} байт)");
 		}
 		catch (Exception exRepair)
 		{
 			MpLog.Dbg($"OpJournal repair: {exRepair.Message}");
 		}
+	}
+
+	// Файл журнала оборван, если он непустой и не кончается переводом строки
+	// (AppendAllLines терминирует каждую строку). Пустой/отсутствующий — не оборван.
+	private static bool EndsWithoutNewline(string journalPath)
+	{
+		bool torn = false;
+		try
+		{
+			using var probe = new FileStream(journalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+			if (probe.Length == 0)
+			{
+				return false;
+			}
+			probe.Seek(-1, SeekOrigin.End);
+			torn = probe.ReadByte() != '\n';
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.Swallowed("OpJournal.EndsWithoutNewline", swallowed);
+			torn = false;
+		}
+		return torn;
 	}
 
 	// Принятие осиротевшего .repair: WriteAllLines завершается ДО Delete, так что
@@ -486,7 +525,14 @@ public static class OpJournal
 			// операция навсегда выпадала из краш-реплея без ошибки. Незаписанный
 			// хвост держим в кольце сверх лимита до успешного флеша (writer
 			// ретраит каждую секунду и допишет всё с seq > _flushedThroughSeq)
-			while (_committed.Count > MaxEntries && _committed[0].Seq <= _flushedThroughSeq)
+			// Предел удерживаемых символов тоже вытесняет СТАРЫЕ уже сфлешенные
+			// записи (не только по числу): раньше превышение MaxRetainedChars
+			// вызывало ResetWorld — гость несколькими большими командами навсегда
+			// отключал краш-журнал и удалял уже накопленный хвост. Соблюдаем
+			// непрерывность seq: вытесняется только голова <= _flushedThroughSeq.
+			while (_committed.Count > 0
+				&& _committed[0].Seq <= _flushedThroughSeq
+				&& (_committed.Count > MaxEntries || _retainedChars > MaxRetainedChars))
 			{
 				_retainedChars -= EntryCost(_committed[0].Json);
 				_committed.RemoveAt(0);
@@ -644,7 +690,6 @@ public static class OpJournal
 	/// непрерывен. Дыра (усечение чужим автосейвом) = реплей запрещён.</summary>
 	public static bool ReplayCoversFrom(long seq)
 	{
-		bool ringFull;
 		long ringFirst = 0;
 		lock (_gate)
 		{
@@ -659,18 +704,13 @@ public static class OpJournal
 			{
 				return true;
 			}
-			// Полное кольцо — хвост файла: в памяти последние MaxEntries записей, а реплей
-			// читает файл целиком (LoadDiskEntriesAfter). Судить о дыре по первой записи
-			// кольца — значит объявить дырой любой журнал длиннее кольца: реплей отклонялся,
-			// а ResetWorld удалял целый файл со всеми операциями после сейва
 			ringFirst = _committed[0].Seq;
-			ringFull = _committed.Count >= MaxEntries;
 		}
 		// чтение файла — вне общего лока, как у остальных читателей журнала
-		if (!ringFull)
-		{
-			return ringFirst <= seq + 1;
-		}
+		// Кольцо в памяти усечено (по MaxEntries ИЛИ по MaxRetainedChars), а реплей
+		// читает ФАЙЛ целиком (LoadDiskEntriesAfter). Судить о дыре только по первой
+		// записи кольца — значит объявить дырой журнал длиннее кольца и удалить
+		// ResetWorld'ом целый файл. Всегда сверяемся и с первой записью файла.
 		return Math.Min(ringFirst, ReadFirstDiskSeq()) <= seq + 1;
 	}
 
@@ -1082,11 +1122,9 @@ public static class OpJournal
 		long advanceTo = 0;
 		long pending = 0;
 		bool pendingValid = false;
-		// целые записи копим для ремонта хвоста; подтверждается запись, как и её
-		// seq, только СЛЕДУЮЩЕЙ строкой (или терминатором в конце файла) —
-		// оборванный хвост, даже если разбирается, в ремонт не идёт
-		Entry pendingEntry = null;
-		var completeEntries = new List<Entry>();
+		// подтверждается запись, как и её seq, только СЛЕДУЮЩЕЙ строкой (или
+		// терминатором в конце файла) — оборванный хвост, даже если разбирается,
+		// не засчитывается и отрезается RepairJournalFile
 		using (var stream = new FileStream(journalPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
 		using (var reader = new StreamReader(stream, Encoding.UTF8))
 		{
@@ -1098,28 +1136,13 @@ public static class OpJournal
 				{
 					advanceTo = pending;
 				}
-				if (pendingEntry != null)
-				{
-					completeEntries.Add(pendingEntry);
-				}
 				pendingValid = TryParseSeq(line, out long seq);
 				pending = seq;
-				pendingEntry = pendingValid && TryExtractJson(line, out var json)
-					? new Entry
-					{
-						Seq = seq,
-						Json = json
-					}
-					: null;
 			}
 		}
 		if (pendingValid && endsWithNewline && pending > advanceTo)
 		{
 			advanceTo = pending;
-		}
-		if (pendingEntry != null && endsWithNewline)
-		{
-			completeEntries.Add(pendingEntry);
 		}
 		lock (_gate)
 		{
@@ -1131,7 +1154,7 @@ public static class OpJournal
 		}
 		if (!endsWithNewline)
 		{
-			RepairJournalFile(journalPath, completeEntries);
+			RepairJournalFile(journalPath);
 		}
 	}
 
