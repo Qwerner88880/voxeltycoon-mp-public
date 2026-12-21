@@ -96,13 +96,18 @@ public partial class SaveSync
 			_parked.Add(stale);
 			if (_parked.Count >= 10000)
 			{
-				NetSession.NoteParkOverflow();
-				if (!_loggedParkOverflow)
+				// Ровно 10000 — это ещё не потеря: все они уйдут в ParkedHead.
+				// Overflow только если после break в Inbox остался хотя бы один кадр.
+				if (_net.Inbox.TryPeek(out _))
 				{
-					_loggedParkOverflow = true;
-					MpLog.Error(
-						$"PARK-OVERFLOW (handoff >=10000): parking truncated; remaining Inbox stays for main thread; "
-						+ $"overflow={NetSession.ParkOverflowCount} handoff={NetSession.ParkHandoffCount}");
+					NetSession.NoteParkOverflow();
+					if (!_loggedParkOverflow)
+					{
+						_loggedParkOverflow = true;
+						MpLog.Error(
+							$"PARK-OVERFLOW (handoff >=10000): parking truncated; remaining Inbox stays for main thread; "
+							+ $"overflow={NetSession.ParkOverflowCount} handoff={NetSession.ParkHandoffCount}");
+					}
 				}
 				break;
 			}
