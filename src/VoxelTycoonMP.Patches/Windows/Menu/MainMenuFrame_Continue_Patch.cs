@@ -33,7 +33,7 @@ internal static class MainMenuFrame_Continue_Patch
 			if (!string.IsNullOrEmpty(resumeSlot)
 				&& string.Equals(metadata.Filename, resumeSlot, StringComparison.OrdinalIgnoreCase))
 			{
-				ModEntry.ResumeParty();
+				MpConfirmDialogs.ShowLanHostWarning(ModEntry.ResumeParty);
 				return false;
 			}
 			LoadGameHelper.TryLoad(metadata);

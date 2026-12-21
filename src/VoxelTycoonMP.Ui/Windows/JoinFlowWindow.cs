@@ -93,6 +93,11 @@ public class JoinFlowWindow : RichWindow
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 		var host = AddFlowRow(body, "✓", new Color32(0x4f, 0x9a, 0x12, 0xff), MpStrings.Get("mp_flow_host_found"), false);
 		AddFlowValue(host, AddressLabel(_address), new Color32(0x88, 0x88, 0x88, 0xff), 12f);
+		if (!string.IsNullOrEmpty(_address) && !IsSteamAddress(_address))
+		{
+			AddFlowRow(body, "!", new Color32(0xa8, 0x37, 0x2a, 0xff),
+				MpStrings.Get("mp_flow_lan_warning"), true);
+		}
 		var versions = AddFlowRow(body, "✓", new Color32(0x4f, 0x9a, 0x12, 0xff), MpStrings.Get("mp_flow_versions"), false);
 		AddFlowValue(versions, $"v{MpLog.Version}", new Color32(0x88, 0x88, 0x88, 0xff), 12f);
 		var loading = AddFlowRow(body, "●", new Color32(0x7c, 0xc5, 0x1f, 0xff), MpStrings.Get("mp_flow_loading"), true);
@@ -368,6 +373,24 @@ public class JoinFlowWindow : RichWindow
 	}
 
 	private void OnRetry()
+	{
+		string retryAddress = _address;
+		if (!string.IsNullOrEmpty(retryAddress) && !IsSteamAddress(retryAddress))
+		{
+			MpConfirmDialogs.ShowLanJoinWarning(RetryConfirmed);
+			return;
+		}
+		RetryConfirmed();
+	}
+
+	private static bool IsSteamAddress(string address)
+	{
+		return address.StartsWith("steam:", StringComparison.OrdinalIgnoreCase)
+			|| address.StartsWith("code:", StringComparison.OrdinalIgnoreCase)
+			|| address.StartsWith("lobby:", StringComparison.OrdinalIgnoreCase);
+	}
+
+	private void RetryConfirmed()
 	{
 		try
 		{

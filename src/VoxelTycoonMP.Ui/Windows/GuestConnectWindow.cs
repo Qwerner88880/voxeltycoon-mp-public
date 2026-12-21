@@ -272,6 +272,11 @@ internal sealed class GuestConnectWindow : RichWindow
 
 	private void JoinByAddress(string address, string hostName)
 	{
+		MpConfirmDialogs.ShowLanJoinWarning(() => JoinByAddressConfirmed(address, hostName));
+	}
+
+	private void JoinByAddressConfirmed(string address, string hostName)
+	{
 		if (_nameInput != null)
 		{
 			OnNameEdited(_nameInput.text);

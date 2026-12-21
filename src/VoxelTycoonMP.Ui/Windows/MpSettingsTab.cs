@@ -469,7 +469,7 @@ public static class MpSettingsTab
 			}
 			else
 			{
-				ModEntry.BeginHosting("settings toggle");
+				MpConfirmDialogs.ShowLanHostWarning(() => ModEntry.BeginHosting("settings toggle"));
 			}
 		}
 		catch (Exception ex)

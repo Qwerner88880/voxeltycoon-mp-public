@@ -123,6 +123,7 @@ internal sealed class HostRoomWindow : RichWindow
 		AddLabel("mp_room_code_label");
 		BuildCodeRow();
 		AddNote();
+		AddLanWarning();
 		AddLabel("mp_room_save_label");
 		BuildSaveRow();
 		AddLabel("mp_room_players");
@@ -172,6 +173,16 @@ internal sealed class HostRoomWindow : RichWindow
 	{
 		var text = RefText(_body, MpStrings.Get("mp_room_code_note", MpSettings.DisplayName), 13f,
 			new Color32(0x55, 0x55, 0x55, 0xff));
+		text.alignment = TextAnchor.UpperLeft;
+		text.horizontalOverflow = HorizontalWrapMode.Wrap;
+		text.lineSpacing = 1.15f;
+		text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+	}
+
+	private void AddLanWarning()
+	{
+		var text = RefText(_body, MpStrings.Get("mp_room_lan_warning"), 12f,
+			new Color32(0xa8, 0x37, 0x2a, 0xff), bold: true);
 		text.alignment = TextAnchor.UpperLeft;
 		text.horizontalOverflow = HorizontalWrapMode.Wrap;
 		text.lineSpacing = 1.15f;
