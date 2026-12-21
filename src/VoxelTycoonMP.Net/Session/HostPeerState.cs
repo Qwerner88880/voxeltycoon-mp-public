@@ -30,6 +30,11 @@ public sealed class HostPeerState
 
 	public readonly ConcurrentQueue<string> Replay = new();
 
+	// Оценка удерживаемых replay-строк в символах UTF-16 (≈ байтах памяти*2):
+	// Count ограничивает только число кадров; без байтового лимита один
+	// допущенный гость мог положить в очередь десятки ГиБ.
+	public long ReplayBytes;
+
 	// лок парковки/дрейна replay-очереди: отдельное поле, а не сама очередь —
 	// очередь публична (Replay.IsEmpty/Count читают без лока NetSession.Send,
 	// HasReplayRemaining), и будущий внешний lock на ней взаимоблокировался бы

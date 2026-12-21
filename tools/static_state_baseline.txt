@@ -336,6 +336,7 @@ VoxelTycoonMP.OpJournal._flushSignal
 VoxelTycoonMP.OpJournal._flushedThroughSeq
 VoxelTycoonMP.OpJournal._journalPath
 VoxelTycoonMP.OpJournal._pendingTruncateSeq
+VoxelTycoonMP.OpJournal._retainedChars
 VoxelTycoonMP.OpJournal._running
 VoxelTycoonMP.OpJournal._writer
 VoxelTycoonMP.OpJournal._writerGeneration

@@ -32,6 +32,10 @@ public static class ReplacementPolicy
 
 	private static readonly Dictionary<string, CompanyPolicy> _byCompany = new();
 
+	private const int MaxPolicyKeyLength = 128;
+
+	private const int MaxPolicies = 512;
+
 	public static void Reset()
 	{
 		lock (Gate)
@@ -42,7 +46,7 @@ public static class ReplacementPolicy
 
 	public static CompanyPolicy Of(string companyGuid)
 	{
-		if (string.IsNullOrEmpty(companyGuid))
+		if (string.IsNullOrEmpty(companyGuid) || companyGuid.Length > MaxPolicyKeyLength)
 		{
 			return null;
 		}
@@ -55,7 +59,7 @@ public static class ReplacementPolicy
 	public static CompanyPolicy GetOrCreate(string companyGuid)
 	{
 		// гейт как в Of: невалидный guid — «политики нет», а не ArgumentNullException из словаря
-		if (string.IsNullOrEmpty(companyGuid))
+		if (string.IsNullOrEmpty(companyGuid) || companyGuid.Length > MaxPolicyKeyLength)
 		{
 			return null;
 		}
@@ -63,6 +67,10 @@ public static class ReplacementPolicy
 		{
 			if (!_byCompany.TryGetValue(companyGuid, out var policy))
 			{
+				if (_byCompany.Count >= MaxPolicies)
+				{
+					return null;
+				}
 				policy = new CompanyPolicy();
 				_byCompany[companyGuid] = policy;
 			}
@@ -197,7 +205,8 @@ public static class ReplacementPolicy
 			{
 				foreach (var policy in policies)
 				{
-					if (policy == null || string.IsNullOrEmpty(policy.CompanyGuid))
+					if (policy == null || string.IsNullOrEmpty(policy.CompanyGuid)
+						|| policy.CompanyGuid.Length > MaxPolicyKeyLength || _byCompany.Count >= MaxPolicies)
 					{
 						continue;
 					}

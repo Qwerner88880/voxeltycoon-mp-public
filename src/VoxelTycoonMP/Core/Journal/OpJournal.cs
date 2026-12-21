@@ -27,6 +27,11 @@ public static class OpJournal
 
 	private static readonly List<Entry> _committed = new();
 
+	// Символьная оценка удерживаемых в памяти журнальных JSON (строка .NET ≈ 2 байта/char):
+	// MaxEntries ограничивает только число записей; без этого предела команда с большим
+	// неиспользуемым полем (до 8 МиБ) × 4096 давала десятки ГиБ.
+	private static long _retainedChars;
+
 	private static string _journalPath;
 
 	private static Thread _writer;
@@ -40,6 +45,10 @@ public static class OpJournal
 	private static readonly AutoResetEvent _flushSignal = new(false);
 
 	private const int MaxEntries = 4096;
+
+	private const long MaxRetainedChars = 32L * 1024 * 1024;
+
+	private const int EntryOverheadChars = 64;
 
 	// Предел незаписанного на диск хвоста СВЕРХ MaxEntries. Кратковременный сбой
 	// диска (антивирус, медленный носитель) writer наверстает ретраями раз в
@@ -108,6 +117,7 @@ public static class OpJournal
 		{
 			_writer = null;
 			_committed.Clear();
+			_retainedChars = 0;
 			_flushedThroughSeq = 0;
 			_pendingTruncateSeq = 0;
 			try
@@ -214,9 +224,21 @@ public static class OpJournal
 				RepairJournalFile(journalPath, entries);
 			}
 			int skip = Math.Max(0, entries.Count - MaxEntries);
+			long retained = 0;
+			for (int i = entries.Count - 1; i >= skip; i--)
+			{
+				long cost = EntryCost(entries[i].Json);
+				if (retained + cost > MaxRetainedChars)
+				{
+					skip = i + 1;
+					break;
+				}
+				retained += cost;
+			}
 			for (int i = skip; i < entries.Count; i++)
 			{
 				_committed.Add(entries[i]);
+				_retainedChars += EntryCost(entries[i].Json);
 			}
 			if (_committed.Count > 0)
 			{
@@ -346,6 +368,7 @@ public static class OpJournal
 		lock (_gate)
 		{
 			_committed.Clear();
+			_retainedChars = 0;
 			_flushedThroughSeq = 0;
 			_pendingTruncateSeq = 0;
 			try
@@ -424,6 +447,7 @@ public static class OpJournal
 		lock (_gate)
 		{
 			_committed.Clear();
+			_retainedChars = 0;
 			_journalPath = null;
 		}
 	}
@@ -436,6 +460,7 @@ public static class OpJournal
 			return;
 		}
 		bool overflowed = false;
+		long entryCost = EntryCost(json);
 		lock (_gate)
 		{
 			_committed.Add(new Entry
@@ -443,6 +468,7 @@ public static class OpJournal
 				Seq = worldSeq,
 				Json = json
 			});
+			_retainedChars += entryCost;
 			// эвикция — только уже записанного на диск (seq <= _flushedThroughSeq):
 			// безусловная при пачке >4096 между флешами (writer не успел/не смог
 			// записать — занятый лок, сбойный диск) удаляла незаписанную запись,
@@ -452,6 +478,7 @@ public static class OpJournal
 			// ретраит каждую секунду и допишет всё с seq > _flushedThroughSeq)
 			while (_committed.Count > MaxEntries && _committed[0].Seq <= _flushedThroughSeq)
 			{
+				_retainedChars -= EntryCost(_committed[0].Json);
 				_committed.RemoveAt(0);
 			}
 			// fix F10: при постоянном сбое диска отметка не двигается и эвикция
@@ -461,12 +488,13 @@ public static class OpJournal
 			// (ReplayCoversFrom дыру в середине не видит). Превышение предела =
 			// журнал недостоверен — тот же сброс, что и при дыре против сейва
 			// (ResetWorld): мир продолжает с последнего сейва, потерю фиксируем громко
-			overflowed = _committed.Count > MaxEntries + MaxUnflushedEntries;
+			overflowed = _committed.Count > MaxEntries + MaxUnflushedEntries
+				|| _retainedChars > MaxRetainedChars;
 		}
 		if (overflowed)
 		{
 			MpLog.Error(
-				"OPJOURNAL: незаписанный на диск хвост превысил предел — диск не пишет. Журнал сброшен, "
+				"OPJOURNAL: хвост превысил предел записей/байт — журнал сброшен, "
 					+ "дальнейшие операции не журналируются (мир продолжает с последнего сейва): операции "
 					+ "после последнего сейва при краше не восстановятся.");
 			ResetWorld();
@@ -511,6 +539,11 @@ public static class OpJournal
 		{
 			MpLog.Swallowed("OpJournal.TruncateTo: _flushSignal.Set", swallowed);
 		}
+	}
+
+	private static long EntryCost(string json)
+	{
+		return string.IsNullOrEmpty(json) ? 0 : (long)json.Length + EntryOverheadChars;
 	}
 
 	// Перезапись файла журнала: остаются ИСХОДНЫЕ строки с seq > worldSeq
