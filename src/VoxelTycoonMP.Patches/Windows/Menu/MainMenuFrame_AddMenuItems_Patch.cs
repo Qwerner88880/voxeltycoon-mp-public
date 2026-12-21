@@ -87,7 +87,7 @@ public static class MainMenuFrame_AddMenuItems_Patch
 					{
 						MpStrings.Get("mp_resume_title"),
 						MpStrings.Get("mp_resume_world"),
-						new Action(ModEntry.ResumeParty)
+						new Action(() => MpConfirmDialogs.ShowLanHostWarning(ModEntry.ResumeParty))
 					});
 					var hostMenuItem = hostMenuItemResult as MainMenuItem;
 					if (hostMenuItem != null)
@@ -115,10 +115,13 @@ public static class MainMenuFrame_AddMenuItems_Patch
 					() =>
 					{
 						string reconnectHost = MultiplayerState.ReconnectMenuHost;
-						MultiplayerState.ReconnectMenuUntil = 0f;
 						if (!string.IsNullOrEmpty(reconnectHost))
 						{
-							JoinByAddress(reconnectHost);
+							MpConfirmDialogs.ShowLanJoinWarning(() =>
+							{
+								MultiplayerState.ReconnectMenuUntil = 0f;
+								JoinByAddress(reconnectHost);
+							});
 						}
 					}
 				});

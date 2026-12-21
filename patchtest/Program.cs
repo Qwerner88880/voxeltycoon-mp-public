@@ -63,6 +63,7 @@ internal static class Program
             ("--guards", GuardTests.Run),
             ("--removal-throttle", RemovalThrottleTests.Run),
             ("--input-fuzz", InputFuzzTests.Run),
+            ("--lan-warning", LanWarningTests.Run),
             ("--permissions", PermissionTests.Run),
             ("--deferred-quota", DeferredQuotaTests.Run),
             ("--deferred-gate", DeferredGateTests.Run),

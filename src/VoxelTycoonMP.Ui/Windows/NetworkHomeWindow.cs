@@ -197,8 +197,11 @@ public class NetworkHomeWindow : TabbedRichWindow
 					PlayersWindow.PartyButtonKind.Primary, () =>
 				{
 					string reconnectHost = host;
-					MultiplayerState.ReconnectMenuUntil = 0f;
-					JoinByAddress(reconnectHost, reconnectHost);
+					MpConfirmDialogs.ShowLanJoinWarning(() =>
+					{
+						MultiplayerState.ReconnectMenuUntil = 0f;
+						JoinByAddressConfirmed(reconnectHost, reconnectHost);
+					});
 				}).gameObject.GetComponent<LayoutElement>().flexibleWidth = 1f;
 			}
 			else if (!string.IsNullOrEmpty(host))
@@ -350,6 +353,11 @@ public class NetworkHomeWindow : TabbedRichWindow
 
 	private void LoadWorld()
 	{
+		MpConfirmDialogs.ShowLanHostWarning(LoadWorldConfirmed);
+	}
+
+	private void LoadWorldConfirmed()
+	{
 		SessionController.SetHostIntent("coop");
 		_intentHandoff = true;
 		Close();
@@ -360,6 +368,11 @@ public class NetworkHomeWindow : TabbedRichWindow
 
 	// «Создать игру»: запомнить намерение хостить и открыть штатное окно генерации мира.
 	private void HostNewWorld()
+	{
+		MpConfirmDialogs.ShowLanHostWarning(HostNewWorldConfirmed);
+	}
+
+	private void HostNewWorldConfirmed()
 	{
 		SessionController.SetHostIntent("coop");
 		_intentHandoff = true;
@@ -586,13 +599,18 @@ public class NetworkHomeWindow : TabbedRichWindow
 
 	private void JoinByAddress(string address, string hostName)
 	{
+		MpConfirmDialogs.ShowLanJoinWarning(() => JoinByAddressConfirmed(address, hostName));
+	}
+
+	private void JoinByAddressConfirmed(string address, string hostName)
+	{
 		try
 		{
 			Close();
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"NetworkHomeWindow.JoinByAddress: this.Close failed: {ex.Message}");
+			MpLog.Dbg($"NetworkHomeWindow.JoinByAddressConfirmed: this.Close failed: {ex.Message}");
 		}
 		MainMenuFrame_AddMenuItems_Patch.JoinByAddress(address);
 		// вызов выше сам делает RememberHost(address, address) и затёр бы дружественное

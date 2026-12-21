@@ -16,6 +16,7 @@ internal enum MpConfirmKind
 	SaveFailed,
 	VersionMismatch,
 	ModeSwitch,
+	LanWarning,
 }
 
 internal enum MpConfirmButton
@@ -107,6 +108,32 @@ internal static class MpConfirmDialogs
 		MpConfirmWindow.BeginFooter(window);
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_cancel"), MpConfirmButton.Default, null, 1f);
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_confirm_mode_btn"), MpConfirmButton.Green, onConfirm, 1.5f);
+	}
+
+	// LAN/TCP не даёт ни шифрования, ни аутентификации. Это осознанный выбор
+	// «только доверенная сеть» (THREAT_MODEL A-3), поэтому перед открытием
+	// LAN-приёма или подключением нужен явный отдельный confirm, не Enter/дефолт.
+	internal static void ShowLanJoinWarning(Action onConfirm, Action onClosed = null)
+	{
+		ShowLanWarning("mp_lan_warning_join_body", "mp_lan_warning_join_btn", onConfirm, onClosed);
+	}
+
+	internal static void ShowLanHostWarning(Action onConfirm, Action onClosed = null)
+	{
+		ShowLanWarning("mp_lan_warning_host_body", "mp_lan_warning_host_btn", onConfirm, onClosed);
+	}
+
+	private static void ShowLanWarning(string bodyKey, string confirmKey, Action onConfirm, Action onClosed)
+	{
+		var window = MpConfirmWindow.Create(MpStrings.Get("mp_lan_warning_title"), MpConfirmKind.LanWarning, 480f, onClosed);
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get(bodyKey));
+		var details = MpConfirmWindow.BeginDetails(window);
+		MpConfirmWindow.AddDetailRow(details, MpStrings.Get("mp_lan_warning_transport_label"),
+			MpStrings.Get("mp_lan_warning_transport_value"), new Color32(0xa8, 0x37, 0x2a, 0xff));
+		MpConfirmWindow.BeginFooter(window);
+		// Отмена — Default/Enter; подтверждение — только явная красная кнопка.
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_cancel"), MpConfirmButton.Default, null, 1f);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get(confirmKey), MpConfirmButton.Danger, onConfirm, 1.5f);
 	}
 
 	internal static void ShowVersionMismatch(string selfLabel, string selfValue, string otherLabel, string otherValue, Action onClosed = null)
@@ -284,6 +311,7 @@ internal sealed class MpConfirmWindow : Frame
 			MpConfirmKind.LeaveParty => new Color32(0xc0, 0x39, 0x2b, 0xff),
 			MpConfirmKind.SaveFailed => new Color32(0xc0, 0x39, 0x2b, 0xff),
 			MpConfirmKind.ModeSwitch => new Color32(0xe0, 0xa1, 0x00, 0xff),
+			MpConfirmKind.LanWarning => new Color32(0xa8, 0x37, 0x2a, 0xff),
 			_ => new Color32(0x7c, 0x8a, 0x95, 0xff),
 		};
 	}
@@ -296,6 +324,7 @@ internal sealed class MpConfirmWindow : Frame
 			MpConfirmKind.LeaveParty => "↪",
 			MpConfirmKind.SaveFailed => "!",
 			MpConfirmKind.ModeSwitch => "!",
+			MpConfirmKind.LanWarning => "!",
 			_ => "i",
 		};
 	}
