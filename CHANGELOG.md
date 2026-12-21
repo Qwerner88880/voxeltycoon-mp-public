@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-21 — v203
+
+Изоляция сессий, pump-handoff и rollback/taint после v202. Протокол 37 без изменений.
+
+- T-13: инвентаризация всех 830 имён `static_state_baseline.txt`
+  (`docs/SESSION_STATE_ISOLATION.md`); `PlayerRegistry.Clear`, `HostPeerRegistry.Clear`
+  и `OperationStreams.OnWorldStarted` теперь входят в общий `ResetStaticSessionState`,
+  а `--session-reset` проверяет реестры, потоки и SharedState-слоты после фактического сброса.
+- T-14: новый `--pump-handoff` — порядок `Inbox → ParkedHead → main`, граница 10000
+  сообщений, независимость JSON/бинарной очередей, replay overflow. Добавлены счётчики
+  `ParkOverflowCount`/`ParkBudgetDropCount`/`ParkHandoffCount` в диагностику; `verdict.py`
+  валит прогон по `PARK-OVERFLOW`/`PARK-BUDGET`/`REPLAY-OVERFLOW`.
+- T-7: `MutationJournal.NoteBuiltVehicle` откатывает созданную машину, а
+  `TryPurchaseVehicleForClient`/`TryEditVehicleForClient` больше не возвращают `Rejected`
+  после мутации; добавлен тестовый seam `AfterVehicleCreated`, живой Test A через
+  `VehiclePurchaseIntent` подтвердил успешный rollback без taint. T-7 закрыт с остатками
+  (частичная инверсия `NoteRemovedBuilding`, fail-closed taint, Test B только семантически);
+  см. `docs/ROLLBACK_COVERAGE.md` и `THREAT_MODEL.md`.
+
 ## 2026-12-21 — v202
 
 Финальные остатки retest v201 (v200/v201 tags не меняются):
