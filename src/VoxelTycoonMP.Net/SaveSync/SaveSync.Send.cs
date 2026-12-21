@@ -167,18 +167,63 @@ public partial class SaveSync
 			{
 				return null;
 			}
-			string fullPath = Path.GetFullPath(Path.Combine(SaveManager.SavesDirectory, filename));
-			string directoryName = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(SaveManager.SavesDirectory, "x")));
-			if (!fullPath.StartsWith(directoryName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-			{
-				return null;
-			}
-			return fullPath;
+			return ResolveSavePathUnder(SaveManager.SavesDirectory, filename);
 		}
 		catch (Exception swallowed)
 		{
 			MpLog.Swallowed("SaveSync.ResolveSavePath", swallowed);
 			return null;
+		}
+	}
+
+	// T-11: путь под SavesDirectory без выхода наружу и без reparse-компонентов
+	// (symlink/junction), которые иначе обходили строковую проверку префикса.
+	internal static string ResolveSavePathUnder(string root, string filename)
+	{
+		if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(filename))
+		{
+			return null;
+		}
+		string rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+		string fullPath = Path.GetFullPath(Path.Combine(rootFull, filename));
+		string prefix = rootFull + Path.DirectorySeparatorChar;
+		if (!fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+		{
+			return null;
+		}
+		string relative = fullPath.Substring(prefix.Length);
+		string current = rootFull;
+		if (IsReparsePoint(current))
+		{
+			return null;
+		}
+		foreach (string part in relative.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+			StringSplitOptions.RemoveEmptyEntries))
+		{
+			current = Path.Combine(current, part);
+			if (IsReparsePoint(current))
+			{
+				return null;
+			}
+		}
+		return fullPath;
+	}
+
+	private static bool IsReparsePoint(string path)
+	{
+		try
+		{
+			if (!Directory.Exists(path) && !File.Exists(path))
+			{
+				return false;
+			}
+			return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+		}
+		catch (Exception ex)
+		{
+			// Недоступный компонент нельзя считать доверенным путём.
+			MpLog.Error($"SavePath reparse check failed: {ex.Message}");
+			return true;
 		}
 	}
 

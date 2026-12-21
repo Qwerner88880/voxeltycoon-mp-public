@@ -67,6 +67,7 @@ internal static class Program
             ("--security-fixes", SecurityFixesTests.Run),
             ("--pump-handoff", PumpHandoffTests.Run),
             ("--rollback-taint", RollbackTaintTests.Run),
+            ("--save-path", SavePathTests.Run),
             ("--permissions", PermissionTests.Run),
             ("--deferred-quota", DeferredQuotaTests.Run),
             ("--deferred-gate", DeferredGateTests.Run),
