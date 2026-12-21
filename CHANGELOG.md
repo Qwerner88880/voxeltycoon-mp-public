@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-21 — v199
+
+- Защита хоста от перегрузки: входящие JSON/rate-limits, throttle для тяжёлых запросов
+  (`RemovalAnalysis` 10с / `RemovalConfirm` 5с, адресная статистика с token-bucket burst8,
+  `OutcomeQuery`, `Ping`/`PingProbeEcho`, `BuildGhost`, `TerrainTrimFailed`,
+  `PlayerLeaving` и др.), array/string caps для terrain, electrification, путей и вложенных
+  DTO-массивов; добавлен детерминированный `input-fuzz`.
+- Снос: анализ и подтверждение ограничены по частоте с отдельной причиной
+  `removal_rate_limited`; Stats-запросы окон не теряются при открытии нескольких окон.
+- Deferred-команды: квота 16 на пира и общие ворота payload/`WorldInstanceId`/permission
+  на deferred-повторе.
+- Сессии: полнее сброс статического состояния и `SharedState`; входящий rate-limit
+  переживает реконнект.
+- UI: новое окно Contracts (города, предприятия, занятость), быстрая миникарта при
+  постройке, светлые карточки подписей чужих превью.
+- Separate mode и migration: исправления checkpoint/Continue и мира без слота.
+- Проверки: hosted static, `THREAT_MODEL.md`, `PERMISSION_MATRIX.md`, инвентаризация
+  клиентских запросов; живой прогон v199 (`late5`) — ПРОЙДЕН. Протокол 37 без изменений.
+
 ## 2026-12-18 — v198
 
 - HUD: верхняя строка теперь одна светлая капсула с иконками у `Multiplayer` и `Chat`;
