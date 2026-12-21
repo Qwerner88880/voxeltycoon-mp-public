@@ -258,3 +258,11 @@ per-identity rate-limiter только для `HandleCase_TrackBuildConfirmed` �
   `--removal-throttle` — прежний removal throttle; `verify_all` гоняет всё.
   Живого игрового нагрузочного прогона в этом окружении не было — только
   локальные/хостед-проверки.
+
+
+## T-8 / T-9 / T-11 / T-12 / T-19: итоговые статусы с остатками
+
+- **T-11 — частично.** `SaveSync.ResolveSavePathUnder` канонизирует путь внутри SavesDirectory и отклоняет существующие reparse-компоненты (symlink/junction), `patchtest --save-path` покрывает traversal и junction. Остаются TOCTOU, права Windows, пути с пробелами/иными формами и полный аудит Send/Receive.
+- **T-9 — частично.** `--input-fuzz` расширен реальными SaveSync binary/JSON путями и GZip decompression-bomb; TargetInvocationException классифицируется по InnerException. Полный fuzz заголовков/чанков/содержимого сейва ещё не исчерпан.
+- **T-8 — принятый риск A-2.** Тесты OpJournal покрывают монотонность seq, дубли, битый payload (downstream JsonException) и resume после savedSeq. MAC/HMAC для `.opsjournal`/`.mpmeta.json` отсутствует; `.mpmeta.json` отдельным tamper-тестом не покрыт; HMAC — отдельная задача.
+- **T-12/T-19 — реализовано с остатками.** `ShareLogs` opt-in, `CurrentSchema = 5` сбрасывает прежний `ShareLogs=true`; UI-подтверждение `MpConfirmWindow.ShareLogsWarning` (отмена оставляет false), RU/EN строки; redaction вызывается при постановке в share-очередь, перед отправкой и повторно в `AppendShared`; `LogFrom` — стабильные `host`/`guest`; `AppendShared` при `ShareEnabled=false` не пишет; LiveTest bypass (`ShareLogs || LiveTest.Active`) только рантайм и проверен source-level; FeedLiveTestLogShare получает исходный `msg.LogText` до redaction. Остатки: пути с пробелами маскируются частично; имена из ростера/`DisplayName` не маскируются; TOCTOU/HMAC вне scope; лимиты до формирования пакета проверены source-level, не отдельным динамическим тестом.

@@ -35,6 +35,7 @@ internal static class InputFuzzTests
             CheckNewThrottleKinds();
             CheckSourceLimits();
             CheckSaveSyncAndJournalFuzz();
+            CheckShareLogsPrivacy();
             Check("FUZZ: total under 10s (" + total.ElapsedMilliseconds + "ms)", total.Elapsed.TotalSeconds < 10.0);
             return _failed == 0 ? 0 : 1;
         }
@@ -272,6 +273,106 @@ internal static class InputFuzzTests
             }
         }
         finally { try { File.Delete(journalPath); } catch (Exception) { } }
+    }
+
+    private static void CheckShareLogsPrivacy()
+    {
+        Check("T-12: new settings ShareLogs is opt-in false", !new VoxelTycoonMP.Ui.MpSettings.SettingsData().ShareLogs);
+        CheckShareLogsMigration();
+        string[] secrets = {
+            @"C:\Users\Foo\AppData\LocalLow\x.txt", @"c:/users/foo/x", @"\\server\share\file",
+            @"\\?\C:\Users\Foo\x", @"\\?\UNC\server\share\x", @"D:\Games\save.sav",
+            @"/home/foo/x", "76561198012345678", @"C:\Users\Foo\My Documents\x"
+        };
+        foreach (string secret in secrets)
+        {
+            string redacted = MpLog.RedactSharedText("prefix " + secret + " suffix");
+            Check("T-19: redaction hides " + secret, !redacted.Contains(secret) && redacted.Contains("<"));
+        }
+        Check("T-19: ordinary log text is unchanged",
+            MpLog.RedactSharedText("normal 123 message") == "normal 123 message");
+        string root = FindRoot();
+        string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
+        Check("T-19: TickLogShare allows explicit opt-in or LiveTest bypass",
+            update.Contains("(MpSettings.Data.ShareLogs || LiveTest.Active) && Net != null && Net.IsActive"));
+        int enabledAt = update.IndexOf("bool enabled = (MpSettings.Data.ShareLogs || LiveTest.Active)", StringComparison.Ordinal);
+        int takeAt = update.IndexOf("MpLog.TakeShareLines(300, 40000)", enabledAt, StringComparison.Ordinal);
+        int sendAt = update.IndexOf("Net.BroadcastLow(json)", takeAt, StringComparison.Ordinal);
+        Check("T-19: TickLogShare early return precedes TakeShareLines and send",
+            enabledAt >= 0 && takeAt > enabledAt && sendAt > takeAt
+            && update.Substring(enabledAt, takeAt - enabledAt).Contains("if (!enabled"));
+        string social = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Social.cs"));
+        string settingsWindow = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Windows", "MpSettingsWindow.cs"));
+        string strings = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Common", "MpStrings.cs"));
+        Check("T-19: ShareLogs enable goes through ShowShareLogsWarning, not direct toggle",
+            settingsWindow.Contains("mp_set_share_logs") && settingsWindow.Contains("ShowShareLogsWarning")
+            && !settingsWindow.Contains("value => MpSettings.Data.ShareLogs = value")
+            && settingsWindow.Contains("MpSettings.Data.ShareLogs = true"));
+        Check("T-19: ShareLogs warning keys exist in both locales",
+            strings.Split(new[] { "mp_share_logs_warning_title" }, StringSplitOptions.None).Length >= 3
+            && strings.Contains("mp_share_logs_warning_body")
+            && strings.Contains("mp_share_logs_warning_btn")
+            && strings.Contains("mp_share_logs_warning_detail_value"));
+        int feedAt = social.IndexOf("FeedLiveTestLogShare(msg.LogText,", StringComparison.Ordinal);
+        int appendAt = social.IndexOf("MpLog.AppendShared(", feedAt, StringComparison.Ordinal);
+        Check("T-19: FeedLiveTestLogShare receives raw msg.LogText before AppendShared",
+            feedAt >= 0 && appendAt > feedAt
+            && social.Substring(feedAt, appendAt - feedAt).Contains("msg.LogText")
+            && !social.Substring(feedAt, appendAt - feedAt).Contains("RedactSharedText"));
+        bool oldShare = MpLog.ShareEnabled;
+        object oldPath = SharedState.Raw("VTMP.Log.SharedPath");
+        string temp = Path.Combine(Path.GetTempPath(), "vtmp-shared-" + Guid.NewGuid().ToString("N") + ".log");
+        try
+        {
+            MpLog.ShareEnabled = false;
+            SharedState.Set("VTMP.Log.SharedPath", temp);
+            MpLog.AppendShared("test", "secret");
+            Check("T-19: AppendShared with ShareEnabled=false creates no shared file", !File.Exists(temp));
+            MpLog.ShareEnabled = true;
+            MpLog.AppendShared("test", "secret");
+            Check("T-19: AppendShared with ShareEnabled=true writes redacted line",
+                File.Exists(temp) && File.ReadAllText(temp).Contains("secret"));
+        }
+        finally
+        {
+            MpLog.ShareEnabled = oldShare;
+            SharedState.Set("VTMP.Log.SharedPath", oldPath);
+            try { File.Delete(temp); } catch (Exception) { }
+        }
+    }
+
+    private static void CheckShareLogsMigration()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "vtmp-settings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var t = typeof(VoxelTycoonMP.Ui.MpSettings);
+        FieldInfo fd = t.GetField("_directory", BindingFlags.Static | BindingFlags.NonPublic);
+        FieldInfo fdata = t.GetField("_data", BindingFlags.Static | BindingFlags.NonPublic);
+        object oldDir = fd?.GetValue(null);
+        object oldData = fdata?.GetValue(null);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "settings.json"), "{\"Schema\":4,\"ShareLogs\":true}");
+            fd.SetValue(null, dir);
+            fdata.SetValue(null, null);
+            object loaded = VoxelTycoonMP.Ui.MpSettings.Data;
+            bool first = loaded != null && !VoxelTycoonMP.Ui.MpSettings.Data.ShareLogs
+                && VoxelTycoonMP.Ui.MpSettings.Data.Schema == 5;
+            Check("T-12: schema<5 with old ShareLogs=true migrates to false/Schema5", first);
+            VoxelTycoonMP.Ui.MpSettings.Data.ShareLogs = true;
+            VoxelTycoonMP.Ui.MpSettings.Save();
+            fdata.SetValue(null, null);
+            object reloaded = VoxelTycoonMP.Ui.MpSettings.Data;
+            Check("T-12: explicit ShareLogs=true survives second Load without remigration",
+                reloaded != null && VoxelTycoonMP.Ui.MpSettings.Data.ShareLogs
+                && VoxelTycoonMP.Ui.MpSettings.Data.Schema == 5);
+        }
+        finally
+        {
+            try { if (oldDir != null) fd.SetValue(null, oldDir); else fd.SetValue(null, null); } catch (Exception) { }
+            try { fdata.SetValue(null, oldData); } catch (Exception) { }
+            try { Directory.Delete(dir, true); } catch (Exception) { }
+        }
     }
 
     private static void CheckCommandPayloadCaps()
