@@ -1,4 +1,4 @@
-# Независимый security-проход v204: triage
+﻿# Независимый security-проход v204: triage
 
 Независимый статический проход выполнен по замороженному снимку v204
 (`E:\steam\steamapps\common\VoxelTycoon\mp_poc_work\security-audit-v204`,
@@ -50,4 +50,19 @@ v202→v204; предыдущий независимый retest покрывал
   в `AppendShared` идёт канонический источник. Source-level тест проходит.
 
 `--session-reset`, `--input-fuzz` и `verify_all` (28 наборов + ядро, protocoltest,
-audit gate) зелёные. **Независимый retest именно этой дельты ещё не выполнен.**
+audit gate) зелёные.
+
+### Независимый статический retest (снимок `security-retest-v204-fixes`, `e6c281c`)
+
+**W-01, W-02, W-03, W-04 — `исправлено`** по статическому retest; блокирующих
+замечаний для влития и подготовки v205 нет. Проверены: разделение
+`preserveWorldIdentity`/полного сброса, `ClearSessionPeersPreservingIdentity`,
+Dbg endpoint + IP redaction, `DisableShareAndClear`, канонический `LogFrom`.
+
+Остались только динамические проверки: живой stop-sharing → rehost в том же мире
+с тем же гостем/повторным `OpSeq` и списанием; endpoint-логи не уходят в shareQueue;
+enable→leave/disable→enable не отправляет старые строки; подделка `LogFrom` даёт
+`guest-<peerKey>`. Неблокирующие остатки: несжатые compressed IPv6 вне скобок
+покрыты не полностью (исходный endpoint теперь Dbg); поток, уже проверивший
+`ShareEnabled=true` до выключения, теоретически может успеть поставить строку после
+дренажа.
