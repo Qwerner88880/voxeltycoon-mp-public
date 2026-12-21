@@ -96,6 +96,14 @@ public partial class SaveSync
 			_parked.Add(stale);
 			if (_parked.Count >= 10000)
 			{
+				NetSession.NoteParkOverflow();
+				if (!_loggedParkOverflow)
+				{
+					_loggedParkOverflow = true;
+					MpLog.Error(
+						$"PARK-OVERFLOW (handoff >=10000): parking truncated; remaining Inbox stays for main thread; "
+						+ $"overflow={NetSession.ParkOverflowCount} handoff={NetSession.ParkHandoffCount}");
+				}
 				break;
 			}
 		}
@@ -111,7 +119,10 @@ public partial class SaveSync
 			{
 				NetSession.ParkedHead.Enqueue(_parked[pi]);
 			}
-			MpLog.Info($"PUMP: {_parked.Count} parked message(s) -> ParkedHead");
+			NetSession.NoteParkHandoff(_parked.Count);
+			MpLog.Info(
+				$"PUMP: {_parked.Count} parked message(s) -> ParkedHead "
+				+ $"(overflow={NetSession.ParkOverflowCount} budgetDropped={NetSession.ParkBudgetDropCount} handoff={NetSession.ParkHandoffCount})");
 			_parked.Clear();
 			_loggedParkOverflow = false;
 		}
@@ -187,10 +198,13 @@ public partial class SaveSync
 				if (!NetSession.TryChargeInboxAccounted(original))
 				{
 					_parked.RemoveAt(_parked.Count - 1);
+					NetSession.NoteParkBudgetDrop();
 					if (!_loggedParkOverflow)
 					{
 						_loggedParkOverflow = true;
-						MpLog.Info($"PARK-BUDGET: peer {peerKey} message {message.Type} dropped — inbound inbox budget full");
+						MpLog.Info(
+							$"PARK-BUDGET: peer {peerKey} message {message.Type} dropped — inbound inbox budget full "
+							+ $"(budgetDropped={NetSession.ParkBudgetDropCount})");
 					}
 				}
 			}
@@ -201,7 +215,10 @@ public partial class SaveSync
 				// сыплются подряд, построчный лог захламил бы журнал (в отличие от
 				// REPLAY-OVERFLOW, эпизод тут не ограничен дисконнектом)
 				_loggedParkOverflow = true;
-				MpLog.Error($"PARK-OVERFLOW (>=10000): game messages are being dropped (first: {message.Type}) — desync risk");
+				NetSession.NoteParkOverflow();
+				MpLog.Error(
+					$"PARK-OVERFLOW (>=10000): game messages are being dropped (first: {message.Type}) — desync risk "
+					+ $"overflow={NetSession.ParkOverflowCount} handoff={NetSession.ParkHandoffCount}");
 			}
 			return false;
 		}

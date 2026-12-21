@@ -2662,6 +2662,15 @@ def main():
     # блок утверждений оракула поверх сводки: старые строки отчёта сохранены выше
     host_lines = host.get("lines", [])
     guest_lines = guest.get("lines", []) if mode != "hostonly" else []
+    for side, side_lines in (("host", host_lines), ("guest", guest_lines)):
+        overflow_markers = ("PARK-OVERFLOW", "PARK-BUDGET", "REPLAY-OVERFLOW")
+        overflow_hits = [line for line in side_lines
+                         if any(marker in line for marker in overflow_markers)]
+        if overflow_hits:
+            for hit in overflow_hits[:4]:
+                say("  {} overflow: {}".format(side, hit.strip()[:220]))
+            verdict.append("ПЕРЕПОЛНЕНИЕ ВХОДЯЩЕЙ ОЧЕРЕДИ ({}): {} — потеря/пересинк; прогон не успешен".format(
+                side, overflow_hits[0].strip()[:180]))
     # журналы остальных гостей нужны и первому суду: шаг одного гостя читает показанное у другого
     other_reports = {"guest": guest}
     other_logs = {"guest": guest_lines}
