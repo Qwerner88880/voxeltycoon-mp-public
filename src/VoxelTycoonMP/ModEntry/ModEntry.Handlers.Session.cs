@@ -202,7 +202,7 @@ public partial class ModEntry
 			{
 				DeduplicateRecoveringPeersForHello(msg, senderPeerKey, steamId);
 				PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, resolvedIdentityGuid);
-				SendOperationSummary(peerKey, msg.JoinNonce);
+				SendOperationSummary(peerKey);
 				try
 				{
 					_cursorSync?.NoteConfirmedAttempt(OperationStreams.PlayerIdOf(peerKey), msg.JoinAttemptId);
@@ -289,6 +289,13 @@ public partial class ModEntry
 	// MsgType.OperationSummary
 	private void HandleCase_OperationSummary(NetMessage msg, int senderPeerKey)
 	{
+		// VT205-06: сводка адресована владельцу nonce. Без сверки любой кадр с чужими
+		// seq/исходами (или эхо чужого nonce) закрывал МОИ pending-операции как Applied/Rejected.
+		if (!PendingCommands.IsOwnOperationSummary(msg, MultiplayerState.ClientJoinNonce))
+		{
+			MpLog.Dbg("OperationSummary with foreign nonce — ignored");
+			return;
+		}
 		PendingCommands.OnOperationSummary(msg.SummaryOpSeqs, msg.SummaryOutcomes, msg.SummaryWorldSeqs);
 	}
 
@@ -484,8 +491,21 @@ public partial class ModEntry
 			{
 				return;
 			}
+			// VT205-06: nonce в запросе — публичное/client-управляемое поле. Сводку
+			// отдаём ТОЛЬКО по каноническому nonce пира (HostPeerRegistry): чужой
+			// nonce в OutcomeQuery больше не открывает историю исходов жертвы.
+			string conditionalPeerNonce = HostPeerRegistry.Find(senderPeerKey)?.JoinNonce;
+			if (string.IsNullOrEmpty(conditionalPeerNonce))
+			{
+				MpLog.Info($"OUTCOME-QUERY from peer {senderPeerKey} rejected — no registered peer nonce");
+				return;
+			}
+			if (!string.Equals(msg.JoinNonce ?? "", conditionalPeerNonce, StringComparison.Ordinal))
+			{
+				MpLog.Info($"OUTCOME-QUERY from peer {senderPeerKey} carried a foreign nonce — using canonical peer nonce");
+			}
 			MpLog.Info($"OUTCOME-QUERY from peer {senderPeerKey}");
-			SendOperationSummary(senderPeerKey, msg.JoinNonce);
+			SendOperationSummary(senderPeerKey);
 		}
 	}
 

@@ -457,7 +457,7 @@ public partial class ModEntry
 							}
 							else if (IsOwnDeferredOp(message, MultiplayerState.ClientJoinNonce))
 							{
-								PendingCommands.OnConfirmed(message.OpSeq);
+								PendingCommands.OnConfirmed(message.OpSeq, message.Type);
 							}
 						}
 					}

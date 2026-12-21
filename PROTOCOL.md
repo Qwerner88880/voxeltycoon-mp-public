@@ -91,7 +91,7 @@
 | MoneySync | 3 | Snapshot |  |  | CompanyId, LoanCount, Money |
 | NoSaveAvailable | 7 | Control | bypass pump |  |  |
 | OperationResult | 54 | World |  |  | ActorPlayerId, JoinNonce, OpSeq, RejectReason, ResultCode, WorldSeq |
-| OperationSummary | 58 | Snapshot |  |  | SummaryOpSeqs, SummaryOutcomes, SummaryWorldSeqs |
+| OperationSummary | 58 | Snapshot |  |  | JoinNonce, SummaryOpSeqs, SummaryOutcomes, SummaryWorldSeqs |
 | PartyRules | 61 | World |  |  | AcceptSaveRequests, AutosaveMinutes, Mode, PermBuildings, PermDemolish, PermElectrification, PermFinance, PermOwnCompanyOnly, PermPersonalAuthorship, PermRegionLicense, PermResearch, PermTerrain, PermTracks, PermVehicles, SavedAtUtc |
 | PermissionSync | 29 | World |  |  | PermBuildings, PermDemolish, PermElectrification, PermFinance, PermOwnCompanyOnly, PermPersonalAuthorship, PermRegionLicense, PermResearch, PermTerrain, PermTracks, PermVehicles, RulesRevision |
 | PlayersSync | 60 | Snapshot | bulk |  | PlayerColors, PlayerIdentityGuids, PlayerIds, PlayerNames, PlayerPings, PlayerStates |

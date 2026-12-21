@@ -554,11 +554,11 @@ public static class SignalSync
 			}
 			// клиент: эхо своей команды закрывает её ожидание. SignalSyncMsg не входит в
 			// подтверждения мира (IsWorldConfirmation), и без этого команда ждала таймаута и сводки.
-			// Номера операций у каждого клиента свои — чужое эхо отсекает nonce
-			if (!flagHost && msg.OpSeq != 0
-				&& string.Equals(msg.JoinNonce, MultiplayerState.ClientJoinNonce, StringComparison.Ordinal))
+			// VT205-06: номера операций у каждого клиента свои — чужое эхо отсекают nonce и
+			// ActorPlayerId (хост штампует его из потока отправителя)
+			if (!flagHost && PendingCommands.IsOwnConfirmation(msg, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
 			{
-				PendingCommands.OnConfirmed(msg.OpSeq);
+				PendingCommands.OnConfirmed(msg.OpSeq, MsgType.SignalSyncMsg);
 			}
 		}
 		catch (Exception ex)

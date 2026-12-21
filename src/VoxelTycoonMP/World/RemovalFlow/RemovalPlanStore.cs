@@ -158,9 +158,11 @@ public static class RemovalPlanStore
 		}
 	}
 
-	private static string OutcomeKey(string joinNonce, int requestId)
+	private static string OutcomeKey(int peerKey, string joinNonce, int requestId)
 	{
-		return $"{_epoch}:{joinNonce}:{requestId}";
+		// VT205-06: ключ включает пира-владельца. Один nonce (публичный, а после
+		// дисконнекта — переиспользуемый) больше не открывает исход чужого request'а.
+		return $"{_epoch}:{peerKey}:{joinNonce}:{requestId}";
 	}
 
 	// удаление плана БЕЗ решения клиента (истечение жизни, вытеснение переполнением)
@@ -176,24 +178,28 @@ public static class RemovalPlanStore
 		OutcomeStamps[plan.PlanId] = Now;
 		if (plan.RequestId != 0)
 		{
-			StoreOutcomeByRequest(OutcomeKey(plan.JoinNonce, plan.RequestId), ApplyResult.Rejected);
+			StoreOutcomeByRequest(OutcomeKey(plan.PeerKey, plan.JoinNonce, plan.RequestId), ApplyResult.Rejected);
 		}
 		MpLog.Info($"REMOVAL-PLAN {reason} #{plan.PlanId} - исход Rejected записан");
 	}
 
-	public static void Complete(int planId, ApplyResult outcome, int requestId = 0, string joinNonce = null)
+	public static void Complete(int planId, ApplyResult outcome, int requestId = 0, string joinNonce = null, int peerKey = 0)
 	{
 		lock (Gate)
 		{
 			if (planId != 0)
 			{
 				// API-уровень владения: чужой nonce не может завершить чужой план
-				if (Plans.TryGetValue(planId, out var plan)
-					&& !string.IsNullOrEmpty(plan.JoinNonce)
-					&& !string.Equals(plan.JoinNonce, joinNonce, StringComparison.Ordinal))
+				if (Plans.TryGetValue(planId, out var plan))
 				{
-					MpLog.Info($"REMOVAL-STORE: Complete denied for plan {planId} — foreign nonce");
-					return;
+					if (!string.IsNullOrEmpty(plan.JoinNonce)
+						&& !string.Equals(plan.JoinNonce, joinNonce, StringComparison.Ordinal))
+					{
+						MpLog.Info($"REMOVAL-STORE: Complete denied for plan {planId} — foreign nonce");
+						return;
+					}
+					// исход наследует владельца плана; peerKey из вызова — лишь подсказка
+					peerKey = plan.PeerKey;
 				}
 				Outcomes[planId] = outcome;
 				OutcomeStamps[planId] = Now;
@@ -201,7 +207,7 @@ public static class RemovalPlanStore
 			}
 			if (requestId != 0)
 			{
-				StoreOutcomeByRequest(OutcomeKey(joinNonce, requestId), outcome);
+				StoreOutcomeByRequest(OutcomeKey(peerKey, joinNonce, requestId), outcome);
 			}
 		}
 	}
@@ -219,11 +225,11 @@ public static class RemovalPlanStore
 		}
 	}
 
-	public static bool TryGetOutcomeByRequest(string joinNonce, int requestId, out ApplyResult outcome)
+	public static bool TryGetOutcomeByRequest(int peerKey, string joinNonce, int requestId, out ApplyResult outcome)
 	{
 		lock (Gate)
 		{
-			if (requestId != 0 && OutcomesByRequest.TryGetValue(OutcomeKey(joinNonce, requestId), out outcome))
+			if (requestId != 0 && OutcomesByRequest.TryGetValue(OutcomeKey(peerKey, joinNonce, requestId), out outcome))
 			{
 				return true;
 			}

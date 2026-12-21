@@ -141,11 +141,9 @@ public partial class ModEntry
 
 	internal static bool IsOwnDeferredOp(NetMessage msg, string localNonce)
 	{
-		if (msg != null && msg.OpSeq != 0 && !string.IsNullOrEmpty(localNonce))
-		{
-			return string.Equals(msg.JoinNonce, localNonce, StringComparison.Ordinal);
-		}
-		return false;
+		// VT205-06: nonce публичен и уходит в broadcast; «моё» подтверждение обязано
+		// нести ещё и мой ActorPlayerId (штампуется хостом из потока отправителя).
+		return PendingCommands.IsOwnConfirmation(msg, localNonce, MultiplayerState.MyPlayerId);
 	}
 
 	// терминальная очистка ВСЕХ клиентских deferred-словарей по json-ключу:
@@ -497,7 +495,7 @@ public partial class ModEntry
 		}
 		else if (IsOwnDeferredOp(netMessage, MultiplayerState.ClientJoinNonce))
 		{
-			PendingCommands.OnConfirmed(netMessage.OpSeq);
+			PendingCommands.OnConfirmed(netMessage.OpSeq, netMessage.Type);
 		}
 	}
 

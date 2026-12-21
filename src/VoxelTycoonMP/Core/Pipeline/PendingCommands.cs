@@ -234,6 +234,65 @@ public static class PendingCommands
 		}
 	}
 
+	/// <summary>VT205-06: подтверждение относится к моей операции — совпадают nonce,
+	/// ActorPlayerId и (проверяется в OnConfirmed) вид. Nonce публичен: он ездит в
+	/// broadcast подтверждений, поэтому одной его сверки недостаточно.</summary>
+	internal static bool IsOwnConfirmation(NetMessage msg, string localNonce, int myPlayerId)
+	{
+		return msg != null && msg.OpSeq != 0
+			&& myPlayerId != 0
+			&& msg.ActorPlayerId == myPlayerId
+			&& !string.IsNullOrEmpty(localNonce)
+			&& string.Equals(msg.JoinNonce, localNonce, StringComparison.Ordinal);
+	}
+
+	/// <summary>VT205-06: вид мирового подтверждения обязан соответствовать виду
+	/// ожидающей операции. Раньше OnConfirmed(K) принимал любой кадр с тем же OpSeq:
+	/// чужой DemolishConfirmed «подтверждал» ожидающий TrackBuildConfirmed.</summary>
+	internal static bool IsConfirmationOfKind(MsgType pendingKind, MsgType confirmationType)
+	{
+		switch (pendingKind)
+		{
+			case MsgType.BuildIntent:
+				return confirmationType == MsgType.BuildConfirmed;
+			case MsgType.TrackBuildConfirmed:
+				return confirmationType == MsgType.TrackBuildConfirmed;
+			case MsgType.DemolishConfirmed:
+				return confirmationType == MsgType.DemolishConfirmed;
+			case MsgType.VehiclePurchaseIntent:
+			case MsgType.VehicleEditIntent:
+				return confirmationType == MsgType.VehicleLifecycle || confirmationType == MsgType.RouteSyncMsg;
+			case MsgType.RouteEditIntent:
+			case MsgType.RouteUnlinkIntent:
+				return confirmationType == MsgType.RouteSyncMsg || confirmationType == MsgType.VehicleLifecycle;
+			case MsgType.VehicleSetEnabledIntent:
+				return confirmationType == MsgType.VehicleSetEnabledIntent;
+			case MsgType.RenameIntent:
+				return confirmationType == MsgType.Renamed;
+			case MsgType.SignalSyncMsg:
+				return confirmationType == MsgType.SignalSyncMsg;
+			default:
+				return false;
+		}
+	}
+
+	// VT205-06: поздний ack после того, как запись уже стала Applied по world-подтверждению.
+	// Ok/NoStream ничего не меняют; NeedsRefresh возвращает в Sent (штатный ретрай по
+	// версиям), а терминальный отказ хоста обязан перекрыть ранний Applied и
+	// запустить обычный путь отказа (откат оптимизма/тост).
+	internal static bool IsLateAckAfterApplied(int resultCode)
+	{
+		return resultCode != NetSession.OpResultCodes.Ok && resultCode != NetSession.OpResultCodes.NoStream;
+	}
+
+	/// <summary>VT205-06: OperationSummary адресуется владельцу nonce (хост штампует
+	/// JoinNonce каноническим nonce получателя).</summary>
+	internal static bool IsOwnOperationSummary(NetMessage msg, string localNonce)
+	{
+		return msg != null && !string.IsNullOrEmpty(localNonce)
+			&& string.Equals(msg.JoinNonce, localNonce, StringComparison.Ordinal);
+	}
+
 	public static void OnAck(long opSeq, int resultCode, long worldSeq = 0, int rejectReason = 0)
 	{
 		// под _gate — только мутации журнала и логи: чужой код (UI-тосты, событие
@@ -268,7 +327,15 @@ public static class PendingCommands
 				{
 					pending.AppliedWorldSeq = worldSeq;
 				}
-				return;
+				if (!IsLateAckAfterApplied(resultCode))
+				{
+					return;
+				}
+				MpLog.Info(
+					$"PENDING seq={opSeq} ({pending.Kind}) late ack code={resultCode} after Applied — re-resolving");
+				pending.State = State.Sent;
+				pending.ResultCode = -1;
+				pending.AppliedWorldSeq = 0;
 			}
 			clearBuildPreview = pending.Kind == MsgType.BuildIntent;
 			switch (resultCode)
@@ -363,7 +430,7 @@ public static class PendingCommands
 		}
 	}
 
-	public static void OnConfirmed(long opSeq)
+	public static void OnConfirmed(long opSeq, MsgType confirmationType)
 	{
 		// как в OnAck: ClearMine делает сетевую отправку (BuildGhostSync), поэтому
 		// под _gate — только флаг, а сам вызов — строго после лока
@@ -372,6 +439,12 @@ public static class PendingCommands
 		{
 			if (_pending.TryGetValue(opSeq, out var pending))
 			{
+				if (!IsConfirmationOfKind(pending.Kind, confirmationType))
+				{
+					MpLog.Info(
+						$"PENDING seq={opSeq} ({pending.Kind}) confirmation kind {confirmationType} does not match — ignored");
+					return;
+				}
 				if (pending.Kind == MsgType.BuildIntent)
 				{
 					clearBuildPreview = true;

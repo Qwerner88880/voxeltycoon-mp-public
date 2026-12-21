@@ -874,6 +874,28 @@ public partial class ModEntry
 
 	// Хост: можно ли сейчас вообще принимать команду. false = команда отклонена
 	// (идёт восстановление мира / вход не завершён) либо придержана до готовности пира.
+	// VT205-06: nonce команды обязан совпадать с nonce потока, зарегистрированного
+	// за пиром в HostPeerRegistry/OperationStreams. Чужой nonce раньше не отвергался
+	// (Resolve падал в поток отправителя), и его echo подтверждало чужие pending-операции.
+	internal static bool HasCanonicalPeerNonce(NetMessage netMessage, int peerKey, out string canonicalNonce)
+	{
+		canonicalNonce = null;
+		if (netMessage == null || peerKey == 0)
+		{
+			return false;
+		}
+		var peer = HostPeerRegistry.Find(peerKey);
+		string peerNonce = peer?.JoinNonce;
+		if (string.IsNullOrEmpty(peerNonce)
+			|| !string.Equals(peerNonce, netMessage.JoinNonce, StringComparison.Ordinal)
+			|| !OperationStreams.IsNonceOfPeer(peerKey, peerNonce))
+		{
+			return false;
+		}
+		canonicalNonce = peerNonce;
+		return true;
+	}
+
 	private static bool HostCommandAdmitted(NetMessage netMessage, int peerKey, string json)
 	{
 		// Нулевой ключ транспорт на хосте не выдаёт (AllocPeerKey >= 1): peerKey=0 бывает
@@ -912,6 +934,13 @@ public partial class ModEntry
 			return false;
 		}
 		var peer = HostPeerRegistry.Find(peerKey);
+		if (!HasCanonicalPeerNonce(netMessage, peerKey, out _))
+		{
+			MpLog.Info(
+				$"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} rejected — nonce is not bound to this peer");
+			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
+			return false;
+		}
 		bool peerReady = peer != null && peer.Phase == HostPeerPhase.Ready;
 		if (SessionController.CanSubmitCommands && peerReady)
 		{
@@ -954,7 +983,18 @@ public partial class ModEntry
 			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
 			return false;
 		}
-		var verdict = OperationStreams.Begin(peerKey, netMessage.JoinNonce,
+		// VT205-06: перед Begin ещё раз сверяем nonce с каноническим (между воротами и
+		// Begin мог пройти re-Hello того же пира), а ActorPlayerId штампуем серверным
+		// значением потока: echo/подтверждения несут актёра-отправителя, а не заявку клиента.
+		if (!HasCanonicalPeerNonce(netMessage, peerKey, out string canonicalNonce))
+		{
+			MpLog.Info($"OPSTREAM: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} lost its canonical nonce before Begin — rejected");
+			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq);
+			return false;
+		}
+		netMessage.JoinNonce = canonicalNonce;
+		netMessage.ActorPlayerId = OperationStreams.PlayerIdOf(peerKey);
+		var verdict = OperationStreams.Begin(peerKey, canonicalNonce,
 			netMessage.OpSeq, OperationStreams.HashOf(json), out long opWorldSeq);
 		if (verdict == OperationStreams.Verdict.DuplicatePending)
 		{
@@ -968,7 +1008,7 @@ public partial class ModEntry
 				? opWorldSeq
 				: OperationStreams.WorldSeq;
 			string reasonId = verdict == OperationStreams.Verdict.DuplicateRejected
-				? RejectReasonCodes.IdOf(OperationStreams.ReasonOf(peerKey, netMessage.JoinNonce, netMessage.OpSeq))
+				? RejectReasonCodes.IdOf(OperationStreams.ReasonOf(peerKey, canonicalNonce, netMessage.OpSeq))
 				: null;
 			int ackCode = CommandPipeline.AckCodeOf(verdict);
 			if (ackCode >= 0)
@@ -984,12 +1024,12 @@ public partial class ModEntry
 			MpLog.Info(
 				$"OPSTREAM needs-refresh: {netMessage.Type} seq={netMessage.OpSeq} key={mismatchedKey} "
 					+ $"expected={CommandPipeline.ClientVersionOf(netMessage, mismatchedKey)} actual={ObjectVersions.Get(mismatchedKey)}");
-			OperationStreams.ForgetOp(peerKey, netMessage.JoinNonce, netMessage.OpSeq);
+			OperationStreams.ForgetOp(peerKey, canonicalNonce, netMessage.OpSeq);
 			CommandPipeline.SendVersionSync(Net, peerKey, plannedTouched);
 			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.NeedsRefresh, OperationStreams.WorldSeq);
 			return false;
 		}
-		MpOpContext.BeginOp(netMessage.OpSeq, peerKey, OperationStreams.PlayerIdOf(peerKey), netMessage.JoinNonce, opWorldSeq);
+		MpOpContext.BeginOp(netMessage.OpSeq, peerKey, netMessage.ActorPlayerId, canonicalNonce, opWorldSeq);
 		MpOpContext.SetPlannedTouched(plannedTouched);
 		NetSession.BeginOpBuffer();
 		MutationJournal.Open();
@@ -1159,9 +1199,9 @@ public partial class ModEntry
 		if (!MpOpContext.RejectedThisOp && !MpOpContext.ApplyDeferred && !MpOpContext.PartialApply && !WorldRecovery.ClientApplyBroken)
 		{
 			PokeDeferredConfirmations();
-			if (string.Equals(netMessage.JoinNonce, MultiplayerState.ClientJoinNonce, StringComparison.Ordinal))
+			if (PendingCommands.IsOwnConfirmation(netMessage, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
 			{
-				PendingCommands.OnConfirmed(netMessage.OpSeq);
+				PendingCommands.OnConfirmed(netMessage.OpSeq, netMessage.Type);
 			}
 			if (netMessage.WorldSeq > MultiplayerState.ClientWorldSeq)
 			{

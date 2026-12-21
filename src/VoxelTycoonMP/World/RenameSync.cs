@@ -124,6 +124,9 @@ internal static class RenameSync
 			// чьё это эхо: по номеру операции и nonce автор закрывает своё ожидание
 			confirmed.OpSeq = msg.OpSeq;
 			confirmed.JoinNonce = msg.JoinNonce;
+			// VT205-06: подтверждение обязано нести хост-штамп актёра — клиент сверяет его
+			// со своим PlayerId, а не доверяет одному публичному nonce
+			confirmed.ActorPlayerId = msg.ActorPlayerId;
 			ModEntry.Net.Broadcast(MpJson.Serialize(confirmed));
 		}
 	}
@@ -136,11 +139,10 @@ internal static class RenameSync
 		if (Renameable(building) && name.Length > 0)
 		{
 			ApplyName(building, name);
-			// номера операций у каждого клиента свои — чужое эхо отсекает nonce
-			if (msg.OpSeq != 0
-				&& string.Equals(msg.JoinNonce, MultiplayerState.ClientJoinNonce, StringComparison.Ordinal))
+			// номера операций у каждого клиента свои — чужое эхо отсекают nonce и актёр
+			if (PendingCommands.IsOwnConfirmation(msg, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
 			{
-				PendingCommands.OnConfirmed(msg.OpSeq);
+				PendingCommands.OnConfirmed(msg.OpSeq, MsgType.Renamed);
 			}
 		}
 	}

@@ -102,7 +102,7 @@ public static partial class RemovalFlow
 			if (report.IsForbidden)
 			{
 				MpLog.Info($"REMOVAL-DENIED: {string.Join("; ", report.ForbiddenReasons.ToArray())}");
-				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce);
+				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
 				SendPlan(net, peerKey, 0, report, autoApplied: false, kind, msg.RequestId);
 			}
 			else if (!report.HasConsequences)
@@ -119,7 +119,7 @@ public static partial class RemovalFlow
 					return;
 				}
 				var applyResult = ApplyPayloadChecked(kind, payloadJson);
-				RemovalPlanStore.Complete(0, applyResult, msg.RequestId, peerNonce);
+				RemovalPlanStore.Complete(0, applyResult, msg.RequestId, peerNonce, peerKey);
 				if (applyResult == ApplyResult.Applied)
 				{
 					JournalPayloadForReplay(payloadJson);
@@ -336,7 +336,7 @@ public static partial class RemovalFlow
 			{
 				MpLog.Info($"REMOVAL-CONFIRM: actor unresolved ({plan.ActorGuid ?? "<null>"}) — reject");
 				// раньше тихий return: клиент ждал исхода до таймаута, план занимал слот стора
-				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				SendRejectedPlan(net, peerKey, "no_company_assignment", msg.RequestId, plan.Kind);
 				MpOpContext.Reject("no_company_assignment");
 				return;
@@ -345,7 +345,7 @@ public static partial class RemovalFlow
 			var report = OperationImpact.ValidateRemoval(targets, actor);
 			if (report.IsForbidden)
 			{
-				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				MpLog.Info($"REMOVAL-CONFIRM-DENIED plan {plan.PlanId}: {string.Join("; ", report.ForbiddenReasons.ToArray())}");
 				SendPlan(net, peerKey, 0, report, autoApplied: false, plan.Kind, plan.RequestId);
 				return;
@@ -359,7 +359,7 @@ public static partial class RemovalFlow
 				|| !SameStrings(plan.Report.IncompleteReasons, report.IncompleteReasons)
 				|| report.IsComplete != plan.Report.IsComplete)
 			{
-				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				var revisedPlan = RemovalPlanStore.Create(peerKey, plan.ActorGuid, plan.Kind, plan.PayloadJson, RefsOf(targets),
 					report, plan.RequestId, plan.JoinNonce);
 				MpLog.Info($"REMOVAL-CHANGED plan {plan.PlanId} -> {revisedPlan.PlanId}: {report.Describe()}");
@@ -376,7 +376,7 @@ public static partial class RemovalFlow
 					return;
 				}
 				var applyResult = ApplyPayloadChecked(plan.Kind, plan.PayloadJson);
-				RemovalPlanStore.Complete(plan.PlanId, applyResult, plan.RequestId, plan.JoinNonce);
+				RemovalPlanStore.Complete(plan.PlanId, applyResult, plan.RequestId, plan.JoinNonce, plan.PeerKey);
 				if (applyResult == ApplyResult.Applied)
 				{
 					JournalPayloadForReplay(plan.PayloadJson);
@@ -422,7 +422,20 @@ public static partial class RemovalFlow
 			{
 				return;
 			}
-			var plan = RemovalPlanStore.FindByRequest(msg.JoinNonce, msg.RequestId);
+			// VT205-06: nonce из запроса — публичное client-поле; статус отдаём только по
+			// каноническому nonce пира из HostPeerRegistry. Чужой nonce больше не открывает
+			// ни план, ни исход чужого request'а (исходы дополнительно ключуются по peerKey).
+			string peerNonce = HostPeerRegistry.Find(peerKey)?.JoinNonce;
+			if (string.IsNullOrEmpty(peerNonce))
+			{
+				MpLog.Info($"REMOVAL-STATUS: peer {peerKey} has no registered nonce — rejected");
+				return;
+			}
+			if (!string.Equals(peerNonce, msg.JoinNonce ?? "", StringComparison.Ordinal))
+			{
+				MpLog.Info($"REMOVAL-STATUS: peer {peerKey} sent a foreign nonce — using canonical peer nonce");
+			}
+			var plan = RemovalPlanStore.FindByRequest(peerNonce, msg.RequestId);
 			if (plan != null && plan.PeerKey != 0 && plan.PeerKey != peerKey)
 			{
 				// чужой nonce+requestId не должен отдавать чужой отчёт о сносе
@@ -435,7 +448,7 @@ public static partial class RemovalFlow
 				MpLog.Info($"REMOVAL-STATUS: request {msg.RequestId} plan {plan.PlanId} alive — resending report");
 				SendPlan(net, peerKey, plan.PlanId, plan.Report, autoApplied: false, plan.Kind, msg.RequestId);
 			}
-			else if (RemovalPlanStore.TryGetOutcomeByRequest(msg.JoinNonce, msg.RequestId, out var outcome))
+			else if (RemovalPlanStore.TryGetOutcomeByRequest(peerKey, peerNonce, msg.RequestId, out var outcome))
 			{
 				MpLog.Info($"REMOVAL-STATUS: request {msg.RequestId} outcome {outcome}");
 				if (outcome == ApplyResult.Applied)
@@ -465,7 +478,13 @@ public static partial class RemovalFlow
 		{
 			if (RemovalPlanStore.Get(msg.PlanId, peerKey) != null)
 			{
-				RemovalPlanStore.Complete(msg.PlanId, ApplyResult.Rejected, msg.RequestId, msg.JoinNonce);
+				string peerNonce = HostPeerRegistry.Find(peerKey)?.JoinNonce;
+				if (string.IsNullOrEmpty(peerNonce))
+				{
+					MpLog.Info($"REMOVAL-CANCEL: peer {peerKey} has no registered nonce — rejected");
+					return;
+				}
+				RemovalPlanStore.Complete(msg.PlanId, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
 				MpLog.Info($"REMOVAL-CANCELED plan {msg.PlanId} by peer {peerKey}");
 			}
 		}
