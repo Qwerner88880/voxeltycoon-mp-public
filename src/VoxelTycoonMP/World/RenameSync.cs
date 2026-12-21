@@ -18,6 +18,8 @@ internal static class RenameSync
 {
 	private const int MaxNameLength = 64;
 
+	private const int MaxRawNameLength = 512;
+
 	/// <summary>Сеттер имени вызван из окна игры — диалогом переименования. Только это
 	/// действие игрока: загрузка мира читает имена через сеттер, постройка лаборатории
 	/// присваивает предложенное имя, мод применяет имя хоста, краш-реплей повторяет запись.
@@ -89,6 +91,11 @@ internal static class RenameSync
 	/// цель существует и переименовываема, актор может её менять, имя не пустое</summary>
 	internal static void ApplyIntent(NetMessage msg)
 	{
+		if (msg.RenameName != null && msg.RenameName.Length > MaxRawNameLength)
+		{
+			MpOpContext.Reject("rename_too_long");
+			return;
+		}
 		var building = msg.RenameBuilding == null ? null : BuildCapture.FindByRef(msg.RenameBuilding);
 		if (!Renameable(building))
 		{

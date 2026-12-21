@@ -154,12 +154,18 @@ public static class Rail_SetElectrificationMode_Patch
 			}
 			else
 			{
-				net.SendToHost(MpJson.Serialize(new NetMessage
+				for (int offset = 0; offset < refs.Length; offset += ModEntry.MaxRailRefsPerIntent)
 				{
-					Type = MsgType.RailElectrificationIntent,
-					RailRefs = refs,
-					ElectrificationMode = _pendingMode
-				}));
+					int take = Math.Min(ModEntry.MaxRailRefsPerIntent, refs.Length - offset);
+					var chunk = new BuildingRefDto[take];
+					Array.Copy(refs, offset, chunk, 0, take);
+					net.SendToHost(MpJson.Serialize(new NetMessage
+					{
+						Type = MsgType.RailElectrificationIntent,
+						RailRefs = chunk,
+						ElectrificationMode = _pendingMode
+					}));
+				}
 			}
 		}
 		catch (Exception ex)

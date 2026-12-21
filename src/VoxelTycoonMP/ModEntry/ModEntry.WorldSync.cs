@@ -189,8 +189,13 @@ public partial class ModEntry
 			{
 				return;
 			}
+			if (msg.ZoneKeys.Length > MaxZonesPerRequest)
+			{
+				MpLog.Info($"WORLD-SYNC: peer {senderPeerKey} ZoneKeys {msg.ZoneKeys.Length} > {MaxZonesPerRequest} — rejected");
+				return;
+			}
 			var wanted = new HashSet<int>();
-			for (int i = 0; i < msg.ZoneKeys.Length && i < MaxZonesPerRequest; i++)
+			for (int i = 0; i < msg.ZoneKeys.Length; i++)
 			{
 				wanted.Add(msg.ZoneKeys[i]);
 			}

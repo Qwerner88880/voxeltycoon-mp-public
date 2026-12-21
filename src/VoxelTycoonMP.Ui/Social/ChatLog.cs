@@ -37,6 +37,8 @@ public static class ChatLog
 
 	private const int MaxLength = 300;
 
+	private const int MaxRawInputLength = 1024;
+
 	private const int BufferSize = 200;
 
 	private const int RateLimitCount = 3;
@@ -179,6 +181,10 @@ public static class ChatLog
 			if (playerId == 0)
 			{
 				MpLog.Info($"CHAT-DISCARDED: peer {senderPeerKey} not registered");
+				return;
+			}
+			if (msg.ChatText != null && msg.ChatText.Length > MaxRawInputLength)
+			{
 				return;
 			}
 			string clean = MpUi.Sanitize(msg.ChatText, MaxLength);

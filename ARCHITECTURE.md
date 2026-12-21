@@ -246,7 +246,9 @@ UI-состоянием считается всё, что нужно для по
   - `peerKey == 0` (не удалось разобрать тег) → отказ без ack;
   - `MpTaint.CommandsBlocked` → `OperationResult.Rejected` и стоп;
   - общий `CheckHostCommandGate`: массивы сверх лимитов
-    (`BuildIntentPayloadOverCap`, `ReferencePayloadOverCap`) и чужой
+    (`BuildIntentPayloadOverCap`, `ReferencePayloadOverCap`,
+    `CommandPayloadOverCap`: terrain Flatten ≤3072 int, rail RailRefs ≤4096,
+    track четыре массива ≤8192 + Flatten ≤8192) и чужой
     `WorldInstanceId` → `Rejected` до записи/фазы пира;
   - если `SessionController.CanSubmitCommands` и `HostPeerPhase.Ready` —
     пропуск; `WaitingReady` — команда кладётся в join-gate буфер (не более 32

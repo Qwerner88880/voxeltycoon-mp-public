@@ -70,6 +70,17 @@ public partial class ModEntry
 				MpLog.Info($"GHOST-DISCARDED: peer {senderPeerKey} not registered");
 				return;
 			}
+			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.BuildGhost, 0.05f))
+			{
+				return;
+			}
+			const int MaxGhostJsonLength = 256 * 1024;
+			string rawGhostJson = MpJson.Serialize(msg);
+			if (rawGhostJson.Length > MaxGhostJsonLength)
+			{
+				MpLog.Info($"GHOST-INPUT-DROPPED: peer {senderPeerKey} raw json {rawGhostJson.Length} over {MaxGhostJsonLength}");
+				return;
+			}
 			// релей только одиночного призрака,
 			// санитизированного хостом: клиентский вложенный GhostJsonBatch не
 			// применяется и не ретранслируется (при единственном призраке сообщение
@@ -92,11 +103,10 @@ public partial class ModEntry
 			// клампы 400/400, и тяжёлый легитимный Extra станции — до ~120 КБ, потолок 256 КБ
 			// берёт их с запасом; свыше — crafted-вход: призрак не показывается и не
 			// ретранслируется (семантика «за потолком — отказ» BuildIntentPayloadOverCap)
-			const int MaxGhostRelayJsonLength = 256 * 1024;
 			string ghostJson = MpJson.Serialize(msg);
-			if (ghostJson.Length > MaxGhostRelayJsonLength)
+			if (ghostJson.Length > MaxGhostJsonLength)
 			{
-				MpLog.Info($"GHOST-RELAY-DROPPED: peer {senderPeerKey} json {ghostJson.Length} over {MaxGhostRelayJsonLength}");
+				MpLog.Info($"GHOST-RELAY-DROPPED: peer {senderPeerKey} json {ghostJson.Length} over {MaxGhostJsonLength}");
 				return;
 			}
 			_buildPreview.HandleRemote(msg);

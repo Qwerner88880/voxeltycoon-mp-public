@@ -39,6 +39,12 @@ public partial class ModEntry
 			{
 				return;
 			}
+			if (msg.StatsScope != StatsRequestScope.FullSnapshot
+				&& !HostRequestThrottle.AllowBurst(senderPeerKey, HostRequestThrottle.StatsTargeted, 0.5f,
+					HostRequestThrottle.StatsTargetedBurst))
+			{
+				return;
+			}
 			StatsSync.SendTargeted(msg, senderPeerKey);
 		}
 	}
@@ -175,6 +181,25 @@ public partial class ModEntry
 		if (!Net.IsHost || string.IsNullOrEmpty(msg.StateHealGroups))
 		{
 			return;
+		}
+		const int MaxStateHealGroupsLength = 512;
+		const int MaxStateHealGroupsCount = 16;
+		if (msg.StateHealGroups.Length > MaxStateHealGroupsLength)
+		{
+			return;
+		}
+		int commas = 0;
+		for (int i = 0; i < msg.StateHealGroups.Length; i++)
+		{
+			if (msg.StateHealGroups[i] != ',')
+			{
+				continue;
+			}
+			commas++;
+			if (commas >= MaxStateHealGroupsCount)
+			{
+				return;
+			}
 		}
 		if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.StateHeal, 10f))
 		{

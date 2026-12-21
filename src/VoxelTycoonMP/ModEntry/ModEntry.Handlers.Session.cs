@@ -293,6 +293,10 @@ public partial class ModEntry
 	{
 		if (Net.IsHost)
 		{
+			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.PlayerLeaving, 1f))
+			{
+				return;
+			}
 			var peer = HostPeerRegistry.Find(senderPeerKey);
 			string recoveryKey = peer?.RecoveryKey ?? "";
 			bool lateRecovery = !string.IsNullOrEmpty(recoveryKey)
@@ -346,6 +350,13 @@ public partial class ModEntry
 	{
 		if (Net.IsHost)
 		{
+			// Клиентский ping и эхо хост-зонда — независимые штатные потоки (оба ~2с);
+			// нельзя делить один kind, иначе при совпадении фаз один из них теряется.
+			int kind = msg.CursorSeq < 0 ? HostRequestThrottle.PingProbeEcho : HostRequestThrottle.Ping;
+			if (!HostRequestThrottle.Allow(senderPeerKey, kind, 0.5f))
+			{
+				return;
+			}
 			PingSync.HandlePingOnHost(msg, senderPeerKey);
 		}
 		else if (msg.CursorSeq < 0)
@@ -420,6 +431,10 @@ public partial class ModEntry
 	{
 		if (Net.IsHost)
 		{
+			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.OutcomeQuery, 1f))
+			{
+				return;
+			}
 			MpLog.Info($"OUTCOME-QUERY from peer {senderPeerKey}");
 			SendOperationSummary(senderPeerKey, msg.JoinNonce);
 		}

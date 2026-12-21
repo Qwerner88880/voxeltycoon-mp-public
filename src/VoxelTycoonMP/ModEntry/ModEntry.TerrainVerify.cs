@@ -74,6 +74,10 @@ public partial class ModEntry
 				+ $"(фаза {peer?.Phase.ToString() ?? "unknown"}) отброшен — рапортует только загрузившийся клиент");
 			return;
 		}
+		if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.TerrainTrimReport, 2f))
+		{
+			return;
+		}
 		// Легитимная пара — от провалившей сверки: расхождений больше порога
 		// допустимости (тот же ProbeAcceptable, что у клиента) и не больше числа
 		// проверенных клеток; иная пара — crafted, урезание не выключаем

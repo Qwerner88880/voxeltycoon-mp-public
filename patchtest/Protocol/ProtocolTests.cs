@@ -120,7 +120,8 @@ internal static class ProtocolTests
         "terrain_coord_out_of_range",
         "invalid_electrification_mode",
         "region_locked",
-        "removal_rate_limited"
+        "removal_rate_limited",
+        "rename_too_long"
     };
 
     // Эталон сверяется через публичный кодек (IdOf/CodeOf), а не чтением исходника: застолблено

@@ -855,7 +855,8 @@ public partial class ModEntry
 	// этих случаев не должен доходить до Handle.
 	internal static HostCommandGateVerdict CheckHostCommandGate(NetMessage netMessage)
 	{
-		if (BuildIntentPayloadOverCap(netMessage) || ReferencePayloadOverCap(netMessage))
+		if (BuildIntentPayloadOverCap(netMessage) || ReferencePayloadOverCap(netMessage)
+			|| CommandPayloadOverCap(netMessage))
 		{
 			return HostCommandGateVerdict.PayloadOverCap;
 		}

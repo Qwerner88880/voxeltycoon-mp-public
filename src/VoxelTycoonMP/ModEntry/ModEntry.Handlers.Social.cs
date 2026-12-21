@@ -77,12 +77,17 @@ public partial class ModEntry
 		{
 			return;
 		}
+		const int MaxLogTextLength = 80000;
+		if (msg.LogText != null && msg.LogText.Length > MaxLogTextLength)
+		{
+			return;
+		}
 		// Наблюдатель доставки драйвера прогона: строки LIVETEST-ACTION хоста идут драйверу
 		// независимо от местной настройки ShareLogs (настройка запрещает общий файл, а не разбор
 		// уже пришедшего сообщения)
 		FeedLiveTestLogShare(msg.LogText, msg.LogFrom == LiveTest.HistoryLabel);
 		// чужие строки лога только дописываются в общий файл; к миру отношения не имеют
-		if (MpSettings.Data.ShareLogs && !string.IsNullOrEmpty(msg.LogText) && msg.LogText.Length <= 80000)
+		if (MpSettings.Data.ShareLogs && !string.IsNullOrEmpty(msg.LogText))
 		{
 			MpLog.AppendShared(string.IsNullOrEmpty(msg.LogFrom) ? "peer" : msg.LogFrom, msg.LogText);
 		}

@@ -16,6 +16,14 @@ internal static class HostRequestThrottle
 
 	private static readonly Dictionary<long, float> _lastLogAt = new();
 
+	private struct BurstBucket
+	{
+		public float Tokens;
+		public float LastAt;
+	}
+
+	private static readonly Dictionary<long, BurstBucket> _buckets = new();
+
 	// часы подменяются в тестах (patchtest --guards): Time.unscaledTime вне игры недоступен
 	internal static Func<float> Clock = () => Time.unscaledTime;
 
@@ -40,10 +48,53 @@ internal static class HostRequestThrottle
 		return true;
 	}
 
+	// Для адресных запросов, которые легитимный клиент шлёт пачкой при открытии
+	// нескольких окон: token bucket с burst на пира, а не жёсткий интервал.
+	// Один токен восстанавливается за minIntervalSeconds; burst задаёт окно
+	// допустимой пачки. Отказ не расходует токен.
+	internal static bool AllowBurst(int peerKey, int kind, float minIntervalSeconds, int burst)
+	{
+		if (peerKey == 0)
+		{
+			return true;
+		}
+		if (burst < 1)
+		{
+			burst = 1;
+		}
+		long key = ((long)peerKey << 8) | (uint)(kind & 0xFF);
+		float now = Clock();
+		if (!_buckets.TryGetValue(key, out var bucket))
+		{
+			bucket.Tokens = burst;
+			bucket.LastAt = now;
+		}
+		else
+		{
+			float elapsed = Math.Max(0f, now - bucket.LastAt);
+			bucket.Tokens = Math.Min(burst, bucket.Tokens + elapsed / minIntervalSeconds);
+			bucket.LastAt = now;
+		}
+		if (bucket.Tokens < 1f)
+		{
+			_buckets[key] = bucket;
+			if (!_lastLogAt.TryGetValue(key, out var logAt) || now - logAt > 10f)
+			{
+				_lastLogAt[key] = now;
+				MpLog.Info($"REQ-THROTTLE: peer {peerKey} kind {kind} burst {burst} исчерпан — отброшен");
+			}
+			return false;
+		}
+		bucket.Tokens -= 1f;
+		_buckets[key] = bucket;
+		return true;
+	}
+
 	public static void Reset()
 	{
 		_lastAt.Clear();
 		_lastLogAt.Clear();
+		_buckets.Clear();
 	}
 
 	// Реестр занятых номеров видов: новый вид получает следующий свободный номер
@@ -79,4 +130,20 @@ internal static class HostRequestThrottle
 	public const int RemovalAnalysis = 15;
 
 	public const int RemovalConfirm = 16;
+
+	public const int StatsTargeted = 17;
+
+	public const int OutcomeQuery = 18;
+
+	public const int Ping = 19;
+
+	public const int BuildGhost = 20;
+
+	public const int TerrainTrimReport = 21;
+
+	public const int PlayerLeaving = 22;
+
+	public const int PingProbeEcho = 23;
+
+	internal const int StatsTargetedBurst = 8;
 }
