@@ -50,3 +50,21 @@
 ## Итог интегрированного фикса
 
 Все 28 находок получили исправление либо явно зафиксированный остаток (см. таблицу). Интегрированная ветка `fix/vt205-security-bundle` собрала 8 параллельных групп; `tools\verify_all.cmd` зелёный: 37 наборов + ядро, protocoltest, audit gate. V205 по-прежнему затронут и заменяется одним релизом v206; до релиза нужен независимый retest дельты v205→v206 и, где возможно, live-проверки (особенно identity/Hello, replay, Nested removal, outbox/SNS, route rollback, journal crash).
+
+## Независимый static retest v205 → v206-кандидат
+
+Проверен замороженный снимок `security-retest-v205-fixes` (ветка
+`fix/vt205-security-bundle`, коммит `1543a47`, база v205 `795b755`).
+Сборка/тесты/live ревьюером не запускались.
+
+- **VT205-01…18 (все High/Medium) — `исправлено`** по коду; новых
+  подтверждённых обходов/регрессий R-xx не найдено.
+- **VT205-19, 20, 22, 23, 24, 25, 27 — исправлено.**
+- **VT205-21, 26, 28 — частично**, ровно как принятые Low-остатки:
+  имена ростера/DisplayName не маскируются; SteamAuth/SteamIdentityRegistry
+  карты и фактическое закрытие socket не очищаются; протокольные логи до
+  direction/permission-cap без отдельного rate-limit.
+- Блокирующих замечаний для влития/подготовки v206 по этой дельте нет.
+  Остаются только уже перечисленные live-проверки (identity/Hello, replay,
+  nested removal, outbox/SNS slow-reader, route rollback, journal torn-tail,
+  ResetToSolo/DisableShare) и принятые Low-остатки.
