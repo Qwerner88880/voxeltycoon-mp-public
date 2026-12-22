@@ -1,0 +1,653 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using VoxelTycoon;
+using VoxelTycoon.Buildings;
+using VoxelTycoon.Researches;
+using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
+
+namespace PatchTest;
+
+// Аудит экономики v206 (E-09, E-10). Детерминированный набор: headless-мир без Unity
+// (приём из audit-econ-2026-12-21/copy/patchtest/Features/EconAuditTests.cs) + source-order
+// проверки для веток, которые нельзя поднять без настоящего RegionManager/сеттера.
+internal static class EconRegionLabTests
+{
+    private static int _failed;
+
+    private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+    private static bool _netSaved;
+    private static NetSession _prevNet;
+    private static object _prevIsHost;
+    private static object _prevIsActive;
+    private static object _prevPeers;
+
+    public static int Run()
+    {
+        _failed = 0;
+        Console.WriteLine("== ECON REGION/LAB: E-09 + E-10 ==");
+        Guard("Region_EmptyAreaZeroPrice", Region_EmptyAreaZeroPrice);
+        Guard("Region_HiddenRejectedBeforeChargeOrUnlock", Region_HiddenRejectedBeforeChargeOrUnlock);
+        Guard("Region_VisiblePathStillCharges", Region_VisiblePathStillCharges);
+        Guard("Region_SecondLicensePathUnaffected", Region_SecondLicensePathUnaffected);
+        Guard("Region_SourceGuardOrder", Region_SourceGuardOrder);
+        Guard("Lab_ResearchIdZero_HostRejectedBeforeMutation", Lab_ResearchIdZero_HostRejectedBeforeMutation);
+        Guard("Lab_ResearchIdZero_ClientNoOp", Lab_ResearchIdZero_ClientNoOp);
+        Guard("Lab_ResearchIdZero_ReplayNoOp", Lab_ResearchIdZero_ReplayNoOp);
+        Guard("Lab_SourceGuardAndUncoveredOrder", Lab_SourceGuardAndUncoveredOrder);
+        Console.WriteLine(_failed == 0 ? "ECON-REGION-LAB: ALL OK" : $"ECON-REGION-LAB: {_failed} FAILED");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    private static void Guard(string name, Action body)
+    {
+        try
+        {
+            body();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("SUITE-EXCEPTION " + name + ": " + ex);
+            Check(name + " (сьют не бросил неожиданное исключение)", false);
+        }
+        finally
+        {
+            try
+            {
+                Cleanup();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("cleanup: " + ex.Message);
+            }
+        }
+    }
+
+    private static void Check(string name, bool passed, string detail = null)
+    {
+        Console.WriteLine((passed ? "PASS " : "FAIL ") + name + (detail != null ? " :: " + detail : ""));
+        if (!passed) _failed++;
+    }
+
+    private static string Describe(Exception ex)
+    {
+        if (ex == null) return "<no exception>";
+        return ex.GetType().Name + ": " + ex.Message;
+    }
+
+    private static FieldInfo Field(Type type, string name)
+    {
+        var field = type.GetField(name, Any);
+        if (field == null)
+        {
+            throw new InvalidOperationException($"Field {type.FullName}.{name} not found");
+        }
+        return field;
+    }
+
+    // ================= подставной мир без Unity =================
+
+    private static readonly List<(FieldInfo Field, object Previous)> _injected = new();
+
+    // Static-поля подменяем DynamicMethod'ом (stsfld), а не FieldInfo.SetValue: SetValue
+    // дёргает статический конструктор объявляющего/типового аргумента, а у CompanyManager
+    // cctor делает Shader.PropertyToID(...) -> ECall SecurityException в plain dotnet.
+    private static void SetStaticField(FieldInfo field, object value)
+    {
+        var dm = new DynamicMethod("EconRegionLabSetStatic", typeof(void), new[] { typeof(object) },
+            typeof(EconRegionLabTests).Module, skipVisibility: true);
+        var il = dm.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Castclass, field.DeclaringType);
+        il.Emit(OpCodes.Stsfld, field);
+        il.Emit(OpCodes.Ret);
+        ((Action<object>)dm.CreateDelegate(typeof(Action<object>)))(value);
+    }
+
+    private static void SetInstanceField(FieldInfo field, object target, object value)
+    {
+        var dm = new DynamicMethod("EconRegionLabSetInstance", typeof(void), new[] { typeof(object), typeof(object) },
+            typeof(EconRegionLabTests).Module, skipVisibility: true);
+        var il = dm.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Castclass, field.DeclaringType);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Castclass, field.FieldType);
+        il.Emit(OpCodes.Stfld, field);
+        il.Emit(OpCodes.Ret);
+        ((Action<object, object>)dm.CreateDelegate(typeof(Action<object, object>)))(target, value);
+    }
+
+    private static void Inject(FieldInfo field, object value)
+    {
+        _injected.Add((field, null));
+        SetStaticField(field, value);
+    }
+
+    private static void RestoreInjected()
+    {
+        for (int i = _injected.Count - 1; i >= 0; i--)
+        {
+            SetStaticField(_injected[i].Field, _injected[i].Previous);
+        }
+        _injected.Clear();
+    }
+
+    private static void SetFakeNet(bool isHost, bool isActive)
+    {
+        if (!_netSaved)
+        {
+            _prevNet = ModEntry.Net;
+            _prevIsHost = SharedState.Raw("VTMP.IsHost");
+            _prevIsActive = SharedState.Raw("VTMP.IsActive");
+            // пустая аудитория: Broadcast/HasAudience не должны трогать неинициализированный NetSession
+            _prevPeers = SharedState.Raw("VTMP.PeersByKey");
+            _netSaved = true;
+        }
+        SharedState.Set("VTMP.IsHost", isHost);
+        SharedState.Set("VTMP.IsActive", isActive);
+        SharedState.Set("VTMP.PeersByKey", new ConcurrentDictionary<int, object>());
+        ModEntry.Net = (NetSession)RuntimeHelpers.GetUninitializedObject(typeof(NetSession));
+    }
+
+    private static void RestoreFakeNet()
+    {
+        if (!_netSaved) return;
+        ModEntry.Net = _prevNet;
+        SharedState.Set("VTMP.IsHost", _prevIsHost);
+        SharedState.Set("VTMP.IsActive", _prevIsActive);
+        SharedState.Set("VTMP.PeersByKey", _prevPeers);
+        _netSaved = false;
+    }
+
+    private static void InstallMoneyWorld(double inflation, params (byte Id, string Guid, double Money)[] companies)
+    {
+        var records = new List<CompanyRecord>();
+        var byId = new Dictionary<byte, Company>();
+        bool first = true;
+        foreach (var c in companies)
+        {
+            records.Add(new CompanyRecord { Guid = c.Guid, CompanyId = c.Id, Name = c.Guid, IsMain = first });
+            first = false;
+            var company = new Company();
+            company.Id = c.Id;
+            if (c.Money != 0.0)
+            {
+                company.AddMoney(c.Money, BudgetItem.Other, false);
+            }
+            byId[c.Id] = company;
+        }
+        CompanyRegistry.LoadFrom(records, new List<PlayerBinding>(), "separate");
+        var manager = (CompanyManager)RuntimeHelpers.GetUninitializedObject(typeof(CompanyManager));
+        SetInstanceField(Field(typeof(CompanyManager), "_idToCompany"), manager, byId);
+        Inject(Field(typeof(Manager<CompanyManager>), "<Current>k__BackingField"), manager);
+        var inflationManager = (InflationManager)RuntimeHelpers.GetUninitializedObject(typeof(InflationManager));
+        Field(typeof(InflationManager), "<ExpensesInflation>k__BackingField").SetValue(inflationManager, inflation);
+        Inject(Field(typeof(LazyManager<InflationManager>), "_current"), inflationManager);
+    }
+
+    private static void InstallRegionManager(params Region[] regions)
+    {
+        var manager = (RegionManager)RuntimeHelpers.GetUninitializedObject(typeof(RegionManager));
+        SetInstanceField(Field(typeof(RegionManager), "_regions"), manager, new List<Region>(regions));
+        Inject(Field(typeof(Manager<RegionManager>), "<Current>k__BackingField"), manager);
+    }
+
+    private static Region MakeRegion(int id, RegionState state, int areaCount, int tier)
+    {
+        var region = (Region)RuntimeHelpers.GetUninitializedObject(typeof(Region));
+        Field(typeof(Region), "<Id>k__BackingField").SetValue(region, id);
+        Field(typeof(Region), "<State>k__BackingField").SetValue(region, state);
+        Field(typeof(Region), "<Tier>k__BackingField").SetValue(region, tier);
+        var area = new HashSet<Xz>();
+        for (int i = 0; i < areaCount; i++)
+        {
+            area.Add(new Xz(i, 0));
+        }
+        Field(typeof(Region), "<Area>k__BackingField").SetValue(region, area);
+        return region;
+    }
+
+    private static RegionState RegionStateOf(Region region)
+    {
+        return (RegionState)Field(typeof(Region), "<State>k__BackingField").GetValue(region);
+    }
+
+    private static void Cleanup()
+    {
+        RestoreInjected();
+        RestoreFakeNet();
+        CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
+        CompanyRegions.Clear();
+        MutationJournal.Reset();
+        MpTaint.Reset();
+        MpOpContext.EndOp();
+    }
+
+    // ================= E-09: только Visible регион =================
+
+    // R-2: Region.Price = InflateExpenses(LevelToValue(Area.Count*16, 1.55, Tier));
+    // Area.Count=0 -> 0 при любом Tier. Факт остаётся, но Hidden до цены/UnlockRegion
+    // больше не доходит (проверка State == Visible в ApplyRegionUnlock).
+    private static void Region_EmptyAreaZeroPrice()
+    {
+        Cleanup();
+        InstallMoneyWorld(1.0);
+        try
+        {
+            double t0 = Helper.LevelToValue(0.0, 1.5499999523162842, 0);
+            double t3 = Helper.LevelToValue(0.0, 1.5499999523162842, 3);
+            Check("E-09: Helper.LevelToValue(0, 1.55, tier) == 0 (tier 0 и 3)", t0 == 0.0 && t3 == 0.0, $"{t0},{t3}");
+
+            var region = MakeRegion(900, RegionState.Hidden, areaCount: 0, tier: 3);
+            double price = region.Price;
+            Console.WriteLine($"E-09: Region.Price при Area.Count=0, Tier=3, ExpensesInflation=1.0 -> {price}");
+            Check("E-09: Region.Price при пустом Area == 0 (цена лицензии региону не считается)",
+                price == 0.0, price.ToString());
+        }
+        finally
+        {
+            Cleanup();
+        }
+    }
+
+    // HIDDEN-регион: старый код проходил проверки (region != null, State != Unlocked),
+    // списывал Price=0 и звал UnlockRegion. Теперь Reject("no_region") до ChargeRegionPrice/
+    // UnlockRegion: State остаётся Hidden, деньги не двигаются, PartialApply нет.
+    private static void Region_HiddenRejectedBeforeChargeOrUnlock()
+    {
+        Cleanup();
+        const double money = 5000.0;
+        InstallMoneyWorld(1.0, (1, "g", money));
+        var company = CompanyResolver.Resolve(1);
+        var hidden = MakeRegion(900, RegionState.Hidden, areaCount: 0, tier: 3);
+        InstallRegionManager(hidden);
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            var msg = new NetMessage { Type = MsgType.RegionUnlockIntent, RegionId = 900, CompanyId = 1 };
+            Exception escaped = null;
+            try
+            {
+                EconomyIntents.Handle(msg);
+            }
+            catch (Exception ex)
+            {
+                escaped = ex;
+            }
+            Check("E-09: HIDDEN RegionUnlockIntent не бросает наружу", escaped == null, Describe(escaped));
+            Check("E-09: HIDDEN отклонён (RejectedThisOp, reason=no_region)",
+                MpOpContext.RejectedThisOp && MpOpContext.RejectReason == "no_region",
+                $"rejected={MpOpContext.RejectedThisOp} reason={MpOpContext.RejectReason ?? "<null>"}");
+            Check("E-09: HIDDEN не дошёл до UnlockRegion (PartialApply=false)",
+                !MpOpContext.PartialApply, MpOpContext.PartialReason ?? "<none>");
+            Check("E-09: HIDDEN деньги компании не изменились",
+                company != null && company.Money == money, company?.Money.ToString() ?? "<null>");
+            Check("E-09: HIDDEN State остался Hidden", RegionStateOf(hidden) == RegionState.Hidden, RegionStateOf(hidden).ToString());
+            Check("E-09: HIDDEN ResolveResult(true) == Rejected (не Failed)",
+                MpOpContext.ResolveResult(true) == ApplyResult.Rejected, MpOpContext.ResolveResult(true).ToString());
+            Check("E-09: HIDDEN журнал мутаций пуст/не incomplete (откат не требовался)", MutationJournal.Usable);
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // VISIBLE-регион должен пройти проверку State и дойти до ChargeRegionPrice: при нехватке
+    // денег отказ именно no_money_region (а не no_region), State/деньги не меняются.
+    private static void Region_VisiblePathStillCharges()
+    {
+        Cleanup();
+        const double money = 100.0;
+        InstallMoneyWorld(1.0, (1, "g", money));
+        var company = CompanyResolver.Resolve(1);
+        var visible = MakeRegion(901, RegionState.Visible, areaCount: 1000, tier: 0);
+        InstallRegionManager(visible);
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            double price = visible.Price;
+            var msg = new NetMessage { Type = MsgType.RegionUnlockIntent, RegionId = 901, CompanyId = 1 };
+            Exception escaped = null;
+            try
+            {
+                EconomyIntents.Handle(msg);
+            }
+            catch (Exception ex)
+            {
+                escaped = ex;
+            }
+            Check("E-09: VISIBLE RegionUnlockIntent не бросает наружу", escaped == null, Describe(escaped));
+            Check("E-09: VISIBLE проходит State-гард и упирается в цену (reason=no_money_region, price>0)",
+                MpOpContext.RejectedThisOp && MpOpContext.RejectReason == "no_money_region" && price > 0.0,
+                $"rejected={MpOpContext.RejectedThisOp} reason={MpOpContext.RejectReason ?? "<null>"} price={price}");
+            Check("E-09: VISIBLE не дошёл до UnlockRegion (PartialApply=false)", !MpOpContext.PartialApply,
+                MpOpContext.PartialReason ?? "<none>");
+            Check("E-09: VISIBLE State остался Visible и деньги не списаны",
+                RegionStateOf(visible) == RegionState.Visible && company != null && company.Money == money,
+                $"{RegionStateOf(visible)} money={company?.Money}");
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // Вторая лицензия на уже открытый (Unlocked) регион идёт веткой ApplyExtraLicense ДО
+    // проверки Visible: списание цены и выдача лицензии сохранены.
+    private static void Region_SecondLicensePathUnaffected()
+    {
+        Cleanup();
+        const double money = 5000.0;
+        InstallMoneyWorld(1.0, (1, "g", money));
+        var company = CompanyResolver.Resolve(1);
+        var unlocked = MakeRegion(902, RegionState.Unlocked, areaCount: 100, tier: 0);
+        InstallRegionManager(unlocked);
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            double price = unlocked.Price;
+            bool hadLicenseBefore = CompanyRegions.HasLicense("g", 902);
+            var msg = new NetMessage { Type = MsgType.RegionUnlockIntent, RegionId = 902, CompanyId = 1 };
+            Exception escaped = null;
+            try
+            {
+                EconomyIntents.Handle(msg);
+            }
+            catch (Exception ex)
+            {
+                escaped = ex;
+            }
+            bool hasLicenseAfter = CompanyRegions.HasLicense("g", 902);
+            Check("E-09: вторая лицензия (Unlocked) не бросает наружу", escaped == null, Describe(escaped));
+            Check("E-09: вторая лицензия не отклонена State-гардом",
+                !MpOpContext.RejectedThisOp && !MpOpContext.PartialApply,
+                $"rejected={MpOpContext.RejectedThisOp} reason={MpOpContext.RejectReason ?? "<null>"} partial={MpOpContext.PartialReason ?? "<none>"}");
+            Check("E-09: вторая лицензия списала Price и выдала лицензию",
+                price > 0.0 && company != null && Math.Abs(company.Money - (money - price)) < 1e-6
+                && !hadLicenseBefore && hasLicenseAfter,
+                $"price={price} money={company?.Money} before={hadLicenseBefore} after={hasLicenseAfter}");
+            Check("E-09: вторая лицензия не изменила State (остался Unlocked)",
+                RegionStateOf(unlocked) == RegionState.Unlocked, RegionStateOf(unlocked).ToString());
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // Source-level: State != Visible стоит после ветки Unlocked и ДО ChargeRegionPrice/UnlockRegion.
+    private static void Region_SourceGuardOrder()
+    {
+        string economy = ReadSource("src", "VoxelTycoonMP", "Economy", "EconomyIntents.cs");
+        string body = Slice(economy,
+            "private static void ApplyRegionUnlock(NetMessage msg)",
+            "private static Region FindRegion(");
+        int unlockedBranch = body.IndexOf("if (region.State == RegionState.Unlocked)", StringComparison.Ordinal);
+        int visibleGuard = body.IndexOf("region.State != RegionState.Visible", StringComparison.Ordinal);
+        int reject = visibleGuard >= 0
+            ? body.IndexOf("MpOpContext.Reject(\"no_region\")", visibleGuard, StringComparison.Ordinal)
+            : -1;
+        int price = body.IndexOf("ChargeRegionPrice(region, msg)", StringComparison.Ordinal);
+        int unlock = body.IndexOf("regionManager.UnlockRegion(region)", StringComparison.Ordinal);
+        Console.WriteLine($"E-09 source order: unlocked={unlockedBranch} guard={visibleGuard} reject={reject} price={price} unlock={unlock}");
+        Check("E-09 source: ветка Unlocked (вторая лицензия) остаётся ДО проверки Visible",
+            unlockedBranch >= 0 && visibleGuard > unlockedBranch);
+        Check("E-09 source: State != Visible -> Reject(\"no_region\") ДО ChargeRegionPrice и UnlockRegion",
+            visibleGuard > 0 && reject > visibleGuard && reject < price && price < unlock);
+    }
+
+    // ================= E-10: LabResearchIntent{ResearchId=0} =================
+
+    // Прямая запись m_CachedPtr (не static-поле) через DynamicMethod: FieldInfo.SetValue
+    // дёргает статический конструктор UnityEngine.Object и падает в plain dotnet.
+    private static void SetCachedPtr(object target, IntPtr pointer)
+    {
+        var field = typeof(UnityEngine.Object).GetField("m_CachedPtr", BindingFlags.Instance | BindingFlags.NonPublic);
+        var dm = new DynamicMethod("EconRegionLabSetCachedPtr", typeof(void),
+            new[] { typeof(UnityEngine.Object), typeof(IntPtr) },
+            typeof(EconRegionLabTests).Module, skipVisibility: true);
+        var il = dm.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Stfld, field);
+        il.Emit(OpCodes.Ret);
+        var setter = (Action<UnityEngine.Object, IntPtr>)dm.CreateDelegate(typeof(Action<UnityEngine.Object, IntPtr>));
+        setter((UnityEngine.Object)target, pointer);
+    }
+
+    // «Живая» Lab без Unity + BuildingManager с единственным зданием, чтобы
+    // BuildCapture.FindByRef находил её по BuildingRefDto (приём из EconAuditTests).
+    private static Lab MakeLab(out BuildingRefDto labRef)
+    {
+        var lab = (Lab)RuntimeHelpers.GetUninitializedObject(typeof(Lab));
+        Field(typeof(Lab), "_itemToRequiredCount").SetValue(lab, new Dictionary<Item, int>());
+        Field(typeof(Lab), "_research").SetValue(lab, new Research());
+        SetCachedPtr(lab, (IntPtr)1);
+
+        var shared = (LabSharedData)RuntimeHelpers.GetUninitializedObject(typeof(LabSharedData));
+        Field(typeof(BuildingSharedData), "<AssetId>k__BackingField").SetValue(shared, 4242);
+        Field(typeof(Building), "_sharedData").SetValue(lab, shared);
+        Field(typeof(Building), "<Position>k__BackingField").SetValue(lab, new Xyz(11, 5, 33));
+        Field(typeof(Building), "_rotation").SetValue(lab, (BuildingRotation)2);
+
+        var manager = (BuildingManager)RuntimeHelpers.GetUninitializedObject(typeof(BuildingManager));
+        var buildings = new UniqueList<Building>();
+        buildings.Add(lab);
+        Field(typeof(BuildingManager), "_buildings").SetValue(manager, buildings);
+        Inject(Field(typeof(LazyManager<BuildingManager>), "_current"), manager);
+
+        labRef = new BuildingRefDto { AssetId = 4242, X = 11, Y = 5, Z = 33, Rotation = 2, Shape = 0 };
+        return lab;
+    }
+
+    private static void Lab_ResearchIdZero_HostRejectedBeforeMutation()
+    {
+        Cleanup();
+        var lab = MakeLab(out var labRef);
+        var sentinel = new Item();
+        var required = (Dictionary<Item, int>)Field(typeof(Lab), "_itemToRequiredCount").GetValue(lab);
+        required[sentinel] = 7;
+        object dummyResearch = Field(typeof(Lab), "_research").GetValue(lab);
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            var msg = new NetMessage { Type = MsgType.LabResearchIntent, LabRef = labRef, ResearchId = 0 };
+            Exception escaped = null;
+            try
+            {
+                EconomyIntents.Handle(msg);
+            }
+            catch (Exception ex)
+            {
+                escaped = ex;
+            }
+            Check("E-10: host Handle(LabResearchIntent, ResearchId=0) не бросает наружу",
+                escaped == null, Describe(escaped));
+            Check("E-10: host отклоняет ResearchId=0 до мутации (Rejected, research_not_unlocked)",
+                MpOpContext.RejectedThisOp && MpOpContext.RejectReason == "research_not_unlocked",
+                $"rejected={MpOpContext.RejectedThisOp} reason={MpOpContext.RejectReason ?? "<null>"}");
+            Check("E-10: host не пометил частичное применение (NRE в RequestItems не случился)",
+                !MpOpContext.PartialApply, MpOpContext.PartialReason ?? "<none>");
+            Check("E-10: lab._research не изменён (остался прежний)",
+                ReferenceEquals(Field(typeof(Lab), "_research").GetValue(lab), dummyResearch),
+                Field(typeof(Lab), "_research").GetValue(lab)?.GetType().Name ?? "<null>");
+            Check("E-10: lab._itemToRequiredCount не очищен (сеттер Lab.set_Research не входил)",
+                required.Count == 1 && required.ContainsKey(sentinel) && required[sentinel] == 7,
+                $"count={required.Count}");
+            Check("E-10: host ResolveResult(true) == Rejected (не Failed; ложного отката нет)",
+                MpOpContext.ResolveResult(true) == ApplyResult.Rejected, MpOpContext.ResolveResult(true).ToString());
+            Check("E-10: MpTaint не взведён", !MpTaint.Active);
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // Клиентский broadcast с ResearchId=0 (SendAllLabResearch шлёт его для пустой лабы):
+    // безопасный no-op без NRE, без мутации и без залипшего RejectedThisOp на клиенте.
+    private static void Lab_ResearchIdZero_ClientNoOp()
+    {
+        Cleanup();
+        var lab = MakeLab(out var labRef);
+        var sentinel = new Item();
+        var required = (Dictionary<Item, int>)Field(typeof(Lab), "_itemToRequiredCount").GetValue(lab);
+        required[sentinel] = 7;
+        object dummyResearch = Field(typeof(Lab), "_research").GetValue(lab);
+        SetFakeNet(isHost: false, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            var msg = new NetMessage { Type = MsgType.LabResearchIntent, LabRef = labRef, ResearchId = 0 };
+            Exception escaped = null;
+            try
+            {
+                EconomyIntents.Handle(msg);
+            }
+            catch (Exception ex)
+            {
+                escaped = ex;
+            }
+            Check("E-10: client broadcast с ResearchId=0 не бросает наружу", escaped == null, Describe(escaped));
+            Check("E-10: client ResearchId=0 — no-op без Reject/Partial (флаги не залипают)",
+                !MpOpContext.RejectedThisOp && !MpOpContext.PartialApply,
+                $"rejected={MpOpContext.RejectedThisOp} partial={MpOpContext.PartialReason ?? "<none>"}");
+            Check("E-10: client lab._research и _itemToRequiredCount не изменены",
+                ReferenceEquals(Field(typeof(Lab), "_research").GetValue(lab), dummyResearch)
+                && required.Count == 1 && required.ContainsKey(sentinel) && required[sentinel] == 7,
+                $"researchSame={ReferenceEquals(Field(typeof(Lab), "_research").GetValue(lab), dummyResearch)} count={required.Count}");
+            Check("E-10: client ResolveResult(true) == Applied", MpOpContext.ResolveResult(true) == ApplyResult.Applied,
+                MpOpContext.ResolveResult(true).ToString());
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // Краш-реплей доверяет журналу: запись с ResearchId=0 не должна ни падать в null-сеттер,
+    // ни помечаться потерей (в старом коде Applied-запись 0 могла быть только no-op пустой лабы).
+    private static void Lab_ResearchIdZero_ReplayNoOp()
+    {
+        Cleanup();
+        var lab = MakeLab(out var labRef);
+        object dummyResearch = Field(typeof(Lab), "_research").GetValue(lab);
+        bool prevReplaying = ModEntry.ReplayingJournal;
+        ModEntry.ReplayingJournal = true;
+        ModEntry.Net = null;
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            var msg = new NetMessage { Type = MsgType.LabResearchIntent, LabRef = labRef, ResearchId = 0 };
+            Exception escaped = null;
+            try
+            {
+                EconomyIntents.Handle(msg);
+            }
+            catch (Exception ex)
+            {
+                escaped = ex;
+            }
+            Check("E-10: replay ResearchId=0 не бросает наружу", escaped == null, Describe(escaped));
+            Check("E-10: replay ResearchId=0 — no-op без потерь/отказа/мутации",
+                !MpOpContext.RejectedThisOp && !MpOpContext.PartialApply
+                && ReferenceEquals(Field(typeof(Lab), "_research").GetValue(lab), dummyResearch),
+                $"rejected={MpOpContext.RejectedThisOp} partial={MpOpContext.PartialReason ?? "<none>"}");
+        }
+        finally
+        {
+            ModEntry.ReplayingJournal = prevReplaying;
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+        }
+    }
+
+    // Source-level: 0 отклоняется до поиска/сеттера; null никогда не уходит в Lab.Research;
+    // необратимая мутация помечена NoteUncovered ДО сеттера (Failed -> taint, не пустой откат).
+    private static void Lab_SourceGuardAndUncoveredOrder()
+    {
+        string economy = ReadSource("src", "VoxelTycoonMP", "Economy", "EconomyIntents.cs");
+        string body = Slice(economy,
+            "private static void ApplyLabResearch(NetMessage msg)",
+            "public static void SendAllLabResearch()");
+        int zero = body.IndexOf("if (msg.ResearchId == 0)", StringComparison.Ordinal);
+        int zeroReject = body.IndexOf("MpOpContext.Reject(\"research_not_unlocked\")", StringComparison.Ordinal);
+        int lookup = body.IndexOf("Research research = null;", StringComparison.Ordinal);
+        int nullGuard = body.IndexOf("if (research == null)", StringComparison.Ordinal);
+        int uncovered = body.IndexOf("MutationJournal.NoteUncovered(\"lab research; not invertible\")", StringComparison.Ordinal);
+        int setter = body.IndexOf("lab.Research = research;", StringComparison.Ordinal);
+        Console.WriteLine($"E-10 source order: zero={zero} reject={zeroReject} lookup={lookup} nullGuard={nullGuard} uncovered={uncovered} setter={setter}");
+        Check("E-10 source: ResearchId==0 обрабатывается ДО поиска исследования и сеттера",
+            zero >= 0 && zeroReject > zero && zeroReject < lookup && lookup < setter);
+        Check("E-10 source: null не уходит в Lab.Research (guard research == null перед сеттером)",
+            nullGuard > lookup && nullGuard < setter);
+        Check("E-10 source: NoteUncovered(\"lab research; not invertible\") стоит ДО lab.Research = research",
+            uncovered >= 0 && uncovered < setter);
+    }
+
+    // ================= helpers =================
+
+    private static string ReadSource(params string[] parts)
+    {
+        string root = FindRoot();
+        foreach (string part in parts)
+        {
+            root = Path.Combine(root, part);
+        }
+        return File.ReadAllText(root).Replace("\r\n", "\n");
+    }
+
+    private static string Slice(string text, string startMarker, string endMarker)
+    {
+        int start = text.IndexOf(startMarker, StringComparison.Ordinal);
+        if (start < 0) return string.Empty;
+        int end = text.IndexOf(endMarker, start + startMarker.Length, StringComparison.Ordinal);
+        return end < 0 ? text.Substring(start) : text.Substring(start, end - start);
+    }
+
+    private static string FindRoot()
+    {
+        string folder = AppContext.BaseDirectory;
+        while (folder != null)
+        {
+            if (File.Exists(Path.Combine(folder, "tools", "verify_all.cmd"))) return folder;
+            folder = Directory.GetParent(folder)?.FullName;
+        }
+        throw new InvalidOperationException("repo root not found");
+    }
+}

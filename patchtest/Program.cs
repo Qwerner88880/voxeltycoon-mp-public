@@ -83,6 +83,7 @@ internal static class Program
             ("--research-migration", ResearchMigrationTests.Run),
             ("--econ-replay", EconReplayTests.Run),
             ("--econ-ui-lifecycle", EconUiLifecycleTests.Run),
+            ("--econ-region-lab", EconRegionLabTests.Run),
             ("--mods", ModTests.Run),
             ("--hygiene", HygieneTests.Run),
             ("--cursor", CursorCompressionTests.Run),
