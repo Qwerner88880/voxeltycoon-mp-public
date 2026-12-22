@@ -724,6 +724,8 @@ public partial class ModEntry
 				MpOpContext.Reject("city_not_found");
 				return;
 			}
+			bool replay = ReplayingJournal;
+			double? recordedPrice = replay ? MpOpContext.JournalOpPriceOrNull : null;
 
 			CityDemand selectedDemand = null;
 			double fundingCost;
@@ -742,13 +744,13 @@ public partial class ModEntry
 					MpOpContext.Reject("city_demand_not_found");
 					return;
 				}
-				fundingCost = selectedDemand.FundPrice;
-				canAcceptFunding = selectedDemand.AcceptsFunding;
+				fundingCost = FundingPriceOf(replay, recordedPrice, () => selectedDemand.FundPrice);
+				canAcceptFunding = FundingGateOpen(replay, selectedDemand.AcceptsFunding);
 			}
 			else
 			{
-				fundingCost = city.FundPrice;
-				canAcceptFunding = city.AcceptsFunding;
+				fundingCost = FundingPriceOf(replay, recordedPrice, () => city.FundPrice);
+				canAcceptFunding = FundingGateOpen(replay, city.AcceptsFunding);
 			}
 			if (!canAcceptFunding)
 			{
@@ -771,6 +773,7 @@ public partial class ModEntry
 				MpOpContext.Reject("not_enough_money");
 				return;
 			}
+			NoteFundingPrice(replay, fundingCost);
 
 			// дедуп до мутаций (эталон TrackSync/TerrainSync): ChargeAndFund раньше
 			// выполнялся до Post, и повторная доставка списывала деньги дважды
@@ -796,6 +799,32 @@ public partial class ModEntry
 		}
 	}
 
+	// Цена финансирования: в реплее — записанная живая (население/инфляция откатаны),
+	// без записи — считаем по текущему состоянию, как раньше.
+	private static double FundingPriceOf(bool replay, double? recordedPrice, Func<double> livePrice)
+	{
+		if (replay && recordedPrice.HasValue)
+		{
+			return recordedPrice.Value;
+		}
+		return livePrice();
+	}
+
+	// AcceptsFunding (кулдаун/созревание города) — живое состояние мира, в реплее его
+	// проверять нельзя: операция уже подтверждена хостом до падения.
+	private static bool FundingGateOpen(bool replay, bool liveAvailable)
+	{
+		return replay || liveAvailable;
+	}
+
+	private static void NoteFundingPrice(bool replay, double fundingCost)
+	{
+		if (!replay && MpOpContext.CurrentOpSeq != 0)
+		{
+			MpOpContext.NoteJournalOpPrice(fundingCost);
+		}
+	}
+
 	private static void HandleHqUpgradeIntent(NetMessage msg, int requesterPeerKey)
 	{
 		try
@@ -807,7 +836,7 @@ public partial class ModEntry
 				MpLog.Info("HQ-UPGRADE-DENIED: no company/HQ");
 				MpOpContext.Reject("no_company_assignment");
 			}
-			else if (!headquarters.CanUpgrade())
+			else if (!ReplayingJournal && !headquarters.CanUpgrade())
 			{
 				MpLog.Info(
 					$"HQ-UPGRADE-DENIED: CanUpgrade=false (value {company.Value:F0} < next "
@@ -816,7 +845,17 @@ public partial class ModEntry
 			}
 			else
 			{
-				headquarters.Upgrade();
+				if (ReplayingJournal)
+				{
+					// Upgrade() внутри снова проверяет CanUpgrade по Company.Value, а в
+					// реплее стоимость компании откатана к сейву — применяем подтверждённый
+					// уровень напрямую, сохраняя живую проверку CanUpgrade в ветке выше.
+					headquarters.SetLevel(headquarters.Level + 1);
+				}
+				else
+				{
+					headquarters.Upgrade();
+				}
 				WorldStateSync.FlushNow();
 				MpLog.Info($"HQ-UPGRADE applied: company '{company.Name}' -> уровень {headquarters.Level}");
 			}
@@ -1170,20 +1209,18 @@ public partial class ModEntry
 				MpOpContext.Reject("apply_error");
 				return;
 			}
-			// Префлайт до мутаций: ванильный CanRepay не смотрит на LoanCount, и
-			// повторный возврат уводил счётчик в минус (E-02). LoanRules проверяет
-			// обе границы: для возврата count <= LoanCount и деньги, для займа —
-			// лимит (в long, без переполнения). Отрицательного LoanCount после
-			// применённой команды больше не возникает.
-			var rejection = isBorrow
-				? LoanRules.ValidateBorrow(count, company.LoanCount, company.MaxLoanCount)
-				: LoanRules.ValidateRepay(count, company.LoanCount, company.Money, company.LoanStep);
-			if (rejection != null)
+			if (!ReplayingJournal)
 			{
-				MpLog.Info($"LOAN denied: {(isBorrow ? "borrow" : "repay")} x{count} for '{company.Name}' "
-					+ $"(loanCount={company.LoanCount}, money={company.Money:F0})");
-				MpOpContext.Reject(rejection);
-				return;
+				var rejection = isBorrow
+					? LoanRules.ValidateBorrow(count, company.LoanCount, company.MaxLoanCount)
+					: LoanRules.ValidateRepay(count, company.LoanCount, company.Money, company.LoanStep);
+				if (rejection != null)
+				{
+					MpLog.Info($"LOAN denied: {(isBorrow ? "borrow" : "repay")} x{count} for '{company.Name}' "
+						+ $"(loanCount={company.LoanCount}, money={company.Money:F0})");
+					MpOpContext.Reject(rejection);
+					return;
+				}
 			}
 			// дедуп до мутаций (эталон TrackSync/TerrainSync): результат Post раньше
 			// игнорировался, и повторная доставка проводила заём дважды

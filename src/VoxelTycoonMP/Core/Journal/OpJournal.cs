@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -31,6 +32,12 @@ public static class OpJournal
 		public string Nonce;
 
 		public bool HostLocal;
+
+		// Метаданные экономической операции (игровые дни и списанная цена): -1 — не записаны
+		// (старый журнал или неэкономическая операция).
+		public double TimeDays = -1.0;
+
+		public double Price = -1.0;
 	}
 
 	/// <summary>Запись краш-реплея вместе с доверенным заголовком актора.
@@ -50,6 +57,10 @@ public static class OpJournal
 		public string Nonce;
 
 		public bool HostLocal;
+
+		public double TimeDays = -1.0;
+
+		public double Price = -1.0;
 	}
 
 	private static readonly object _gate = new();
@@ -552,7 +563,9 @@ public static class OpJournal
 				ActorPlayerId = actor.PlayerId,
 				ActorCompanyGuid = actor.CompanyGuid ?? "",
 				Nonce = actor.Nonce ?? "",
-				HostLocal = actor.HostLocal
+				HostLocal = actor.HostLocal,
+				TimeDays = actor.TimeDays,
+				Price = actor.Price
 			});
 			_retainedChars += entryCost;
 			// эвикция — только уже записанного на диск (seq <= _flushedThroughSeq):
@@ -1222,8 +1235,19 @@ public static class OpJournal
 		}
 		string companyGuid = EscapeField(entry.ActorCompanyGuid);
 		string nonce = EscapeField(entry.Nonce);
+		string timeDays = FormatHeaderNumber(entry.TimeDays);
+		string price = FormatHeaderNumber(entry.Price);
 		return $"{{\"s\":{entry.Seq},\"a\":{entry.ActorPlayerId},\"c\":\"{companyGuid}\",\"n\":\"{nonce}\","
-			+ $"\"h\":{(entry.HostLocal ? 1 : 0)},\"j\":\"{json}\"}}";
+			+ $"\"t\":{timeDays},\"p\":{price},\"h\":{(entry.HostLocal ? 1 : 0)},\"j\":\"{json}\"}}";
+	}
+
+	private static string FormatHeaderNumber(double value)
+	{
+		if (value < 0.0 || double.IsNaN(value) || double.IsInfinity(value))
+		{
+			return "-1";
+		}
+		return value.ToString("R", CultureInfo.InvariantCulture);
 	}
 
 	private static Entry LoadEntry(long seq, string json, string line)
@@ -1240,6 +1264,7 @@ public static class OpJournal
 			entry.ActorCompanyGuid = companyGuid;
 			entry.Nonce = nonce;
 			entry.HostLocal = hostLocal;
+			TryExtractHeaderNumbers(line, out entry.TimeDays, out entry.Price);
 		}
 		return entry;
 	}
@@ -1255,8 +1280,53 @@ public static class OpJournal
 			ActorPlayerId = loaded.ActorPlayerId,
 			ActorCompanyGuid = loaded.ActorCompanyGuid,
 			Nonce = loaded.Nonce,
-			HostLocal = loaded.HostLocal
+			HostLocal = loaded.HostLocal,
+			TimeDays = loaded.TimeDays,
+			Price = loaded.Price
 		};
+	}
+
+	// Необязательные метаданные заголовка: старые записи их не имеют (остаются -1),
+	// битое/отрицательное значение трактуется как отсутствие, а не ломает запись.
+	private static void TryExtractHeaderNumbers(string line, out double timeDays, out double price)
+	{
+		timeDays = -1.0;
+		price = -1.0;
+		if (TryReadHeaderNumber(line, "\"t\":", out double parsedTime))
+		{
+			timeDays = parsedTime;
+		}
+		if (TryReadHeaderNumber(line, "\"p\":", out double parsedPrice))
+		{
+			price = parsedPrice;
+		}
+	}
+
+	private static bool TryReadHeaderNumber(string line, string prefix, out double value)
+	{
+		value = -1.0;
+		int key = line.IndexOf(prefix, StringComparison.Ordinal);
+		if (key < 0)
+		{
+			return false;
+		}
+		int start = key + prefix.Length;
+		int end = line.IndexOf(',', start);
+		if (end < 0)
+		{
+			end = line.IndexOf('}', start);
+		}
+		if (end <= start || !double.TryParse(line.Substring(start, end - start),
+				NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+		{
+			return false;
+		}
+		if (parsed < 0.0 || double.IsNaN(parsed) || double.IsInfinity(parsed))
+		{
+			return false;
+		}
+		value = parsed;
+		return true;
 	}
 
 	private static bool TryExtractHeader(string line, out int actorPlayerId, out string companyGuid,

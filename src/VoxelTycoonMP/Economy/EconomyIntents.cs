@@ -247,15 +247,16 @@ public static class EconomyIntents
 				MpOpContext.Reject("no_region");
 				return;
 			}
+			double regionPrice = RegionPriceForOperation(region);
 			if (region.State == RegionState.Unlocked)
 			{
-				ApplyExtraLicense(msg, region);
+				ApplyExtraLicense(msg, regionPrice);
 				return;
 			}
 			// HostApplySide: краш-реплей идёт до BeginHosting и должен списывать
 			// лицензию как хост; бродкасты — только живому хосту с аудиторией
 		bool hostSide = ModEntry.HostApplySide;
-		if (hostSide && !ChargeRegionPrice(region, msg))
+		if (hostSide && !ChargeRegionPrice(msg, regionPrice))
 		{
 			return;
 		}
@@ -319,11 +320,27 @@ public static class EconomyIntents
 		return null;
 	}
 
+	// Цена региона: в реплее — записанная живая (инфляция/Area откатаны к сейву),
+	// в живой журналируемой операции — текущая с записью в заголовок журнала.
+	private static double RegionPriceForOperation(Region region)
+	{
+		if (ModEntry.ReplayingJournal)
+		{
+			return MpOpContext.JournalOpPriceOrNull ?? region.Price;
+		}
+		double price = region.Price;
+		if (MpOpContext.CurrentOpSeq != 0)
+		{
+			MpOpContext.NoteJournalOpPrice(price);
+		}
+		return price;
+	}
+
 	// Регион уже открыт. Клиент: запомнить лицензию компании из сообщения хоста.
 	// Хост (раздельные компании): продать компании актора ещё одну лицензию и разослать.
 	// Краш-реплей повторяет продажу как хост: раньше оба гарда требовали живой Net,
 	// и вторая лицензия не восстанавливалась — сейв возвращал деньги, Grant терялся.
-	private static void ApplyExtraLicense(NetMessage msg, Region region)
+	private static void ApplyExtraLicense(NetMessage msg, double regionPrice)
 	{
 		if (ModEntry.Net != null
 			&& ModEntry.Net.IsActive
@@ -353,13 +370,13 @@ public static class EconomyIntents
 			MpOpContext.Reject("already_licensed");
 			return;
 		}
-		if (ModEntry.BalanceChecked && !company.HasEnoughMoney(region.Price))
+		if (ModEntry.BalanceChecked && !company.HasEnoughMoney(regionPrice))
 		{
 			MpOpContext.Reject("no_money_region");
 			return;
 		}
-		company.AddMoney(0.0 - region.Price, 0, false);
-		MutationJournal.NoteMoney(region.Price, company.Id, 0);
+		company.AddMoney(0.0 - regionPrice, 0, false);
+		MutationJournal.NoteMoney(regionPrice, company.Id, 0);
 		string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
 		if (!string.IsNullOrEmpty(companyGuid))
 		{
@@ -387,7 +404,7 @@ public static class EconomyIntents
 
 	// Хост: списать цену региона с компании актора (в общем режиме — с текущей компании).
 	// false = отказ (нет компании или денег).
-	private static bool ChargeRegionPrice(Region region, NetMessage msg)
+	private static bool ChargeRegionPrice(NetMessage msg, double regionPrice)
 	{
 		Company payer;
 		if (CompanyRegistry.IsSeparate)
@@ -403,16 +420,16 @@ public static class EconomyIntents
 		{
 			payer = Company.Current;
 		}
-		if (payer == null || ModEntry.BalanceChecked && !payer.HasEnoughMoney(region.Price))
+		if (payer == null || ModEntry.BalanceChecked && !payer.HasEnoughMoney(regionPrice))
 		{
-			MpLog.Info($"REGION-DENIED: price {region.Price:F0} unaffordable");
+			MpLog.Info($"REGION-DENIED: price {regionPrice:F0} unaffordable");
 			MpOpContext.Reject("no_money_region");
 			return false;
 		}
-		payer.AddMoney(0.0 - region.Price, 0, false);
+		payer.AddMoney(0.0 - regionPrice, 0, false);
 		// журнал инверсий: UnlockRegion ниже может бросить — Rollback вернёт
 		// деньги за лицензию (раньше они терялись при откаченном регионе)
-		MutationJournal.NoteMoney(region.Price, payer.Id, 0);
+		MutationJournal.NoteMoney(regionPrice, payer.Id, 0);
 		return true;
 	}
 

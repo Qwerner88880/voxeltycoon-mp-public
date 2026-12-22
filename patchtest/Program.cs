@@ -81,6 +81,7 @@ internal static class Program
             ("--hello-admission", HelloAdmissionTests.Run),
             ("--contracts", ContractTests.Run),
             ("--research-migration", ResearchMigrationTests.Run),
+            ("--econ-replay", EconReplayTests.Run),
             ("--mods", ModTests.Run),
             ("--hygiene", HygieneTests.Run),
             ("--cursor", CursorCompressionTests.Run),
