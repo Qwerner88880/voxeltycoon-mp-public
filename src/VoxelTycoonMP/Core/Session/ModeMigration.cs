@@ -142,9 +142,10 @@ public static class ModeMigration
 			{
 				MpLog.Dbg($"ModeMigration.Begin failed: {ex.Message}");
 			}
+			string migrationSlot;
 			try
 			{
-				SaveMigrationResult();
+				migrationSlot = SaveMigrationResult();
 			}
 			catch (Exception ex)
 			{
@@ -155,6 +156,11 @@ public static class ModeMigration
 				return FailWithRollback($"save_failed: {ex.Message}");
 			}
 			_current.State = MigrationState.Done;
+			// Журнал перевязываем ДО снятия блока мутаций: новая op не должна успеть лечь в
+			// прежний общий mp.opsjournal. Для нового слота (его завёл SaveMigrationResult)
+			// FollowSave переведёт журнал на <slot>.opsjournal; иначе краш-реплей читает
+			// пустой журнал нового слота и теряет все операции после миграции.
+			RebindJournalAfterMigration(migrationSlot);
 			_mutationsBlocked = false;
 			// результат сохранён в основной сейв — чекпоинт больше не нужен (иначе утечка на диск)
 			TryDeleteCheckpoint();
@@ -326,7 +332,8 @@ public static class ModeMigration
 	}
 
 	// Записывает результат миграции в текущий слот. Исключение = миграция не удалась.
-	private static void SaveMigrationResult()
+	// Возвращает имя слота, в который лёг результат.
+	private static string SaveMigrationResult()
 	{
 		string currentSlotFilename = MpWorldSave.CurrentSlotFilename;
 		if (string.IsNullOrEmpty(currentSlotFilename))
@@ -361,6 +368,33 @@ public static class ModeMigration
 			// не откатываем (мир уже сохранён), но хост обязан увидеть сбой записи
 			MpLog.Error($"MIGRATION: мир сохранён ({currentSlotFilename}), но правила партии в мета-файл не записаны");
 			ModEntry.ShowNotification(MpStrings.Get("mp_rules_save_failed"));
+		}
+		return currentSlotFilename;
+	}
+
+	// Журнал результата миграции перевязываем только на стадии Done: сейв чекпоинта
+	// (Checkpointing) и промежуточные стадии — не точка продолжения мира. Вызывается из
+	// Begin сразу после Done и до снятия блока мутаций.
+	internal static bool ShouldRebindJournalAfterMigration(MigrationState stage)
+	{
+		return stage == MigrationState.Done;
+	}
+
+	// Сбой перевязки не откатывает уже сохранённую миграцию (мир в слоте), но обязан быть
+	// громким: без журнала краш после миграции потеряет все операции после неё.
+	private static void RebindJournalAfterMigration(string slotFilename)
+	{
+		if (!ShouldRebindJournalAfterMigration(_current.State))
+		{
+			return;
+		}
+		try
+		{
+			OpJournal.AfterSave(slotFilename);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"MIGRATION: результат сохранён ({slotFilename}), но журнал операций не перевязан на слот: {ex.Message}");
 		}
 	}
 

@@ -111,7 +111,7 @@ public partial class PlayersWindow
 					.Append(deal.DeliveredCounter.Lifetime).Append(':')
 					.Append(Mathf.RoundToInt(deal.Satisfaction * 100f)).Append(':')
 					.Append(deal.Demand).Append(':').Append((int)(deal.Price * 100.0)).Append(':')
-					.Append(ContractRegistry.CityClaimCompany(deal.City.Id, deal.Item.AssetId) ?? "").Append(':')
+					.Append(ContractRegistry.CityClaimCompany(CityIdMap.ToHost(deal.City.Id), deal.Item.AssetId) ?? "").Append(':')
 					.Append(deal.Store.DisplayName).Append('|');
 			}
 		}

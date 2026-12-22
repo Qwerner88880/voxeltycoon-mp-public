@@ -117,6 +117,13 @@ public static class OpJournal
 	/// <summary>Перезапуск под новый мир: путь журнала рядом со слотом сейва.</summary>
 	public static void StartWorld(string saveFilename)
 	{
+		StartWorld(saveFilename, SaveManager.SavesDirectory);
+	}
+
+	// Каталог сейвов параметром — чтобы проводку «сейв → журнал» можно было проверить
+	// на отдельной папке без Unity-менеджера настроек.
+	internal static void StartWorld(string saveFilename, string savesDirectory)
+	{
 		// смена мира: прежний writer останавливаем с финальным флешем СТАРОГО
 		// журнала — раньше поток переживал смену мира (Stop() никто не вызывал):
 		// копились потоки-зомби по одному на мир, а хвост старого журнала
@@ -167,8 +174,7 @@ public static class OpJournal
 			_pendingTruncateSeq = 0;
 			try
 			{
-				string journalPath = Path.Combine(SaveManager.SavesDirectory,
-					$"{Path.GetFileNameWithoutExtension(saveFilename)}.opsjournal");
+				string journalPath = JournalPathOf(saveFilename, savesDirectory);
 				_journalPath = journalPath;
 				LoadTailFromDiskLocked(journalPath);
 				int writerGeneration = Volatile.Read(ref _writerGeneration);
@@ -810,6 +816,11 @@ public static class OpJournal
 	/// автосейвом/«сохранить как» оставляло дыру — реплей применял хвост без середины.</summary>
 	public static bool IsForSave(string saveFilename)
 	{
+		return IsForSave(saveFilename, SaveManager.SavesDirectory);
+	}
+
+	internal static bool IsForSave(string saveFilename, string savesDirectory)
+	{
 		lock (_gate)
 		{
 			if (string.IsNullOrEmpty(_journalPath) || string.IsNullOrEmpty(saveFilename))
@@ -818,8 +829,7 @@ public static class OpJournal
 			}
 			try
 			{
-				string journalPath = Path.Combine(SaveManager.SavesDirectory,
-					$"{Path.GetFileNameWithoutExtension(saveFilename)}.opsjournal");
+				string journalPath = JournalPathOf(saveFilename, savesDirectory);
 				return string.Equals(journalPath, _journalPath, StringComparison.OrdinalIgnoreCase);
 			}
 			catch (Exception swallowed)
@@ -838,25 +848,30 @@ public static class OpJournal
 	/// применялся при загрузке прежнего слота</summary>
 	public static void AfterSave(string saveFilename)
 	{
-		if (IsForSave(saveFilename))
+		AfterSave(saveFilename, SaveManager.SavesDirectory);
+	}
+
+	internal static void AfterSave(string saveFilename, string savesDirectory)
+	{
+		if (IsForSave(saveFilename, savesDirectory))
 		{
 			TruncateTo(MultiplayerState.LastSavedWorldSeq);
 			return;
 		}
-		FollowSave(saveFilename);
+		FollowSave(saveFilename, savesDirectory);
 	}
 
 	// Журнал переводится на файл нового сейва. Журнал этого файла от прежних сессий
 	// недостоверен (другая история мира) и удаляется до старта; прежний файл теряет
 	// журнал после старта — к этому моменту прежний писатель высажен (StartWorld) и не
 	// пересоздаст файл своей запоздалой записью
-	private static void FollowSave(string saveFilename)
+	private static void FollowSave(string saveFilename, string savesDirectory)
 	{
 		try
 		{
 			string previousPath = _journalPath;
-			DeleteJournal(JournalPathOf(saveFilename));
-			StartWorld(saveFilename);
+			DeleteJournal(JournalPathOf(saveFilename, savesDirectory));
+			StartWorld(saveFilename, savesDirectory);
 			if (!string.Equals(previousPath, _journalPath, StringComparison.OrdinalIgnoreCase))
 			{
 				DeleteJournal(previousPath);
@@ -869,9 +884,9 @@ public static class OpJournal
 		}
 	}
 
-	private static string JournalPathOf(string saveFilename)
+	private static string JournalPathOf(string saveFilename, string savesDirectory)
 	{
-		return Path.Combine(SaveManager.SavesDirectory,
+		return Path.Combine(savesDirectory,
 			$"{Path.GetFileNameWithoutExtension(saveFilename)}.opsjournal");
 	}
 
