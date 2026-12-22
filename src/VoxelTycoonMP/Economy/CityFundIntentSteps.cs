@@ -12,6 +12,9 @@ internal static class CityFundIntentSteps
 	{
 		payingCompany.AddMoney(0.0 - fundingCost, BudgetItem.Other, true);
 		MutationJournal.NoteMoney(fundingCost, payingCompany.Id, (byte)BudgetItem.Other);
+		// H-5: Fund() не имеет инверсии в MutationJournal; если он бросит после
+		// частичной мутации города, Failed обязан уйти в taint, а не в «честный» откат.
+		MutationJournal.NoteUncovered("city fund; not invertible");
 		try
 		{
 			if (selectedDemand != null)

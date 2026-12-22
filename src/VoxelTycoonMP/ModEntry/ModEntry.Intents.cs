@@ -715,6 +715,7 @@ public partial class ModEntry
 
 	private static void HandleCityFundIntent(NetMessage msg, int requesterPeerKey)
 	{
+		bool fundingStarted = false;
 		try
 		{
 			var city = Manager<CityManager>.Current.FindById(msg.CityId);
@@ -787,6 +788,7 @@ public partial class ModEntry
 				MpLog.Info($"LEDGER dup suppressed: city fund city={msg.CityId} item={msg.DemandItemId}");
 				return;
 			}
+			fundingStarted = true;
 			CityFundIntentSteps.ChargeAndFund(city, selectedDemand, payingCompany, fundingCost);
 			if (!ReplayingJournal)
 			{
@@ -800,7 +802,16 @@ public partial class ModEntry
 		catch (Exception ex)
 		{
 			MpLog.Error($"HandleCityFundIntent failed: {ex.Message}");
-			MpOpContext.Reject("apply_error");
+			if (fundingStarted)
+			{
+				// H-5: Fund() мог успеть частично изменить город до throw; деньги
+				// возвращены, но откат города невозможен — фиксируем partial/taint.
+				MpOpContext.Fail("apply_error", "HandleCityFundIntent", ex);
+			}
+			else
+			{
+				MpOpContext.Reject("apply_error");
+			}
 		}
 	}
 
@@ -832,6 +843,7 @@ public partial class ModEntry
 
 	private static void HandleHqUpgradeIntent(NetMessage msg, int requesterPeerKey)
 	{
+		bool mutated = false;
 		try
 		{
 			var company = CompanyOfActorOrFallback(msg.HqCompanyId);
@@ -855,10 +867,14 @@ public partial class ModEntry
 					// Upgrade() внутри снова проверяет CanUpgrade по Company.Value, а в
 					// реплее стоимость компании откатана к сейву — применяем подтверждённый
 					// уровень напрямую, сохраняя живую проверку CanUpgrade в ветке выше.
+					MutationJournal.NoteUncovered("hq upgrade; not invertible");
+					mutated = true;
 					headquarters.SetLevel(headquarters.Level + 1);
 				}
 				else
 				{
+					MutationJournal.NoteUncovered("hq upgrade; not invertible");
+					mutated = true;
 					headquarters.Upgrade();
 					WorldStateSync.FlushNow();
 				}
@@ -868,7 +884,16 @@ public partial class ModEntry
 		catch (Exception ex)
 		{
 			MpLog.Error($"HandleHqUpgradeIntent: {ex.Message}");
-			MpOpContext.Reject("apply_error");
+			if (mutated)
+			{
+				// H-4: Level++ уже прошёл (или мог пройти до throw) — не выдавать
+				// «честный Reject» без отката; NoteUncovered выше переведёт Failed в taint.
+				MpOpContext.Fail("apply_error", "HandleHqUpgradeIntent", ex);
+			}
+			else
+			{
+				MpOpContext.Reject("apply_error");
+			}
 		}
 	}
 

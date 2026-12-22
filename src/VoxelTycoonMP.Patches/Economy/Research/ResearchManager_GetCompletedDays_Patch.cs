@@ -1,3 +1,4 @@
+using System;
 using HarmonyLib;
 using VoxelTycoon.Researches;
 using VoxelTycoonMP.Net;
@@ -23,6 +24,11 @@ public static class ResearchManager_GetCompletedDays_Patch
 				if (__instance != null && research != null && __instance.IsCompleted(research))
 				{
 					__result = research.Days < 0 ? 0 : research.Days;
+					return false;
+				}
+				if (ResearchCompanyHelper.TryCoopClientProgressDays(research, out int coopDays))
+				{
+					__result = research.Days > 0 ? Math.Min(research.Days, coopDays) : coopDays;
 					return false;
 				}
 				return true;
