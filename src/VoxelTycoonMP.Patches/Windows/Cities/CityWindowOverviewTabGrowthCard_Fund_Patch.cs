@@ -18,6 +18,15 @@ public static class CityWindowOverviewTabGrowthCard_Fund_Patch
 	{
 		try
 		{
+			// E-03: цена host-local финансирования до мутации — в заголовок журнала.
+			if (HostLocalJournal.Eligible && !AreCheatsEnabled())
+			{
+				var hostCity = ReadCity(__instance);
+				if (hostCity != null)
+				{
+					MpOpContext.NoteJournalOpPrice(hostCity.FundPrice);
+				}
+			}
 			var net = ModEntry.Net;
 			if (net == null || !net.IsActive || net.IsHost)
 			{

@@ -635,7 +635,9 @@ internal static class EconReplayTests
             && contracts.Contains("ResolvePenalty()")
             && contracts.Contains("MpOpContext.JournalOpPriceOrNull"));
         Check("SOURCE: loan replay skips CanBorrow/CanRepay only when ReplayingJournal",
-            intents.Contains("!ReplayingJournal && !(isBorrow ? company.CanBorrow(count) : company.CanRepay(count))"));
+            intents.Contains("if (!ReplayingJournal)")
+            && intents.Contains("LoanRules.ValidateBorrow(count, company.LoanCount, company.MaxLoanCount)")
+            && intents.Contains("LoanRules.ValidateRepay(count, company.LoanCount, company.Money, company.LoanStep)"));
         Check("SOURCE: HQ replay bypasses CanUpgrade via SetLevel while live uses Upgrade",
             intents.Contains("!ReplayingJournal && !headquarters.CanUpgrade()")
             && intents.Contains("headquarters.SetLevel(headquarters.Level + 1)")

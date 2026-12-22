@@ -1,4 +1,3 @@
-using System.Reflection;
 using HarmonyLib;
 using VoxelTycoon.Tracks.Conveyors;
 using VoxelTycoonMP.Net;
@@ -9,11 +8,7 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(ConveyorConnector), "GetConnectedNodes")]
 public static class ConveyorConnector_GetConnectedNodes_Patch
 {
-	private static readonly PropertyInfo SpawnConnectionProp = typeof(ConveyorConnector).GetProperty("SpawnConnection");
-
-	private static readonly PropertyInfo StorageBuildingProp = typeof(ConveyorConnector).GetProperty("StorageBuilding");
-
-	private static bool Prefix(object __instance)
+	private static bool Prefix(ConveyorConnector __instance)
 	{
 		try
 		{
@@ -22,13 +17,13 @@ public static class ConveyorConnector_GetConnectedNodes_Patch
 			{
 				return true;
 			}
-			if (StorageBuildingProp?.GetValue(__instance, null) == null)
+			if (__instance.StorageBuilding == null)
 			{
 				return false;
 			}
 			try
 			{
-				if (SpawnConnectionProp?.GetValue(__instance, null) == null)
+				if (__instance.SpawnConnection == null)
 				{
 					return false;
 				}

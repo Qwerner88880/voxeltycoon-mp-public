@@ -411,7 +411,7 @@ internal static class EconRegionLabTests
         int reject = visibleGuard >= 0
             ? body.IndexOf("MpOpContext.Reject(\"no_region\")", visibleGuard, StringComparison.Ordinal)
             : -1;
-        int price = body.IndexOf("ChargeRegionPrice(region, msg)", StringComparison.Ordinal);
+        int price = body.IndexOf("ChargeRegionPrice(", StringComparison.Ordinal);
         int unlock = body.IndexOf("regionManager.UnlockRegion(region)", StringComparison.Ordinal);
         Console.WriteLine($"E-09 source order: unlocked={unlockedBranch} guard={visibleGuard} reject={reject} price={price} unlock={unlock}");
         Check("E-09 source: ветка Unlocked (вторая лицензия) остаётся ДО проверки Visible",

@@ -48,6 +48,8 @@ internal static class HostLocalJournalTests
     {
         _failed = 0;
         Console.WriteLine("-- E-04 host-local economy journal --");
+        Func<double> savedNowProvider = ContractRegistry.NowProvider;
+        ContractRegistry.NowProvider = () => 100.0;
         try
         {
             Helper_AppendAndGuards();
@@ -68,6 +70,7 @@ internal static class HostLocalJournalTests
         }
         finally
         {
+            ContractRegistry.NowProvider = savedNowProvider;
             CleanupWorld();
             ModEntry.ReplayingJournal = false;
             MpOpContext.EndOp();
@@ -228,6 +231,7 @@ internal static class HostLocalJournalTests
         RestoreInjected();
         CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
         ContractRegistry.ResetForTest();
+        ContractRegistry.NowProvider = () => 100.0;
         DepositClaims.Clear();
         CompanyRegions.LoadFrom(null);
         MpOpContext.EndOp();
@@ -420,6 +424,7 @@ internal static class HostLocalJournalTests
 
             long before = OperationStreams.WorldSeq;
             var msg = new NetMessage { Type = MsgType.LoanIntent, BuildPrice = 1.0, ResearchId = 3, CompanyId = 1 };
+            MpOpContext.NoteJournalOpPrice(123.5);
             bool appended = HostLocalJournal.Append(msg, "unit");
             Check("helper: Append accepted on active host", appended
                 && msg.OpSeq == before + 1 && msg.WorldSeq == before + 1
@@ -428,6 +433,10 @@ internal static class HostLocalJournalTests
             var entries = probe.Flush();
             Check("helper: one journal entry with trusted HostLocal header",
                 entries.Count == 1 && HeaderOk(entries[0], before + 1));
+            Check("helper: E-03 op time/price recorded and metadata cleared after host-local append",
+                entries.Count == 1 && Math.Abs(entries[0].TimeDays - 100.0) < 0.001
+                && Math.Abs(entries[0].Price - 123.5) < 0.001
+                && MpOpContext.JournalOpPriceOrNull == null);
             var round = Payload(entries.Count == 1 ? entries[0] : null);
             Check("helper: entry JSON round-trips payload + seq",
                 round != null && round.Type == MsgType.LoanIntent && round.BuildPrice == 1.0

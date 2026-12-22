@@ -741,7 +741,7 @@ public static class ContractRegistry
 			return recorded;
 		}
 		double penalty = LazyManager<InflationManager>.Current.InflateExpenses(PenaltyBase);
-		if (!ModEntry.ReplayingJournal && MpOpContext.CurrentOpSeq != 0)
+		if (!ModEntry.ReplayingJournal)
 		{
 			MpOpContext.NoteJournalOpPrice(penalty);
 		}

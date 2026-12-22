@@ -14,6 +14,15 @@ public static class StoreWindowOverviewTabFooter_DoAction_Patch
 	{
 		try
 		{
+			// E-03: цена host-local финансирования спроса до мутации — в заголовок журнала.
+			if (HostLocalJournal.Eligible)
+			{
+				object hostDemandObj = AccessTools.Field(typeof(StoreWindowOverviewTabFooter), "_demand")?.GetValue(__instance);
+				if (hostDemandObj is CityDemand hostDemand && hostDemand.City != null && hostDemand.Item != null)
+				{
+					MpOpContext.NoteJournalOpPrice(hostDemand.FundPrice);
+				}
+			}
 			var net = ModEntry.Net;
 			if (net == null || !net.IsActive || net.IsHost)
 			{

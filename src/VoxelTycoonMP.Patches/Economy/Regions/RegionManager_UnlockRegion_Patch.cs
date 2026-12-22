@@ -9,6 +9,18 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(RegionManager), "UnlockRegion")]
 public static class RegionManager_UnlockRegion_Patch
 {
+	// E-03: цена региона до мутации (после UnlockRegion State/Area уже изменились);
+	// HostLocalJournal.Append положит её в заголовок записи для crash-реплея.
+	// ApplyIntent/реплей отсекаются Eligible (CurrentOpSeq != 0).
+	private static void Prefix(Region region)
+	{
+		if (region == null || EconomyIntents.Applying || ModEntry.ReplayingJournal || !HostLocalJournal.Eligible)
+		{
+			return;
+		}
+		MpOpContext.NoteJournalOpPrice(region.Price);
+	}
+
 	private static void Postfix(Region region)
 	{
 		// Применение интента и краш-реплей идут под EconomyIntents.Applying: лицензию,

@@ -119,6 +119,13 @@ public static class MpOpContext
 		_journalOpPrice = -1.0;
 	}
 
+	/// <summary>Host-local действие не открывает BeginOp/EndOp, поэтому снимок
+	/// времени/цены прошлой операции нельзя оставлять для следующей записи.</summary>
+	internal static void ClearHostLocalJournalMeta()
+	{
+		ResetJournalMeta();
+	}
+
 	public static void SetPlannedTouched(IEnumerable<string> keys)
 	{
 		_plannedTouched.Clear();

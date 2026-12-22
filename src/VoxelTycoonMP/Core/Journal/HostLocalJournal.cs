@@ -47,11 +47,22 @@ internal static class HostLocalJournal
 			long seq = OperationStreams.WorldSeq;
 			message.OpSeq = seq;
 			message.WorldSeq = seq;
+			// E-03: host-local действие тоже должно нести момент операции и цену
+			// (если обработчик-патч успел её зафиксировать до мутации), иначе
+			// crash-реплей пересчитает сроки/стоимость по состоянию сейва.
+			double timeDays = -1.0;
+			double price = MpOpContext.JournalOpPriceOrNull ?? -1.0;
+			double now = ContractRegistry.NowDays();
+			if (now >= 0.0 && !double.IsNaN(now) && !double.IsInfinity(now))
+			{
+				timeDays = now;
+			}
 			// Заголовок актора — только доверенный HostLocal: MainRecord хоста без nonce.
 			// CaptureJournalActor() в этом состоянии дал бы то же самое, но явный снимок
 			// не зависит от того, что осталось в контексте после прошлой операции.
 			OpJournal.Append(seq, MpJson.Serialize(message),
-				new MpOpContext.JournalActor(0, CompanyRegistry.MainRecord?.Guid ?? "", "", hostLocal: true));
+				new MpOpContext.JournalActor(0, CompanyRegistry.MainRecord?.Guid ?? "", "", hostLocal: true,
+					(timeDays, price)));
 			MpLog.Dbg($"HOSTLOCAL-JOURNAL {what}: seq={seq} type={message.Type}");
 			return true;
 		}
@@ -59,6 +70,10 @@ internal static class HostLocalJournal
 		{
 			MpLog.Error($"HostLocalJournal.Append({what}) failed: {ex.Message}");
 			return false;
+		}
+		finally
+		{
+			MpOpContext.ClearHostLocalJournalMeta();
 		}
 	}
 }
