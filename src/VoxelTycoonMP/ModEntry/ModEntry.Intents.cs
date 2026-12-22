@@ -1170,10 +1170,19 @@ public partial class ModEntry
 				MpOpContext.Reject("apply_error");
 				return;
 			}
-			if (!(isBorrow ? company.CanBorrow(count) : company.CanRepay(count)))
+			// Префлайт до мутаций: ванильный CanRepay не смотрит на LoanCount, и
+			// повторный возврат уводил счётчик в минус (E-02). LoanRules проверяет
+			// обе границы: для возврата count <= LoanCount и деньги, для займа —
+			// лимит (в long, без переполнения). Отрицательного LoanCount после
+			// применённой команды больше не возникает.
+			var rejection = isBorrow
+				? LoanRules.ValidateBorrow(count, company.LoanCount, company.MaxLoanCount)
+				: LoanRules.ValidateRepay(count, company.LoanCount, company.Money, company.LoanStep);
+			if (rejection != null)
 			{
-				MpLog.Info($"LOAN denied: {(isBorrow ? "borrow" : "repay")} x{count} for '{company.Name}'");
-				MpOpContext.Reject("loan_limit_reached");
+				MpLog.Info($"LOAN denied: {(isBorrow ? "borrow" : "repay")} x{count} for '{company.Name}' "
+					+ $"(loanCount={company.LoanCount}, money={company.Money:F0})");
+				MpOpContext.Reject(rejection);
 				return;
 			}
 			// дедуп до мутаций (эталон TrackSync/TerrainSync): результат Post раньше

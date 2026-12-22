@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using VoxelTycoon;
 using VoxelTycoonMP.Net;
@@ -230,8 +231,7 @@ public static class MoneySync
 		// вызывает MoneyChanged только для «важных» изменений или раз в игровой интервал,
 		// а на паузе игровое время стоит), и «dirty» никто не ставит. Все списания мода —
 		// обычные, поэтому на паузе компании помечаются сами, раз в интервал рассылки
-		if (net != null && net.IsActive && net.HasAudience() && Time.timeScale <= 0f
-			&& Time.unscaledTime - _lastMoneySync >= MoneySyncInterval)
+		if (net != null && net.IsActive && net.HasAudience() && PausedAndSyncDue())
 		{
 			MarkAllCompaniesDirty();
 		}
@@ -245,11 +245,11 @@ public static class MoneySync
 			|| !anyDirty
 			|| _hostedCompany == null
 			|| !net.HasAudience()
-			|| Time.unscaledTime - _lastMoneySync < MoneySyncInterval)
+			|| SyncIntervalPending())
 		{
 			return;
 		}
-		_lastMoneySync = Time.unscaledTime;
+		_lastMoneySync = UnscaledNow();
 		List<byte> dirtyIds;
 		lock (_dirtyCompanies)
 		{
@@ -284,6 +284,28 @@ public static class MoneySync
 				MpLog.Error($"FlushMoneySync failed (company {companyId}): {ex.Message}");
 			}
 		}
+	}
+
+	// Unity Time — ECall: JIT метода с прямым обращением к нему в plain dotnet падает
+	// SecurityException даже на недостижимой ветке. Поэтому часы вынесены в
+	// NoInlining-хелперы: headless-тесты (patchtest --loan) зовут HandleLoanIntent →
+	// FlushMoneySync при ModEntry.Net == null и до Time не доходят.
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static bool PausedAndSyncDue()
+	{
+		return Time.timeScale <= 0f && Time.unscaledTime - _lastMoneySync >= MoneySyncInterval;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static bool SyncIntervalPending()
+	{
+		return Time.unscaledTime - _lastMoneySync < MoneySyncInterval;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static float UnscaledNow()
+	{
+		return Time.unscaledTime;
 	}
 
 	/// <summary>Абсолютная установка баланса (∞-режим: дельты с ∞ дают NaN —

@@ -89,6 +89,7 @@ internal static class Program
             ("--track-guards", TrackGuardTests.Run),
             ("--replay-actor", ReplayActorTests.Run),
             ("--outbox-security", OutboxSecurityTests.Run),
+            ("--loan", LoanTests.Run),
         };
     }
 
