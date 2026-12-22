@@ -142,9 +142,10 @@ public static class ModeMigration
 			{
 				MpLog.Dbg($"ModeMigration.Begin failed: {ex.Message}");
 			}
+			string migrationSlot;
 			try
 			{
-				SaveMigrationResult();
+				migrationSlot = SaveMigrationResult();
 			}
 			catch (Exception ex)
 			{
@@ -155,6 +156,11 @@ public static class ModeMigration
 				return FailWithRollback($"save_failed: {ex.Message}");
 			}
 			_current.State = MigrationState.Done;
+			// Журнал перевязываем ДО снятия блока мутаций: новая op не должна успеть лечь в
+			// прежний общий mp.opsjournal. Для нового слота (его завёл SaveMigrationResult)
+			// FollowSave переведёт журнал на <slot>.opsjournal; иначе краш-реплей читает
+			// пустой журнал нового слота и теряет все операции после миграции.
+			RebindJournalAfterMigration(migrationSlot);
 			_mutationsBlocked = false;
 			// результат сохранён в основной сейв — чекпоинт больше не нужен (иначе утечка на диск)
 			TryDeleteCheckpoint();
@@ -326,7 +332,8 @@ public static class ModeMigration
 	}
 
 	// Записывает результат миграции в текущий слот. Исключение = миграция не удалась.
-	private static void SaveMigrationResult()
+	// Возвращает имя слота, в который лёг результат.
+	private static string SaveMigrationResult()
 	{
 		string currentSlotFilename = MpWorldSave.CurrentSlotFilename;
 		if (string.IsNullOrEmpty(currentSlotFilename))
@@ -361,6 +368,33 @@ public static class ModeMigration
 			// не откатываем (мир уже сохранён), но хост обязан увидеть сбой записи
 			MpLog.Error($"MIGRATION: мир сохранён ({currentSlotFilename}), но правила партии в мета-файл не записаны");
 			ModEntry.ShowNotification(MpStrings.Get("mp_rules_save_failed"));
+		}
+		return currentSlotFilename;
+	}
+
+	// Журнал результата миграции перевязываем только на стадии Done: сейв чекпоинта
+	// (Checkpointing) и промежуточные стадии — не точка продолжения мира. Вызывается из
+	// Begin сразу после Done и до снятия блока мутаций.
+	internal static bool ShouldRebindJournalAfterMigration(MigrationState stage)
+	{
+		return stage == MigrationState.Done;
+	}
+
+	// Сбой перевязки не откатывает уже сохранённую миграцию (мир в слоте), но обязан быть
+	// громким: без журнала краш после миграции потеряет все операции после неё.
+	private static void RebindJournalAfterMigration(string slotFilename)
+	{
+		if (!ShouldRebindJournalAfterMigration(_current.State))
+		{
+			return;
+		}
+		try
+		{
+			OpJournal.AfterSave(slotFilename);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"MIGRATION: результат сохранён ({slotFilename}), но журнал операций не перевязан на слот: {ex.Message}");
 		}
 	}
 
@@ -704,6 +738,7 @@ public static class ModeMigration
 			// Без этого наука обеих компаний исчезает после слияния.
 			// Эффекты (unlock-события) подавлены флагом Applying — повторной выдачи нет.
 			int vanilla = 0;
+			int progressSynced = 0;
 			ResearchManager_Complete_Patch.Applying = true;
 			try
 			{
@@ -711,12 +746,15 @@ public static class ModeMigration
 				// LoadFrom нет — «компания» отвечала бы «не изучено» даже на давно завершённое,
 				// Complete перевыполнял бы каждое, а подписчик вернул бы в записи реальный ключ
 				// компании. С таким ключом следующий переход в separate не пересеивал науку
-				CompanyResearch.WithGlobalResearchView(() => vanilla = CompleteMissingInVanilla(allUnlocked));
+				CompanyResearch.WithGlobalResearchView(
+					() => vanilla = CompleteMissingInVanilla(allUnlocked, bestProgress, out progressSynced));
 				if (vanilla > 0)
 				{
 					MpLog.Info(
 						$"MIGRATION/MergeResearch: {vanilla} исследований перенесено в ванильный ResearchManager (эффекты подавлены)");
 				}
+				MpLog.Info(
+					$"MIGRATION/MergeResearch: прогресс {progressSynced} исследований перенесён в ванильные CompletedDays");
 			}
 			finally
 			{
@@ -737,9 +775,11 @@ public static class ModeMigration
 	}
 
 	// Дополняет ванильный ResearchManager до объединения: завершает только то, что в нём ещё
-	// не завершено. Вызывать под глобальным взглядом (CompanyResearch.WithGlobalResearchView).
-	// Возвращает число перенесённых исследований
-	private static int CompleteMissingInVanilla(HashSet<int> allUnlocked)
+	// не завершено, и переносит прогресс separate-эры в ванильные CompletedDays: completed => Days,
+	// частичные => bestProgress (без регрессии уже накопленного). Вызывать под глобальным
+	// взглядом (CompanyResearch.WithGlobalResearchView). Возвращает число перенесённых исследований
+	private static int CompleteMissingInVanilla(HashSet<int> allUnlocked, Dictionary<int, int> bestProgress,
+		out int progressSynced)
 	{
 		var rm = LazyManager<ResearchManager>.Current;
 		var researches = Manager<AssetLibrary>.Current.GetAll<Research>();
@@ -752,7 +792,51 @@ public static class ModeMigration
 				vanilla++;
 			}
 		}
+		progressSynced = SyncVanillaProgress(rm, researches, allUnlocked, bestProgress);
 		return vanilla;
+	}
+
+	// Переносит прогресс в ванильные CompletedDays после завершения недостающих тем:
+	// - completed (в separate хотя бы у одной компании или уже в ванили) => Days:
+	//   Complete() не выставляет CompletedDays, а старый MergeResearch мог оставить
+	//   Completed=true/CompletedDays=0 — ванильный GetRemainingDays после возврата
+	//   в coop снова запускал такую тему и жёг PricePerDay;
+	// - частичные темы => bestProgress (чтобы coop не заставлял оплачивать пройденные дни).
+	// Возвращает число исследований, для которых запись в _states удалась.
+	internal static int SyncVanillaProgress(ResearchManager rm, List<Research> researches,
+		HashSet<int> allUnlocked, Dictionary<int, int> bestProgress)
+	{
+		int synced = 0;
+		foreach (var research in researches)
+		{
+			if (research == null)
+			{
+				continue;
+			}
+			bool completed = allUnlocked.Contains(research.AssetId) || rm.IsCompleted(research);
+			int targetDays;
+			if (completed)
+			{
+				targetDays = ResearchProgressTransfer.NormalizeCompletedDays(research, completed: true, 0);
+			}
+			else if (bestProgress != null && bestProgress.TryGetValue(research.AssetId, out int partialDays))
+			{
+				targetDays = ResearchProgressTransfer.NormalizeCompletedDays(research, completed: false, partialDays);
+			}
+			else
+			{
+				continue;
+			}
+			if (ResearchProgressTransfer.SetCompletedDays(rm, research, targetDays))
+			{
+				synced++;
+			}
+			else
+			{
+				MpLog.Dbg($"MIGRATION/SyncVanillaProgress: не удалось записать ванильные CompletedDays research {research.AssetId}");
+			}
+		}
+		return synced;
 	}
 
 	private static Dictionary<string, Dictionary<int, int>> ToProgressDict(Dictionary<int, int> flat)

@@ -80,6 +80,10 @@ internal static class Program
             ("--identity-privacy", IdentityPrivacyTests.Run),
             ("--hello-admission", HelloAdmissionTests.Run),
             ("--contracts", ContractTests.Run),
+            ("--research-migration", ResearchMigrationTests.Run),
+            ("--econ-replay", EconReplayTests.Run),
+            ("--econ-ui-lifecycle", EconUiLifecycleTests.Run),
+            ("--econ-region-lab", EconRegionLabTests.Run),
             ("--mods", ModTests.Run),
             ("--hygiene", HygieneTests.Run),
             ("--cursor", CursorCompressionTests.Run),
@@ -87,7 +91,9 @@ internal static class Program
             ("--session-reset", SessionResetTests.Run),
             ("--track-guards", TrackGuardTests.Run),
             ("--replay-actor", ReplayActorTests.Run),
+            ("--hostjournal", HostLocalJournalTests.Run),
             ("--outbox-security", OutboxSecurityTests.Run),
+            ("--loan", LoanTests.Run),
         };
     }
 
@@ -158,6 +164,8 @@ internal static class Program
 CheckMethod(typeof(VoxelTycoon.Researches.ResearchManager), "CompleteDay");
         CheckMethod(typeof(VoxelTycoon.Researches.ResearchManager), "GetProgress");
         CheckMethod(typeof(VoxelTycoon.Researches.ResearchManager), "GetRemainingDays");
+        CheckMethod(typeof(VoxelTycoon.Researches.ResearchManager), "GetCompletedDays");
+        CheckField(typeof(VoxelTycoon.Researches.ResearchManager), "_states");
         CheckMethod(typeof(VoxelTycoon.Game.UI.RegionDetailsWindowContent), "Unlock");
         CheckMethod(typeof(VoxelTycoon.Game.UI.RegionDetailsWindowContent), "InvalidateUnlockButton");
         CheckField(typeof(VoxelTycoon.Game.UI.RegionDetailsWindowContent), "_region");

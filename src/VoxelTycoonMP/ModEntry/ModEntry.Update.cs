@@ -382,10 +382,12 @@ public partial class ModEntry
 		}
 		// Контракты живут и без раздачи в мире раздельных предприятий, а оценивались только
 		// в ветке хоста: в соло они не истекали и не теряли удовлетворённость, хотя поставки
-		// засчитывались
+		// засчитывались. Значки над складами и тосты «подписан/завершён» обновляются тем же
+		// тиком, что и на хосте: в одиночной игре TickWorldSyncs не выполняется.
 		if (SessionController.Role == SessionRole.Off && CompanyRegistry.IsSeparate)
 		{
-			ContractRegistry.TickHost();
+			TickSoloContracts();
+			ContractBadges.Tick();
 		}
 		// карта: доступность ДО ранних выходов MP-Update — при выключенной
 		// сессии контроллер сам сбрасывает мир/UI; sessionActive передаём явно
@@ -409,6 +411,16 @@ public partial class ModEntry
 				Notify(queued);
 			}
 		}
+	}
+
+	// Одиночный/офлайн мир separate: контракты продолжают тикать, а тосты по изменению
+	// снимка показываются без сети. Вынесено отдельным методом, чтобы этот путь можно было
+	// проверить без Unity-цикла; ContractBadges.Tick (зависит от UnityEngine.Time) зовётся
+	// рядом в TickOutsideSession.
+	internal static void TickSoloContracts()
+	{
+		ContractRegistry.TickHost();
+		ContractSync.NotifyChanges();
 	}
 
 	// Клиент: сторож связи с хостом. true = связь потеряна, мир заморожен, запущен реконнект —

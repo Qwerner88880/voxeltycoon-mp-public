@@ -23,6 +23,13 @@ public static class MpOpContext
 	// только такие записи с CompanyId==0 остаются бесхозяйными (городские пути/дроиды).
 	private static bool _replayHostLocal;
 
+	// Доверенные метаданные экономической операции для локального журнала: игровое
+	// время (дни) и списанная цена. Живут от применения операции до её Append; в
+	// реплее заполняются из заголовка журнальной записи и сбрасываются в EndOp.
+	private static double _journalOpTimeDays = -1.0;
+
+	private static double _journalOpPrice = -1.0;
+
 	public static bool RejectedThisOp;
 
 	public static string RejectReason;
@@ -66,16 +73,58 @@ public static class MpOpContext
 
 		public readonly bool HostLocal;
 
-		public JournalActor(int playerId, string companyGuid, string nonce, bool hostLocal)
+		public readonly double TimeDays;
+
+		public readonly double Price;
+
+		public JournalActor(int playerId, string companyGuid, string nonce, bool hostLocal,
+			(double TimeDays, double Price)? journalMeta = null)
 		{
 			PlayerId = playerId;
 			CompanyGuid = companyGuid ?? "";
 			Nonce = nonce ?? "";
 			HostLocal = hostLocal;
+			TimeDays = journalMeta?.TimeDays ?? -1.0;
+			Price = journalMeta?.Price ?? -1.0;
 		}
 	}
 
 	public static bool ReplayHostLocal => _replayHostLocal;
+
+	/// <summary>Записанное время текущей экономической операции (null — метаданных нет).</summary>
+	public static double? JournalOpTimeDaysOrNull => _journalOpTimeDays >= 0.0 ? _journalOpTimeDays : null;
+
+	/// <summary>Записанная цена текущей экономической операции (null — метаданных нет).</summary>
+	public static double? JournalOpPriceOrNull => _journalOpPrice >= 0.0 ? _journalOpPrice : null;
+
+	public static void NoteJournalOpTime(double days)
+	{
+		if (days >= 0.0 && !double.IsNaN(days) && !double.IsInfinity(days))
+		{
+			_journalOpTimeDays = days;
+		}
+	}
+
+	public static void NoteJournalOpPrice(double price)
+	{
+		if (price >= 0.0 && !double.IsNaN(price) && !double.IsInfinity(price))
+		{
+			_journalOpPrice = price;
+		}
+	}
+
+	private static void ResetJournalMeta()
+	{
+		_journalOpTimeDays = -1.0;
+		_journalOpPrice = -1.0;
+	}
+
+	/// <summary>Host-local действие не открывает BeginOp/EndOp, поэтому снимок
+	/// времени/цены прошлой операции нельзя оставлять для следующей записи.</summary>
+	internal static void ClearHostLocalJournalMeta()
+	{
+		ResetJournalMeta();
+	}
 
 	public static void SetPlannedTouched(IEnumerable<string> keys)
 	{
@@ -177,6 +226,7 @@ public static class MpOpContext
 		ActorNonce = nonce;
 		_trustedActorCompanyGuid = peerKey != 0 ? HostPeerRegistry.Find(peerKey)?.CompanyGuid ?? "" : "";
 		_replayHostLocal = false;
+		ResetJournalMeta();
 		AssignedWorldSeq = assignedWorldSeq;
 		RejectedThisOp = false;
 		RejectReason = null;
@@ -196,6 +246,7 @@ public static class MpOpContext
 	{
 		_trustedActorCompanyGuid = null;
 		_replayHostLocal = false;
+		ResetJournalMeta();
 		RejectedThisOp = false;
 		RejectReason = null;
 		ApplyDeferred = false;
@@ -241,6 +292,11 @@ public static class MpOpContext
 		ActorNonce = trusted ? entry.Nonce ?? "" : null;
 		_trustedActorCompanyGuid = trusted ? entry.ActorCompanyGuid ?? "" : null;
 		_replayHostLocal = trusted && entry.HostLocal;
+		if (trusted)
+		{
+			_journalOpTimeDays = entry.TimeDays >= 0.0 ? entry.TimeDays : -1.0;
+			_journalOpPrice = entry.Price >= 0.0 ? entry.Price : -1.0;
+		}
 	}
 
 	/// <summary>Снимок доверенного актора для записи в журнал (делается ДО EndOp).</summary>
@@ -248,9 +304,11 @@ public static class MpOpContext
 	{
 		if (CurrentOpSeq != 0 || ActorPeerKey != 0 || !string.IsNullOrEmpty(ActorNonce))
 		{
-			return new JournalActor(ActorPlayerId, _trustedActorCompanyGuid ?? "", ActorNonce ?? "", false);
+			return new JournalActor(ActorPlayerId, _trustedActorCompanyGuid ?? "", ActorNonce ?? "", false,
+				(_journalOpTimeDays, _journalOpPrice));
 		}
-		return new JournalActor(0, CompanyRegistry.MainRecord?.Guid ?? "", "", true);
+		return new JournalActor(0, CompanyRegistry.MainRecord?.Guid ?? "", "", true,
+			(_journalOpTimeDays, _journalOpPrice));
 	}
 
 	public static void NotePartialApply(string reason)
@@ -343,6 +401,7 @@ public static class MpOpContext
 		ActorNonce = null;
 		_trustedActorCompanyGuid = null;
 		_replayHostLocal = false;
+		ResetJournalMeta();
 		RejectedThisOp = false;
 		PartialApply = false;
 		ApplyDeferred = false;

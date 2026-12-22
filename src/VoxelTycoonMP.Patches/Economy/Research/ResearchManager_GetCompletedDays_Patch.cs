@@ -18,6 +18,13 @@ public static class ResearchManager_GetCompletedDays_Patch
 		{
 			if (!CompanyResearch.IsSeparateActive)
 			{
+				// Coop-эра: completed => Days (ваниль может держать Completed=true с
+				// CompletedDays=0 после старого merge/для дефолтных тем) — «N/N», не «0/N».
+				if (__instance != null && research != null && __instance.IsCompleted(research))
+				{
+					__result = research.Days < 0 ? 0 : research.Days;
+					return false;
+				}
 				return true;
 			}
 			string companyGuid = ResearchCompanyHelper.ResolveResearchCompanyGuid();
@@ -25,7 +32,12 @@ public static class ResearchManager_GetCompletedDays_Patch
 			{
 				return true;
 			}
-			__result = CompanyResearch.GetProgressDays(companyGuid, research.AssetId);
+			// У завершённой темы дней ровно Days даже в старом сейве, где Progress
+			// не был засижен (Completed=true, Progress=0): иначе UI показывает «0/N»
+			// у уже изученного исследования.
+			__result = CompanyResearch.IsCompleted(companyGuid, research.AssetId)
+				? (research.Days < 0 ? 0 : research.Days)
+				: CompanyResearch.GetProgressDays(companyGuid, research.AssetId);
 			return false;
 		}
 		catch (System.Exception swallowed)

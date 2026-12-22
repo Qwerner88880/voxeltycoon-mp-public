@@ -99,17 +99,58 @@ public static class CompanyResearch
 		{
 			if (!Completed.TryGetValue(companyGuid, out var completedIds) || completedIds.Count <= 0)
 			{
-				var baseIds = _inheritanceBase ?? CaptureGlobalCompleted();
+				HashSet<int> baseIds;
+				Dictionary<int, int> baseProgress;
+				if (_inheritanceBase != null)
+				{
+					// база уже зафиксирована split'ом — completed-темы берём из неё (=> Days),
+					// частичные — из ванильных CompletedDays (в separate они не растут)
+					baseIds = _inheritanceBase;
+					CaptureGlobalResearch(baseIds, out _, out baseProgress);
+				}
+				else
+				{
+					CaptureGlobalResearch(null, out baseIds, out baseProgress);
+				}
 				Completed[companyGuid] = new HashSet<int>(baseIds);
+				// досыпаем только отсутствующие записи: у компании мог уже накопиться
+				// собственный separate-прогресс (Completed пуст — условие выше), его не трогаем
+				if (!Progress.TryGetValue(companyGuid, out var daysByResearch))
+				{
+					daysByResearch = new Dictionary<int, int>();
+					Progress[companyGuid] = daysByResearch;
+				}
+				foreach (var progressEntry in baseProgress)
+				{
+					if (!daysByResearch.ContainsKey(progressEntry.Key))
+					{
+						daysByResearch[progressEntry.Key] = progressEntry.Value;
+					}
+				}
 				MpLog.Info(
-					$"RESEARCH seeded company {companyGuid.Substring(0, Math.Min(8, companyGuid.Length))} with {baseIds.Count} completed");
+					$"RESEARCH seeded company {companyGuid.Substring(0, Math.Min(8, companyGuid.Length))} with {baseIds.Count} completed, "
+						+ $"{baseProgress.Count} with progress");
 			}
 		}
 	}
 
-	private static HashSet<int> CaptureGlobalCompleted()
+	// Снимок ванильной науки для базы наследования при split: completed => Days,
+	// частичные темы — ванильные CompletedDays (плюс прогресс __coop_main__, если
+	// сейв остался от старого merge, который не перенёс bestProgress в ваниль).
+	// Без прогресса завершённые темы получали Progress=0 и GetRemainingDays снова
+	// возвращал Days: лаборатория перезапускала изученное и списывала PricePerDay
+	// каждый день.
+	private static void CaptureGlobalResearch(HashSet<int> completedBaseIds, out HashSet<int> completedIds,
+		out Dictionary<int, int> progressDays)
 	{
-		var completedIds = new HashSet<int>();
+		completedIds = new HashSet<int>();
+		progressDays = new Dictionary<int, int>();
+		// при split из coop берём и сохранённый объединённый прогресс: старые сейвы
+		// после merge держат его только в __coop_main__ (ванильные дни = 0)
+		HashSet<int> coopCompletedIds = null;
+		Dictionary<int, int> coopProgressDays = null;
+		Completed.TryGetValue(CoopMainKey, out coopCompletedIds);
+		Progress.TryGetValue(CoopMainKey, out coopProgressDays);
 		bool previous = _readingGlobal;
 		_readingGlobal = true;
 		try
@@ -118,28 +159,46 @@ public static class CompanyResearch
 			var researches = researchManager.GetAll();
 			for (int i = 0; i < researches.Count; i++)
 			{
+				Research research = researches[i];
+				if (research == null)
+				{
+					continue;
+				}
 				try
 				{
-					if (researchManager.IsCompleted(researches[i]))
+					bool completed = (completedBaseIds != null && completedBaseIds.Contains(research.AssetId))
+						|| (coopCompletedIds != null && coopCompletedIds.Contains(research.AssetId))
+						|| researchManager.IsCompleted(research);
+					int days = researchManager.GetCompletedDays(research);
+					if (!completed && coopProgressDays != null
+						&& coopProgressDays.TryGetValue(research.AssetId, out int coopDays) && coopDays > days)
 					{
-						completedIds.Add(researches[i].AssetId);
+						days = coopDays;
+					}
+					days = ResearchProgressTransfer.NormalizeCompletedDays(research, completed, days);
+					if (completed)
+					{
+						completedIds.Add(research.AssetId);
+					}
+					if (days > 0)
+					{
+						progressDays[research.AssetId] = days;
 					}
 				}
 				catch (Exception exNet)
 				{
-					MpLog.Dbg($"CompanyResearch.CaptureGlobalCompleted failed (#2): {exNet.Message}");
+					MpLog.Dbg($"CompanyResearch.CaptureGlobalResearch failed (#2): {exNet.Message}");
 				}
 			}
 		}
 		catch (Exception exNet)
 		{
-			MpLog.Dbg($"CompanyResearch.CaptureGlobalCompleted failed: {exNet.Message}");
+			MpLog.Dbg($"CompanyResearch.CaptureGlobalResearch failed: {exNet.Message}");
 		}
 		finally
 		{
 			_readingGlobal = previous;
 		}
-		return completedIds;
 	}
 
 	/// <summary>Выполнить действие с глобальным взглядом на науку: пока флаг поднят, патчи
@@ -259,16 +318,21 @@ public static class CompanyResearch
 			{
 				return;
 			}
-			var completedIds = CaptureGlobalCompleted();
+			CaptureGlobalResearch(null, out var completedIds, out var progressDays);
 			_inheritanceBase = completedIds;
 			foreach (var company in CompanyRegistry.Companies)
 			{
 				Completed[company.Guid] = new HashSet<int>(completedIds);
+				// завершённые => Days, частичные => ванильные CompletedDays: иначе
+				// после split завершённая тема снова «оставалась на Days дней» и
+				// лаборатория повторно списывала деньги/предметы, а частичный
+				// прогресс эры coop обнулялся
+				Progress[company.Guid] = new Dictionary<int, int>(progressDays);
 			}
 			_seededForSeparate = true;
 			MpLog.Info(
 				$"RESEARCH separated: inheritance base seeded ({completedIds.Count} "
-					+ $"completed) to {CompanyRegistry.Companies.Count} company(ies)");
+					+ $"completed, {progressDays.Count} with progress) to {CompanyRegistry.Companies.Count} company(ies)");
 		}
 	}
 

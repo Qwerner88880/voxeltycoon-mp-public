@@ -41,4 +41,21 @@ public static class Company_Repay_Patch
 			return false;
 		}
 	}
+
+	// Хост (активная сессия): ванильный Repay уже прошёл (Prefix вернул true). Запись в OpJournal
+	// нужна для краш-реплея; гостевой интент/реплей сюда не пишутся (Eligible).
+	private static void Postfix(Company __instance, int count)
+	{
+		if (__instance == null || count <= 0 || !HostLocalJournal.Eligible)
+		{
+			return;
+		}
+		HostLocalJournal.Append(new NetMessage
+		{
+			Type = MsgType.LoanIntent,
+			BuildPrice = 0.0,
+			ResearchId = count,
+			CompanyId = __instance.Id
+		}, "loan repay");
+	}
 }

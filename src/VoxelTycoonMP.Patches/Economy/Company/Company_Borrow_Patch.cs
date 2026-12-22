@@ -41,4 +41,26 @@ public static class Company_Borrow_Patch
 			return false;
 		}
 	}
+
+	// Хост (активная сессия): ванильный Borrow уже прошёл (Prefix вернул true). Раньше такое
+	// действие не попадало в OpJournal и терялось при краш-реплее. Гостевой
+	// LoanIntent и реплей отсекаются HostLocalJournal.Eligible, чтобы не задвоить
+	// запись конвейера и не журналировать сам реплей.
+	private static void Postfix(Company __instance, int count)
+	{
+		if (__instance == null || count <= 0 || !HostLocalJournal.Eligible)
+		{
+			return;
+		}
+		HostLocalJournal.Append(new NetMessage
+		{
+			Type = MsgType.LoanIntent,
+			// перегруженные поля LoanIntent (см. SendLoanIntent): BuildPrice — флаг заёма,
+			// ResearchId — число шагов; CompanyId — для читаемости записи (в реплее компания
+			// берётся из доверенного заголовка актора)
+			BuildPrice = 1.0,
+			ResearchId = count,
+			CompanyId = __instance.Id
+		}, "loan borrow");
+	}
 }

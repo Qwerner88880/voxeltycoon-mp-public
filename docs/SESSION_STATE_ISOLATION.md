@@ -1,6 +1,6 @@
 # Изоляция сессий: инвентаризация статического состояния (T-13)
 
-Сгенерировано из `tools/static_state_baseline.txt` (актуально **835 имён**, **149 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`).
+Сгенерировано из `tools/static_state_baseline.txt` (актуально **837 имён**, **149 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`; E-03 добавляет метаданные экономической операции `MpOpContext._journalOpTimeDays` и `_journalOpPrice`, сбрасываемые в `EndOp`).
 
 Колонки: **Тип / поля baseline** → **область жизни** → **где сбрасывается** → **что остаётся намеренно**.
 Полный список полей каждого типа приведён в приложении; ни одно имя baseline не потеряно. Для process/UI/patch-инфраструктуры сброс не требуется: это не состояние мира/сессии (кэши, пулы спрайтов, ссылки на патчи, счётчики логов и диагностика), либо сброс уже входит в перечисленный lifecycle-метод.
@@ -55,7 +55,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.Ui.MpSettings` | `MpSettings (намеренно: настройки игрока)` | да; переживает сессию/мир по дизайну |
 | `VoxelTycoonMP.Ui.MpStrings` | `локализация процесса` | да; переживает сессию/мир по дизайну |
 
-## Приложение: все 832 полей baseline по типам
+## Приложение: все 837 полей baseline по типам
 
 | Тип | Поля baseline (полный список) | Область жизни | Где сбрасывается | Намеренно остаётся |
 |---|---|---|---|---|
@@ -89,7 +89,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.ModFieldSync` | `Refs`, `_diag`, `_failed`, `_lastTickAt`, `_oversizedKeys`, `_sent`, `_snapshotFailures`, `_staticTypes` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.ModStateSync` | `_failedKeys`, `_lastTickAt`, `_oversizedKeys`, `_sentHash`, `_writeFailures` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.MoneySync` | `_companyHooks`, `_dirtyCompanies`, `_hostedCompany`, `_hostedHandler`, `_lastCompanyHook`, `_lastMoneySync`, `_setMoneyMethod` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
-| `VoxelTycoonMP.MpOpContext` | `ActorNonce`, `ActorPeerKey`, `ActorPlayerId`, `ApplyDeferred`, `AssignedWorldSeq`, `CurrentOpSeq`, `DeferDepConnections`, `DeferDepKinds`, `DeferMissingRefs`, `DeferReason`, `PartialApply`, `PartialReason`, `RejectReason`, `RejectedThisOp`, `_actualTouched`, `_plannedTouched`, `_plannedTouchedArmed`, `_replayHostLocal`, `_trustedActorCompanyGuid` | сессия/мир | ResetStaticSessionState → EndOp | нет (сброшено) |
+| `VoxelTycoonMP.MpOpContext` | `ActorNonce`, `ActorPeerKey`, `ActorPlayerId`, `ApplyDeferred`, `AssignedWorldSeq`, `CurrentOpSeq`, `DeferDepConnections`, `DeferDepKinds`, `DeferMissingRefs`, `DeferReason`, `PartialApply`, `PartialReason`, `RejectReason`, `RejectedThisOp`, `_actualTouched`, `_journalOpPrice`, `_journalOpTimeDays`, `_plannedTouched`, `_plannedTouchedArmed`, `_replayHostLocal`, `_trustedActorCompanyGuid` | сессия/мир | ResetStaticSessionState → EndOp | нет (сброшено) |
 | `VoxelTycoonMP.MpTaint` | `Active`, `Locked`, `_loadAttempted` | жизнь мира/сессии | MpTaint.OnWorldStarted | нет (lifecycle сбрасывает) |
 | `VoxelTycoonMP.MpWorldSave` | `_slotFilename`, `_slotName` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.MutationJournal` | `_entries`, `_incomplete`, `_incompleteReason`, `_open` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |

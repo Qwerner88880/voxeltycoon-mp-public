@@ -84,12 +84,29 @@ public static class EconomyIntents
 				MpOpContext.Reject("no_lab");
 				return;
 			}
+			bool isHost = ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost;
+			// ResearchId=0 — не выбор исследования, а пустой id. Раньше 0 считался «снять»
+			// и null уходил в Lab.set_Research: сеттер успевал сбросить State/_research и
+			// падал в RequestItems (Research.GetItemsPerDay), а пустой MutationJournal
+			// «честно» откатывал операцию — ack Rejected без MpTaint, лаба на хосте снята,
+			// клиенты видят старое исследование. Отклоняем до любой мутации. Клиентский
+			// broadcast с 0 (SendAllLabResearch шлёт его для пустой лабы) и запись реплея —
+			// безопасный no-op: в сеттер null не попадает.
+			if (msg.ResearchId == 0)
+			{
+				if (isHost && !ModEntry.ReplayingJournal)
+				{
+					MpLog.Info("RESEARCH-DENIED: research id 0 (empty selection)");
+					MpOpContext.Reject("research_not_unlocked");
+				}
+				return;
+			}
 			// сверка через OwnershipPolicy: личный режим авторства проверяется ДО ветки coop,
 			// поэтому гард IsSeparate здесь просто отключал его в общем режиме.
 			// Только у ХОСТА: клиент применяет уже подтверждённое хостом исследование, а «актёр» у него — не автор
 			// действия. С проверкой клиент отказывал хосту в исследовании в СВОЕЙ лаборатории
 			// («OWNERSHIP-DENIED lab research: 'Company SalamandraYT' lab, actor 'Voxel Inc.'», плейтест 15.10).
-			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
+			if (isHost)
 			{
 				var owner = CompanyRegistry.OwnerOf(lab);
 				var actor = MpOpContext.ActorCompany();
@@ -106,27 +123,34 @@ public static class EconomyIntents
 				}
 			}
 			Research research = null;
-			if (msg.ResearchId != 0)
+			var researches = LazyManager<ResearchManager>.Current.GetAll();
+			for (int i = 0; i < researches.Count; i++)
 			{
-				var researches = LazyManager<ResearchManager>.Current.GetAll();
-				for (int i = 0; i < researches.Count; i++)
+				if (researches[i].AssetId == msg.ResearchId)
 				{
-					if (researches[i].AssetId == msg.ResearchId)
-					{
-						research = researches[i];
-						break;
-					}
+					research = researches[i];
+					break;
 				}
 			}
-			bool isHost = ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost;
 			// Неизвестный ResearchId не должен молча работать как «снять»: research=null
 			// проскакивал валидацию ниже, и lab.Research=null гасил текущее исследование
-			// вместо отказа. 0 — легитимное «снять». Как и валидация ниже, проверка только
-			// у живого хоста: клиент применяет подтверждённое хостом, реплей доверяет журналу.
-			if (isHost && !ModEntry.ReplayingJournal && msg.ResearchId != 0 && research == null)
+			// вместо отказа. Как и валидация ниже, проверка только у живого хоста:
+			// клиент применяет подтверждённое хостом, реплей доверяет журналу.
+			if (isHost && !ModEntry.ReplayingJournal && research == null)
 			{
 				MpLog.Info($"RESEARCH-DENIED: unknown research id {msg.ResearchId}");
 				MpOpContext.Reject("research_not_unlocked");
+				return;
+			}
+			// null в Lab.Research — всегда NRE после частичной мутации (см. выше), поэтому
+			// даже на клиенте/в реплее не пускаем его в сеттер. На клиенте это no-op (в
+			// норме хост не шлёт неизвестный id), в реплее — потеря записи, а не тихий успех.
+			if (research == null)
+			{
+				if (ModEntry.ReplayingJournal)
+				{
+					MpOpContext.NotePartialApply($"lab_research_error: unknown research id {msg.ResearchId}");
+				}
 				return;
 			}
 			// Доступность на хосте (клиент применяет уже подтверждённое): сеттер игры
@@ -168,6 +192,9 @@ public static class EconomyIntents
 			Applying = true;
 			try
 			{
+				// Lab.Research не имеет инверсии в MutationJournal: при сбое сеттера/
+				// рассылки после мутации пустой журнал не должен выдавать «успешный откат».
+				MutationJournal.NoteUncovered("lab research; not invertible");
 				lab.Research = research;
 			}
 			finally
@@ -247,15 +274,27 @@ public static class EconomyIntents
 				MpOpContext.Reject("no_region");
 				return;
 			}
+			double regionPrice = RegionPriceForOperation(region);
 			if (region.State == RegionState.Unlocked)
 			{
-				ApplyExtraLicense(msg, region);
+				ApplyExtraLicense(msg, regionPrice);
+				return;
+			}
+			// Открыть можно только видимый регион: у Hidden ещё не заполнена Area, поэтому
+			// Price == 0, и изменённый клиент открывал скрытые регионы бесплатно, а каждое
+			// открытие создаёт новое кольцо Hidden — цепочкой весь мир. Лицензия на уже
+			// открытый регион идёт веткой выше. Проверка до ChargeRegionPrice/UnlockRegion;
+			// у клиента и в реплее регион к этому моменту тоже Visible (тот же порядок открытий).
+			if (region.State != RegionState.Visible)
+			{
+				MpLog.Info($"REGION-DENIED: region {msg.RegionId} is {region.State}, not visible");
+				MpOpContext.Reject("no_region");
 				return;
 			}
 			// HostApplySide: краш-реплей идёт до BeginHosting и должен списывать
 			// лицензию как хост; бродкасты — только живому хосту с аудиторией
 		bool hostSide = ModEntry.HostApplySide;
-		if (hostSide && !ChargeRegionPrice(region, msg))
+		if (hostSide && !ChargeRegionPrice(msg, regionPrice))
 		{
 			return;
 		}
@@ -319,11 +358,27 @@ public static class EconomyIntents
 		return null;
 	}
 
+	// Цена региона: в реплее — записанная живая (инфляция/Area откатаны к сейву),
+	// в живой журналируемой операции — текущая с записью в заголовок журнала.
+	private static double RegionPriceForOperation(Region region)
+	{
+		if (ModEntry.ReplayingJournal)
+		{
+			return MpOpContext.JournalOpPriceOrNull ?? region.Price;
+		}
+		double price = region.Price;
+		if (MpOpContext.CurrentOpSeq != 0)
+		{
+			MpOpContext.NoteJournalOpPrice(price);
+		}
+		return price;
+	}
+
 	// Регион уже открыт. Клиент: запомнить лицензию компании из сообщения хоста.
 	// Хост (раздельные компании): продать компании актора ещё одну лицензию и разослать.
 	// Краш-реплей повторяет продажу как хост: раньше оба гарда требовали живой Net,
 	// и вторая лицензия не восстанавливалась — сейв возвращал деньги, Grant терялся.
-	private static void ApplyExtraLicense(NetMessage msg, Region region)
+	private static void ApplyExtraLicense(NetMessage msg, double regionPrice)
 	{
 		if (ModEntry.Net != null
 			&& ModEntry.Net.IsActive
@@ -353,13 +408,13 @@ public static class EconomyIntents
 			MpOpContext.Reject("already_licensed");
 			return;
 		}
-		if (ModEntry.BalanceChecked && !company.HasEnoughMoney(region.Price))
+		if (ModEntry.BalanceChecked && !company.HasEnoughMoney(regionPrice))
 		{
 			MpOpContext.Reject("no_money_region");
 			return;
 		}
-		company.AddMoney(0.0 - region.Price, 0, false);
-		MutationJournal.NoteMoney(region.Price, company.Id, 0);
+		company.AddMoney(0.0 - regionPrice, 0, false);
+		MutationJournal.NoteMoney(regionPrice, company.Id, 0);
 		string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
 		if (!string.IsNullOrEmpty(companyGuid))
 		{
@@ -387,7 +442,7 @@ public static class EconomyIntents
 
 	// Хост: списать цену региона с компании актора (в общем режиме — с текущей компании).
 	// false = отказ (нет компании или денег).
-	private static bool ChargeRegionPrice(Region region, NetMessage msg)
+	private static bool ChargeRegionPrice(NetMessage msg, double regionPrice)
 	{
 		Company payer;
 		if (CompanyRegistry.IsSeparate)
@@ -403,16 +458,16 @@ public static class EconomyIntents
 		{
 			payer = Company.Current;
 		}
-		if (payer == null || ModEntry.BalanceChecked && !payer.HasEnoughMoney(region.Price))
+		if (payer == null || ModEntry.BalanceChecked && !payer.HasEnoughMoney(regionPrice))
 		{
-			MpLog.Info($"REGION-DENIED: price {region.Price:F0} unaffordable");
+			MpLog.Info($"REGION-DENIED: price {regionPrice:F0} unaffordable");
 			MpOpContext.Reject("no_money_region");
 			return false;
 		}
-		payer.AddMoney(0.0 - region.Price, 0, false);
+		payer.AddMoney(0.0 - regionPrice, 0, false);
 		// журнал инверсий: UnlockRegion ниже может бросить — Rollback вернёт
 		// деньги за лицензию (раньше они терялись при откаченном регионе)
-		MutationJournal.NoteMoney(region.Price, payer.Id, 0);
+		MutationJournal.NoteMoney(regionPrice, payer.Id, 0);
 		return true;
 	}
 
@@ -515,6 +570,19 @@ public static class EconomyIntents
 			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
 			{
 				ResearchSync.SendCompanyResearchSync();
+			}
+			// Хост-локальная покупка (PurchaseDepositSlot host-ветка) идёт мимо конвейера
+			// операций: без записи в OpJournal место на месторождении и списание терялись
+			// при краш-реплее (E-04). Гостевой DepositSlotIntent журналирует
+			// CompleteHostOperation, реплей — не пишется: оба отсекаются Eligible.
+			if (!rejectViaContext && HostLocalJournal.Eligible)
+			{
+				HostLocalJournal.Append(new NetMessage
+				{
+					Type = MsgType.DepositSlotIntent,
+					DepositSlotDepositId = depositId,
+					CompanyId = company.Id
+				}, "deposit slot");
 			}
 		}
 		catch (Exception ex)

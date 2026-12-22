@@ -190,6 +190,28 @@ public static class ContractRegistry
 		return time == null ? 0.0 : time.WorldTimeAsDouble * TimeManager.GameDaysPerSecond;
 	}
 
+	// Время экономической операции: в реплее — записанное в заголовке журнала (а не
+	// откатанное время сейва), в живой операции — текущее игровое время, которое тут же
+	// уходит в заголовок для будущего краш-реплея. Хост-локальные вызовы вне операции
+	// (CurrentOpSeq == 0) ничего не записывают.
+	private static double OperationNow()
+	{
+		if (ModEntry.ReplayingJournal)
+		{
+			return MpOpContext.JournalOpTimeDaysOrNull ?? NowDays();
+		}
+		if (MpOpContext.CurrentOpSeq != 0 && MpOpContext.JournalOpTimeDaysOrNull is double journaled)
+		{
+			return journaled;
+		}
+		double now = NowDays();
+		if (MpOpContext.CurrentOpSeq != 0)
+		{
+			MpOpContext.NoteJournalOpTime(now);
+		}
+		return now;
+	}
+
 	private static string PairKey(string customerGuid, int itemId)
 	{
 		return $"{customerGuid}|{itemId}";
@@ -272,7 +294,7 @@ public static class ContractRegistry
 	}
 
 	/// <summary>Смена состава компаний (слияние в «вместе», разделение, загрузка мира):
-	/// контракты и пары «Заказчик|ресурс», у которых не стало одной из компаний,
+	/// контракты, пары «Заказчик|ресурс» и городские claim'ы, у которых не стало компании,
 	/// аннулируются — без неустойки, договор нарушил не игрок. Слияние убирает
 	/// компании-доноры, а вернувшимся после разделения игрокам выдаются новые компании
 	/// с новыми идентификаторами: старый контракт ссылался на отсутствующую компанию,
@@ -349,6 +371,23 @@ public static class ContractRegistry
 			}
 		}
 		_banUntil = bans;
+		// Городские claim'ы тоже привязаны к компании: после merge→coop→separate
+		// предприятия исчезнувших компаний навсегда показывались как «Взято · компания
+		// неизвестна», а RecordCitySupply не перезаписывал занятую запись. Живые
+		// claim'ы не трогаем; если что-то отфильтровали — нужна рассылка нового снимка.
+		var claims = new Dictionary<string, string>();
+		foreach (var claim in _cityClaims)
+		{
+			if (known.Contains(claim.Value))
+			{
+				claims[claim.Key] = claim.Value;
+			}
+		}
+		if (claims.Count != _cityClaims.Count)
+		{
+			_cityClaims = claims;
+			_dirty = true;
+		}
 	}
 
 	// ключ «Компания|ресурс» или «Поставщик|Заказчик»: первая часть — идентификатор компании
@@ -390,6 +429,7 @@ public static class ContractRegistry
 	private static bool CanSignUnlocked(string supplierGuid, string customerGuid, int itemId, out string reason)
 	{
 		reason = null;
+		bool replay = ModEntry.ReplayingJournal;
 		if (supplierGuid == customerGuid)
 		{
 			reason = "contract_not_party";
@@ -409,7 +449,14 @@ public static class ContractRegistry
 				return false;
 			}
 		}
-		if (_banUntil.TryGetValue($"{supplierGuid}|{customerGuid}", out double banUntil) && banUntil > NowDays())
+		if (replay)
+		{
+			// В реплее подпись уже подтверждена хостом: поставка/карантин/право первого
+			// могли измениться после сейва и не восстановлены журналом.
+			return true;
+		}
+		if (_banUntil.TryGetValue($"{supplierGuid}|{customerGuid}", out double banUntil)
+			&& banUntil > (MpOpContext.JournalOpTimeDaysOrNull ?? NowDays()))
 		{
 			reason = "contract_banned";
 			return false;
@@ -420,7 +467,8 @@ public static class ContractRegistry
 			return false;
 		}
 		if (_firstRight.TryGetValue(PairKey(customerGuid, itemId), out var right)
-			&& right.Until > NowDays() && right.SupplierGuid != supplierGuid)
+			&& right.Until > (MpOpContext.JournalOpTimeDaysOrNull ?? NowDays())
+			&& right.SupplierGuid != supplierGuid)
 		{
 			reason = "contract_first_right";
 			return false;
@@ -543,11 +591,20 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
+			bool replay = ModEntry.ReplayingJournal;
+			double? replayNow = replay ? MpOpContext.JournalOpTimeDaysOrNull : null;
+			if (replayNow.HasValue)
+			{
+				// TickHost в реплее не идёт: контракт, истёкший после сейва до подписи,
+				// снимаем по записанному времени операции, иначе contract_exists отвергнет
+				// уже подтверждённую подпись.
+				ExpireOverdueReplayContracts(customerGuid, itemId, replayNow.Value);
+			}
 			if (!CanSignUnlocked(supplierGuid, customerGuid, itemId, out reason))
 			{
 				return false;
 			}
-			double now = NowDays();
+			double now = replay ? (replayNow ?? NowDays()) : OperationNow();
 			_all.Add(new ContractRecord
 			{
 				Id = _nextId++,
@@ -566,11 +623,25 @@ public static class ContractRegistry
 		}
 	}
 
+	private static void ExpireOverdueReplayContracts(string customerGuid, int itemId, double now)
+	{
+		for (int i = 0; i < _all.Count; i++)
+		{
+			var contract = _all[i];
+			if (contract.Active && contract.ItemId == itemId && contract.CustomerGuid == customerGuid
+				&& contract.ExpiresAt <= now)
+			{
+				End(contract, "expired", payerGuid: null, receiverGuid: null, operationTimeDays: now);
+			}
+		}
+	}
+
 	public static bool TryRenew(int contractId, string byGuid, out string reason)
 	{
 		lock (Gate)
 		{
 			reason = null;
+			bool replay = ModEntry.ReplayingJournal;
 			var contract = _all.Find(c => c.Id == contractId && c.Active);
 			if (contract == null)
 			{
@@ -582,12 +653,13 @@ public static class ContractRegistry
 				reason = "contract_not_party";
 				return false;
 			}
-			if (contract.Satisfaction < RenewMinSatisfaction)
+			if (!replay && contract.Satisfaction < RenewMinSatisfaction)
 			{
 				reason = "contract_satisfaction_low";
 				return false;
 			}
-			contract.ExpiresAt = NowDays() + DurationDays;
+			double now = OperationNow();
+			contract.ExpiresAt = now + DurationDays;
 			_dirty = true;
 			return true;
 		}
@@ -613,11 +685,12 @@ public static class ContractRegistry
 			}
 		}
 		string receiver = contract.SupplierGuid == byGuid ? contract.CustomerGuid : contract.SupplierGuid;
-		End(contract, "manual", payerGuid: byGuid, receiverGuid: receiver);
+		End(contract, "manual", payerGuid: byGuid, receiverGuid: receiver, operationTimeDays: OperationNow());
 		return true;
 	}
 
-	private static void End(ContractRecord contract, string endReason, string payerGuid, string receiverGuid)
+	private static void End(ContractRecord contract, string endReason, string payerGuid, string receiverGuid,
+		double? operationTimeDays = null)
 	{
 		lock (Gate)
 		{
@@ -627,7 +700,7 @@ public static class ContractRegistry
 			}
 			contract.Active = false;
 			contract.EndReason = endReason;
-			contract.EndedAt = NowDays();
+			contract.EndedAt = operationTimeDays ?? NowDays();
 			// суточный кап прироста закончившемуся контракту больше не читается (OnDelivery
 			// заходит только в активные) — без удаления записи копятся на каждый когда-либо
 			// подписанный контракт до ближайшего Clear/LoadFromJson
@@ -644,7 +717,7 @@ public static class ContractRegistry
 		}
 		try
 		{
-			double penalty = LazyManager<InflationManager>.Current.InflateExpenses(PenaltyBase);
+			double penalty = ResolvePenalty();
 			var payer = CompanyRegistry.GameCompany(CompanyRegistry.ByGuid(payerGuid));
 			var receiver = CompanyRegistry.GameCompany(CompanyRegistry.ByGuid(receiverGuid));
 			// списание «в минус»: долг компании-плательщика, получатель получает полную сумму
@@ -657,6 +730,22 @@ public static class ContractRegistry
 		{
 			MpLog.Error($"ContractRegistry.End penalty failed: {ex.Message}");
 		}
+	}
+
+	// Штраф расторжения: в реплее — записанная живая сумма (инфляция откатана),
+	// в живой журналируемой операции — расчёт по текущей инфляции с записью в заголовок.
+	private static double ResolvePenalty()
+	{
+		if (ModEntry.ReplayingJournal && MpOpContext.JournalOpPriceOrNull is double recorded)
+		{
+			return recorded;
+		}
+		double penalty = LazyManager<InflationManager>.Current.InflateExpenses(PenaltyBase);
+		if (!ModEntry.ReplayingJournal)
+		{
+			MpOpContext.NoteJournalOpPrice(penalty);
+		}
+		return penalty;
 	}
 
 	/// <summary>Заполненность склада Заказчика по этому ресурсу (0..1): сумма по его складам,

@@ -241,6 +241,8 @@ VoxelTycoonMP.MpOpContext.PartialReason
 VoxelTycoonMP.MpOpContext.RejectReason
 VoxelTycoonMP.MpOpContext.RejectedThisOp
 VoxelTycoonMP.MpOpContext._actualTouched
+VoxelTycoonMP.MpOpContext._journalOpPrice
+VoxelTycoonMP.MpOpContext._journalOpTimeDays
 VoxelTycoonMP.MpOpContext._plannedTouched
 VoxelTycoonMP.MpOpContext._plannedTouchedArmed
 VoxelTycoonMP.MpOpContext._replayHostLocal

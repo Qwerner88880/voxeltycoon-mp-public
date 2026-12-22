@@ -46,7 +46,10 @@ public partial class PlayersWindow
 		{
 			return null;
 		}
-		string claim = ContractRegistry.CityClaimCompany(demand.City.Id, demand.Item.AssetId);
+		// claim'ы записаны в нумерации городов хоста (RecordCitySupply на хосте), а
+		// demand.City.Id у гостя локальный: после открытия региона номера расходятся,
+		// и без ToHost «Взято» показывалось бы не тому городу
+		string claim = ContractRegistry.CityClaimCompany(CityIdMap.ToHost(demand.City.Id), demand.Item.AssetId);
 		if (string.IsNullOrEmpty(claim) && demand.DeliveredCounter.Lifetime > 0
 			&& CompanyRegistry.Companies.Count == 1)
 		{
@@ -59,7 +62,7 @@ public partial class PlayersWindow
 	private static bool IsTaken(CityDemand demand)
 	{
 		return demand.DeliveredCounter.Lifetime > 0 || !string.IsNullOrEmpty(ContractRegistry.CityClaimCompany(
-			demand.City.Id, demand.Item.AssetId));
+			CityIdMap.ToHost(demand.City.Id), demand.Item.AssetId));
 	}
 
 	private List<ContractsCityGroup> BuildContractsCityGroups(string query)
