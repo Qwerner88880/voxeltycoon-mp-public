@@ -103,6 +103,25 @@ internal static class EconHypothesisTests
 				activeForOk = false;
 			}
 			Check("H-8: ActiveFor после санитизации не бросает", activeForOk);
+
+			// R-01: null-значения вложенных коллекций не должны давать NRE в
+			// SignableFor/OnDeliveryVisit/RemoveVanishedPairs.
+			ContractRegistry.ResetForTest();
+			string brokenMaps = "{\"FirstRights\":{\"c|5\":null},\"Deliverers\":{\"c|5\":null},"
+				+ "\"BanUntil\":{\"s|c\":\"NaN\"},\"CityClaims\":{\"c|5\":null}}";
+			ContractRegistry.LoadFromJson(brokenMaps);
+			ContractRegistry.NowProvider = () => 100.0;
+			bool mapsOk = true;
+			try
+			{
+				ContractRegistry.SignableFor("s");
+				ContractRegistry.OnDeliveryVisit("s", "c", 5, 2.0, new ContractRegistry.DeliveryVisit { Fill = 1f, Key = "k" });
+			}
+			catch
+			{
+				mapsOk = false;
+			}
+			Check("R-01: LoadFromJson санитизирует null FirstRights/Deliverers/BanUntil/CityClaims", mapsOk);
 			ContractRegistry.ResetForTest();
 
 			// H-10: renew меняет только ExpiresAt — отпечаток должен измениться.

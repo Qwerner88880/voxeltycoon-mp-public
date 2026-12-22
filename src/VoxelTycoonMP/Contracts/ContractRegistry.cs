@@ -1075,10 +1075,10 @@ public static class ContractRegistry
 				long nextId = Math.Max(1, state.NextId);
 				while (nextId <= maxId || UsedIdContains(nextId)) nextId++;
 				_nextId = nextId >= int.MaxValue ? int.MaxValue : (int)nextId;
-				_deliverers = state.Deliverers ?? new Dictionary<string, Dictionary<string, double>>();
-				_firstRight = state.FirstRights ?? new Dictionary<string, FirstRight>();
-				_banUntil = state.BanUntil ?? new Dictionary<string, double>();
-				_cityClaims = state.CityClaims ?? new Dictionary<string, string>();
+				_deliverers = SanitizeDeliverers(state.Deliverers);
+				_firstRight = SanitizeFirstRights(state.FirstRights);
+				_banUntil = SanitizeBanUntil(state.BanUntil);
+				_cityClaims = SanitizeCityClaims(state.CityClaims);
 				// кэши нового мира: раньше _lastTickDay/_dayGain/_unitVisit переживали смену
 				// мира в том же процессе (Clear зовётся только из LeaveSession), а guard
 				// «now - _lastTickDay < 1» при откате времени вечно выходил раньше тика —
@@ -1115,6 +1115,59 @@ public static class ContractRegistry
 	private static bool Finite(double value)
 	{
 		return !double.IsNaN(value) && !double.IsInfinity(value);
+	}
+
+	private static Dictionary<string, Dictionary<string, double>> SanitizeDeliverers(
+		Dictionary<string, Dictionary<string, double>> raw)
+	{
+		var result = new Dictionary<string, Dictionary<string, double>>();
+		if (raw == null) return result;
+		foreach (var pair in raw)
+		{
+			if (string.IsNullOrEmpty(pair.Key) || pair.Value == null) continue;
+			var clean = new Dictionary<string, double>();
+			foreach (var item in pair.Value)
+			{
+				if (!string.IsNullOrEmpty(item.Key) && Finite(item.Value)) clean[item.Key] = item.Value;
+			}
+			if (clean.Count > 0) result[pair.Key] = clean;
+		}
+		return result;
+	}
+
+	private static Dictionary<string, FirstRight> SanitizeFirstRights(Dictionary<string, FirstRight> raw)
+	{
+		var result = new Dictionary<string, FirstRight>();
+		if (raw == null) return result;
+		foreach (var pair in raw)
+		{
+			if (string.IsNullOrEmpty(pair.Key) || pair.Value == null || string.IsNullOrEmpty(pair.Value.SupplierGuid)
+				|| !Finite(pair.Value.Until)) continue;
+			result[pair.Key] = pair.Value;
+		}
+		return result;
+	}
+
+	private static Dictionary<string, double> SanitizeBanUntil(Dictionary<string, double> raw)
+	{
+		var result = new Dictionary<string, double>();
+		if (raw == null) return result;
+		foreach (var pair in raw)
+		{
+			if (!string.IsNullOrEmpty(pair.Key) && Finite(pair.Value)) result[pair.Key] = pair.Value;
+		}
+		return result;
+	}
+
+	private static Dictionary<string, string> SanitizeCityClaims(Dictionary<string, string> raw)
+	{
+		var result = new Dictionary<string, string>();
+		if (raw == null) return result;
+		foreach (var pair in raw)
+		{
+			if (!string.IsNullOrEmpty(pair.Key) && !string.IsNullOrEmpty(pair.Value)) result[pair.Key] = pair.Value;
+		}
+		return result;
 	}
 
 	private static List<ContractRecord> SanitizeContracts(List<ContractRecord> raw)
