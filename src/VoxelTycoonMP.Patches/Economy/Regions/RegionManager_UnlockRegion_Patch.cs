@@ -11,8 +11,14 @@ public static class RegionManager_UnlockRegion_Patch
 {
 	private static void Postfix(Region region)
 	{
-		var net = ModEntry.Net;
-		if (net == null || !net.IsActive || !net.IsHost || !net.HasAudience() || EconomyIntents.Applying)
+		// Применение интента и краш-реплей идут под EconomyIntents.Applying: лицензию,
+		// рассылку и запись журнала там делает ApplyRegionUnlock. Здесь — только
+		// host-local открытие (свой клик хоста), в т.ч. без подключённых клиентов.
+		if (region == null || EconomyIntents.Applying || ModEntry.ReplayingJournal)
+		{
+			return;
+		}
+		if (!HostLocalJournal.Eligible)
 		{
 			return;
 		}
@@ -26,6 +32,21 @@ public static class RegionManager_UnlockRegion_Patch
 				{
 					CompanyRegions.Grant(companyGuid, region.Id);
 				}
+			}
+			// Раньше host-local открытие не писалось в OpJournal: после краха регион,
+			// лицензия и списанные деньги откатывались к сейву (E-04). Пишем ПОСЛЕ
+			// фактического UnlockRegion (Postfix), тем же интентом, который применяет
+			// реплей; CompanyId — для читаемости (в реплее плательщик из заголовка).
+			HostLocalJournal.Append(new NetMessage
+			{
+				Type = MsgType.RegionUnlockIntent,
+				RegionId = region.Id,
+				CompanyId = (byte)(Company.Current != null ? Company.Current.Id : 0)
+			}, "region unlock");
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive || !net.IsHost || !net.HasAudience())
+			{
+				return;
 			}
 			net.Broadcast(MpJson.Serialize(new NetMessage
 			{

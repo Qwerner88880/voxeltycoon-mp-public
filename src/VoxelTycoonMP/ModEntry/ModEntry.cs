@@ -368,6 +368,7 @@ public partial class ModEntry : Mod
 		typeof(MineWindow_StatsRequest_Patch),
 		typeof(DeviceWindow_StatsRequest_Patch),
 		typeof(CompanyWindow_UpgradeHeadquarters_Patch),
+		typeof(Headquarters_Upgrade_Patch),
 		typeof(VehicleReplacementManager_SetMoneyThreshold_Patch),
 		typeof(VehicleReplacementManager_Create_Patch),
 		typeof(VehicleReplacementManager_IsPendingReplace_Patch),

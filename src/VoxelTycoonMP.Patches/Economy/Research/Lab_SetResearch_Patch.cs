@@ -45,28 +45,48 @@ public static class Lab_SetResearch_Patch
 
 	private static void Postfix(Lab __instance, Research value, Research __state)
 	{
-		var net = ModEntry.Net;
-		if (net == null || !net.IsActive || !net.IsHost || !net.HasAudience() || EconomyIntents.Applying)
-		{
-			return;
-		}
-		if (__state == value)
+		if (EconomyIntents.Applying || __state == value)
 		{
 			// no-op присваивание (повторный выбор того же исследования) — значение не изменилось
+			return;
+		}
+		bool hostLocal = HostLocalJournal.Eligible;
+		var net = ModEntry.Net;
+		bool broadcast = net != null && net.IsActive && net.IsHost && !ModEntry.ReplayingJournal && net.HasAudience();
+		if (!hostLocal && !broadcast)
+		{
 			return;
 		}
 		try
 		{
 			var labRef = BuildCapture.RefOf(__instance);
-			if (labRef != null)
+			if (labRef == null)
 			{
-				net.Broadcast(MpJson.Serialize(new NetMessage
+				return;
+			}
+			// Хост (активная сессия): сеттер игры уже применён (Prefix вернул true). Раньше выбор
+			// исследования самим хостом не попадал в OpJournal и терялся при краш-реплее
+			// (E-04). Гостевой интент применяется под Applying — его пишет конвейер;
+			// реплей и активный клиент отсекаются Eligible.
+			if (hostLocal)
+			{
+				HostLocalJournal.Append(new NetMessage
 				{
 					Type = MsgType.LabResearchIntent,
 					LabRef = labRef,
 					ResearchId = value?.AssetId ?? 0
-				}));
+				}, "lab research");
 			}
+			if (!broadcast)
+			{
+				return;
+			}
+			net.Broadcast(MpJson.Serialize(new NetMessage
+			{
+				Type = MsgType.LabResearchIntent,
+				LabRef = labRef,
+				ResearchId = value?.AssetId ?? 0
+			}));
 		}
 		catch (Exception ex)
 		{

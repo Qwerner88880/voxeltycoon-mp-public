@@ -89,6 +89,7 @@ internal static class Program
             ("--session-reset", SessionResetTests.Run),
             ("--track-guards", TrackGuardTests.Run),
             ("--replay-actor", ReplayActorTests.Run),
+            ("--hostjournal", HostLocalJournalTests.Run),
             ("--outbox-security", OutboxSecurityTests.Run),
             ("--loan", LoanTests.Run),
         };

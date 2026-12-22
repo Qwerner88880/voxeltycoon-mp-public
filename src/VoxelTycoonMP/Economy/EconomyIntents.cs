@@ -533,6 +533,19 @@ public static class EconomyIntents
 			{
 				ResearchSync.SendCompanyResearchSync();
 			}
+			// Хост-локальная покупка (PurchaseDepositSlot host-ветка) идёт мимо конвейера
+			// операций: без записи в OpJournal место на месторождении и списание терялись
+			// при краш-реплее (E-04). Гостевой DepositSlotIntent журналирует
+			// CompleteHostOperation, реплей — не пишется: оба отсекаются Eligible.
+			if (!rejectViaContext && HostLocalJournal.Eligible)
+			{
+				HostLocalJournal.Append(new NetMessage
+				{
+					Type = MsgType.DepositSlotIntent,
+					DepositSlotDepositId = depositId,
+					CompanyId = company.Id
+				}, "deposit slot");
+			}
 		}
 		catch (Exception ex)
 		{

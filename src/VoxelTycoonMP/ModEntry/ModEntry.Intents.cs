@@ -788,8 +788,13 @@ public partial class ModEntry
 				return;
 			}
 			CityFundIntentSteps.ChargeAndFund(city, selectedDemand, payingCompany, fundingCost);
-			MoneySync.FlushMoneySync();
-			WorldStateSync.FlushNow();
+			if (!ReplayingJournal)
+			{
+				// Краш-реплей идёт до BeginHosting: рассылать некому — не трогаем
+				// Unity-зависимые flush-пути рассылки в реплее.
+				MoneySync.FlushMoneySync();
+				WorldStateSync.FlushNow();
+			}
 			MpLog.Info($"FUND applied: city={msg.CityId} item={msg.DemandItemId} price={fundingCost:0.##} by '{payingCompany.Name}'");
 		}
 		catch (Exception ex)
@@ -855,8 +860,8 @@ public partial class ModEntry
 				else
 				{
 					headquarters.Upgrade();
+					WorldStateSync.FlushNow();
 				}
-				WorldStateSync.FlushNow();
 				MpLog.Info($"HQ-UPGRADE applied: company '{company.Name}' -> уровень {headquarters.Level}");
 			}
 		}
@@ -1239,7 +1244,12 @@ public partial class ModEntry
 			{
 				company.Repay(count);
 			}
-			MoneySync.FlushMoneySync();
+			if (!ReplayingJournal)
+			{
+				// В реплее Net ещё не поднят: FlushMoneySync — no-op; пропускаем, чтобы
+				// реплей не заходил в Unity-зависимый путь рассылки.
+				MoneySync.FlushMoneySync();
+			}
 			MpLog.Info($"LOAN applied: {(isBorrow ? "borrow" : "repay")} x{count} for '{company.Name}'");
 		}
 		catch (Exception ex)

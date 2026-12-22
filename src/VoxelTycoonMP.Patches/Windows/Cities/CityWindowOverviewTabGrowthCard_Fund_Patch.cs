@@ -58,6 +58,39 @@ public static class CityWindowOverviewTabGrowthCard_Fund_Patch
 		}
 	}
 
+	// Хост (активная сессия): ванильный Fund уже выполнился (Prefix вернул true). Записываем
+	// действие в OpJournal, иначе подтверждённое финансирование города терялось при
+	// краш-реплее (E-04). Чит-ветка (10×Grow бесплатно) интентом не описывается —
+	// её не журналируем; гость/реплей/активная операция отсекаются Eligible.
+	private static void Postfix(CityWindowOverviewTabGrowthCard __instance)
+	{
+		try
+		{
+			if (!HostLocalJournal.Eligible || AreCheatsEnabled())
+			{
+				return;
+			}
+			var city = ReadCity(__instance);
+			if (city == null)
+			{
+				MpLog.Error("CityFund: город карточки роста не прочитан в Postfix — host-local финансирование не записано в журнал");
+				return;
+			}
+			HostLocalJournal.Append(new NetMessage
+			{
+				Type = MsgType.CityFundIntent,
+				CityId = CityIdMap.ToHost(city.Id),
+				DemandItemId = 0,
+				CompanyId = CompanyRegistry.MainRecord?.CompanyId ?? 0
+			}, "city fund");
+		}
+		catch (System.Exception swallowed)
+		{
+			// сбой журналирования host-local действия = потеря краш-восстановления — громко
+			MpLog.Error($"CityFund: host-local журналирование не выполнено: {swallowed.Message}");
+		}
+	}
+
 	private static City ReadCity(CityWindowOverviewTabGrowthCard card)
 	{
 		try
@@ -76,6 +109,7 @@ public static class CityWindowOverviewTabGrowthCard_Fund_Patch
 	// включённые в настройках читы + удерживаемый Shift
 	private static bool AreCheatsEnabled()
 	{
-		return Manager<Settings>.Current.Cheats.Value && InputHelper.Shift;
+		var settings = Manager<Settings>.Current;
+		return settings != null && settings.Cheats.Value && InputHelper.Shift;
 	}
 }

@@ -190,7 +190,25 @@ public static class ContractSync
 			}
 			return;
 		}
-		string reason = Execute(action, contractId, itemId, customerGuid, DepositRules.GuidOf(Company.Current));
+		string actorGuid = DepositRules.GuidOf(Company.Current);
+		string reason = Execute(action, contractId, itemId, customerGuid, actorGuid);
+		// Хост (активная сессия): действие из окна применено напрямую, мимо конвейера операций.
+		// Пишем в OpJournal (E-04), иначе краш-реплей терял подпись/продление/расторжение
+		// и зависимые от них гостевые операции. Гость ушёл выше веткой интента; реплей
+		// и открытая операция отсекаются Eligible. Неудачное действие (reason != null)
+		// мир не меняло — в журнал не идёт.
+		if (reason == null && HostLocalJournal.Eligible)
+		{
+			HostLocalJournal.Append(new NetMessage
+			{
+				Type = MsgType.ContractIntent,
+				ContractAction = action,
+				ContractId = contractId,
+				ContractItemId = itemId,
+				ContractCustomerGuid = customerGuid,
+				ContractActorGuid = actorGuid
+			}, "contract action");
+		}
 		if (reason != null)
 		{
 			ModEntry.ShowNotification(MpStrings.Reason(reason));
