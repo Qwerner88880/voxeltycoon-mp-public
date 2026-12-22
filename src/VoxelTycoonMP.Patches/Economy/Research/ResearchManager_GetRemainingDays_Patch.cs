@@ -19,12 +19,29 @@ public static class ResearchManager_GetRemainingDays_Patch
 		{
 			if (!CompanyResearch.IsSeparateActive)
 			{
+				// Coop-эра: ваниль полагается на CompletedDays == Days. Если completed-флаг
+				// есть, а дней меньше (старый MergeResearch не переносил прогресс/дефолтные
+				// темы), остаток обязан быть 0 — иначе та же повторная оплата изученного.
+				if (__instance != null && research != null && __instance.IsCompleted(research))
+				{
+					__result = 0;
+					return false;
+				}
 				return true;
 			}
 			string companyGuid = ResearchCompanyHelper.ResolveResearchCompanyGuid();
 			if (companyGuid == null)
 			{
 				return true;
+			}
+			// Завершённая тема не имеет остатка даже при пустом/отставшем Progress
+			// (старый сейв после split/merge, Completed без дней): иначе
+			// Lab.InvalidateState видит remaining > 0 и снова списывает деньги за день,
+			// а CompleteDayForCompany ранним return не двигает прогресс — бесконечный цикл.
+			if (CompanyResearch.IsCompleted(companyGuid, research.AssetId))
+			{
+				__result = 0;
+				return false;
 			}
 			int progressDays = CompanyResearch.GetProgressDays(companyGuid, research.AssetId);
 			// Дни в работе вычитаются, как в игре: несколько лабораторий одной компании

@@ -15,12 +15,24 @@ public static class ResearchManager_GetProgress_Patch
 		{
 			if (!CompanyResearch.IsSeparateActive)
 			{
+				// Coop-эра: completed с потерянным CompletedDays — полоса 100%
+				if (__instance != null && research != null && __instance.IsCompleted(research))
+				{
+					__result = 1f;
+					return false;
+				}
 				return true;
 			}
 			string companyGuid = ResearchCompanyHelper.ResolveResearchCompanyGuid();
 			if (companyGuid == null)
 			{
 				return true;
+			}
+			// Завершённая тема — полоса 100% даже при отставшем/пустом Progress
+			if (CompanyResearch.IsCompleted(companyGuid, research.AssetId))
+			{
+				__result = 1f;
+				return false;
 			}
 			int progressDays = CompanyResearch.GetProgressDays(companyGuid, research.AssetId);
 			__result = Mathf.Clamp01(progressDays / (float)research.Days);
