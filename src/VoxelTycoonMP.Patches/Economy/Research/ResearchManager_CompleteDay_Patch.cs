@@ -65,4 +65,34 @@ public static class ResearchManager_CompleteDay_Patch
 			Lab_InvalidateState_Patch.LastCompletingLabOwner = null;
 		}
 	}
+
+	// H-1/R-5: в coop ванильный CompletedDays растёт только на хосте; гость
+	// Lab.Update не исполняет. Дублируем счётчик дней в __coop_main__ и шлём
+	// CompanyResearchSync, чтобы coop-геттеры клиента показали актуальный X/N.
+	private static void Postfix(ResearchManager __instance, Research research)
+	{
+		if (__instance == null || research == null || CompanyResearch.IsSeparateActive || ModEntry.ReplayingJournal)
+		{
+			return;
+		}
+		int current = CompanyResearch.GetProgressDays(CompanyResearch.CoopMainKey, research.AssetId);
+		int target;
+		if (__instance.IsCompleted(research))
+		{
+			target = research.Days < 0 ? 0 : research.Days;
+		}
+		else if (current > 0)
+		{
+			target = current + 1;
+		}
+		else
+		{
+			target = __instance.GetCompletedDays(research);
+		}
+		if (target > 0)
+		{
+			CompanyResearch.SetProgressDays(CompanyResearch.CoopMainKey, research.AssetId, target);
+			ResearchSync.SendCompanyResearchSync();
+		}
+	}
 }

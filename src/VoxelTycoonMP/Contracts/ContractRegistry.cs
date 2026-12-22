@@ -604,6 +604,11 @@ public static class ContractRegistry
 			{
 				return false;
 			}
+			if (_nextId <= 0 || _nextId == int.MaxValue)
+			{
+				reason = "apply_error";
+				return false;
+			}
 			double now = replay ? (replayNow ?? NowDays()) : OperationNow();
 			_all.Add(new ContractRecord
 			{
@@ -720,8 +725,16 @@ public static class ContractRegistry
 			double penalty = ResolvePenalty();
 			var payer = CompanyRegistry.GameCompany(CompanyRegistry.ByGuid(payerGuid));
 			var receiver = CompanyRegistry.GameCompany(CompanyRegistry.ByGuid(receiverGuid));
+			// H-3: без плательщика получатель не должен получать штраф из воздуха.
+			// Если получатель не найден — плательщик всё равно исполняет обязательство.
+			if (payer == null)
+			{
+				MpLog.Error($"CONTRACT {contract.Id} ended ({endReason}): payer not found — penalty {penalty:F0} not transferred");
+				return;
+			}
 			// списание «в минус»: долг компании-плательщика, получатель получает полную сумму
-			payer?.AddMoney(0.0 - penalty, 0, false);
+			MutationJournal.NoteUncovered("contract end penalty; not invertible");
+			payer.AddMoney(0.0 - penalty, 0, false);
 			receiver?.AddMoney(penalty, 0, false);
 			MpLog.Info($"CONTRACT {contract.Id} ended ({endReason}): penalty {penalty:F0} {payerGuid.Substring(0, Math.Min(8, payerGuid.Length))} -> "
 				+ $"{receiverGuid?.Substring(0, Math.Min(8, receiverGuid.Length))}");
@@ -1008,6 +1021,10 @@ public static class ContractRegistry
 				hash = hash * 31 + contract.Id;
 				hash = hash * 31 + contract.ItemId;
 				hash = hash * 31 + (contract.Active ? 1 : 0);
+				// H-10: renew меняет только ExpiresAt; без него пропущенный broadcast
+				// renew не лечился STATE-CHECK. Satisfaction намеренно не включаем —
+				// она меняется слишком часто (см. комментарий выше).
+				hash = hash * 31 + BitConverter.DoubleToInt64Bits(contract.ExpiresAt).GetHashCode();
 				hash = hash * 31 + PositionBinary.Fnv1a(contract.SupplierGuid ?? "").GetHashCode();
 				hash = hash * 31 + PositionBinary.Fnv1a(contract.CustomerGuid ?? "").GetHashCode();
 			}
@@ -1045,8 +1062,19 @@ public static class ContractRegistry
 			var state = string.IsNullOrEmpty(json) ? new PersistedState() : JsonConvert.DeserializeObject<PersistedState>(json) ?? new PersistedState();
 			lock (Gate)
 			{
-				_all = state.Contracts ?? new List<ContractRecord>();
-				_nextId = Math.Max(1, state.NextId);
+				// H-8: сейв/сетевой JSON могли прийти повреждёнными (null-запись,
+				// VisitDays=null, NaN/∞ в сроках/удовлетворённости). Нормализуем до
+				// сохранения в реестр, чтобы TickHost/ActiveFor не падали и не делали
+				// «бессмертный» контракт.
+				_all = SanitizeContracts(state.Contracts);
+				int maxId = 0;
+				foreach (var contract in _all)
+				{
+					if (contract.Id > maxId) maxId = contract.Id;
+				}
+				long nextId = Math.Max(1, state.NextId);
+				while (nextId <= maxId || UsedIdContains(nextId)) nextId++;
+				_nextId = nextId >= int.MaxValue ? int.MaxValue : (int)nextId;
 				_deliverers = state.Deliverers ?? new Dictionary<string, Dictionary<string, double>>();
 				_firstRight = state.FirstRights ?? new Dictionary<string, FirstRight>();
 				_banUntil = state.BanUntil ?? new Dictionary<string, double>();
@@ -1073,5 +1101,62 @@ public static class ContractRegistry
 		{
 			ResetCoreState();
 		}
+	}
+
+	private static bool UsedIdContains(long id)
+	{
+		for (int i = 0; i < _all.Count; i++)
+		{
+			if (_all[i].Id == id) return true;
+		}
+		return false;
+	}
+
+	private static bool Finite(double value)
+	{
+		return !double.IsNaN(value) && !double.IsInfinity(value);
+	}
+
+	private static List<ContractRecord> SanitizeContracts(List<ContractRecord> raw)
+	{
+		var result = new List<ContractRecord>();
+		var used = new HashSet<int>();
+		int nextFree = 1;
+		if (raw != null)
+		{
+			foreach (var contract in raw)
+			{
+				if (contract == null) continue;
+				contract.SupplierGuid ??= "";
+				contract.CustomerGuid ??= "";
+				contract.EndReason ??= "";
+				contract.LastReason ??= "";
+				contract.VisitDays ??= new List<double>();
+				if (contract.VisitDays.Count > 0)
+				{
+					contract.VisitDays.RemoveAll(d => !Finite(d));
+					contract.VisitDays.Sort();
+					while (contract.VisitDays.Count > 8) contract.VisitDays.RemoveAt(0);
+				}
+				if (!Finite(contract.SignedAt)) contract.SignedAt = 0.0;
+				if (!Finite(contract.ExpiresAt)) contract.ExpiresAt = contract.SignedAt + DurationDays;
+				if (float.IsNaN(contract.Satisfaction) || float.IsInfinity(contract.Satisfaction))
+					contract.Satisfaction = StartSatisfaction;
+				else
+					contract.Satisfaction = Math.Max(0f, Math.Min(100f, contract.Satisfaction));
+				if (!Finite(contract.LastDeliveryAt)) contract.LastDeliveryAt = 0.0;
+				if (!Finite(contract.LastEvalAt)) contract.LastEvalAt = contract.SignedAt;
+				if (!Finite(contract.EndedAt)) contract.EndedAt = 0.0;
+				if (contract.Id <= 0 || used.Contains(contract.Id))
+				{
+					while (nextFree < int.MaxValue && used.Contains(nextFree)) nextFree++;
+					if (nextFree >= int.MaxValue) continue;
+					contract.Id = nextFree;
+				}
+				used.Add(contract.Id);
+				result.Add(contract);
+			}
+		}
+		return result;
 	}
 }

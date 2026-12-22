@@ -27,6 +27,11 @@ public static class ResearchManager_GetRemainingDays_Patch
 					__result = 0;
 					return false;
 				}
+				if (ResearchCompanyHelper.TryCoopClientProgressDays(research, out int coopDays))
+				{
+					__result = Mathf.Max(research.Days - coopDays, 0);
+					return false;
+				}
 				return true;
 			}
 			string companyGuid = ResearchCompanyHelper.ResolveResearchCompanyGuid();

@@ -381,6 +381,30 @@ public static class CompanyResearch
 		}
 	}
 
+	/// <summary>H-1/R-5: абсолютное значение дней прогресса (не уменьшает уже
+	/// накопленное). Нужно для coop-снимка дней, чтобы гость видел актуальный
+	/// прогресс, а не только значение из сейва/входа.</summary>
+	public static void SetProgressDays(string companyGuid, int researchAssetId, int days)
+	{
+		if (string.IsNullOrEmpty(companyGuid) || days < 0)
+		{
+			return;
+		}
+		lock (Gate)
+		{
+			if (!Progress.TryGetValue(companyGuid, out var daysByResearch))
+			{
+				daysByResearch = new Dictionary<int, int>();
+				Progress[companyGuid] = daysByResearch;
+			}
+			daysByResearch.TryGetValue(researchAssetId, out var current);
+			if (days > current)
+			{
+				daysByResearch[researchAssetId] = days;
+			}
+		}
+	}
+
 	public static void Clear()
 	{
 		lock (Gate)

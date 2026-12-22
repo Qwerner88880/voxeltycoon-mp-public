@@ -60,3 +60,39 @@ host-local действий по откатанному сейву. `--hostjourn
   сценарий отображения claim'ов, реальной миграции со сменой слота и solo-тиков.
 - E-09/E-10: живой мир/изменённый клиент не запускались; E-10 не «чистит»
   уже испорченный старый мир, только предотвращает новую порчу.
+
+## Дополнительно закрытые hypothesis-пункты §4
+
+После первого прохода отдельно закрыты конкретные code-level гипотезы отчёта
+(ветка `fix/econ-hypotheses`, отдельный PR, без релиза):
+
+- **H-1 / R-5 (coop-гость не видит прогресс дней исследования):** хост в coop
+  дублирует `CompletedDays` в `CompanyResearch.Progress["__coop_main__"]` из
+  `CompleteDay` Postfix и рассылает `CompanyResearchSync`; coop-геттеры
+  `GetCompletedDays/GetProgress/GetRemainingDays` на активном клиенте используют
+  этот прогресс как fallback. `--econ-hypotheses` проверяет запись/чтение и
+  source-проводку.
+- **H-3 (штраф контракта без плательщика):** `ContractRegistry.End` не начисляет
+  получателю штраф, если `payer` не найден; перенос помечается `NoteUncovered`
+  (невыводимый в журнал), чтобы исключение после него не выдавалось за честный
+  откат.
+- **H-4 (HQ catch→Reject после `Level++`):** перед `Upgrade`/`SetLevel` ставится
+  `NoteUncovered`; catch при `mutated` вызывает `MpOpContext.Fail`, а не
+  `Reject`.
+- **H-5 (CityFund `Fund()` throw после частичной мутации):** перед `Fund()`
+  ставится `NoteUncovered`; catch при `fundingStarted` вызывает `Fail`
+  (деньги по-прежнему возвращаются, город не откатывается, но операция
+  помечается partial/taint, а не «honest failure»).
+- **H-8 (битый JSON контрактов):** `LoadFromJson` фильтрует null-записи,
+  нормализует `VisitDays=null`, NaN/∞ сроков/удовлетворённости, перенумерует
+  дубли/неположительные id, не допускает переполнения `_nextId`; `TrySign`
+  отклоняет исчерпанный id. `ActiveFor`/`TickHost` не падают на мусорном сейве.
+- **H-10 (renew-only пропуск в `ContractFingerprint`):** в `Fingerprint` добавлен
+  `ExpiresAt` (Satisfaction намеренно не включена из-за частоты изменений), так
+  что пропущенный renew лечится `STATE-CHECK`.
+
+`--econ-hypotheses` — новый набор (8 проверок) в `verify_all`; итог:
+**44 набора + ядро**, audit gate OK. Остаются не подтверждённые/требующие
+живых данных H-2 (`VisitGapDays` vs `UnloadingTime`), H-6 (уже покрыт E-03
+записью цены), H-7 (Low UX: хост не покупает вторую лицензию), H-9 (рост
+истории контрактов), H-12/H-13 (не доказаны).

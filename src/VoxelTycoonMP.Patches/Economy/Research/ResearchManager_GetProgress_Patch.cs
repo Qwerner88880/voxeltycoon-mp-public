@@ -21,6 +21,11 @@ public static class ResearchManager_GetProgress_Patch
 					__result = 1f;
 					return false;
 				}
+				if (ResearchCompanyHelper.TryCoopClientProgressDays(research, out int coopDays))
+				{
+					__result = research.Days > 0 ? Mathf.Clamp01(coopDays / (float)research.Days) : 1f;
+					return false;
+				}
 				return true;
 			}
 			string companyGuid = ResearchCompanyHelper.ResolveResearchCompanyGuid();

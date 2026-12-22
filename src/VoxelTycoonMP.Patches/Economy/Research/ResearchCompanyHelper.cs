@@ -1,4 +1,5 @@
 using System;
+using VoxelTycoon.Researches;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP.Patches;
@@ -64,5 +65,20 @@ internal static class ResearchCompanyHelper
 			MpLog.Swallowed("ResearchCompanyHelper.ResolveResearchCompanyGuid", swallowed);
 			return ModEntry.ReplayingJournal ? null : CompanyRegistry.MainRecord?.Guid;
 		}
+	}
+
+	/// <summary>H-1/R-5: в coop активный гость не исполняет Lab.Update, поэтому
+	/// ванильный CompletedDays у него не растёт. Хост шлёт __coop_main__ прогресс
+	/// через CompanyResearchSync; геттеры клиента используют его как fallback.</summary>
+	internal static bool TryCoopClientProgressDays(Research research, out int days)
+	{
+		days = 0;
+		var net = ModEntry.Net;
+		if (research == null || CompanyResearch.IsSeparateActive || net == null || !net.IsActive || net.IsHost)
+		{
+			return false;
+		}
+		days = CompanyResearch.GetProgressDays(CompanyResearch.CoopMainKey, research.AssetId);
+		return days > 0;
 	}
 }
