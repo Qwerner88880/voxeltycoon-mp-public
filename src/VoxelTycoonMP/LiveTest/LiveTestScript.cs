@@ -1275,12 +1275,7 @@ public sealed partial class LiveTestScript
 			ghost = recipe.Instantiate();
 			step = "rotation";
 			ghost.SetRotation(action.Rotation);
-			ghost.Company = actor;
-			// рельсы и дороги рецепта — дети призрака: инструмент игры ставит владельца и им
-			for (int i = 0; i < ghost.ChildrenCount; i++)
-			{
-				ghost.GetChild(i).Company = actor;
-			}
+			SetGhostOwner(ghost, actor);
 			step = "position";
 			Xyz position = action.Position.X != int.MinValue ? action.Position : ResolvePosition(ghost);
 			if (position.X == int.MinValue)
@@ -1450,6 +1445,16 @@ public sealed partial class LiveTestScript
 		return true;
 	}
 
+	// Рельсы и дороги рецепта — дети призрака: инструмент игры ставит владельца и им
+	private static void SetGhostOwner(Building ghost, Company actor)
+	{
+		ghost.Company = actor;
+		for (int i = 0; i < ghost.ChildrenCount; i++)
+		{
+			ghost.GetChild(i).Company = actor;
+		}
+	}
+
 	// Бесконечный баланс компании (настройка «бесконечные деньги» в сейве) не повод отказывать
 	// действию: сам факт постройки и его доставку гостю оракул судит по счётчикам. Но списание
 	// при таком балансе бессмысленно, поэтому деньги не тратим, а LIVETEST-STATE пишет
@@ -1470,12 +1475,7 @@ public sealed partial class LiveTestScript
 			ghost = recipe.Instantiate();
 			step = "rotation";
 			ghost.SetRotation(action.Rotation);
-			ghost.Company = actor;
-			// рельсы и дороги рецепта — дети призрака: инструмент игры ставит владельца и им
-			for (int i = 0; i < ghost.ChildrenCount; i++)
-			{
-				ghost.GetChild(i).Company = actor;
-			}
+			SetGhostOwner(ghost, actor);
 			step = "position";
 			Xyz position = action.Position.X != int.MinValue ? action.Position : ResolvePosition(ghost);
 			if (position.X == int.MinValue)
@@ -2371,7 +2371,7 @@ public sealed partial class LiveTestScript
 		{
 			if (transforms[i].name == "PlayerRow")
 			{
-				// строка участника: имя — первый её текст (за ним статус и пинг), кроме буквы-заглушки
+				// строка участника: имя — первый её текст (за ним статус и пинг), кроме буквы на месте
 				// аватара: без картинки Steam она стоит раньше имени («L» вместо «LT-Host»)
 				var texts = transforms[i].GetComponentsInChildren<Text>();
 				var name = Array.Find(texts, text => text.transform.parent.name != "Avatar");
