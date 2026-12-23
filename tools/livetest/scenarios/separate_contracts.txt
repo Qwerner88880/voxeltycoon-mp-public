@@ -2,7 +2,8 @@
 # (warehouse_item настраивает его на их груз) — поставка настоящая, хост подписывает, гость
 # расторгает. Затем contract_seed записывает поставку гостя хосту, гость подписывает, ничего не
 # возит — через ~16 игровых дней контракт срывается, и новый под запретом 30 дней.
-# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\separate_contracts.txt -Duration 270
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\separate_contracts.txt -Duration 280
+# (при 270 последний снимок гостя попадает за 4 с до сноса двух дорог городом — ложный ПРОВАЛ (б))
 t=2 kind=switch_mode name=separate
 t=150 kind=contract_sign
 t=182 kind=contract_seed

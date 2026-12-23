@@ -221,7 +221,7 @@ public sealed partial class LiveTestScript
 		return reason == "ok";
 	}
 
-	// Маршрут создаётся у гостя сразу под его временным номером; дошёл — когда номер выдал хост
+	// Маршрут создаётся у гостя сразу под своим номером; дошёл — когда номер выдал хост
 	private bool AssignRouteAsGuest(Company actor, out string reason)
 	{
 		Vehicle vehicle = null;
