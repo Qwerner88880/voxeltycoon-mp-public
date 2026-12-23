@@ -97,6 +97,9 @@ FOREIGN_KINDS = {"foreign_demolish": (re.compile(r"REMOVAL-DENIED|OWNERSHIP-DENI
 # содержимое склада сам (команды гостя на содержимое склада нет), гость читает пробой.
 # Без пробы судить доставку нечем — вердикт обязан на это падать
 PROBE_ONLY_KINDS = {"storage_set", "contract_seed", "research_finish"}
+# Хост отвечает на них после потока нового города: срок ожидания команды истекает раньше ответа.
+# Ответ всё равно обязателен, а задержка печатается заметкой
+SLOW_REPLY_KINDS = {"region_license"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
 ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
                 "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat")
@@ -1105,6 +1108,13 @@ def judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail):
              "цель {}".format(step_id, kind, votes[-1]["probe"]["found"], want, target))
         return
     stuck = next((line for line in guest_lines or [] if "({}) -> UNKNOWN".format(command) in line), None)
+    if stuck is not None and kind in SLOW_REPLY_KINDS:
+        closed = next((line for line in guest_lines if "({}) -> Applied".format(command) in line
+                       and (wall_seconds(line) or 0.0) > (wall_seconds(stuck) or 0.0)), None)
+        if closed is not None:
+            say("  ЗАМЕТКА (а) id={} {}: ответ хоста дошёл до гостя через {:.0f} с — после срока ожидания "
+                "команды".format(step_id, kind, (wall_seconds(closed) or 0.0) - (action_wall or 0.0)))
+            stuck = None
     if stuck is not None:
         fail("ПРОВАЛ (а): действие id={} {}: команда гостя не закрылась эхом хоста — {}".format(
             step_id, kind, stuck.strip()[:160]))

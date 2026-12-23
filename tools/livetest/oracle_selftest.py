@@ -802,6 +802,17 @@ def main():
             replace_in(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
                        "found={}\n15:01:38".format(0), "found={}\n15:01:38".format(want))
             cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
+    for kind, command, closes, code, needle in (
+            ("region_license", "RegionUnlockIntent", True, 0, "через 25 с"),
+            ("region_license", "RegionUnlockIntent", False, 1, "не закрылась эхом"),
+            ("own_route", "RouteEditIntent", True, 1, "не закрылась эхом")):
+        case = signal_case(root, "a-slow-{}".format(len(cases)), kind=kind, last_found=1, stuck=True)
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "SignalSyncMsg", command)
+        replace_in(guest_log, "SignalSyncMsg", command)
+        if closes:
+            append_to(guest_log, ["15:01:55.000 PENDING seq=17 ({}) -> Applied".format(command)])
+        cases.append(("(а) {}: поздний ответ {}".format(kind, "пришёл" if closes else "не пришёл"), case, (), code, needle))
     for kind, denied, kept in (("foreign_demolish", "REMOVAL-DENIED: foreign_building", 1),
                                ("foreign_research", "OWNERSHIP-DENIED lab research: 'A' lab, actor 'B'", 0),
                                ("contract_lapsed", "CONTRACT 2 ended (unsatisfied): penalty 500000 a -> b", 0),

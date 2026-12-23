@@ -1085,6 +1085,11 @@ public sealed partial class LiveTestScript
 			_deliverySnapshots.Add((action.Index, _gameAtSeconds + 1f, _actionTarget));
 			_deliverySnapshots.Add((action.Index, _gameAtSeconds + 3f, _actionTarget));
 			_deliverySnapshots.Add((action.Index, _gameAtSeconds + 8f, _actionTarget));
+			if (action.Kind == "region_license")
+			{
+				// ответ приходит после потока нового города (~2500 сообщений, ~20 с)
+				_deliverySnapshots.Add((action.Index, _gameAtSeconds + 30f, _actionTarget));
+			}
 		}
 	}
 
