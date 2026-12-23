@@ -66,6 +66,8 @@ GUEST_BUILD_KINDS = ("build_factory", "build_depot", "build_road", "build_rail")
 # линия пути — подтверждение сборки кусков
 GUEST_BUILD_APPLIED = {"build_factory": "BuildIntent", "build_depot": "BuildIntent",
                        "build_road": "TrackBuildConfirmed", "build_rail": "TrackBuildConfirmed"}
+# после входа гостя столько секунд сценарий его расписаний не трогает: отправленное — эхо загрузки
+JOIN_QUIET_SECONDS = 5.0
 # строка применения у хоста не может быть раньше действия гостя; запас — на задержку записи журнала
 APPLIED_GRACE = 2.0
 # ниже таких кадров/с у стороны — машина была занята другим (03.12: другое шло на 7–17): только заметка,
@@ -80,14 +82,19 @@ GUEST_REMOVAL_DENIED = re.compile(r"(DEMOLISH-DENIED|OWNERSHIP-DENIED demolish|P
 STATE_KINDS = {"build_signal": "SignalSyncMsg", "remove_signal": "SignalSyncMsg",
                "mine_off": "MineEnabledIntent", "mine_on": "MineEnabledIntent",
                "device_off": "DeviceEnabledIntent", "device_on": "DeviceEnabledIntent",
-               "recipe_clear": "DeviceRecipeIntent", "recipe_set": "DeviceRecipeIntent"}
+               "recipe_clear": "DeviceRecipeIntent", "recipe_set": "DeviceRecipeIntent",
+               "research_set": "LabResearchIntent"}
+# Гость трогает чужое в раздельном режиме: хост обязан отказать. Значение — строка отказа хоста и
+# found последнего снимка гостя (чужое здание стоит, чужая лаборатория не исследует выбранное)
+FOREIGN_KINDS = {"foreign_demolish": (re.compile(r"REMOVAL-DENIED|OWNERSHIP-DENIED demolish"), 1),
+                 "foreign_research": (re.compile(r"OWNERSHIP-DENIED lab research"), 0)}
 # Виды, которые не двигают мировых счётчиков и судятся только пробой значения: хост меняет
 # содержимое склада сам (команды гостя на содержимое склада нет), гость читает пробой.
 # Без пробы судить доставку нечем — вердикт обязан на это падать
 PROBE_ONLY_KINDS = {"storage_set"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
 ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
-                "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat")
+                "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat")
 STATE_FIELDS = ("buildings", "routes", "vehicles", "vehiclesWithRoute", "companies", "moneyTotal", "warehouseItems",
                 "loans")
 # Допуски равенства состояний сторон: счётчики мира — строго равны; деньги и склады живут своей
@@ -1028,6 +1035,37 @@ def judge_city_read(step, read, host, side, label, say, fail):
             (last["wall"] or 0.0) - (first["wall"] or 0.0)))
 
 
+def judge_guest_foreign(step_id, step, guest, host_lines, say, fail):
+    """Гость трогает чужое: запрос ушёл (ok=1), хост записал отказ не раньше него, и в последнем
+    снимке доставки гостя чужое осталось прежним. Без строки отказа суд невозможен: «ничего не
+    изменилось» выглядит так же, как потерянный запрос."""
+    kind = step["kind"]
+    denied_pattern, want = FOREIGN_KINDS[kind]
+    actions = guest["actions"].get(step_id, [])
+    ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
+    if ok is None:
+        reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in actions}))
+        fail("ПРОВАЛ (а): действие id={} {}: гость не отправил запрос — причины: {}".format(
+            step_id, kind, reasons or "в логе гостя нет LIVETEST-ACTION"))
+        return
+    target = (ok.get("target") or "").strip()
+    action_wall = ok.get("wall")
+    denied = [line for line in host_lines or [] if denied_pattern.search(line)
+              and (action_wall is None or (wall_seconds(line) or 0.0) >= action_wall - APPLIED_GRACE)]
+    if not denied:
+        fail("ПРОВАЛ (а): действие id={} {}: хост не записал отказа — запрос на чужое потерян или "
+             "принят".format(step_id, kind))
+        return
+    votes = [s for s in guest["by_trigger"].get(str(step_id), [])
+             if s.get("probe") and s["probe"]["target"] == target]
+    if not votes or votes[-1]["probe"]["found"] != want:
+        fail("ПРОВАЛ (а): действие id={} {}: чужое изменилось у гостя — found={}, ожидалось {}, цель {}".format(
+            step_id, kind, votes[-1]["probe"]["found"] if votes else "нет пробы", want, target or "?"))
+        return
+    say("  ok id={} {}: хост отказал («{}»), чужое у гостя не изменилось — {}".format(
+        step_id, kind, denied[0].split("  ", 1)[-1].strip()[:110], target))
+
+
 def judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail):
     """Действие-состояние гостем: гость сам мир не меняет (мод отменяет и шлёт команду), поэтому
     нужны два свидетеля: хост записал применение не раньше действия гостя, и в ПОСЛЕДНЕМ снимке
@@ -1088,6 +1126,9 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
         return
     if kind in STATE_KINDS:
         judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail)
+        return
+    if kind in FOREIGN_KINDS:
+        judge_guest_foreign(step_id, step, guest, host_lines, say, fail)
         return
     if kind in ("loan", "repay"):
         judge_guest_ledger_action(step_id, step, guest, say, fail)
@@ -2293,6 +2334,16 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
                  stuck[0].split("ERROR", 1)[-1].strip()[:200]))
         else:
             say("  WORLD-SYNC STUCK в журнале гостя нет")
+        # вход в мир — не правка: гость, ничего не трогавший, расписаний хосту не шлёт
+        ready = next((wall_seconds(line) for line in find(guest_lines or [], "LIVETEST: guest ready")
+                      if wall_seconds(line) is not None), None)
+        echoes = [line for line in find(guest_lines, "Route edit: sending schedule snapshot")
+                  if ready is not None and wall_seconds(line) is not None
+                  and 0 <= wall_seconds(line) - ready <= JOIN_QUIET_SECONDS]
+        if echoes:
+            fail("ПРОВАЛ (д): гость при входе отправил хосту расписания, которых не правил: {}".format(len(echoes)))
+        else:
+            say("  ложных правок расписаний при входе гостя нет")
 
     # (г) НЕТ МОЛЧАНИЯ: отсутствие ожидаемой LIVETEST-ACTION или отсутствие LIVETEST-STATE
     #     хотя бы с trigger=beat у гостя = ПРОВАЛ
@@ -2349,6 +2400,8 @@ EXPECTED_DELTA = {
     # Содержимое склада здания: мировые счётчики не двигает (warehouseItems — сумма всех
     # складов обеих экономик, действием сценария она сдвинуться не обязана), суд — только проба
     "storage_set": {},
+    # Режим и исследование мировых счётчиков не двигают: суд — проба режима и лаборатории
+    "switch_mode": {}, "research_set": {},
     # Переименование гостя: мировой счётчик зданий не меняется, суд — возвращённое имя в пробе
     "rename": {},
     # Заём и погашение (кнопки BorrowButton/RepayButton окна бюджета): один клик = один шаг
@@ -2370,7 +2423,8 @@ TRACK_LINE_KINDS = {"build_road", "build_rail"}
 EXPECTED_PROBE = {"build_factory": 1, "build_depot": 1, "build_road": 1, "build_rail": 1,
                   "buy_vehicle": 1, "buy_train": 1, "assign_route": 1, "add_train_stops": 1, "demolish": 0,
                   "rename": 1, "sell_vehicle": 0, "build_signal": 1, "remove_signal": 0, "mine_off": 0, "mine_on": 1,
-                  "device_off": 0, "device_on": 1, "recipe_clear": 0, "recipe_set": 1, "storage_set": 1}
+                  "device_off": 0, "device_on": 1, "recipe_clear": 0, "recipe_set": 1, "storage_set": 1,
+                  "switch_mode": 1, "research_set": 1}
 
 
 def expect_for(expect):

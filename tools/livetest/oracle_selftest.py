@@ -790,13 +790,23 @@ def main():
         case = signal_case(root, "a-signal-{}".format(len(cases)), **kwargs)
         cases.append(("(а) сигнал: " + label, case, (), code, needle))
     for kind, command, want in (("mine_off", "MineEnabledIntent", 0), ("device_on", "DeviceEnabledIntent", 1),
-                                ("recipe_set", "DeviceRecipeIntent", 1)):
+                                ("recipe_set", "DeviceRecipeIntent", 1),
+                                ("research_set", "LabResearchIntent", 1)):
         for label, found, code, needle in (("значение дошло", want, 0, "ok id=5 " + kind),
                                            ("значение не дошло", 1 - want, 1, "ожидалось {}".format(want))):
             case = signal_case(root, "a-state-{}".format(len(cases)), kind=kind, last_found=found)
             replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "SignalSyncMsg", command)
             replace_in(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
                        "found={}\n15:01:38".format(0), "found={}\n15:01:38".format(want))
+            cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
+    for kind, denied, kept in (("foreign_demolish", "REMOVAL-DENIED: foreign_building", 1),
+                               ("foreign_research", "OWNERSHIP-DENIED lab research: 'A' lab, actor 'B'", 0)):
+        for label, line, found, code, needle in (
+                ("хост отказал", denied, kept, 0, "ok id=5 " + kind),
+                ("отказа нет", "OP op=17 SomeIntent APPLIED", kept, 1, "не записал отказа"),
+                ("отказ есть, а чужое изменилось", denied, 1 - kept, 1, "чужое изменилось")):
+            case = signal_case(root, "a-foreign-{}".format(len(cases)), kind=kind, last_found=found)
+            replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "OP op=17 SignalSyncMsg APPLIED", line)
             cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
 
     for label, kwargs, code, needle in (
@@ -1192,6 +1202,14 @@ def main():
     append_to(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
               ["15:00:05.000  ERROR WORLD-SYNC STUCK: zones [(96,128)] differ after 3 reconcile rounds (retry every 10s)"])
     cases.append(("(д) мир гостя не сошёлся с хостом (WORLD-SYNC STUCK)", case, (), 1, "ПРОВАЛ (д)"))
+    # (д) эхо загрузки: гость при входе шлёт хосту расписания, которых не правил (прогон 20261223-203418)
+    for label, at, code, needle in (("сразу после входа", "15:00:06.000", 1, "расписания, которых не правил: 1"),
+                                    ("позже, правкой игрока", "15:00:30.000", 0, "ложных правок расписаний при входе гостя нет")):
+        case = clone(base, os.path.join(root, "d-join-echo-{}".format(len(cases))))
+        append_to(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
+                  ["15:00:05.000  LIVETEST: guest ready — the measured part of the run starts",
+                   at + "  Route edit: sending schedule snapshot of vehicle 1 (route=1, tasks=2) to host"])
+        cases.append(("(д) расписание от гостя " + label, case, (), code, needle))
 
     # (а) найдено и не удержалось: первый снимок доставки читает found=1, поздние — found=0
     case = road_case(root, "a-road-found-then-gone")
