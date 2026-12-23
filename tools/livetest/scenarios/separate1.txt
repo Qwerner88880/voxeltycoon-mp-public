@@ -1,0 +1,22 @@
+# Раздельные предприятия вдвоём: займы, стройка, снос, депо, машина, исследование, отказы на чужое.
+# Мир — fixture-livetest.sav: он «вместе», в раздельный его переводит первый шаг, до входа гостя.
+# Часы гостя G ≈ H − 50. Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\separate1.txt -Duration 175
+t=2 kind=switch_mode name=separate
+t=74 kind=loan
+t=82 kind=repay
+t=90 kind=build_factory
+t=100 kind=build_depot
+t=110 kind=buy_vehicle
+t=120 kind=assign_route
+t=132 kind=research_set
+t=44 kind=loan role=guest
+t=54 kind=repay role=guest
+t=64 kind=build_factory role=guest
+t=74 kind=research_set role=guest
+t=84 kind=foreign_research role=guest
+t=94 kind=build_factory role=guest
+t=106 kind=demolish role=guest
+t=120 kind=build_depot role=guest
+t=132 kind=buy_vehicle role=guest
+t=142 kind=players_window role=guest
+t=152 kind=foreign_demolish role=guest

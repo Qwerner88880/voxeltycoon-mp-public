@@ -1,0 +1,14 @@
+# Контракты между компаниями: грузовики хоста разгружаются у станции, рядом стоит склад гостя
+# (warehouse_item настраивает его на их груз) — поставка настоящая, хост подписывает, гость
+# расторгает. Затем contract_seed записывает поставку гостя хосту, гость подписывает, ничего не
+# возит — через ~16 игровых дней контракт срывается, и новый под запретом 30 дней.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\separate_contracts.txt -Duration 270
+t=2 kind=switch_mode name=separate
+t=150 kind=contract_sign
+t=182 kind=contract_seed
+t=20 kind=build_warehouse role=guest
+t=32 kind=warehouse_item role=guest
+t=116 kind=contract_end role=guest
+t=150 kind=contract_sign role=guest
+t=240 kind=contract_lapsed role=guest
+t=246 kind=contract_banned role=guest

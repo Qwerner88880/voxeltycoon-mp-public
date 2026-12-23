@@ -61,10 +61,10 @@ NUMBER_LOCALE = re.compile(r"([A-Za-z]+)=(-?\d+(?:[.,]\d+)?|INF|NaN)")
 #                 Пишет та сторона, которой шаг назначен (role=); каждое значение — один токен
 # Постройка гостем (BuilderTool.BuildGhost под патчем мода → BuildIntent): судится применением у
 # хоста и последним снимком доставки гостя (judge_guest_build)
-GUEST_BUILD_KINDS = ("build_factory", "build_depot", "build_road", "build_rail")
+GUEST_BUILD_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "build_warehouse")
 # какой операцией хост применяет постройку гостя: здание — намерение инструмента стройки,
 # линия пути — подтверждение сборки кусков
-GUEST_BUILD_APPLIED = {"build_factory": "BuildIntent", "build_depot": "BuildIntent",
+GUEST_BUILD_APPLIED = {"build_factory": "BuildIntent", "build_depot": "BuildIntent", "build_warehouse": "BuildIntent",
                        "build_road": "TrackBuildConfirmed", "build_rail": "TrackBuildConfirmed"}
 # после входа гостя столько секунд сценарий его расписаний не трогает: отправленное — эхо загрузки
 JOIN_QUIET_SECONDS = 5.0
@@ -83,15 +83,20 @@ STATE_KINDS = {"build_signal": "SignalSyncMsg", "remove_signal": "SignalSyncMsg"
                "mine_off": "MineEnabledIntent", "mine_on": "MineEnabledIntent",
                "device_off": "DeviceEnabledIntent", "device_on": "DeviceEnabledIntent",
                "recipe_clear": "DeviceRecipeIntent", "recipe_set": "DeviceRecipeIntent",
-               "research_set": "LabResearchIntent"}
+               "research_set": "LabResearchIntent", "warehouse_item": "StorageItemIntent",
+               "contract_sign": "ContractIntent", "contract_end": "ContractIntent",
+               "region_license": "RegionUnlockIntent", "own_route": "RouteEditIntent"}
 # Гость трогает чужое в раздельном режиме: хост обязан отказать. Значение — строка отказа хоста и
 # found последнего снимка гостя (чужое здание стоит, чужая лаборатория не исследует выбранное)
 FOREIGN_KINDS = {"foreign_demolish": (re.compile(r"REMOVAL-DENIED|OWNERSHIP-DENIED demolish"), 1),
-                 "foreign_research": (re.compile(r"OWNERSHIP-DENIED lab research"), 0)}
+                 "foreign_research": (re.compile(r"OWNERSHIP-DENIED lab research"), 0),
+                 # сорванный контракт: хост закончил его раньше шага, новый под запретом
+                 "contract_lapsed": (re.compile(r"CONTRACT \d+ ended \(unsatisfied\)"), 0),
+                 "contract_banned": (re.compile(r"\(ContractIntent\) REJECTED by handler: contract_banned"), 0)}
 # Виды, которые не двигают мировых счётчиков и судятся только пробой значения: хост меняет
 # содержимое склада сам (команды гостя на содержимое склада нет), гость читает пробой.
 # Без пробы судить доставку нечем — вердикт обязан на это падать
-PROBE_ONLY_KINDS = {"storage_set"}
+PROBE_ONLY_KINDS = {"storage_set", "contract_seed", "research_finish"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
 ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
                 "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat")
@@ -1051,7 +1056,7 @@ def judge_guest_foreign(step_id, step, guest, host_lines, say, fail):
     target = (ok.get("target") or "").strip()
     action_wall = ok.get("wall")
     denied = [line for line in host_lines or [] if denied_pattern.search(line)
-              and (action_wall is None or (wall_seconds(line) or 0.0) >= action_wall - APPLIED_GRACE)]
+              and (kind == "contract_lapsed" or action_wall is None or (wall_seconds(line) or 0.0) >= action_wall - APPLIED_GRACE)]
     if not denied:
         fail("ПРОВАЛ (а): действие id={} {}: хост не записал отказа — запрос на чужое потерян или "
              "принят".format(step_id, kind))
@@ -2377,6 +2382,7 @@ EXPECTED_DELTA = {
     # ожидаемое изменение счётчиков у гостя после успешного действия хоста;
     # поля вне контракта (площади, цены) здесь не участвуют
     "build_factory": {"buildings": 1},
+    "build_warehouse": {"buildings": 1},
     "build_depot": {"buildings": 1},
     # Сегменты пути — здания (Track наследует Building), поэтому цепочка из трёх сегментов
     # поднимает счётчик зданий на три у обеих сторон
@@ -2401,7 +2407,8 @@ EXPECTED_DELTA = {
     # складов обеих экономик, действием сценария она сдвинуться не обязана), суд — только проба
     "storage_set": {},
     # Режим и исследование мировых счётчиков не двигают: суд — проба режима и лаборатории
-    "switch_mode": {}, "research_set": {},
+    "switch_mode": {}, "research_set": {}, "research_finish": {}, "warehouse_item": {},
+    "contract_seed": {}, "contract_sign": {}, "contract_end": {}, "region_license": {}, "own_route": {},
     # Переименование гостя: мировой счётчик зданий не меняется, суд — возвращённое имя в пробе
     "rename": {},
     # Заём и погашение (кнопки BorrowButton/RepayButton окна бюджета): один клик = один шаг
@@ -2424,7 +2431,9 @@ EXPECTED_PROBE = {"build_factory": 1, "build_depot": 1, "build_road": 1, "build_
                   "buy_vehicle": 1, "buy_train": 1, "assign_route": 1, "add_train_stops": 1, "demolish": 0,
                   "rename": 1, "sell_vehicle": 0, "build_signal": 1, "remove_signal": 0, "mine_off": 0, "mine_on": 1,
                   "device_off": 0, "device_on": 1, "recipe_clear": 0, "recipe_set": 1, "storage_set": 1,
-                  "switch_mode": 1, "research_set": 1}
+                  "switch_mode": 1, "research_set": 1, "research_finish": 1, "build_warehouse": 1, "warehouse_item": 1,
+                  # поставка контракта не создаёт: после contract_seed договора ещё нет
+                  "contract_seed": 0, "contract_sign": 1, "contract_end": 0, "region_license": 1, "own_route": 1}
 
 
 def expect_for(expect):

@@ -126,14 +126,14 @@ public sealed partial class LiveTestScript
 	}
 
 	// чужое — принадлежащее другой компании; городское и ничьё не в счёт
-	private static T FirstForeign<T>(Company actor) where T : Building
+	private static T FirstForeign<T>(Company actor, Func<T, bool> fits = null) where T : Building
 	{
 		var all = LazyManager<BuildingManager>.Current.GetAll();
 		T chosen = null;
 		for (int i = 0; i < all.Count; i++)
 		{
 			if (all[i] is T building && building.IsBuilt && building.Company != null && building.Company != actor
-				&& (chosen == null || Before(building.Position, chosen.Position)))
+				&& (fits == null || fits(building)) && (chosen == null || Before(building.Position, chosen.Position)))
 			{
 				chosen = building;
 			}
@@ -197,6 +197,7 @@ public sealed partial class LiveTestScript
 			string money = double.IsPositiveInfinity(company.Money) ? "INF" : company.Money.ToString("0", CultureInfo.InvariantCulture);
 			line.Append($" c{company.Id}={money}/{company.LoanCount}/{built}/{fleet}/{done}");
 		}
+		AppendContracts(line);
 		MpLog.Info($"LIVETEST-COMPANIES t={elapsed:0} trigger={trigger} mode={CompanyRegistry.Mode} current={Company.Current?.Id ?? 0} orphans={orphans}{line}");
 	}
 }

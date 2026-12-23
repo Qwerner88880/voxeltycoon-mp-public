@@ -108,6 +108,13 @@ $Follow = -not $NoFollow
 $savedByScenario = @{
   'production1.txt' = 'imkizygiv45.cloud.sav'
   'storage1.txt'    = 'imkizygiv45.cloud.sav'
+  # малый мир с конечными деньгами; раздельный режим включает первый шаг сценария
+  'separate1.txt'          = 'fixture-livetest.sav'
+  'separate_contracts.txt' = 'fixture-livetest.sav'
+  'separate_progress.txt'  = 'fixture-livetest.sav'
+  'separate_license.txt'   = 'fixture-livetest.sav'
+  'separate_trio.txt'      = 'fixture-livetest.sav'
+  'guest_route.txt'        = 'fixture-livetest.sav'
 }
 if (-not $PSBoundParameters.ContainsKey('Save') -and $Scenario -and $savedByScenario.ContainsKey((Split-Path -Leaf $Scenario))) {
   $Save = $savedByScenario[(Split-Path -Leaf $Scenario)]

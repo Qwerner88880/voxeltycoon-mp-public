@@ -1,0 +1,10 @@
+# Трое в раздельном режиме: у каждого своя компания, все видят всех в списке игроков.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\separate_trio.txt -Duration 205 -Guests 2
+t=2 kind=switch_mode name=separate
+t=30 kind=build_factory role=guest
+t=30 kind=build_factory role=guest2
+t=44 kind=research_set role=guest2
+t=120 kind=players_window role=guest
+t=60 kind=players_window role=guest2
+t=72 kind=foreign_demolish role=guest2
+t=185 kind=players_window role=host

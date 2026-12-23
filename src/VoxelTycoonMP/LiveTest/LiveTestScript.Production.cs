@@ -46,8 +46,7 @@ public sealed partial class LiveTestScript
 			case "foreign_demolish":
 				return DemolishForeign(actor, guest, out reason);
 			default:
-				reason = guest ? "guest_intent_path_not_implemented" : "unknown_kind";
-				return false;
+				return RunContractAction(action, actor, guest, out reason);
 		}
 	}
 

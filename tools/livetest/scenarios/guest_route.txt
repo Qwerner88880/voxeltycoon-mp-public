@@ -1,0 +1,11 @@
+# Общий режим: гость покупает машину и создаёт ей именованный маршрут. С 90fc0d0 (v206, v207) хост
+# отклонял имя из конструктора маршрута, и откат отказа стирал сам маршрут.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\guest_route.txt -Duration 180
+t=70 kind=build_depot
+t=80 kind=buy_vehicle
+t=90 kind=assign_route
+t=50 kind=build_factory role=guest
+t=60 kind=demolish role=guest
+t=72 kind=build_depot role=guest
+t=84 kind=buy_vehicle role=guest
+t=96 kind=own_route role=guest
