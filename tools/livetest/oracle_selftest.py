@@ -791,7 +791,10 @@ def main():
         cases.append(("(а) сигнал: " + label, case, (), code, needle))
     for kind, command, want in (("mine_off", "MineEnabledIntent", 0), ("device_on", "DeviceEnabledIntent", 1),
                                 ("recipe_set", "DeviceRecipeIntent", 1),
-                                ("research_set", "LabResearchIntent", 1)):
+                                ("research_set", "LabResearchIntent", 1),
+                                ("warehouse_item", "StorageItemIntent", 1), ("contract_sign", "ContractIntent", 1),
+                                ("contract_end", "ContractIntent", 0), ("region_license", "RegionUnlockIntent", 1),
+                                ("own_route", "RouteEditIntent", 1)):
         for label, found, code, needle in (("значение дошло", want, 0, "ok id=5 " + kind),
                                            ("значение не дошло", 1 - want, 1, "ожидалось {}".format(want))):
             case = signal_case(root, "a-state-{}".format(len(cases)), kind=kind, last_found=found)
@@ -800,7 +803,9 @@ def main():
                        "found={}\n15:01:38".format(0), "found={}\n15:01:38".format(want))
             cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
     for kind, denied, kept in (("foreign_demolish", "REMOVAL-DENIED: foreign_building", 1),
-                               ("foreign_research", "OWNERSHIP-DENIED lab research: 'A' lab, actor 'B'", 0)):
+                               ("foreign_research", "OWNERSHIP-DENIED lab research: 'A' lab, actor 'B'", 0),
+                               ("contract_lapsed", "CONTRACT 2 ended (unsatisfied): penalty 500000 a -> b", 0),
+                               ("contract_banned", "OPSTREAM op seq=9 (ContractIntent) REJECTED by handler: contract_banned", 0)):
         for label, line, found, code, needle in (
                 ("хост отказал", denied, kept, 0, "ok id=5 " + kind),
                 ("отказа нет", "OP op=17 SomeIntent APPLIED", kept, 1, "не записал отказа"),

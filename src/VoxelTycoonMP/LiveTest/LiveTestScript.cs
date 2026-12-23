@@ -443,7 +443,7 @@ public sealed partial class LiveTestScript
 		{
 			return ProbeRoute(target.Substring("route:".Length));
 		}
-		return null;
+		return ProbeContractTarget(target);
 	}
 
 	private static string ProbeBuilding(string key)
