@@ -391,6 +391,7 @@ public sealed partial class LiveTestScript
 				+ $"warehouseItems={warehouseItems} loans={loans}"
 				+ (probe != null ? $" probe={probe}" : "")
 				+ (lineProbes != null ? $" {lineProbes}" : ""));
+			LogCompanies(elapsed, trigger);
 		}
 		catch (Exception ex)
 		{
@@ -417,6 +418,14 @@ public sealed partial class LiveTestScript
 		if (target.StartsWith(StoragePrefix, StringComparison.Ordinal))
 		{
 			return ProbeStorage(target);
+		}
+		if (target.StartsWith(ModePrefix, StringComparison.Ordinal))
+		{
+			return ProbeMode(target);
+		}
+		if (target.StartsWith(ResearchPrefix, StringComparison.Ordinal))
+		{
+			return ProbeResearch(target);
 		}
 		if (target.StartsWith(SignalPrefix, StringComparison.Ordinal))
 		{
@@ -1267,6 +1276,11 @@ public sealed partial class LiveTestScript
 			step = "rotation";
 			ghost.SetRotation(action.Rotation);
 			ghost.Company = actor;
+			// рельсы и дороги рецепта — дети призрака: инструмент игры ставит владельца и им
+			for (int i = 0; i < ghost.ChildrenCount; i++)
+			{
+				ghost.GetChild(i).Company = actor;
+			}
 			step = "position";
 			Xyz position = action.Position.X != int.MinValue ? action.Position : ResolvePosition(ghost);
 			if (position.X == int.MinValue)
@@ -1457,6 +1471,11 @@ public sealed partial class LiveTestScript
 			step = "rotation";
 			ghost.SetRotation(action.Rotation);
 			ghost.Company = actor;
+			// рельсы и дороги рецепта — дети призрака: инструмент игры ставит владельца и им
+			for (int i = 0; i < ghost.ChildrenCount; i++)
+			{
+				ghost.GetChild(i).Company = actor;
+			}
 			step = "position";
 			Xyz position = action.Position.X != int.MinValue ? action.Position : ResolvePosition(ghost);
 			if (position.X == int.MinValue)
@@ -2352,11 +2371,13 @@ public sealed partial class LiveTestScript
 		{
 			if (transforms[i].name == "PlayerRow")
 			{
-				// строка участника: имя — первый её текст (за ним статус и пинг)
+				// строка участника: имя — первый её текст (за ним статус и пинг), кроме буквы-заглушки
+				// аватара: без картинки Steam она стоит раньше имени («L» вместо «LT-Host»)
 				var texts = transforms[i].GetComponentsInChildren<Text>();
-				if (texts.Length > 0)
+				var name = Array.Find(texts, text => text.transform.parent.name != "Avatar");
+				if (name != null)
 				{
-					names.Add(UiToken(texts[0].text));
+					names.Add(UiToken(name.text));
 				}
 			}
 		}
@@ -2780,7 +2801,8 @@ public sealed partial class LiveTestScript
 			reason = "no_company";
 			return false;
 		}
-		VehicleDepot depot = ServingDepot(action, null);
+		// в раздельном режиме первое депо мира — чужое: хост обязан отказать, покупка идёт в своём
+		VehicleDepot depot = CompanyRegistry.IsSeparate ? FirstOwned<VehicleDepot>(actor, null) : ServingDepot(action, null);
 		if (depot == null)
 		{
 			reason = "depot_not_found";

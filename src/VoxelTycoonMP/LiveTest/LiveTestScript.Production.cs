@@ -37,6 +37,14 @@ public sealed partial class LiveTestScript
 				return ChangeRecipe(actor, action.Kind == "recipe_clear", guest, out reason);
 			case "storage_set":
 				return SetStorage(actor, guest, out reason);
+			case "switch_mode":
+				return SwitchMode(action, guest, out reason);
+			case "research_set":
+				return SetResearch(actor, guest, out reason);
+			case "foreign_research":
+				return SetForeignResearch(actor, guest, out reason);
+			case "foreign_demolish":
+				return DemolishForeign(actor, guest, out reason);
 			default:
 				reason = guest ? "guest_intent_path_not_implemented" : "unknown_kind";
 				return false;
