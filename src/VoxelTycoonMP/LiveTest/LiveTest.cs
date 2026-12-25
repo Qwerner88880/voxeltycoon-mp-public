@@ -68,6 +68,8 @@ public static class LiveTest
 	// Файл сценария действий прогона (см. LiveTestScript): пустой — действий нет
 	internal static string ScriptPath => Text("script");
 
+	internal static bool NewGame => Text("newgame") == "1";
+
 	internal static bool NoSteam => Text("steam") == "0";
 
 	// Жизнь процесса: life= командной строки (1, если не задан) и каждая следующая — ещё один

@@ -42,6 +42,8 @@ public static class LiveTest
 
 	internal static string ScriptPath => null;
 
+	internal static bool NewGame => false;
+
 	internal static bool NoSteam => false;
 
 	internal static bool LagActive => false;

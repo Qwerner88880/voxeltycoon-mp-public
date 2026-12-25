@@ -78,6 +78,12 @@
   по-прежнему ловятся событием `BuildingBuilt` (`TrackRebuildSync.OnTrackBuilt`
   → `FlushEventPending`); регрессионная проверка `--update-compat` следит,
   чтобы эти generic-патчи не вернулись.
+- **New-game smoke ПРОЙДЕН** после фикса (host-only, 90 с, seed
+  `vtmp-newgame-smoke`, `LiveTest.ps1 -NewGame`): мир создан с нуля — 40 953
+  постройки (5 824 города, 4 624 клетки дорог), 30 fps, выхода по таймеру,
+  исключений/`ERROR`/дампов нет. Это та же точка входа
+  `SaveManager.StartNewGame → GameController.Bootstrap → CityRoadSpawner`,
+  на которой падал прежний v208.
 
 ## 2026-12-22 — v207
 

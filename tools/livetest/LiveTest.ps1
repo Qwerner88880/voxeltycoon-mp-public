@@ -85,6 +85,7 @@ param(
   [string]$Scenario = 'tools\livetest\scenarios\late5.txt',
   [switch]$Gate,
   [switch]$HostOnly,
+  [switch]$NewGame,
   [switch]$Visible,
   [switch]$Build,
   [switch]$WithMods,
@@ -102,6 +103,7 @@ param(
   [switch]$PruneOnly
 )
 $Follow = -not $NoFollow
+if ($NewGame) { $HostOnly = $true }
 # Сценарии с жёсткими предусловиями мира: на fixture-livetest.sav их целей нет
 # (production1: у компании нет Device; storage1: нет Warehouse) — только imkizyg.
 # Карта применяется лишь когда -Save не передан явно.
@@ -404,6 +406,7 @@ function Build-Arguments([string]$role, [int]$roleDuration, [int]$life = 1, [str
   if ($scenarioPath) { $lines += ("script=`"{0}`"" -f $scenarioPath) }
   $lines += "life=$life"
   if ($role -eq 'host') {
+    if ($NewGame) { $lines += 'newgame=1' }
     # несколько гостей на одной машине - только без Steam (второй пир того же аккаунта заменяет
     # первого): хост прогона с steam=0 принимает пиры без билета, как хост LAN
     if ($Guests -gt 1) { $lines += 'steam=0' }

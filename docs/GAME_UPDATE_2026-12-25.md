@@ -50,6 +50,11 @@ Steam buildid `27630449`. Декомпиляция новой DLL сравнив
   `VoxelTycoon.dll`, при отличии зеркалит игру и заново снимает
   `single-instance`; иначе гость из копии 0.89 получал отказ хоста 0.90
   `MODS: game version differs`.
+- **Краш создания новой игры:** `CityRoadSpawner → TrackRebuilder` падал в
+  `LevelCrossing.CanRemove<T>` из-за Harmony на shared-generic методе Mono.
+  Три патча `TrackRebuilder<...>.TryRebuildImmediately` удалены, замены после
+  сноса ловит событие `BuildingBuilt`. New-game smoke `-NewGame` создал мир с
+  нуля за 90 с, 30 fps, без исключений и дампов.
 
 ## Что осталось
 

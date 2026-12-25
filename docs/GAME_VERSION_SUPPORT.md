@@ -16,7 +16,7 @@
 SHA-256 архивов на 25.12.2026:
 
 - `VoxelTycoonMP-v208-game-0.90-workshop.zip` —
-  `28F699A8F59A07C2023FA8A3594F0A095AB1A62E141A533F7470078650C5FFFF`
+  `1F03D695691DCF729194F2A1F77FF888D167E4C7F8339BB416CAC923DE30760A`
 - `VoxelTycoonMP-v207-game-0.89-workshop.zip` —
   `BC11FEE6CCFCC68BCA8D70E95BA537E8341DBD328A1525AB064CB2F072D9B271`
 
@@ -35,7 +35,9 @@ SHA-256 архивов на 25.12.2026:
 ## Проверка
 
 - v208 (`main`): `tools\verify_all.cmd` — 46 наборов + ядро, protocoltest, audit gate;
-  парный smoke `basic` на fixture — **ПРОЙДЕН** (5/5 действий, 0 скачков, без ошибок).
+  парный smoke `basic` на fixture — **ПРОЙДЕН** (5/5 действий, 0 скачков, без ошибок);
+  new-game smoke `LiveTest.ps1 -NewGame` — **ПРОЙДЕН** (мир с нуля, 40 953 постройки,
+  90 с, 30 fps, без ошибок).
 - v207 (`support/game-0.89`): исходники собраны против настоящей `VoxelTycoon.dll`
   0.89.0.26 (3 027 456 байт) — **0 ошибок**; ядро patchtest (177 целей патчей) против
   этой DLL — **ALL PATCH TARGET CHECKS PASSED**. Полный набор тестов 0.89-линии в
