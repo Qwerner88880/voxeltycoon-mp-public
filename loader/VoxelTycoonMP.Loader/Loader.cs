@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using UnityEngine;
 using VoxelTycoon.Modding;
 using VoxelTycoon.Serialization;
+using VoxelTycoon.UI.Windows;
 
 namespace VoxelTycoonMP.Loader;
 
@@ -47,6 +48,23 @@ public sealed class VersionedMainMenuEntry : MainMenuMod
 		catch (Exception ex)
 		{
 			Implementation.Report("main menu OnUpdate", ex);
+		}
+	}
+
+	protected override void OnMainMenuLoaded()
+	{
+		string message = Implementation.ConsumePendingMessage();
+		if (message == null)
+		{
+			return;
+		}
+		try
+		{
+			Dialog.ShowMessage(message);
+		}
+		catch (Exception ex)
+		{
+			Implementation.Report("unsupported-version dialog", ex);
 		}
 	}
 
@@ -171,6 +189,10 @@ internal static class Implementation
 
 	private static bool _failed;
 
+	private static string _pendingMessage;
+
+	private static bool _messageShown;
+
 	internal static object Create(Type entryBase)
 	{
 		Assembly assembly = EnsureLoaded();
@@ -217,6 +239,18 @@ internal static class Implementation
 		Debug.LogError($"[VoxelTycoonMP.Loader] {stage} failed: {ex}");
 	}
 
+	internal static string ConsumePendingMessage()
+	{
+		if (_messageShown)
+		{
+			return null;
+		}
+		_messageShown = true;
+		string message = _pendingMessage;
+		_pendingMessage = null;
+		return message;
+	}
+
 	private static Assembly EnsureLoaded()
 	{
 		if (_assembly != null || _failed)
@@ -237,7 +271,11 @@ internal static class Implementation
 			}
 			else
 			{
-				throw new NotSupportedException($"Unsupported game version: '{gameVersion}'");
+				_failed = true;
+				_pendingMessage = $"VoxelTycoonMP: версия игры {gameVersion} не поддерживается. "
+					+ "Поддерживаются 0.89 и 0.90 / supported versions: 0.89, 0.90.";
+				Debug.LogError($"[VoxelTycoonMP.Loader] {_pendingMessage}");
+				return null;
 			}
 			byte[] bytes = ReadEmbeddedPayload(fileName);
 			string path = MaterializePayload(fileName, bytes);
@@ -276,24 +314,66 @@ internal static class Implementation
 		// временную копию выбранного payload. Имя с хэшем не пересекается с копией другой версии.
 		string directory = Path.Combine(Path.GetTempPath(), "VoxelTycoonMP");
 		Directory.CreateDirectory(directory);
+		byte[] expectedDigest;
 		string hash;
 		using (var sha = SHA256.Create())
 		{
-			byte[] digest = sha.ComputeHash(bytes);
+			expectedDigest = sha.ComputeHash(bytes);
 			var chars = new char[16];
 			const string digits = "0123456789abcdef";
 			for (int i = 0; i < 8; i++)
 			{
-				chars[i * 2] = digits[digest[i] >> 4];
-				chars[i * 2 + 1] = digits[digest[i] & 0xF];
+				chars[i * 2] = digits[expectedDigest[i] >> 4];
+				chars[i * 2 + 1] = digits[expectedDigest[i] & 0xF];
 			}
 			hash = new string(chars);
 		}
 		string path = Path.Combine(directory, $"impl-{hash}.dll");
-		if (!File.Exists(path) || new FileInfo(path).Length != bytes.Length)
+		if (!FileMatches(path, bytes.Length, expectedDigest))
 		{
-			File.WriteAllBytes(path, bytes);
+			try
+			{
+				File.WriteAllBytes(path, bytes);
+			}
+			catch (IOException)
+			{
+				// Другая копия игры держит тот же файл; пишем отдельную копию для этого процесса.
+				path = Path.Combine(directory, $"impl-{hash}-{System.Diagnostics.Process.GetCurrentProcess().Id}.dll");
+				File.WriteAllBytes(path, bytes);
+			}
 		}
 		return path;
+	}
+
+	private static bool FileMatches(string path, int expectedLength, byte[] expectedDigest)
+	{
+		if (!File.Exists(path) || new FileInfo(path).Length != expectedLength)
+		{
+			return false;
+		}
+		try
+		{
+			using (var sha = SHA256.Create())
+			using (var stream = File.OpenRead(path))
+			{
+				byte[] actual = sha.ComputeHash(stream);
+				if (actual.Length != expectedDigest.Length)
+				{
+					return false;
+				}
+				for (int i = 0; i < actual.Length; i++)
+				{
+					if (actual[i] != expectedDigest[i])
+					{
+						return false;
+					}
+				}
+				return true;
+			}
+		}
+		catch (IOException)
+		{
+			return false;
+		}
 	}
 }
