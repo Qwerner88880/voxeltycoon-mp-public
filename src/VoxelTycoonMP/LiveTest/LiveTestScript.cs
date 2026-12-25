@@ -902,6 +902,14 @@ public sealed partial class LiveTestScript
 
 	private void Run(ScriptAction action, float elapsed)
 	{
+		if (action.Kind == "terrain_probe")
+		{
+			if (RunsHere(action))
+			{
+				RunTerrainProbeMirror(action, elapsed);
+			}
+			return;
+		}
 		if (action.Kind == "probe")
 		{
 			if (RunsHere(action))

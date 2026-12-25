@@ -291,6 +291,7 @@ public partial class ModEntry : Mod
 		typeof(ConveyorFlipperTool_FlipAll_Patch),
 		typeof(FlattenTool_OnUpdate_Patch),
 		typeof(TNT_Explode_Patch),
+		typeof(TNT_EjectaDeposit_Patch),
 		typeof(Mine_Update_Patch),
 		typeof(Lab_Update_Patch),
 		typeof(StorageNetworkManager_Move_Patch),

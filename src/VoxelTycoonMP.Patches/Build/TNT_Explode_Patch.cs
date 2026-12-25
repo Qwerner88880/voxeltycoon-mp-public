@@ -21,6 +21,9 @@ public static class TNT_Explode_Patch
 		var net = ModEntry.Net;
 		if (net == null || !net.IsActive || net.IsHost)
 		{
+			// Локальный взрыв хоста (и solo) стартует с того же seed, что получат клиенты
+			// в ApplyTnt; тогда новый EmitEjecta/DepositEjecta детерминирован у всех.
+			MiscIntents.SeedTntRandom(center.X, center.Y, center.Z, radius);
 			return true;
 		}
 		if (!SessionController.CanSubmitCommands)

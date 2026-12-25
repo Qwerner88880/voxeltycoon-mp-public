@@ -45,6 +45,10 @@ public sealed partial class LiveTestScript
 				return SetForeignResearch(actor, guest, out reason);
 			case "foreign_demolish":
 				return DemolishForeign(actor, guest, out reason);
+			case "terraform":
+				return RunWalkTerraform(actor, guest, out reason);
+			case "tnt":
+				return RunTnt(action, actor, guest, out reason);
 			default:
 				return RunContractAction(action, actor, guest, out reason);
 		}

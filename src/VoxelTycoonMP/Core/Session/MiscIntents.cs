@@ -37,16 +37,7 @@ public static class MiscIntents
 					MpOpContext.Reject("no_rights_other_company");
 					return;
 				}
-				MutationJournal.NoteUncovered("tnt explosion; not invertible");
-				TNT_Explode_Patch.Applying = true;
-				try
-				{
-					LazyManager<TNT>.Current.Explode(new Xyz(msg.X, msg.Y, msg.Z), radius, true);
-				}
-				finally
-				{
-					TNT_Explode_Patch.Applying = false;
-				}
+				ExplodeTntAt(msg.X, msg.Y, msg.Z, radius);
 				// летопись: флаг Applying выше глушит и TNT_Explode_Patch.Postfix —
 				// единственную точку записи TNT, и взрывы клиентов не попадали в ленту
 				// (в отличие от Demolition/Track/Terrain/Wire). Реплей сюда не заходит
@@ -75,16 +66,7 @@ public static class MiscIntents
 				ModEntry.Net.Broadcast(MpJson.Serialize(msg));
 				return;
 			}
-			MutationJournal.NoteUncovered("tnt explosion; not invertible");
-			TNT_Explode_Patch.Applying = true;
-			try
-			{
-				LazyManager<TNT>.Current.Explode(new Xyz(msg.X, msg.Y, msg.Z), radius, true);
-			}
-			finally
-			{
-				TNT_Explode_Patch.Applying = false;
-			}
+			ExplodeTntAt(msg.X, msg.Y, msg.Z, radius);
 		}
 		catch (Exception ex)
 		{
@@ -92,6 +74,34 @@ public static class MiscIntents
 			// честно маркирует операцию (аккуратный ack вместо тишины)
 			MpLog.Error($"ApplyTnt failed: {ex.Message}");
 			MpOpContext.NotePartialApply("apply_error");
+		}
+	}
+
+	private static void ExplodeTntAt(int x, int y, int z, int radius)
+	{
+		MutationJournal.NoteUncovered("tnt explosion; not invertible");
+		TNT_Explode_Patch.Applying = true;
+		try
+		{
+			SeedTntRandom(x, y, z, radius);
+			LazyManager<TNT>.Current.Explode(new Xyz(x, y, z), radius, true);
+		}
+		finally
+		{
+			TNT_Explode_Patch.Applying = false;
+		}
+	}
+
+	// 0.90 TNT.Explode генерирует разлёт обломков (EmitEjecta) и при падении меняет рельеф
+	// (DepositEjecta) через UnityEngine.Random. Хост и гость обязаны получить одинаковое
+	// случайное состояние до взрыва, иначе кратер совпадёт, а выброшенные блоки — нет.
+	internal static void SeedTntRandom(int x, int y, int z, int radius)
+	{
+		unchecked
+		{
+			int seed = x * 73856093 ^ y * 19349663 ^ z * 83492791
+				^ (int)((uint)radius * 2654435761u);
+			UnityEngine.Random.InitState(seed);
 		}
 	}
 

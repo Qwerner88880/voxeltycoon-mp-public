@@ -286,10 +286,10 @@ if (-not (Get-Process steam -ErrorAction SilentlyContinue)) {
 # ── папка прогона и тестовая копия сейва ────────────────────────────────────
 if (-not $NoPrune) { Prune-LivetestRuns }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$run = Join-Path $repoRoot ("_livetest\{0}-x{1}-lag{2}-{3}" -f $stamp, $Speed, $Lag, $(if ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }))
+$run = Join-Path $repoRoot ("_livetest\{0}-x{1}-lag{2}-{3}" -f $stamp, $Speed, $Lag, $(if ($NewGame) { 'newgame' } elseif ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }))
 $roleNames = @('host') + @(1..$Guests | ForEach-Object { if ($_ -eq 1) { 'guest' } else { "guest$_" } })
 foreach ($part in ($roleNames + @('shots', 'dumps'))) { New-Item -ItemType Directory -Path (Join-Path $run $part) -Force | Out-Null }
-Set-Content -Path (Join-Path $run 'mode.txt') -Value $(if ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }) -Encoding ASCII
+Set-Content -Path (Join-Path $run 'mode.txt') -Value $(if ($NewGame) { 'newgame' } elseif ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }) -Encoding ASCII
 $savesBefore = @(Get-ChildItem $saves -File | ForEach-Object { $_.Name })
 Copy-Item $sourcePath (Join-Path $saves $testSave) -Force
 Remove-Item (Join-Path $saves 'vtmp-livetest.opsjournal') -ErrorAction SilentlyContinue

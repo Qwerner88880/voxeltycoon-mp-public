@@ -1139,6 +1139,32 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
     if kind == "demolish":
         judge_guest_demolish(step_id, step, guest, host_lines, host, say, fail)
         return
+    if kind == "terrain_probe":
+        actions = guest["actions"].get(step_id, [])
+        ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
+        if ok is None:
+            fail("ПРОВАЛ (а): действие id={} terrain_probe: гость не записал замер (ok=1)".format(step_id))
+            return
+        say("  ok id={} terrain_probe: гость записал диагностический замер рельефа (t={})".format(
+            step_id, num(ok.get("t") or 0)))
+        return
+    if kind in ("terraform", "tnt"):
+        actions = guest["actions"].get(step_id, [])
+        ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
+        if ok is None:
+            reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in actions}))
+            fail("ПРОВАЛ (а): действие id={} {}: гость не дал ok=1 — причины: {}".format(
+                step_id, kind, reasons or "в логе гостя нет LIVETEST-ACTION"))
+            return
+        marker = "TERRAIN-BEGIN" if kind == "terraform" else "TNT @ "
+        evidence = [line for line in (host_lines or []) if marker in line]
+        if not evidence:
+            fail("ПРОВАЛ (а): действие id={} {}: гость отправил ok=1, но у хоста нет следа применения ({})".format(
+                step_id, kind, marker.strip()))
+            return
+        say("  ok id={} {}: гость отправил намерение (t={}), хост-свидетельств: {}".format(
+            step_id, kind, num(ok.get("t") or 0), len(evidence)))
+        return
     if kind in STATE_KINDS:
         judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail)
         return
@@ -1753,6 +1779,69 @@ def judge_hostkill(run, host_lines, guest_lines, steps, host, guest):
     history = [line for line in find(guest_lines, "history from host") if wall_seconds(line) is not None and wall_seconds(line) >= second - 1]
     if history:
         say("  " + after_marker(history[0]).strip()[:140])
+    return report, fails
+
+
+def judge_newgame(run, host, host_lines):
+    """Отдельный суд `-NewGame`: мир создан, крашей/дампов/ошибок мода нет.
+
+    Сценарий и гости в этом режиме намеренно пустые; проверки pair/hostonly сюда
+    не подмешиваются и не ослабляются — каждая режимная ветка судит своё.
+    """
+    report = []
+    fails = []
+
+    def say(line=""):
+        report.append(line)
+
+    def fail(text):
+        fails.append(text)
+
+    say("=== NEWGAME: новая игра ===")
+    say("-- (а) мир создан")
+    contract = read_contract(host_lines)
+    last = last_state(contract)
+    beats = [state for state in contract["states"] if state["trigger"] == "beat"]
+    buildings = last["counters"].get("buildings", 0) if last else 0
+    if not host.get("world"):
+        fail("ПРОВАЛ (newgame): хост не дошёл до мира")
+    elif not beats:
+        fail("ПРОВАЛ (newgame): у хоста нет LIVETEST-STATE с trigger=beat — мир не отчитался")
+    elif buildings <= 0:
+        fail("ПРОВАЛ (newgame): в новом мире нет построек (buildings=0)")
+    else:
+        say("  мир создан: построек {:.0f}, heartbeats {}, fps min {}".format(
+            buildings, len(beats), num(host.get("fps_min")) if host.get("fps_min") is not None else "?"))
+
+    say("-- (б) краши (.dmp и исключения Unity в Player.log)")
+    notes = []
+    dumps = collect_dumps(run)
+    if dumps:
+        notes.append("свежих .dmp в папке прогона: {}".format(len(dumps)))
+        for path in dumps[:8]:
+            notes.append("  " + os.path.relpath(path, run))
+    player_log = os.path.join(run, "host", "Player.log")
+    if not os.path.exists(player_log):
+        notes.append("host: Player.log отсутствует — процесс не оставил лог Unity")
+    else:
+        hits = crash_lines(player_log, host_lines)
+        if hits:
+            notes.append("host Player.log, исключений: {}".format(len(hits)))
+            for line in hits[:5]:
+                notes.append("  " + line[:220])
+    if notes:
+        say("  " + "\n  ".join(notes))
+        fail("ПРОВАЛ (newgame): краш — " + "; ".join(n for n in notes if not n.startswith("  ")))
+    else:
+        say("  свежих .dmp нет, исключений Unity в Player.log не найдено")
+
+    say("-- (в) ошибки мода")
+    if host.get("errors"):
+        for line in host["errors"][:8]:
+            say("  " + line[:220])
+        fail("ПРОВАЛ (newgame): ERROR в журнале мода хоста: {}".format(len(host["errors"])))
+    else:
+        say("  ERROR в журнале мода хоста нет")
     return report, fails
 
 
@@ -2689,12 +2778,12 @@ def main():
         say("Подмена ожиданий через --expect: " + "; ".join("{}={}".format(k, v) for k, v in overrides.items()))
     if expect.get("_scenario"):
         say("Файл сценария: " + expect["_scenario"])
-    if mode == "hostonly":
+    if mode in ("hostonly", "newgame"):
         guest = {"role": "guest", "log": None}
     for report in (host, guest):
         say()
         if not report["log"]:
-            if report["role"] == "guest" and mode == "hostonly":
+            if report["role"] == "guest" and mode in ("hostonly", "newgame"):
                 continue
             if report["role"] == "guest" and host.get("log") and not host.get("world"):
                 say("[guest] не запускался: хост не дошёл до мира")
@@ -2764,20 +2853,27 @@ def main():
     # журналы остальных гостей нужны и первому суду: шаг одного гостя читает показанное у другого
     other_reports = {"guest": guest}
     other_logs = {"guest": guest_lines}
-    for other in (guest_roles_of(run) if mode != "hostonly" else []):
+    for other in (guest_roles_of(run) if mode not in ("hostonly", "newgame") else []):
         if other == "guest":
             continue
         other_reports[other] = role_report(run, other)
         if other_reports[other].get("log"):
             other_logs[other] = other_reports[other].get("lines", [])
-    assertion_lines, assertion_fails = run_assertions(run, host_lines, guest_lines, mode, expect, guest_logs=other_logs)
-    say()
-    for line in assertion_lines:
-        say(line)
-    verdict.extend(assertion_fails)
+    if mode == "newgame":
+        newgame_lines, newgame_fails = judge_newgame(run, host, host_lines)
+        say()
+        for line in newgame_lines:
+            say(line)
+        verdict.extend(newgame_fails)
+    else:
+        assertion_lines, assertion_fails = run_assertions(run, host_lines, guest_lines, mode, expect, guest_logs=other_logs)
+        say()
+        for line in assertion_lines:
+            say(line)
+        verdict.extend(assertion_fails)
     # (ж) возврат гостя после убитого процесса: включается файлом rejoin.txt папки прогона;
     # судится по журналу первого гостя (убивает и поднимает стенд только его)
-    if mode != "hostonly" and os.path.exists(os.path.join(run, "rejoin.txt")):
+    if mode not in ("hostonly", "newgame") and os.path.exists(os.path.join(run, "rejoin.txt")):
         say()
         say("-- (ж) возврат гостя после убитого процесса (в папке прогона rejoin.txt) --")
         rejoin_report, rejoin_fails = judge_rejoin(run, host_lines, guest_lines)
@@ -2785,7 +2881,7 @@ def main():
             say(line)
         verdict.extend(rejoin_fails)
     # (з) возврат хоста после убитого процесса: включается файлом hostkill.txt папки прогона
-    if mode != "hostonly" and os.path.exists(os.path.join(run, "hostkill.txt")):
+    if mode not in ("hostonly", "newgame") and os.path.exists(os.path.join(run, "hostkill.txt")):
         say()
         say("-- (з) возврат хоста после убитого процесса (в папке прогона hostkill.txt) --")
         scenario_path = expect.get("_scenario") or os.path.join(run, "scenario.txt")
@@ -2847,11 +2943,11 @@ def main():
         "scenario.txt" if os.path.exists(os.path.join(run, "scenario.txt")) else "-")
     follow = str(follow_flag(run))
     expect_overridden = any(not key.startswith("_") for key in expect)
-    if not expect_overridden:
+    if mode != "newgame" and not expect_overridden:
         verdict.extend(regression_fails(run, scenario_name, follow, mode, jumps, max_jump))
     fails = [v for v in verdict if not v.startswith("СКАЧКИ")]
     metric_lines = [v for v in verdict if v.startswith("СКАЧКИ")]
-    if not expect_overridden:
+    if mode != "newgame" and not expect_overridden:
         append_metrics(run, {
             "run": os.path.basename(run), "scenario": scenario_name, "follow": follow, "mode": mode,
             "jumps": jumps, "maxJump": "{:.1f}".format(max_jump),

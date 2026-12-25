@@ -456,6 +456,10 @@ public class TerrainSync
 				}
 				MutationJournal.NoteMoney(totalPrice, payer.Id);
 				payer.AddMoney(0.0 - totalPrice, BudgetItem.Buildings, false);
+				if (LiveTest.Active)
+				{
+					MpLog.Info($"LIVETEST-TERRAIN-CHARGE host_price={totalPrice:F2} balance_after={payer.Money:F2}");
+				}
 			}
 			// летопись в реплее уже записана до краша — повторная запись дублировала события
 			if (!ModEntry.ReplayingJournal)

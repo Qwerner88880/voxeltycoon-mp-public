@@ -177,6 +177,9 @@ internal static class UpdateCompatTests
 			typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Patches.RoadRebuilder_TryRebuildImmediately_Patch") == null
 				&& typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Patches.RailRebuilder_TryRebuildImmediately_Patch") == null
 				&& typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Patches.ConveyorRebuilder_TryRebuildImmediately_Patch") == null);
+		Check("TNT.DepositEjecta перехвачен (0.90: случайные осадки обломков только в мультиплеере)",
+			typeof(TNT).GetMethod("DepositEjecta", Any) != null
+				&& Array.IndexOf(ModEntry.PatchClasses, typeof(TNT_EjectaDeposit_Patch)) >= 0);
 
 		// Новый официальный WorldMapFrame — Frame, не MovingFrame: мини и HUD прячутся.
 		string suppression = Source("src/VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs");
