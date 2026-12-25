@@ -157,7 +157,9 @@ internal static class MapSchematic
 
 	private static readonly FieldInfo _fPatches = typeof(CoverManager).GetField("_patches", BindingFlags.Instance | BindingFlags.NonPublic);
 
-	private static Dictionary<Xz, int> _wHeights;
+	// С 25.12.2026 значение словаря — приватный ColumnHeights { Ground, Surface };
+	// тип нельзя назвать напрямую, поэтому читаем Surface через generic-надстройку.
+	private static HeightTable _wHeights;
 
 	private static Dictionary<Xyz, Voxel> _wVoxels;
 
@@ -401,7 +403,7 @@ internal static class MapSchematic
 
 	private static void BeginBuild(WorldManager world, int ox, int oz, int w, int h)
 	{
-		_wHeights = _fHeights?.GetValue(world) as Dictionary<Xz, int>;
+		_wHeights = CreateHeightTable(_fHeights?.GetValue(world));
 		_wVoxels = _fVoxels?.GetValue(world) as Dictionary<Xyz, Voxel>;
 		_wBuildings = _fBuildings?.GetValue(world) as Dictionary<Xyz, object>;
 		_gen = _fGenerator?.GetValue(world) as IWorldGenerator;
@@ -593,7 +595,7 @@ internal static class MapSchematic
 			_base[idx] = Background;
 			return;
 		}
-		if (!_wHeights.TryGetValue(xz, out var h))
+		if (!_wHeights.TryGet(xz, out var h))
 		{
 			h = Mathf.Clamp(_gen.GetOriginalHeight(xz), -32, 31);
 		}
@@ -641,6 +643,63 @@ internal static class MapSchematic
 	private abstract class PatchTable
 	{
 		public abstract bool TryGet(Xz xz, out Color32 color, out int y);
+	}
+
+	private abstract class HeightTable
+	{
+		public abstract bool TryGet(Xz xz, out int height);
+	}
+
+	private sealed class HeightTable<T> : HeightTable
+	{
+		private readonly Dictionary<Xz, T> _heights;
+		private readonly Func<T, int> _surface;
+
+		public HeightTable(object heights, FieldInfo surfaceField)
+		{
+			_heights = (Dictionary<Xz, T>)heights;
+			var p = Expression.Parameter(typeof(T), "h");
+			Expression body = surfaceField == null ? p : Expression.Field(p, surfaceField);
+			if (body.Type != typeof(int))
+			{
+				body = Expression.Convert(body, typeof(int));
+			}
+			_surface = Expression.Lambda<Func<T, int>>(body, p).Compile();
+		}
+
+		public override bool TryGet(Xz xz, out int height)
+		{
+			if (_heights.TryGetValue(xz, out var value))
+			{
+				height = _surface(value);
+				return true;
+			}
+			height = 0;
+			return false;
+		}
+	}
+
+	private static HeightTable CreateHeightTable(object heights)
+	{
+		var t = heights?.GetType();
+		if (t == null || !t.IsGenericType || t.GetGenericTypeDefinition() != typeof(Dictionary<,>)
+			|| t.GetGenericArguments()[0] != typeof(Xz))
+		{
+			return null;
+		}
+		var valueType = t.GetGenericArguments()[1];
+		FieldInfo surfaceField = null;
+		if (valueType != typeof(int))
+		{
+			// WorldManager.ColumnHeights: Surface — высота верхней грани (как старый int),
+			// Ground — отдельная высота грунта под водой/лавой.
+			surfaceField = valueType.GetField("Surface", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+			if (surfaceField == null)
+			{
+				return null;
+			}
+		}
+		return (HeightTable)Activator.CreateInstance(typeof(HeightTable<>).MakeGenericType(valueType), heights, surfaceField);
 	}
 
 	private sealed class PatchTable<TPatch> : PatchTable where TPatch : struct

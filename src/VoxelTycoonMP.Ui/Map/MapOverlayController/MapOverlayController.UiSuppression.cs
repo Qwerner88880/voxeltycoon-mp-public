@@ -5,6 +5,7 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using VoxelTycoon;
+using VoxelTycoon.Game.UI;
 using VoxelTycoon.Game.UI.ModernUI;
 using VoxelTycoon.UI;
 using VoxelTycoonMP.Net;
@@ -262,9 +263,13 @@ internal static partial class MapOverlayController
 	private static void HideMiniWhileGameWindowOpen(Frame frame)
 	{
 		// сразу, не дожидаясь кадра опроса: окно не должно мигнуть под мини-картой
-		if (frame is MovingFrame && _miniRoot != null)
+		if ((frame is MovingFrame || frame is WorldMapFrame) && _miniRoot != null)
 		{
 			_miniHiddenByGameWindow = true;
+			if (frame is WorldMapFrame)
+			{
+				SessionHud.SetHiddenByGameUi(true);
+			}
 			// и перепроверить по факту на ближайшем тике: ложное срабатывание (окно
 			// открылось НЕ над мини) иначе держало бы мини скрытой до конца троттл-окна
 			_nextMiniWindowCheckAt = 0f;
@@ -306,6 +311,7 @@ internal static partial class MapOverlayController
 		}
 		_nextMiniWindowCheckAt = Time.unscaledTime + 0.5f;
 		bool hide = false;
+		bool hideHud = false;
 		try
 		{
 			var ui = UIManager.Current;
@@ -324,7 +330,7 @@ internal static partial class MapOverlayController
 				&& _uiFramesField?.GetValue(ui) is List<Frame> frames && frames.Count > 0)
 			{
 				var mini = ScreenRectOf((RectTransform)_miniRoot.transform, null);
-				for (int i = 0; i < frames.Count && !hide; i++)
+				for (int i = 0; i < frames.Count && !hideHud; i++)
 				{
 					var frame = frames[i];
 					// Тултип — тоже MovingFrame (Tooltip : Popup : MovingFrame) и сидит в
@@ -332,13 +338,21 @@ internal static partial class MapOverlayController
 					// что в OnGameFrameAttached выше. Без исключения ховер у круга мини
 					// держал её скрытой на всё время показа подсказки.
 					if (frame == null
-						|| frame is not MovingFrame
+						|| !(frame is MovingFrame || frame is WorldMapFrame)
 						|| frame is Tooltip
 						|| !frame.IsVisible
 						|| !frame.gameObject.activeInHierarchy
 						|| frame.RectTransform == null)
 					{
 						continue;
+					}
+					if (frame is WorldMapFrame)
+					{
+						// Новый WorldMapFrame — Frame, а не MovingFrame. Он полноэкранный:
+						// прячем и мини-карту, и HUD, иначе наш верхний канвас перекроет карту.
+						hide = true;
+						hideHud = true;
+						break;
 					}
 					var canvas = frame.GetComponentInParent<Canvas>();
 					var cam = (canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay)
@@ -347,12 +361,19 @@ internal static partial class MapOverlayController
 					hide = ScreenRectOf(frame.RectTransform, cam).Overlaps(mini);
 				}
 			}
+			// В режимах прогулки/поездки игра показывает свой WorldMinimap в том же углу.
+			if (IsOfficialMinimapActive())
+			{
+				hide = true;
+				hideHud = true;
+			}
 		}
 		catch (Exception ex)
 		{
 			MpLog.Dbg($"MAP.UpdateMiniHiddenByGameWindow: {ex.Message}");
 		}
 		_miniHiddenByGameWindow = hide;
+		SessionHud.SetHiddenByGameUi(hideHud);
 	}
 
 	private static Rect ScreenRectOf(RectTransform rt, Camera cam)

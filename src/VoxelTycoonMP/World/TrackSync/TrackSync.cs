@@ -1165,6 +1165,13 @@ public static partial class TrackSync
 			return 0.0;
 		}
 		double totalPrice = 0.0;
+		// С 25.12 переезд (LevelCrossing) имеет отдельную надбавку к цене дороги;
+		// RemoveHelper.AddCrossingRefund возвращает её той же формулой, что и игра.
+		// Метод internal, а CrossingSection — internal-тип, поэтому вызываем рефлексией.
+		var crossingRefund = new PriceCounter();
+		var addCrossingRefund = typeof(RemoveHelper).GetMethod("AddCrossingRefund",
+			System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public
+			| System.Reflection.BindingFlags.NonPublic);
 		// возврат — по каждой постройке один раз: повтор ссылки в списке не удваивал бы его
 		var seen = new HashSet<Building>();
 		using (ScopedCompany.Push(actor))
@@ -1182,6 +1189,10 @@ public static partial class TrackSync
 					if (found[i] != null && seen.Add(found[i]))
 					{
 						totalPrice += RemoveHelper.GetRemovePrice(found[i].Company, found[i].BuildTime, found[i].Price);
+						if (found[i] is Track && addCrossingRefund != null)
+						{
+							addCrossingRefund.Invoke(null, new object[] { crossingRefund, found[i] });
+						}
 					}
 				}
 				catch (Exception ex)
@@ -1189,6 +1200,7 @@ public static partial class TrackSync
 					MpOpContext.Fail("apply_error", "TrackSync.RemovedSegmentsCost", ex);
 				}
 			}
+			totalPrice += crossingRefund.Value;
 		}
 		return totalPrice;
 	}

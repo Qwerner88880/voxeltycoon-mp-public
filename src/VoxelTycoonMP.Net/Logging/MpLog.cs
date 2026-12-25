@@ -23,9 +23,11 @@ public static class MpLog
 	//     CompanySnapshot — новая компания доходит и до клиентов, вошедших раньше её
 	//     игрока; RenameIntent/Renamed — переименование станции, депо и лаборатории
 	//     через хост. Смешанные версии недопустимы: старый клиент не знает новых типов
-	public const int Version = 37;
+	// 38: TimeSync получил LightingHour/LightingHold — динамическое время суток
+	// обновления 25.12 синхронизируется от хоста; старый клиент поле не знает.
+	public const int Version = 38;
 
-	public static readonly string ModVersion = "v207";
+	public static readonly string ModVersion = "v208";
 
 	public static readonly string BuildId = ComputeBuildId();
 

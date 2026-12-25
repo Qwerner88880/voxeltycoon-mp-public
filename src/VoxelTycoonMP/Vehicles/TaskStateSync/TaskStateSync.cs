@@ -53,7 +53,7 @@ public static partial class TaskStateSync
 	private static readonly PropertyInfo ScheduleOverrideTaskProp = typeof(VehicleSchedule).GetProperty("OverrideTask",
 		BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
-	private static readonly PropertyInfo ScheduleInversedProp = typeof(VehicleSchedule).GetProperty("TraverseOrderInversed",
+	internal static readonly PropertyInfo ScheduleInversedProp = typeof(VehicleSchedule).GetProperty("TraverseOrderInversed",
 		BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
 	private static readonly PropertyInfo CurrentSubTaskProp = typeof(VehicleStationTask).GetProperty("CurrentSubTask",

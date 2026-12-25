@@ -1,0 +1,188 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using VoxelTycoon;
+using VoxelTycoon.Tracks;
+using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
+
+namespace PatchTest;
+
+// Обновление игры 25.12.2026: регрессии на молчаливые поломки API, которые компилятор
+// и цель-чек Harmony не видят (сменились типы приватных полей, override точки клика,
+// новая семантика расписания/регионов/воды/света).
+internal static class UpdateCompatTests
+{
+	private static int _failed;
+
+	private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static
+		| BindingFlags.Public | BindingFlags.NonPublic;
+
+	private static void Check(string name, bool ok, string detail = null)
+	{
+		Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (detail != null ? " :: " + detail : ""));
+		if (!ok) _failed++;
+	}
+
+	private static string Source(string relative)
+	{
+		string dir = AppContext.BaseDirectory;
+		while (dir != null && !File.Exists(Path.Combine(dir, "tools", "verify_all.cmd")))
+		{
+			dir = Directory.GetParent(dir)?.FullName;
+		}
+		return File.ReadAllText(Path.Combine(dir ?? ".", relative)).Replace("\r\n", "\n");
+	}
+
+	public static int Run()
+	{
+		_failed = 0;
+		Console.WriteLine("== UPDATE 2026-12-25: compatibility ==");
+		Check("протокол поднят до 38", MpLog.Version == 38, MpLog.Version.ToString());
+		Check("версия мода v208", MpLog.ModVersion == "v208", MpLog.ModVersion);
+
+		// MapSchematic: _heights теперь Dictionary<Xz, ColumnHeights>, Surface — short.
+		var heightsField = typeof(WorldManager).GetField("_heights", Any);
+		var columnType = heightsField?.FieldType.GetGenericArguments().ElementAtOrDefault(1);
+		var surfaceField = columnType?.GetField("Surface", Any);
+		Check("WorldManager._heights = Dictionary<Xz, ColumnHeights> с Surface",
+			heightsField != null && columnType != null && surfaceField != null,
+			columnType?.Name ?? "null");
+		bool tableOk = false;
+		if (columnType != null && surfaceField != null)
+		{
+			try
+			{
+				var dict = (IDictionary)Activator.CreateInstance(typeof(Dictionary<,>)
+					.MakeGenericType(typeof(Xz), columnType));
+				var value = Activator.CreateInstance(columnType);
+				surfaceField.SetValue(value, Convert.ChangeType((short)7, surfaceField.FieldType));
+				dict[new Xz(3, 4)] = value;
+				var mapType = typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Ui.MapSchematic");
+				var create = mapType?.GetMethod("CreateHeightTable", Any);
+				var table = create?.Invoke(null, new object[] { dict });
+				var tryGet = table?.GetType().GetMethod("TryGet");
+				object[] args = { new Xz(3, 4), null };
+				tableOk = table != null && tryGet != null && (bool)tryGet.Invoke(table, args) && (int)args[1] == 7;
+			}
+			catch (Exception ex)
+			{
+				tableOk = false;
+				Console.WriteLine("  height table exception: " + ex.GetBaseException().Message);
+			}
+		}
+		Check("MapSchematic читает ColumnHeights.Surface (без падения as Dictionary<Xz,int>)", tableOk);
+
+		// SetIsEnabled получил две перегрузки; патч обязан явно целиться в 3-аргументную.
+		var attr = typeof(VehicleExtensions_SetIsEnabled_Patch)
+			.GetCustomAttributes<HarmonyPatch>(false).FirstOrDefault();
+		var types = attr?.info?.argumentTypes;
+		Check("SetIsEnabled-патч целится ровно в (Vehicle,bool,bool)",
+			attr != null && types != null && types.Length == 3
+				&& types[0] == typeof(Vehicle) && types[1] == typeof(bool) && types[2] == typeof(bool));
+
+		// Новый официальный DepositWindow: override в DepositIndicator.OnClick обходит
+		// старый патч LabelIndicator.OnClick. Перехватываем единый helper.
+		Check("GameUIHelper_ShowDepositWindow патч зарегистрирован",
+			Array.IndexOf(ModEntry.PatchClasses, typeof(GameUIHelper_ShowDepositWindow_Patch)) >= 0);
+		Check("старый LabelIndicator.OnClick-патч удалён",
+			typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Patches.LabelIndicator_OnClick_Deposit_Patch") == null);
+		var depositIndicator = typeof(VoxelTycoon.Deposits.DepositIndicator);
+		Check("DepositIndicator.OnClick теперь override (старый base-патч был бы мёртв)",
+			depositIndicator.GetMethod("OnClick", Any)?.DeclaringType == depositIndicator);
+		Check("MP DepositWindow вызывается из helper-патча и отменяет оригинал",
+			Source("src/VoxelTycoonMP.Patches/Windows/Research/GameUIHelper_ShowDepositWindow_Patch.cs")
+				.Contains("VoxelTycoonMP.Ui.DepositWindow.Open(deposit.Id)")
+				&& Source("src/VoxelTycoonMP.Patches/Windows/Research/GameUIHelper_ShowDepositWindow_Patch.cs")
+					.Contains("return false;"));
+
+		// TerrainSync: новый DrainWater и автоматические результаты воды/лавы.
+		var ops = Enum.GetNames(typeof(TerrainSync.Op));
+		Check("TerrainSync знает Drain/WaterFill/TunnelFlood/LavaSolidify",
+			ops.Contains("Drain") && ops.Contains("WaterFill") && ops.Contains("TunnelFlood") && ops.Contains("LavaSolidify"),
+			string.Join(",", ops));
+		string terrain = Source("src/VoxelTycoonMP/World/TerrainSync.cs");
+		Check("хост не принимает автоматические water-op от клиента",
+			terrain.Contains("terrain_system_op") && terrain.Contains("IsAutomaticOp((Op)msg.FlattenTargets[i])"));
+		Check("DrainWater захватывается патчем и применяется на хосте/клиенте",
+			Array.IndexOf(ModEntry.PatchClasses, typeof(WorldManager_DrainWater_Patch)) >= 0
+				&& terrain.Contains("world.DrainWater(new Xz(x, z), false)"));
+		Check("клиентские симуляции воды/лавы отключены (OnUpdate-патч зарегистрирован)",
+			Array.IndexOf(ModEntry.PatchClasses, typeof(WorldManager_ClientNoWaterSimulation_Patch)) >= 0
+				&& Source("src/VoxelTycoonMP/World/WaterSimulationSync.cs").Contains("net.IsActive && !net.IsHost"));
+		bool targetsResolved = false;
+		try
+		{
+			targetsResolved = typeof(WorldManager).GetMethod("OnUpdate", Any) != null
+				&& typeof(WorldManager).GetMethod("FillWater", Any, null, new[] { typeof(Xz), typeof(int) }, null) != null
+				&& typeof(WorldManager).GetMethod("MarkTunnelWaterDirty", Any, null, new[] { typeof(Xyz) }, null) != null
+				&& typeof(WorldManager).GetMethod("SolidifyLava", Any, null, new[] { typeof(Xyz) }, null) != null;
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine("  water targets exception: " + ex.GetBaseException().Message);
+		}
+		Check("OnUpdate-цель и auto-op патчи разрешаются на новой DLL", targetsResolved);
+
+		// RegionManager.CanUnlock: соседний регион; проверка ДО денег и клиентского интента.
+		string economy = Source("src/VoxelTycoonMP/Economy/EconomyIntents.cs");
+		int gate = economy.IndexOf("if (!RegionUnlockable(regionManager, region, msg.RegionId))", StringComparison.Ordinal);
+		int visible = economy.IndexOf("region.State != RegionState.Visible", StringComparison.Ordinal);
+		int charge = economy.IndexOf("ChargeRegionPrice(msg, regionPrice)", StringComparison.Ordinal);
+		Check("ApplyRegionUnlock: CanUnlock после Visible-гарда и до ChargeRegionPrice",
+			visible >= 0 && gate > visible && charge > gate
+				&& economy.Contains("regionManager.CanUnlock(region)"));
+		string unlockPatch = Source("src/VoxelTycoonMP.Patches/Economy/Regions/RegionDetails_Unlock_Patch.cs");
+		Check("клиентский Unlock-патч не шлёт интент для несоседнего Visible",
+			unlockPatch.Contains("Manager<RegionManager>.Current.CanUnlock(region)"));
+
+		// Расписание: новая позиция TaskIndex + inverse идёт в DTO, а не остаётся старой у хоста.
+		Check("RouteDto несёт TaskIndex и TraverseOrderInversed",
+			typeof(RouteDto).GetField("TaskIndex") != null
+				&& typeof(RouteDto).GetField("TraverseOrderInversed") != null);
+		string routeEdit = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs");
+		Check("CaptureSchedule и ReplaceSchedule передают/применяют позицию",
+			routeEdit.Contains("TaskIndex = vehicle.Schedule.TaskIndex")
+				&& routeEdit.Contains("RestoreSchedulePosition(vehicle, dto.TaskIndex, dto.TraverseOrderInversed)"));
+
+		// Свет: новый LightingManager.Hour синхронизируется от хоста, локальные правки клиента блочатся.
+		Check("TimeSync несёт LightingHour/LightingHold",
+			typeof(NetMessage).GetField("LightingHour") != null
+				&& typeof(NetMessage).GetField("LightingHold") != null);
+		Check("Lighting-патчи зарегистрированы",
+			Array.IndexOf(ModEntry.PatchClasses, typeof(LightingManager_SetTimeOfDay_Patch)) >= 0
+				&& Array.IndexOf(ModEntry.PatchClasses, typeof(LightingManager_HoldTime_Patch)) >= 0);
+
+		// Затопление: клиент не дорисовывает прогресс устройства и анимацию шахты/лабы.
+		Check("flood-aware production: Device_Update_Patch учитывает IsFlooded",
+			Source("src/VoxelTycoonMP.Patches/Economy/Devices/Device_Update_Patch.cs").Contains("device.IsFlooded"));
+		Check("flood-aware production: ApplyMineLabState/ApplyDeviceState учитывают IsFlooded",
+			Source("src/VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs").Contains("building.IsFlooded")
+				&& Source("src/VoxelTycoonMP/Economy/ProductionSync/ProductionSync.Client.cs").Contains("bool flooded = device.IsFlooded"));
+
+		// Переезды: новый CanBeRemovedSafe + refund через internal helper; wreck-суставы на клиенте.
+		Check("OperationImpact.CheckOccupancy honours Track.CanBeRemovedSafe",
+			Source("src/VoxelTycoonMP/Core/Pipeline/OperationImpact.cs").Contains("track.CanBeRemovedSafe"));
+		Check("TrackSync.Refund добавляет AddCrossingRefund",
+			typeof(TrackSync).Assembly.GetType("VoxelTycoonMP.TrackSync") != null
+				&& Source("src/VoxelTycoonMP/World/TrackSync/TrackSync.cs").Contains("AddCrossingRefund"));
+		Check("ApplyHostWreckState создаёт wreck-couplings",
+			Source("src/VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs").Contains("CreateWreckCouplings"));
+
+		// Новый официальный WorldMapFrame — Frame, не MovingFrame: мини и HUD прячутся.
+		string suppression = Source("src/VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs");
+		Check("WorldMapFrame скрывает мини-карту и SessionHud",
+			suppression.Contains("frame is WorldMapFrame") && suppression.Contains("SessionHud.SetHiddenByGameUi"));
+		Check("официальный WorldMinimap в walk/ride скрывает мод-мини и HUD",
+			Source("src/VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.Session.cs")
+				.Contains("IsOfficialMinimapActive"));
+
+		Console.WriteLine(_failed == 0 ? "UPDATE-COMPAT: ALL OK" : $"UPDATE-COMPAT: {_failed} FAILED");
+		return _failed == 0 ? 0 : 1;
+	}
+}

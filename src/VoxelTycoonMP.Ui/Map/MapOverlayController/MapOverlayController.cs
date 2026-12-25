@@ -29,6 +29,11 @@ internal enum MapControllerState
 
 internal class MapInputInterceptor : IInputHandler
 {
+	public bool BlocksInput(HotkeyValue hotkeyValue)
+	{
+		return MapOverlayController.IsFullOpen();
+	}
+
 	public bool HandleInput(HotkeyValue hotkeyValue)
 	{
 		return MapOverlayController.HandleHotkey(hotkeyValue);

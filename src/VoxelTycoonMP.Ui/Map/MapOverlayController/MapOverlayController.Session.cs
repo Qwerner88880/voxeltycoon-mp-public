@@ -249,7 +249,7 @@ internal static partial class MapOverlayController
 		}
 	}
 
-	private static bool IsFullOpen()
+	internal static bool IsFullOpen()
 	{
 		return _fullRoot != null && _fullRoot.activeSelf;
 	}
@@ -613,5 +613,14 @@ internal static partial class MapOverlayController
 			}
 		}
 		return true;
+	}
+
+	// GameUI.Minimap — internal-свойство нового типа WorldMinimap. В обычном игровом
+	// виде он выключен; включается только в прогулке/поездке и занимает тот же угол.
+	private static bool IsOfficialMinimapActive()
+	{
+		var view = CameraController.Current?.View as FreeCameraView;
+		return view != null
+			&& ((view.WalkMode && view.WalkMinimapVisible) || (view.RiddenVehicle != null && view.RideMinimapVisible));
 	}
 }

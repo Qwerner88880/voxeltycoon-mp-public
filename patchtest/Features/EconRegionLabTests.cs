@@ -7,6 +7,8 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
+using VoxelTycoon.Cities;
+using VoxelTycoon.Deposits;
 using VoxelTycoon.Researches;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
@@ -35,6 +37,7 @@ internal static class EconRegionLabTests
         Console.WriteLine("== ECON REGION/LAB: E-09 + E-10 ==");
         Guard("Region_EmptyAreaZeroPrice", Region_EmptyAreaZeroPrice);
         Guard("Region_HiddenRejectedBeforeChargeOrUnlock", Region_HiddenRejectedBeforeChargeOrUnlock);
+        Guard("Region_NonAdjacentRejectedBeforeCharge", Region_NonAdjacentRejectedBeforeCharge);
         Guard("Region_VisiblePathStillCharges", Region_VisiblePathStillCharges);
         Guard("Region_SecondLicensePathUnaffected", Region_SecondLicensePathUnaffected);
         Guard("Region_SourceGuardOrder", Region_SourceGuardOrder);
@@ -119,7 +122,8 @@ internal static class EconRegionLabTests
         il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Castclass, field.DeclaringType);
         il.Emit(OpCodes.Ldarg_1);
-        il.Emit(OpCodes.Castclass, field.FieldType);
+        if (field.FieldType.IsValueType) il.Emit(OpCodes.Unbox_Any, field.FieldType);
+        else il.Emit(OpCodes.Castclass, field.FieldType);
         il.Emit(OpCodes.Stfld, field);
         il.Emit(OpCodes.Ret);
         ((Action<object, object>)dm.CreateDelegate(typeof(Action<object, object>)))(target, value);
@@ -203,15 +207,17 @@ internal static class EconRegionLabTests
     private static Region MakeRegion(int id, RegionState state, int areaCount, int tier)
     {
         var region = (Region)RuntimeHelpers.GetUninitializedObject(typeof(Region));
-        Field(typeof(Region), "<Id>k__BackingField").SetValue(region, id);
-        Field(typeof(Region), "<State>k__BackingField").SetValue(region, state);
-        Field(typeof(Region), "<Tier>k__BackingField").SetValue(region, tier);
+        SetInstanceField(Field(typeof(Region), "<Id>k__BackingField"), region, id);
+        SetInstanceField(Field(typeof(Region), "<State>k__BackingField"), region, state);
+        SetInstanceField(Field(typeof(Region), "<Tier>k__BackingField"), region, tier);
+        SetInstanceField(Field(typeof(Region), "_cities"), region, new List<City>());
+        SetInstanceField(Field(typeof(Region), "_deposits"), region, new List<Deposit>());
         var area = new HashSet<Xz>();
         for (int i = 0; i < areaCount; i++)
         {
             area.Add(new Xz(i, 0));
         }
-        Field(typeof(Region), "<Area>k__BackingField").SetValue(region, area);
+        SetInstanceField(Field(typeof(Region), "<Area>k__BackingField"), region, area);
         return region;
     }
 
@@ -315,7 +321,9 @@ internal static class EconRegionLabTests
         InstallMoneyWorld(1.0, (1, "g", money));
         var company = CompanyResolver.Resolve(1);
         var visible = MakeRegion(901, RegionState.Visible, areaCount: 1000, tier: 0);
-        InstallRegionManager(visible);
+        // Новое правило 25.12: Visible открывается только рядом с уже открытым регионом.
+        // Якорь с теми же (нулевыми) границами делает visible соседним.
+        InstallRegionManager(MakeRegion(909, RegionState.Unlocked, areaCount: 1, tier: 0), visible);
         SetFakeNet(isHost: true, isActive: true);
         try
         {
@@ -342,6 +350,49 @@ internal static class EconRegionLabTests
             Check("E-09: VISIBLE State остался Visible и деньги не списаны",
                 RegionStateOf(visible) == RegionState.Visible && company != null && company.Money == money,
                 $"{RegionStateOf(visible)} money={company?.Money}");
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // Соседний гейт обновления 25.12: Visible без открытого соседа — это кнопка «Got it»,
+    // а не покупка. Хост обязан отклонить ДО цены и списания, не через исключение UnlockRegion.
+    private static void Region_NonAdjacentRejectedBeforeCharge()
+    {
+        Cleanup();
+        const double money = 5000.0;
+        InstallMoneyWorld(1.0, (1, "g", money));
+        var company = CompanyResolver.Resolve(1);
+        var visible = MakeRegion(903, RegionState.Visible, areaCount: 1000, tier: 0);
+        InstallRegionManager(visible);
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            Exception escaped = null;
+            try
+            {
+                EconomyIntents.Handle(new NetMessage { Type = MsgType.RegionUnlockIntent, RegionId = 903, CompanyId = 1 });
+            }
+            catch (Exception ex)
+            {
+                escaped = ex;
+            }
+            Check("E-09: несоседний Visible отклонён без исключения", escaped == null, Describe(escaped));
+            Check("E-09: несоседний Visible -> Reject(no_region) до денег",
+                MpOpContext.RejectedThisOp && MpOpContext.RejectReason == "no_region" && !MpOpContext.PartialApply,
+                $"rejected={MpOpContext.RejectedThisOp} reason={MpOpContext.RejectReason ?? "<null>"} partial={MpOpContext.PartialReason ?? "<none>"}");
+            Check("E-09: несоседний Visible не списал деньги и не изменил State",
+                company != null && company.Money == money && RegionStateOf(visible) == RegionState.Visible,
+                $"money={company?.Money} state={RegionStateOf(visible)}");
+            Check("E-09: несоседний Visible ResolveResult(true) == Rejected",
+                MpOpContext.ResolveResult(true) == ApplyResult.Rejected, MpOpContext.ResolveResult(true).ToString());
         }
         finally
         {
@@ -444,15 +495,15 @@ internal static class EconRegionLabTests
     private static Lab MakeLab(out BuildingRefDto labRef)
     {
         var lab = (Lab)RuntimeHelpers.GetUninitializedObject(typeof(Lab));
-        Field(typeof(Lab), "_itemToRequiredCount").SetValue(lab, new Dictionary<Item, int>());
-        Field(typeof(Lab), "_research").SetValue(lab, new Research());
+        SetInstanceField(Field(typeof(Lab), "_itemToRequiredCount"), lab, new Dictionary<Item, int>());
+        SetInstanceField(Field(typeof(Lab), "_research"), lab, new Research());
         SetCachedPtr(lab, (IntPtr)1);
 
         var shared = (LabSharedData)RuntimeHelpers.GetUninitializedObject(typeof(LabSharedData));
-        Field(typeof(BuildingSharedData), "<AssetId>k__BackingField").SetValue(shared, 4242);
-        Field(typeof(Building), "_sharedData").SetValue(lab, shared);
-        Field(typeof(Building), "<Position>k__BackingField").SetValue(lab, new Xyz(11, 5, 33));
-        Field(typeof(Building), "_rotation").SetValue(lab, (BuildingRotation)2);
+        SetInstanceField(Field(typeof(BuildingSharedData), "<AssetId>k__BackingField"), shared, 4242);
+        SetInstanceField(Field(typeof(Building), "_sharedData"), lab, shared);
+        SetInstanceField(Field(typeof(Building), "<Position>k__BackingField"), lab, new Xyz(11, 5, 33));
+        SetInstanceField(Field(typeof(Building), "_rotation"), lab, (BuildingRotation)2);
 
         var manager = (BuildingManager)RuntimeHelpers.GetUninitializedObject(typeof(BuildingManager));
         var buildings = new UniqueList<Building>();

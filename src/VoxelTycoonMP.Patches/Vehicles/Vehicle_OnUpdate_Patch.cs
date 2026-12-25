@@ -23,6 +23,11 @@ public static class Vehicle_OnUpdate_Patch
 	private static readonly MethodInfo PushNotificationsMethod = typeof(Vehicle).GetMethod("PushNotifications",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
+	internal static void RefreshWarningIndicator(Vehicle vehicle)
+	{
+		UpdateWarningIndicatorMethod?.Invoke(vehicle, null);
+	}
+
 	// Наработку машины клиент копит тем же выражением, что и хост (RunningTime += deltaTime,
 	// Vehicle.cs:762), но сеттер приватный. Типизированные делегаты вместо PropertyInfo.
 	// GetValue/SetValue: рефлексия боксовала бы два float на машину каждый кадр.

@@ -162,6 +162,22 @@ public static class OperationImpact
 		var track = target as Track;
 		if (track != null)
 		{
+			// Обновление 25.12: Rail/Road.CanBeRemovedSafe дополнительно требует
+			// CrossingSection.CanModify — свободны ВСЕ пути/дороги переезда и соседний gap.
+			// Одного CheckOccupancy(target) мало: он видит только сам сегмент.
+			try
+			{
+				if (!track.CanBeRemovedSafe)
+				{
+					Forbid(report, ForbidReason.Occupancy, "track not removable safely (level crossing busy)");
+					return;
+				}
+			}
+			catch (Exception ex)
+			{
+				Forbid(report, ForbidReason.AnalysisError, $"CanBeRemovedSafe failed: {ex.Message}");
+				return;
+			}
 			if (CheckOccupancy(track, out var reason) != OccupancyState.Free)
 			{
 				Forbid(report, ForbidReason.Occupancy, reason);

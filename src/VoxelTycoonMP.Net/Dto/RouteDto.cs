@@ -15,6 +15,13 @@ public class RouteDto
 
 	public int TraverseOrder;
 
+	// С обновления 25.12 позиция в расписании — это пара TaskIndex + направление
+	// обхода; MoveTask/RemoveTask меняют её на стороне автора правки. Без этих
+	// полей хост восстанавливал свою старую позицию и переводил машину на чужую задачу.
+	public int TaskIndex;
+
+	public bool TraverseOrderInversed;
+
 	public RouteTaskDto[] Tasks;
 
 	public int[] VehicleIds;

@@ -1,0 +1,61 @@
+# Обновление Voxel Tycoon 25.12.2026 — совместимость v208
+
+Срез: установленная `VoxelTycoon_Data/Managed/VoxelTycoon.dll`, SHA-256
+`603B14253F8927E7DD068B4372825CEC3AEE27A349E6745DD19A19B7D0C9BB62`,
+Steam buildid `27630449`. Декомпиляция новой DLL сравнивалась с прошлым полным
+снимком `_decomp/full`; новые игровые файлы и изменившиеся сигнатуры сверялись с
+кодом `VoxelTycoonMP-public`.
+
+Протокол мода поднят `37 → 38` (в `TimeSync` добавлены `LightingHour` и
+`LightingHold`). Версия `v207 → v208`.
+
+## Что сломалось бы без адаптации
+
+| Область | Изменение игры | Что сделано в моде |
+|---|---|---|
+| Input | `IInputHandler.BlocksInput`, `InputRouter`, удалён стек `Push/PopInputHandler` | `MapInputInterceptor` реализует новый метод; регистрация в `InputLayer.ModeExit`; `BlocksInput` активен только для открытой карты |
+| Машины | две перегрузки `VehicleExtensions.SetIsEnabled`; новая `HornMode`-семантика заменена `playUiHorn` | Harmony-цель — трёхаргументная перегрузка; сетевое применение ставит `Vehicle.IsEnabled` напрямую (без гудка) |
+| Месторождения | официальный `DepositWindow`; `DepositIndicator.OnClick` стал override и зовёт `GameUIHelper.ShowDepositWindow` | старый патч `LabelIndicator.OnClick` удалён; helper перехвачен, открывает MP-окно для всех новых точек входа |
+| Карта | `WorldMapFrame : Frame`; `WorldMinimap` в walk/ride; `WorldMap` на `M` | новый `WorldMapFrame` и активный официальный `WorldMinimap` прячут мод-мини-карту и `SessionHud`; затем возвращают |
+| Регионы | `RegionManager.CanUnlock` — только соседний Visible | проверка на клиенте до интента и на хосте до списания; отказ `no_region` |
+| Расписание | `TaskIndex` и `TraverseOrderInversed` — часть позиции; `MoveTask/RemoveTask` их меняют | `RouteDto` несёт оба поля; хост применяет позицию автора правки; перепривязки сохраняют её |
+| Вода/лава | фоновые `WaterFillSimulation` и `LavaCoolingSimulation`; новый `WorldManager.DrainWater` | клиент не симулирует; хост пишет `FillWater`/`TunnelFlood`/`LavaSolidify` в новые `TerrainSync.Op`; DrainWater захватывается как рельеф |
+| Затопление | `Building.IsFlooded` замораживает производство/склады, не меняя `State` | клиентские патчи прогресса/анимации учитывают `IsFlooded` |
+| Свет | `LightingManager.Hour/HoldTime` — новое сохраняемое состояние, идёт по реальному времени | `TimeSync` несёт LightingHour/LightingHold; клиент не меняет время сам |
+| Карта-схема | `WorldManager._heights` — `Dictionary<Xz, ColumnHeights>`, Surface короткий | generic-таблица читает `Surface`; fallback только при настоящей несовместимости |
+| Переезды | цена/возврат надбавки, crossing-wide `CanBeRemovedSafe`, новые предупреждения | проверка `CanBeRemovedSafe` до мутации; возврат надбавки через `AddCrossingRefund`; предсказанные шлагбаумы пока не синхронизируются |
+| Крушения | `Train.Wreck/Car.Wreck` создают wreck-суставы | клиент вызывает `CreateWreckCouplings(false)` после флага хоста |
+
+## Проверено
+
+- `tools\verify_all.cmd`: Release-сборка с локализацией и обфускацией,
+  деплой в `Content`, `patchtest --all` — **46 наборов + ядро**, включая
+  `--update-compat`; protocoltest host=0/client=0; audit gate OK.
+- Новый `--update-compat` проверяет: `ColumnHeights.Surface` читается через
+  настоящую таблицу; перегрузка `SetIsEnabled`; helper-точка входа
+  `GameUIHelper.ShowDepositWindow`; новые op `TerrainSync` и запрет auto-op от
+  клиента; `CanUnlock` до денег; поля расписания; поля `TimeSync`; flood-aware
+  производство; `AddCrossingRefund` и `CanBeRemovedSafe`; скрытие UI новой карты.
+- Host-only smoke 25.12 (`fixture-livetest.sav`, `basic.txt`, 60 с): игра
+  загрузила мир, все новые Harmony-патчи применились, 30 fps, `mp-*.log` без
+  `ERROR`/исключений, два первых сценарных действия прошли. Формальный вердикт
+  hostonly ожидаемо красный по гостевым утверждениям; это проверка загрузки и
+  применения патчей, не парный прогон.
+
+## Что осталось
+
+- **Живой парный прогон** на новой сборке игры не проводился: в среде проверки
+  нет второго Steam-аккаунта. Нужны `late5`, `transport`, `production1`,
+  `storage1`, `hostkill` и сценарий воды/дамбы/осушения.
+- Постройка нового переезда хостом оценивается без надбавки (возврат учитывается).
+- Ранние предупреждения шлагбаумов не реплицируются на клиента (клиент закроет
+  переезд только по факту занятия, хост считает движение и занятость правильно).
+- `TerrainTrim` (опциональное урезание сейва) не поддерживает новый формат
+  `ColumnHeights` и хвост `WaterFillSimulation/LavaCoolingSimulation`; сейчас
+  `TransferCopies` уже принудительно его не применяет, так что это латентный
+  мёртвый путь, а не порча передачи.
+- `DepositWindow` мода сохраняет claims/остатки/покупку мест, но не портирует
+  новую кнопку «Build mine» и список шахт официального окна.
+- Полный локальный цикл времени суток (`LightingManager` cycle) зависит от
+  биома камеры; между сторонами синхронизированы час и пауза, а не выбор
+  погодно-светового цикла.

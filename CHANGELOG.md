@@ -1,5 +1,74 @@
 # Changelog
 
+## 2026-12-25 — v208 (обновление игры 25.12.2026)
+
+**Протокол `38`**, `MpLog.ModVersion = v208`. Новая сборка игры
+(`VoxelTycoon.dll`, buildid `27630449`, 25.12.2026 16:32) меняет приватные типы и
+семантику мира; старые клиенты несовместимы. `NetMessage` получил
+`LightingHour`/`LightingHold` в `TimeSync`.
+
+### Совместимость с обновлением игры
+
+- **InputManager:** `IInputHandler` требует `BlocksInput(HotkeyValue)`, старого
+  стека `PushInputHandler/PopInputHandler` больше нет. Перехватчик мода переведён
+  на `InputRouter.Register(InputLayer.ModeExit, …)`; `MapInputInterceptor`
+  реализует `BlocksInput` только для открытой полной карты.
+- **SetIsEnabled:** у `VehicleExtensions.SetIsEnabled` теперь две перегрузки;
+  патч явно целится в `(Vehicle, bool, bool)`. Сетевое применение ставит
+  `Vehicle.IsEnabled` напрямую, без нового гудка `SetIsEnabled(value, playUiHorn)`.
+- **Месторождения:** официальный `DepositWindow` и override
+  `DepositIndicator.OnClick` обходили старый патч `LabelIndicator.OnClick`.
+  Он удалён; единый `GameUIHelper.ShowDepositWindow` перехватывается и открывает
+  MP-окно (claims/остатки/покупка мест) для всех трёх новых точек входа.
+- **Карта и HUD:** новый `WorldMapFrame` (не `MovingFrame`) и официальный
+  `WorldMinimap` в walk/ride-режимах скрывают мод-мини-карту и `SessionHud`;
+  после закрытия они возвращаются.
+- **RegionManager.CanUnlock:** Visible-регион открывается только соседним с уже
+  открытым. Клиент не шлёт интент для «Got it»-региона, хост проверяет
+  `CanUnlock` до списания денег (отказ `no_region`, без частичной операции).
+- **Расписание:** `RouteDto` несёт новую позицию `TaskIndex` и
+  `TraverseOrderInversed`; `ReplaceSchedule` применяет позицию автора правки,
+  а не старый индекс хоста. `RebuildScheduleFromDto` и перепривязка участников
+  сохраняют позицию/обратный обход.
+- **Вода и лава:** вода/лава (`WaterFillSimulation`, `LavaCoolingSimulation`)
+  теперь симулируются только на хосте; клиентский `WorldManager.OnUpdate`
+  пропускает их. Результаты идут через `TerrainSync` новыми op
+  `WaterFill/TunnelFlood/LavaSolidify` (с журналом/реплеем, без денег);
+  клиент не может прислать эти op. Новый инструмент осушения
+  (`WorldManager.DrainWater`) захватывается так же, как рельеф; необратимый op
+  помечается `NoteUncovered` для честного taint при откате. Цена Drain, как в
+  новом `FlattenTool`, считается от Ground/Surface и не доверяет y от клиента.
+- **Затопление:** клиентские `Device_Update_Patch` и `ProductionSync` учитывают
+  `Building.IsFlooded`: затопленные устройства/лабы/шахты не дорисовывают
+  прогресс/анимацию, пока хост держит `_updateState=null`.
+- **Свет:** `LightingManager.Hour/HoldTime` синхронизируются в `TimeSync`
+  (LightingHour/LightingHold); клиентские локальные `SetTimeOfDay`/`HoldTime`
+  заблокированы, кроме применения хостового снимка.
+- **Карта-схема:** `WorldManager._heights` теперь `Dictionary<Xz, ColumnHeights>`;
+  `MapSchematic` читает `Surface` через generic-таблицу, без `InvalidCast`/вечного
+  фолбэка на камеру.
+- **Переезды:** `Track.CanBeRemovedSafe` (включая новый crossing-wide запрет)
+  проверяется в `OperationImpact` до мутации; возврат надбавки переезда
+  учитывается через новый `RemoveHelper.AddCrossingRefund`.
+- **Крушения:** клиентское применение флага хоста создаёт новые wreck-суставы
+  (`CreateWreckCouplings`) и обновляет wreck-индикатор.
+
+### Проверка и остатки
+
+- `tools\verify_all.cmd` — зелёный: Release-сборка, локализация/обфускация/деплой,
+  **46 наборов + ядро** patchtest, protocoltest, audit gate. Новый набор
+  `--update-compat` покрывает тихие поломки обновления (типы приватных полей,
+  override клика, новую семантику расписания/региона/воды/света).
+- Host-only smoke на `fixture-livetest.sav` (60 с, `basic.txt`): мир загружен,
+  все новые патчи применились, 30 fps, ошибок в `mp-*.log` нет, два первых
+  сценарных действия прошли; это не парный прогон. Парный прогон на обновлённой
+  игре не проводился (нужен залогиненный Steam и второй аккаунт); известные
+  остатки обновления: новая надбавка за
+  постройку переезда в хост-расчёте не начисляется (возврат уже учитывается),
+  ранние предупреждения шлагбаумов не реплицируются, опциональный TerrainTrim
+  остаётся отключённым и не поддерживает новый хвост воды/лавы, а новый
+  нативный «Build mine»/список шахт в MP-окне месторождения не портирован.
+
 ## 2026-12-22 — v207
 
 **v206 (`703f836`) затронут находками E-01 и E-09 экономического аудита и

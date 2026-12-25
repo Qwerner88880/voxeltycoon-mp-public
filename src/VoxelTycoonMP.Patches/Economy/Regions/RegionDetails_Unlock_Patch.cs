@@ -38,7 +38,19 @@ public static class RegionDetails_Unlock_Patch
 				ModEntry.ShowNotification(MpStrings.Get("mp_action_failed_rolled_back"));
 				return false;
 			}
-			if (region.State == RegionState.Visible || LicenseOffered(region))
+			if (region.State == RegionState.Visible)
+			{
+				// С 25.12 UnlockRegion принимает Visible только соседний с уже открытым
+				// (RegionManager.CanUnlock). Несоседняя кнопка — это «Got it»: оригинал
+				// должен просто закрыть окно, а не слать хосту бесплатный запрос.
+				if (!Manager<RegionManager>.Current.CanUnlock(region))
+				{
+					return true;
+				}
+				RequestUnlock(region);
+				return false;
+			}
+			if (LicenseOffered(region))
 			{
 				RequestUnlock(region);
 				return false;
