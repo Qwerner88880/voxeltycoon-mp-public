@@ -161,6 +161,14 @@ internal static class AntiTamper
 	// Content\multiplayer_poc, и для скачанной копии из Steam Мастерской — путь разный на каждой машине.
 	private static string FindAssemblyFile()
 	{
+		// Universal loader прячет реализации в .bin и загружает выбранную через Assembly.Load(byte[]).
+		// Она сообщает реальный путь выбранного файла; обычная сборка ключ не ставит и ищет себя
+		// старым способом по паку (Content или Workshop).
+		if (AppDomain.CurrentDomain.GetData("VTMP.Universal.ImplPath") is string universalPath
+			&& !string.IsNullOrEmpty(universalPath) && File.Exists(universalPath))
+		{
+			return universalPath;
+		}
 		var assembly = typeof(AntiTamper).Assembly;
 		string fallback = null;
 		foreach (var pack in LazyManager<PackManager>.Current.GetPacks(0))

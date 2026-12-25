@@ -55,6 +55,11 @@ Steam buildid `27630449`. Декомпиляция новой DLL сравнив
   Три патча `TrackRebuilder<...>.TryRebuildImmediately` удалены, замены после
   сноса ловит событие `BuildingBuilt`. New-game smoke `-NewGame` создал мир с
   нуля за 90 с, 30 fps, без исключений и дампов.
+- **Один архив на две версии:** `VoxelTycoonMP-universal-v208-v207-workshop.zip`
+  содержит DLL-оболочку и два скрытых `.bin`-payload. Оболочка выбирает v208 для
+  0.90 и v207 для 0.89 по `Application.version`, передаёт anti-tamper путь
+  выбранного файла и пересылает lifecycle-вызовы `MainMenuMod`/`Mod`. См.
+  [UNIVERSAL_LOADER.md](UNIVERSAL_LOADER.md).
 
 ## Что осталось
 
