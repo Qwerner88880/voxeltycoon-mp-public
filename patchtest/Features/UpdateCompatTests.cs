@@ -44,7 +44,7 @@ internal static class UpdateCompatTests
 		_failed = 0;
 		Console.WriteLine("== UPDATE 2026-12-25: compatibility ==");
 		Check("протокол поднят до 38", MpLog.Version == 38, MpLog.Version.ToString());
-		Check("версия мода v208", MpLog.ModVersion == "v208", MpLog.ModVersion);
+		Check("версия мода v209", MpLog.ModVersion == "v209", MpLog.ModVersion);
 
 		// MapSchematic: _heights теперь Dictionary<Xz, ColumnHeights>, Surface — short.
 		var heightsField = typeof(WorldManager).GetField("_heights", Any);
