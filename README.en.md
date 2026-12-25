@@ -5,7 +5,7 @@
 An unofficial multiplayer mod for [Voxel Tycoon](https://store.steampowered.com/app/1092790/Voxel_Tycoon/).
 It lets you share one world with a friend or a group, over Steam or a local network.
 
-**Status:** beta. **Protocol:** 37. **License:** MIT.
+**Status:** beta. **Protocol:** 38. **License:** MIT.
 **Steam Workshop:** [Multiplayer BETA](https://steamcommunity.com/sharedfiles/filedetails/?id=3821840070).
 Not affiliated with the developers of Voxel Tycoon.
 
@@ -47,6 +47,10 @@ Screenshots come from a test run; player names and data in them are fictional.
 - All players must have the same game version, the same mod build and the same set of mods.
 - For Steam play: Steam running and signed in.
 - For building from source: .NET SDK (C# 11, .NET Framework 4.8) and Python 3.
+
+**Game versions:** game 0.90 needs mod **v208** (protocol 38); game 0.89 needs **v207**
+(protocol 37, branch `support/game-0.89`). Both peers must match on game and mod version;
+see [GAME_VERSION_SUPPORT.md](docs/GAME_VERSION_SUPPORT.md) for archives and the support matrix.
 
 ## Getting started
 
