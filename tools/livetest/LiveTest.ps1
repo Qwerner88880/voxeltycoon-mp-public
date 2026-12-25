@@ -327,20 +327,38 @@ catch {
   Write-Host ("зону папки прогона проверить не удалось ({0}) — копия игры для гостя: {1}" -f $_.Exception.Message, $guestRoot)
 }
 function Ensure-GuestCopy {
-  if (Test-Path (Join-Path $guestRoot 'VoxelTycoon.exe')) { return }
-  Write-Host "готовлю копию игры для гостя: $guestRoot"
+  # Копия переживает обновления игры. Раньше она создавалась один раз и после
+  # апдейта Steam хост видел 0.90, а гость из старой копии — 0.89 (join отклонён
+  # MODS: game version differs). Сверяем отпечаток exe + VoxelTycoon.dll и
+  # обновляем копию, сохраняя junction Content и снимая single-instance заново.
+  $sourceExe = Get-Item (Join-Path $gameRoot 'VoxelTycoon.exe')
+  $sourceDll = Join-Path $gameRoot 'VoxelTycoon_Data\Managed\VoxelTycoon.dll'
+  $sourceDllItem = Get-Item $sourceDll
+  $sourceDllHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $sourceDll).Hash
+  $stamp = "{0}|{1}|{2}|{3}" -f $sourceExe.VersionInfo.FileVersion, $sourceDllItem.Length, $sourceDllItem.LastWriteTimeUtc.Ticks, $sourceDllHash
+  $stampPath = Join-Path $guestRoot 'vtmp-source-stamp.txt'
+  $guestExe = Join-Path $guestRoot 'VoxelTycoon.exe'
+  if ((Test-Path $guestExe) -and (Test-Path $stampPath) -and ((Get-Content -LiteralPath $stampPath -Raw).Trim() -eq $stamp)) {
+    return
+  }
+  $refreshing = Test-Path $guestExe
+  Write-Host ("{0} копию игры для гостя: {1}" -f ($(if ($refreshing) { 'обновляю' } else { 'готовлю' })), $guestRoot)
   New-Item -ItemType Directory -Path $guestRoot -Force | Out-Null
   foreach ($item in 'VoxelTycoon.exe', 'UnityPlayer.dll', 'UnityCrashHandler64.exe') {
     Copy-Item (Join-Path $gameRoot $item) (Join-Path $guestRoot $item) -Force
   }
   foreach ($item in 'MonoBleedingEdge', 'VoxelTycoon_Data', 'D3D12') {
-    & robocopy (Join-Path $gameRoot $item) (Join-Path $guestRoot $item) /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    & robocopy (Join-Path $gameRoot $item) (Join-Path $guestRoot $item) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "копирование $item не удалось (robocopy: $LASTEXITCODE)" }
   }
-  New-Item -ItemType Junction -Path (Join-Path $guestRoot 'Content') -Target (Join-Path $gameRoot 'Content') | Out-Null
+  $guestContent = Join-Path $guestRoot 'Content'
+  if (-not (Test-Path $guestContent)) {
+    New-Item -ItemType Junction -Path $guestContent -Target (Join-Path $gameRoot 'Content') | Out-Null
+  }
   $bootConfig = Join-Path $guestRoot 'VoxelTycoon_Data\boot.config'
   $kept = Get-Content $bootConfig | Where-Object { $_ -notmatch '^single-instance=' }
   Set-Content -Path $bootConfig -Value $kept -Encoding ASCII
+  Set-Content -LiteralPath $stampPath -Value $stamp -Encoding ASCII
   Write-Host 'копия игры готова'
 }
 Ensure-GuestCopy
