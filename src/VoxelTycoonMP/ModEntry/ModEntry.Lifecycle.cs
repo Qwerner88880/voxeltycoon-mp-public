@@ -625,6 +625,10 @@ public partial class ModEntry
 			"ClientReady queued (pack "
 				+ $"{(ActivePackResolver.HasStored ? $"{ActivePackResolver.StoredKind}:{ActivePackResolver.StoredId}" : "?")}, "
 				+ $"build {MpLog.BuildId})");
+		// загрузка сейва ставит порядок обхода каждому расписанию (VehicleSchedule.Read) и
+		// выглядит как правка игрока: гость при входе слал хосту расписания всех машин, а в
+		// раздельном режиме получал столько же отказов «принадлежит другой компании»
+		RouteEditSync.Reset();
 		SessionController.Transition(SessionRole.Client, SessionState.Ready, "client ready");
 		_convergedSaveAt = Time.unscaledTime + 15f;
 		try

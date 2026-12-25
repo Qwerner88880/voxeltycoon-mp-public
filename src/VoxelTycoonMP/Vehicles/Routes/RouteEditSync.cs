@@ -544,6 +544,12 @@ public static class RouteEditSync
 		return ApplyResult.Applied;
 	}
 
+	// Маршрут уже в списке игры: пока работает его конструктор, там его ещё нет
+	public static bool IsRegistered(VehicleRoute route)
+	{
+		return route != null && FindRouteOrNull(LazyManager<VehicleRouteManager>.Current, route.Id) == route;
+	}
+
 	// Маршрут по id или null. VehicleRouteManager.FindById на отсутствующем id бросает
 	// ArgumentException, а отсутствие здесь — штатный случай: маршрут умер после выхода
 	// последней машины, и ApplyToSharedRoute создаёт новый (со снятием старого id у клиентов).

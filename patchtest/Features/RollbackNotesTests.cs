@@ -214,6 +214,13 @@ internal static class RollbackNotesTests
             Count(pending, "pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent") >= 2
             && pending.Contains("Type = MsgType.VehicleResyncRequest")
             && pending.Contains("RouteEditSync.ForgetDirty(vehicleIds)"));
+
+        // Имя из конструктора маршрута — не переименование: отказ хоста на него через откат
+        // выше стирал снимок нового маршрута гостя
+        string setName = Read(root, "src", "VoxelTycoonMP.Patches", "Vehicles", "VehicleRoute_SetName_Patch.cs");
+        int registeredAt = setName.IndexOf("if (!RouteEditSync.IsRegistered(__instance))", StringComparison.Ordinal);
+        Check("route created by a guest is not reported as a rename of an empty route",
+            registeredAt >= 0 && registeredAt < setName.IndexOf("net.SendToHost(", StringComparison.Ordinal));
     }
 
     private static string Read(string root, params string[] parts)
