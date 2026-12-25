@@ -21,4 +21,15 @@
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
   </ItemGroup>
 
+  <!-- Обе реализации вшиваются ресурсами в единственную DLL. Пути задаются при сборке
+       универсального пакета: -p:MpImpl090Path=... -p:MpImpl089Path=... -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(MpImpl090Path)" Condition="'$(MpImpl090Path)' != ''">
+      <LogicalName>VoxelTycoonMP.game-0.90.bin</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(MpImpl089Path)" Condition="'$(MpImpl089Path)' != ''">
+      <LogicalName>VoxelTycoonMP.game-0.89.bin</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
 </Project>

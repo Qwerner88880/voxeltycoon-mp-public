@@ -1,14 +1,14 @@
 # Поддержка двух версий игры: 0.89 и 0.90
 
-Основной пакет — **один универсальный архив**:
+Основной пакет — **один универсальный архив с одной DLL**:
 
 `release/VoxelTycoonMP-universal-v208-v207-workshop.zip`
 
-Внутри маленькая DLL-оболочка (`VoxelTycoonMP.dll`) и две скрытые реализации в
-`*.bin`. При запуске оболочка смотрит `Application.version`: на 0.90 загружает
-v208 (протокол 38), на 0.89 — v207 (протокол 37). Подробности устройства —
+`VoxelTycoonMP.dll` — загрузчик и контейнер: обе реализации вшиты в него
+embedded resources. При запуске оболочка смотрит `Application.version`: на 0.90
+загружает v208 (протокол 38), на 0.89 — v207 (протокол 37). Подробности —
 в [UNIVERSAL_LOADER.md](UNIVERSAL_LOADER.md). Руками выбирать архив для этих
-двух версий больше не нужно.
+двух версий больше не нужно; для Workshop загружается один обычный DLL.
 
 | Игра | Реализация | Протокол | Отдельный архив (альтернатива) |
 |---|---|---|---|
@@ -22,17 +22,17 @@ v208 (протокол 38), на 0.89 — v207 (протокол 37). Подро
 SHA-256 архивов на 25.12.2026:
 
 - `VoxelTycoonMP-universal-v208-v207-workshop.zip` —
-  `C25DF7DA00BB36BFC0754AC84F3766C47B53D1F69B86B9A8AB378B8127C9DC8E`
+  `26E99C77F24981B4817AAD5EE8BC701C8291C99C8A24D17668EFAB4601E64287`
 - `VoxelTycoonMP-v208-game-0.90-workshop.zip` —
   `E5C0424F86C1DF4B7BA7566C4E6791B3138FBC9FA4EAB9A88451E31C78A71873`
 - `VoxelTycoonMP-v207-game-0.89-workshop.zip` —
   `BC11FEE6CCFCC68BCA8D70E95BA537E8341DBD328A1525AB064CB2F072D9B271`
 
 Архивы лежат в `release/` (каталог не версионируется). Универсальный архив
-содержит `VoxelTycoonMP.dll` (оболочка), `VoxelTycoonMP.game-0.90.bin`,
-`VoxelTycoonMP.game-0.89.bin`, `localization/`, `mod.json` и `preview.png`.
-Отдельные архивы содержат обычный `VoxelTycoonMP.dll`, `localization/`,
-`mod.json` и `preview.png`. Распаковываются в Content-папку мода.
+содержит **только** `VoxelTycoonMP.dll` (загрузчик с вшитыми реализациями),
+`localization/`, `mod.json` и `preview.png`. Отдельные архивы содержат обычный
+`VoxelTycoonMP.dll`, `localization/`, `mod.json` и `preview.png`.
+Распаковываются в Content-папку мода.
 
 ## Чем версии отличаются
 
@@ -52,11 +52,11 @@ SHA-256 архивов на 25.12.2026:
   парный smoke `basic` на fixture — **ПРОЙДЕН** (5/5 действий, 0 скачков, без ошибок);
   new-game smoke `LiveTest.ps1 -NewGame` — **ПРОЙДЕН** (мир с нуля, 40 953 постройки,
   90 с, 30 fps, без ошибок).
-- **Универсальный загрузчик на 0.90.0.0:** защищённый (obfuscated + anti-tamper)
-  v208-payload выбран по `Application.version`, хост на fixture отыграл `basic` (5/5
-  действий, без ошибок), затем **парный `basic` ПРОЙДЕН** (5/5 действий, 0 скачков,
-  `WORLD-SYNC STUCK` нет, ошибок нет). New-game smoke через загрузчик тоже создал мир
-  с нуля (40 957 построек, 30 fps, без ошибок).
+- **Универсальная одна DLL на 0.90.0.0:** защищённый v208-payload внутри выбран
+  по `Application.version` (строка `loaded embedded VoxelTycoonMP.game-0.90.bin`),
+  host-only `basic` отыграл 5/5 действий хоста без ошибок; **парный `basic`
+  ПРОЙДЕН** (5/5 действий, 0 скачков, `WORLD-SYNC STUCK` нет, ошибок нет);
+  anti-tamper прошёл, хост дошёл до `Hosting`.
 - v207 (`support/game-0.89`): исходники собраны против настоящей `VoxelTycoon.dll`
   0.89.0.26 (3 027 456 байт) — **0 ошибок**; ядро patchtest (177 целей патчей) против
   этой DLL — **ALL PATCH TARGET CHECKS PASSED**. Полный живой прогон 0.89-линии в
@@ -80,5 +80,6 @@ dotnet build src\VoxelTycoonMP.csproj -c Release -p:GameDir="<путь к уст
 
 Универсальный пакет пересобирается из production-результата `verify_all` для 0.90
 и release-сборки ветки `support/game-0.89` для 0.89; в обе реализации должен входить
-path-override anti-tamper (`VTMP.Universal.ImplPath`). Подробная схема и ограничения —
-в [UNIVERSAL_LOADER.md](UNIVERSAL_LOADER.md).
+path-override anti-tamper (`VTMP.Universal.ImplPath`), затем их вшивают при сборке
+загрузчика (`-p:MpImpl090Path=... -p:MpImpl089Path=...`). Подробная схема и
+ограничения — в [UNIVERSAL_LOADER.md](UNIVERSAL_LOADER.md).

@@ -1,17 +1,17 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Security.Cryptography;
 using UnityEngine;
-using VoxelTycoon;
-using VoxelTycoon.AssetManagement;
 using VoxelTycoon.Modding;
 using VoxelTycoon.Serialization;
 
 namespace VoxelTycoonMP.Loader;
 
-// Один DLL на две версии игры. Игра сканирует только *.dll и сама создаёт все типы Mod /
-// MainMenuMod из пака, поэтому две реализации лежат рядом как *.bin и вручную загружается
-// только подходящая. Эта сборка ссылается лишь на API, общие для 0.89 и 0.90.
+// Один DLL на две версии игры. Обе реализации — embedded resources этой сборки; наружу
+// торчит только VoxelTycoonMP.dll, которую без лишних файлов можно загрузить в Workshop.
+// Игра сканирует только *.dll и сама создаёт все типы Mod / MainMenuMod из пака, поэтому
+// реализации вшиты ресурсами и вручную загружается только подходящая.
 public sealed class VersionedMainMenuEntry : MainMenuMod
 {
 	private Action _initialize;
@@ -159,8 +159,8 @@ public sealed class VersionedModEntry : Mod
 
 internal static class Implementation
 {
-	// Этот же ключ читает AntiTamper.FindAssemblyFile выбранной реализации: она лежит в .bin,
-	// а не под именем VoxelTycoonMP.dll, по которому её искала бы старая логика.
+	// Этот же ключ читает AntiTamper.FindAssemblyFile выбранной реализации: она вшита в DLL
+	// ресурсом, поэтому для anti-tamper рядом с игрой нужна её точная временная копия.
 	private const string PathKey = "VTMP.Universal.ImplPath";
 
 	private const string File090 = "VoxelTycoonMP.game-0.90.bin";
@@ -239,11 +239,11 @@ internal static class Implementation
 			{
 				throw new NotSupportedException($"Unsupported game version: '{gameVersion}'");
 			}
-			string path = FindImplementationFile(fileName);
-			byte[] bytes = File.ReadAllBytes(path);
+			byte[] bytes = ReadEmbeddedPayload(fileName);
+			string path = MaterializePayload(fileName, bytes);
 			AppDomain.CurrentDomain.SetData(PathKey, path);
 			_assembly = Assembly.Load(bytes);
-			Debug.Log($"[VoxelTycoonMP.Loader] game {gameVersion}: loaded {Path.GetFileName(path)} ({path})");
+			Debug.Log($"[VoxelTycoonMP.Loader] game {gameVersion}: loaded embedded {fileName}");
 			return _assembly;
 		}
 		catch (Exception ex)
@@ -254,31 +254,46 @@ internal static class Implementation
 		}
 	}
 
-	private static string FindImplementationFile(string fileName)
+	private static byte[] ReadEmbeddedPayload(string fileName)
 	{
-		string found = null;
-		foreach (Pack pack in LazyManager<PackManager>.Current.GetPacks())
+		using (Stream stream = typeof(Implementation).Assembly.GetManifestResourceStream(fileName))
 		{
-			if (pack?.Directory == null)
+			if (stream == null)
 			{
-				continue;
+				throw new InvalidOperationException($"Embedded implementation '{fileName}' was not found in VoxelTycoonMP.dll");
 			}
-			string candidate = Path.Combine(pack.Directory.FullName, fileName);
-			if (!File.Exists(candidate))
+			using (var buffer = new MemoryStream())
 			{
-				continue;
+				stream.CopyTo(buffer);
+				return buffer.ToArray();
 			}
-			if (found != null)
-			{
-				throw new InvalidOperationException(
-					"Multiple enabled VoxelTycoonMP universal packs found — disable all but one.");
-			}
-			found = candidate;
 		}
-		if (found == null)
+	}
+
+	private static string MaterializePayload(string fileName, byte[] bytes)
+	{
+		// Anti-tamper сверяет SHA-256 байтов своей release-сборки, поэтому даём ему точную
+		// временную копию выбранного payload. Имя с хэшем не пересекается с копией другой версии.
+		string directory = Path.Combine(Path.GetTempPath(), "VoxelTycoonMP");
+		Directory.CreateDirectory(directory);
+		string hash;
+		using (var sha = SHA256.Create())
 		{
-			throw new FileNotFoundException($"VoxelTycoonMP loader payload '{fileName}' was not found in an enabled pack");
+			byte[] digest = sha.ComputeHash(bytes);
+			var chars = new char[16];
+			const string digits = "0123456789abcdef";
+			for (int i = 0; i < 8; i++)
+			{
+				chars[i * 2] = digits[digest[i] >> 4];
+				chars[i * 2 + 1] = digits[digest[i] & 0xF];
+			}
+			hash = new string(chars);
 		}
-		return found;
+		string path = Path.Combine(directory, $"impl-{hash}.dll");
+		if (!File.Exists(path) || new FileInfo(path).Length != bytes.Length)
+		{
+			File.WriteAllBytes(path, bytes);
+		}
+		return path;
 	}
 }
