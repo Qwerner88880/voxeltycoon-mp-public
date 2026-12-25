@@ -49,8 +49,8 @@
 - Для игры через Steam - запущенный Steam с выполненным входом.
 - Для сборки из исходников: .NET SDK (C# 11, .NET Framework 4.8) и Python 3.
 
-**Версии игры:** основной архив — `VoxelTycoonMP-universal-v208-v207-workshop.zip`: он
-сам выбирает **v208** (0.90, протокол 38) или **v207** (0.89, протокол 37). Отдельные
+**Версии игры:** основной архив — `VoxelTycoonMP-universal-v209-v207.1-workshop.zip`: он
+сам выбирает **v209** (0.90, протокол 38) или **v207.1** (0.89, протокол 37). Отдельные
 архивы этих версий тоже остаются. Обе стороны должны совпадать по версии игры и мода;
 подробности — в [GAME_VERSION_SUPPORT.md](docs/GAME_VERSION_SUPPORT.md) и
 [UNIVERSAL_LOADER.md](docs/UNIVERSAL_LOADER.md).

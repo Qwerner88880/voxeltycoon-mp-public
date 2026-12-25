@@ -1,4 +1,4 @@
-# Обновление Voxel Tycoon 25.12.2026 — совместимость v208
+# Обновление Voxel Tycoon 25.12.2026 — совместимость v209 (0.90) / v207.1 (0.89)
 
 Срез: установленная `VoxelTycoon_Data/Managed/VoxelTycoon.dll`, SHA-256
 `603B14253F8927E7DD068B4372825CEC3AEE27A349E6745DD19A19B7D0C9BB62`,
@@ -7,7 +7,9 @@ Steam buildid `27630449`. Декомпиляция новой DLL сравнив
 кодом `VoxelTycoonMP-public`.
 
 Протокол мода поднят `37 → 38` (в `TimeSync` добавлены `LightingHour` и
-`LightingHold`). Версия `v207 → v208`.
+`LightingHold`). Линия 0.90: `v208 → v209` (протокол 38), линия 0.89:
+`v207 → v207.1` (протокол 37) — номера подняты после влития исправлений
+`test/livetest-separate`, BuildId у изменённых сборок новый.
 
 ## Что сломалось бы без адаптации
 
@@ -25,6 +27,8 @@ Steam buildid `27630449`. Декомпиляция новой DLL сравнив
 | Карта-схема | `WorldManager._heights` — `Dictionary<Xz, ColumnHeights>`, Surface короткий | generic-таблица читает `Surface`; fallback только при настоящей несовместимости |
 | Переезды | цена/возврат надбавки, crossing-wide `CanBeRemovedSafe`, новые предупреждения | проверка `CanBeRemovedSafe` до мутации; возврат надбавки через `AddCrossingRefund`; предсказанные шлагбаумы пока не синхронизируются |
 | Крушения | `Train.Wreck/Car.Wreck` создают wreck-суставы | клиент вызывает `CreateWreckCouplings(false)` после флага хоста |
+| Прогулка | `F9`, `FreeCameraWalkController.Terraform` → `WorldManager.FlattenHeight(emitDust:true)`; отдельного `ITool`/`CanUse` нет | клиентский `WorldManager_FlattenHeight_Patch` ловит операцию и шлёт `TerrainEditIntent`; оригинал на клиенте не выполняется, поэтому локального `ToolHelper.Execute` нет. Хост сам считает `ToolHelper.GetFlattenPrice`, проверяет право `Terrain`, регионы/чужие постройки, списывает один `AddMoney` и рассылает `TerrainSync` обеим сторонам |
+| Динамит | `Toolbar` больше не скрывает `TNTTool` за `Cheats`; `TNT.Explode` переписан: `FlattenHeight(emitDust:false)` + сажа, новый случайный выброс обломков `EmitEjecta` → `TNT.OnUpdate` → `DepositEjecta` (`RaiseHeight(emitDust:false)` + `SetVoxel(random color)`) | `TNTIntent` с хост-проверкой владения/`Demolish`, оба кратера детерминированы от координат; `SeedTntRandom` выравнивает генерацию обломков перед взрывом. В активной мультиплеерной сессии `DepositEjecta` отключён патчем (полёт зависит от кадров/`deltaTime`, поэтому случайный рельеф расходился); в solo поведение игры не меняется. TNT остаётся бесплатным и требует только `Demolish` — политика не менялась |
 
 ## Проверено
 
@@ -58,7 +62,7 @@ Steam buildid `27630449`. Декомпиляция новой DLL сравнив
 - **Один архив на две версии:** `VoxelTycoonMP-universal-v208-v207-workshop.zip`
   содержит **одну** `VoxelTycoonMP.dll` с двумя вшитыми embedded payload. Оболочка
   выбирает v208 для 0.90 и v207 для 0.89 по `Application.version`, передаёт
-  anti-tamper путь временной копии выбранного payload и пересылает
+  путь временной копии выбранного payload для сверки хэша и пересылает
   lifecycle-вызовы `MainMenuMod`/`Mod`. См.
   [UNIVERSAL_LOADER.md](UNIVERSAL_LOADER.md).
 
@@ -79,3 +83,12 @@ Steam buildid `27630449`. Декомпиляция новой DLL сравнив
 - Полный локальный цикл времени суток (`LightingManager` cycle) зависит от
   биома камеры; между сторонами синхронизированы час и пауза, а не выбор
   погодно-светового цикла.
+- Прогулка: при отозванном праве `Terrain` интент молча отбрасывается (нет
+  видимого уведомления); цена `TerrainSync` считается по состоянию до всего
+  батча, поэтому два одинаковых quad в одном 0.6-секундном батче (быстрый
+  повторный клик) спишутся дважды, даже если второй — no-op. Это общие
+  ограничения `TerrainSync`, не менявшиеся в этой правке.
+- Динамит: `TNT.Explode` бесплатен (ни цены, ни `ToolHelper.Execute` в игре) и
+  требует только `Demolish`, не `Terrain`; `DepositEjecta` в мультиплеере
+  отключён (см. выше), в solo остаётся. Новый `ApplyTnt` не пересчитывает
+  цену/права, кроме общего гейта `Demolish` и проверки чужого имущества.
