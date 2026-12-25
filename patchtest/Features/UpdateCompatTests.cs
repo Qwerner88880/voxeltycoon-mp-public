@@ -173,6 +173,10 @@ internal static class UpdateCompatTests
 				&& Source("src/VoxelTycoonMP/World/TrackSync/TrackSync.cs").Contains("AddCrossingRefund"));
 		Check("ApplyHostWreckState создаёт wreck-couplings",
 			Source("src/VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs").Contains("CreateWreckCouplings"));
+		Check("generic TrackRebuilder-патчи удалены (0.90: shared generic + LevelCrossing.CanRemove<T>)",
+			typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Patches.RoadRebuilder_TryRebuildImmediately_Patch") == null
+				&& typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Patches.RailRebuilder_TryRebuildImmediately_Patch") == null
+				&& typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.Patches.ConveyorRebuilder_TryRebuildImmediately_Patch") == null);
 
 		// Новый официальный WorldMapFrame — Frame, не MovingFrame: мини и HUD прячутся.
 		string suppression = Source("src/VoxelTycoonMP.Ui/Map/MapOverlayController/MapOverlayController.UiSuppression.cs");

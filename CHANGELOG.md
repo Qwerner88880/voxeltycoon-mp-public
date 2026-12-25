@@ -71,6 +71,13 @@
   ранние предупреждения шлагбаумов не реплицируются, опциональный TerrainTrim
   остаётся отключённым и не поддерживает новый хвост воды/лавы, а новый
   нативный «Build mine»/список шахт в MP-окне месторождения не портирован.
+- **Исправлен краш создания новой игры (25.12):** Harmony-патчи на
+  `TrackRebuilder<Road/Rail/Conveyor>.TryRebuildImmediately` удалены. Новый
+  `LevelCrossing.CanRemove<T>` внутри shared-generic метода Mono падал в
+  `CityRoadSpawner.SpawnRoad → City.Grow → Bootstrap`. Замены после сноса
+  по-прежнему ловятся событием `BuildingBuilt` (`TrackRebuildSync.OnTrackBuilt`
+  → `FlushEventPending`); регрессионная проверка `--update-compat` следит,
+  чтобы эти generic-патчи не вернулись.
 
 ## 2026-12-22 — v207
 
