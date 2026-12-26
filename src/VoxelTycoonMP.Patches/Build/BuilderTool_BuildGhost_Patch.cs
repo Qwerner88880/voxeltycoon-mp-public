@@ -16,7 +16,10 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(BuilderTool), "BuildGhost")]
 public static class BuilderTool_BuildGhost_Patch
 {
-	private static readonly PropertyInfo GhostProp = AccessTools.Property(typeof(BuilderTool), "Ghost");
+	// призрак и цена инструмента: один поиск на мод, им же пользуются соседние патчи и предпросмотр
+	internal static readonly PropertyInfo GhostProp = AccessTools.Property(typeof(BuilderTool), "Ghost");
+
+	internal static readonly MethodInfo GetPriceMethod = typeof(BuilderTool).GetMethod("GetPrice", BindingFlags.Instance | BindingFlags.NonPublic);
 
 	private static HashSet<string> _neighborSnapshotBefore;
 
@@ -98,7 +101,7 @@ public static class BuilderTool_BuildGhost_Patch
 	{
 		try
 		{
-			var method = typeof(BuilderTool).GetMethod("GetPrice", BindingFlags.Instance | BindingFlags.NonPublic);
+			var method = GetPriceMethod;
 			var field = typeof(BuilderTool).GetField("_removePrice", BindingFlags.Instance | BindingFlags.NonPublic);
 			var flattenPriceField = typeof(BuilderTool).GetField("_flattenPrice", BindingFlags.Instance | BindingFlags.NonPublic);
 			return (method != null ? ((double)method.Invoke(tool, null)) : 0.0) + (field != null ? ((double)field.GetValue(tool)) : 0.0)

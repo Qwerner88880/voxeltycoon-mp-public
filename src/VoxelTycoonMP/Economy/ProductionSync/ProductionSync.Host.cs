@@ -822,14 +822,14 @@ public partial class ProductionSync
 				{
 					stateCode = (int)mine.State;
 					isEnabled = mine.IsEnabled;
-					elapsedTime = (float)(typeof(Mine).GetField("_elapsedTime", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(mine) ?? 0f);
+					elapsedTime = (float)(MineElapsedTimeField?.GetValue(mine) ?? 0f);
 				}
 				else
 				{
 					var lab = (Lab)building;
 					stateCode = (int)lab.State;
 					isEnabled = lab.IsEnabled;
-					elapsedTime = (float)(typeof(Lab).GetField("_elapsedTime", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(lab) ?? 0f);
+					elapsedTime = (float)(LabElapsedTimeField?.GetValue(lab) ?? 0f);
 				}
 				var mineLabState = new DeviceStateDto
 				{

@@ -10,6 +10,7 @@ using VoxelTycoon.Tracks.Pipes;
 using VoxelTycoon.Tracks.Rails;
 using VoxelTycoon.Tracks.Roads;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
 
 namespace VoxelTycoonMP.Ui;
 
@@ -35,8 +36,6 @@ public partial class BuildPreviewSync
 	private float _nullGhostSince = -1f;
 
 	private static MethodInfo _canBuildMethod;
-
-	private static MethodInfo _getPriceMethod;
 
 	private static PropertyInfo _displayNameProp;
 
@@ -858,7 +857,7 @@ public partial class BuildPreviewSync
 	{
 		try
 		{
-			var getPriceMethod = _getPriceMethod ??= typeof(BuilderTool).GetMethod("GetPrice", BindingFlags.Instance | BindingFlags.NonPublic);
+			var getPriceMethod = BuilderTool_BuildGhost_Patch.GetPriceMethod;
 			if (getPriceMethod != null)
 			{
 				var builder = tool as BuilderTool;

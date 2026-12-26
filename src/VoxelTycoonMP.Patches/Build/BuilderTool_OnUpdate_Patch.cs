@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using HarmonyLib;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Tools.Builder;
@@ -12,15 +11,13 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(BuilderTool), "OnUpdate")]
 public static class BuilderTool_OnUpdate_Patch
 {
-	private static readonly PropertyInfo GhostPropForPreview = AccessTools.Property(typeof(BuilderTool), "Ghost");
-
 	private static void Postfix(BuilderTool __instance)
 	{
 		try
 		{
 			try
 			{
-				ModEntry.BuildPreview?.CaptureLocal(GhostPropForPreview?.GetValue(__instance, null), __instance);
+				ModEntry.BuildPreview?.CaptureLocal(BuilderTool_BuildGhost_Patch.GhostProp?.GetValue(__instance, null), __instance);
 			}
 			catch (Exception ex)
 			{

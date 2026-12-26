@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using VoxelTycoon;
@@ -16,15 +15,12 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(BuilderTool), "ValidateGhost")]
 public static class BuilderTool_ValidateGhost_Deposit_Patch
 {
-	// кэш: ValidateGhost вызывается каждый кадр, reflection-поиск только один раз (как в BuilderTool_BuildGhost_Patch)
-	private static readonly PropertyInfo GhostProp = AccessTools.Property(typeof(BuilderTool), "Ghost");
-
 	private static bool Prefix(BuilderTool __instance, double price, Vector3 hintPosition, ref bool __result)
 	{
 		try
 		{
 			var ghost = DepositClaims.Active
-				? GhostProp?.GetValue(__instance) as Building
+				? BuilderTool_BuildGhost_Patch.GhostProp?.GetValue(__instance) as Building
 				: null;
 			string reason = ghost != null
 				? DepositRules.CheckBuilding(ghost, DepositRules.FootprintOf(ghost), Company.Current)
