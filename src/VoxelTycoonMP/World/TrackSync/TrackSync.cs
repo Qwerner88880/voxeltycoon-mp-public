@@ -217,7 +217,7 @@ public static partial class TrackSync
 				MpOpContext.NotePartialApply("terrain_flatten_incomplete");
 				return;
 			}
-			double totalPrice = BuildSegments(msg.TrackSegments, msg.TrackKind, company);
+			double totalPrice = BuildSegments(msg.TrackSegments, msg.TrackKind, company, replacements: IsRebuilderReport(msg));
 			totalPrice += BuildBridges(msg.Bridges, msg.TrackKind, company);
 			totalPrice += flattenCost;
 			totalPrice += removedCost;
@@ -261,6 +261,13 @@ public static partial class TrackSync
 			// клиенту уходит ack об ошибке, журнал откатит что сможет
 			MpOpContext.NotePartialApply($"track_apply_error: {ex.Message}");
 		}
+	}
+
+	// Замены, которые после сноса поставил перестройщик игры (TrackBuildSync.ReportRebuild), а не
+	// инструмент: у инструмента есть цена, у перекладки — ещё и список снесённого
+	private static bool IsRebuilderReport(NetMessage msg)
+	{
+		return msg.BuildPrice == 0.0 && (msg.RemovedSegments == null || msg.RemovedSegments.Length == 0);
 	}
 
 	// Путь клиента строится поверх чужого куска, которого нет в его списке сноса: клиент

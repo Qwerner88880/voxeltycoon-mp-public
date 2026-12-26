@@ -30,6 +30,7 @@ public class DemolitionSync
 	{
 		_appliedDemolishOps.Clear();
 		_appliedDemolishOpsOrder.Clear();
+		RailElectrification.ResetSessionState();
 	}
 	public void OnBuildingRemoved(Building building)
 	{

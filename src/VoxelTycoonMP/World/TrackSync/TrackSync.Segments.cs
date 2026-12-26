@@ -454,13 +454,13 @@ public static partial class TrackSync
 	}
 
 	internal static double BuildSegments(TrackSegmentDto[] segments, TrackKind kind,
-		Company company, bool charge = true)
+		Company company, bool charge = true, bool replacements = false)
 	{
 		bool suppressSend = DemolitionSync.SuppressSend;
 		DemolitionSync.SuppressSend = true;
 		try
 		{
-			return BuildSegmentsInner(segments, kind, company, charge);
+			return BuildSegmentsInner(segments, kind, company, charge, replacements);
 		}
 		finally
 		{
@@ -468,7 +468,7 @@ public static partial class TrackSync
 		}
 	}
 
-	private static double BuildSegmentsInner(TrackSegmentDto[] segments, TrackKind kind, Company company, bool charge)
+	private static double BuildSegmentsInner(TrackSegmentDto[] segments, TrackKind kind, Company company, bool charge, bool replacements)
 	{
 		if (segments == null || segments.Length == 0)
 		{
@@ -560,6 +560,7 @@ public static partial class TrackSync
 					totalPrice += built.Price;
 					// инструмент игры берёт за новый переезд надбавку сверх цены кусков
 					totalPrice += LevelCrossings.SurchargeCompletedBy(built);
+					totalPrice += RailElectrification.DueFor(built, replacements);
 				}
 			}
 			catch (Exception exSegment)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Tools.Remover;
+using VoxelTycoon.Tracks.Rails;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP;
@@ -47,7 +48,13 @@ internal static class DemolitionRefund
 			{
 				continue;
 			}
-			double amount = RefundOf(building);
+			double amount = RefundOf(building, building.Price);
+			if (building is Rail rail)
+			{
+				double electrification = rail.Electrified ? RefundOf(rail, rail.ElectrificationPrice) : 0.0;
+				RailElectrification.NoteRefund(rail, electrification);
+				amount += electrification;
+			}
 			if (amount > 0.0)
 			{
 				refunds.Add((building, owner, amount));
@@ -109,13 +116,13 @@ internal static class DemolitionRefund
 
 	// Формула игры для своей постройки, со знаком возврата. На хосте «текущей» обычно другая
 	// компания, и без scoped-подмены игра вернула бы цену со знаком платы (как за чужую)
-	private static double RefundOf(Building building)
+	private static double RefundOf(Building building, double price)
 	{
 		IDisposable scope = null;
 		try
 		{
 			scope = ScopedCompany.Push(building.Company);
-			return 0.0 - RemoveHelper.GetRemovePrice(building.Company, building.BuildTime, building.Price);
+			return 0.0 - RemoveHelper.GetRemovePrice(building.Company, building.BuildTime, price);
 		}
 		catch (Exception ex)
 		{

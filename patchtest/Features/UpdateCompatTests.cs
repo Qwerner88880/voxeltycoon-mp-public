@@ -180,6 +180,17 @@ internal static class UpdateCompatTests
 			Source("src/VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs").Contains("LevelCrossings.SurchargeCompletedBy(built)"));
 		Check("Снос гостя: хост возвращает надбавку за переезд",
 			Source("src/VoxelTycoonMP/World/DemolitionRefund.cs").Contains("LevelCrossings.RefundFor("));
+		// Рельсы, уложенные сразу с электрификацией: инструмент игры берёт ElectrificationPrice сверх цены,
+		// снос возвращает её; замену соседа перестройщиком игра даёт бесплатно.
+		string electrification = Source("src/VoxelTycoonMP/World/RailElectrification.cs");
+		Check("Постройка гостя: хост берёт доплату за электрификацию рельсов",
+			Source("src/VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs").Contains("RailElectrification.DueFor(built, replacements)")
+				&& electrification.Contains("rail.Electrified ? rail.ElectrificationPrice : 0.0"));
+		Check("Замена соседа после сноса не оплачивается как новая электрификация",
+			Source("src/VoxelTycoonMP/World/TrackSync/TrackSync.cs").Contains("replacements: IsRebuilderReport(msg)")
+				&& electrification.Contains("replacement && demolishedHere ? refunded"));
+		Check("Снос гостя: хост возвращает доплату за электрификацию",
+			Source("src/VoxelTycoonMP/World/DemolitionRefund.cs").Contains("RefundOf(rail, rail.ElectrificationPrice)"));
 		Check("Гость предупреждает переезды перед поездом",
 			Source("src/VoxelTycoonMP.Patches/Vehicles/Vehicle_OnUpdate_Patch.cs").Contains("LevelCrossings.WarnAhead(train)"));
 		Check("ApplyHostWreckState создаёт wreck-couplings",
