@@ -32,8 +32,8 @@ missing, open an issue: the project keeps getting additions and improvements.
 - Guest permissions: building, demolition, vehicles, terrain, electrification, research, licenses,
   finance and ownership restrictions.
 - The Access list is stored per world.
-- Chat, player cursors with names, live build previews, a chronicle of actions, a minimap and an
-  extended map with routes.
+- Chat, player cursors with names, live build previews, a chronicle of actions; on 0.90 —
+  the official world map and minimap (the mod's own map is removed), on 0.89 — the mod map/minimap.
 
 Screenshots come from a test run; player names and data in them are fictional.
 

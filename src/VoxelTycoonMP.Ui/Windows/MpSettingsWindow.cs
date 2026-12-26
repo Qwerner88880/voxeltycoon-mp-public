@@ -147,7 +147,6 @@ public class MpSettingsWindow : TabbedRichWindow
 		AddToggleRow(root, MpStrings.Get("mp_cursors_toggle"), MpSettings.Data.ShowCursors, value => MpSettings.Data.ShowCursors = value);
 		AddToggleRow(root, MpStrings.Get("mp_cursor_names_toggle"), MpSettings.Data.ShowCursorNames, value => MpSettings.Data.ShowCursorNames = value);
 		AddToggleRow(root, MpStrings.Get("mp_chat_toggle"), MpSettings.Data.ShowChat, value => MpSettings.Data.ShowChat = value);
-		AddToggleRow(root, MpStrings.Get("mp_minimap_toggle"), MpSettings.Data.ShowMiniMap, value => MpSettings.Data.ShowMiniMap = value);
 		AddMoreRow(root);
 		if (_moreExpanded)
 		{
@@ -333,8 +332,6 @@ public class MpSettingsWindow : TabbedRichWindow
 			RebuildPersonal();
 		});
 		AddToggleRow(root, MpStrings.Get("mp_previews_toggle"), MpSettings.Data.ShowPreviews, value => MpSettings.Data.ShowPreviews = value);
-		AddToggleRow(root, MpStrings.Get("mp_set_mini_rotate"), MpSettings.Data.MapMiniRotate, value => MpSettings.Data.MapMiniRotate = value);
-		AddToggleRow(root, MpStrings.Get("mp_set_map_schematic"), MpSettings.Data.MapSchematic, value => MpSettings.Data.MapSchematic = value);
 		AddToggleRow(root, MpStrings.Get("mp_set_share_logs"), MpSettings.Data.ShareLogs, value =>
 		{
 			if (!value)
