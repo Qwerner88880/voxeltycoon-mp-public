@@ -2013,6 +2013,47 @@ def main():
     cases.append(("POS HEALTH: maxJump с десятичной запятой прочитан как 53.7, а не срезан до 53", case, (), 0,
                   "наибольший 53.7 м"))
 
+    # walk_tnt: ключевой суд — хэши рельефа парных замеров, а не только факт замера; списание
+    # за копание должно быть ровно одним. База — зелёная; любой расхождение/лишнее списание — красные.
+    def terrain_case(name, guest_hashes=("aaaa1111", "aaaa2222", "aaaa3333"),
+                     host_hashes=("aaaa1111", "aaaa2222", "aaaa3333"), charges=1):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=6 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=6 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] +
+              ["t=150 kind=terraform role=guest", "t=160 kind=terrain_probe role=guest"])
+        append_to(guest_log, [
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=terraform role=guest target=terrain:10,10 ok=1 reason=sent"),
+            stamped(200, "LIVETEST-TERRAFORM t=150 role=guest x=10 z=10 from=1 target=0 after=1 price=280,00 applied=0 paid=0 moneyBefore=1000,00 moneyAfter=1000,00"),
+            stamped(210, "LIVETEST-TERRAIN t=160 role=guest x=10 z=10 ground=0 surface=0 groundHash={} surfaceHash={} colorHash={} money=1000,00".format(*guest_hashes)),
+            stamped(210, "LIVETEST-ACTION t=160 id=6 kind=terrain_probe role=guest target=terrain:10,10 ok=1 reason=ok"),
+        ])
+        host_extra = [
+            stamped(201, "TERRAIN-BEGIN ops=1 client_price=0 host_price=280 balance_before=1000"),
+            stamped(210, "LIVETEST-TERRAIN t=100 role=host x=10 z=10 ground=0 surface=0 groundHash={} surfaceHash={} colorHash={} money=1000,00".format(*host_hashes)),
+        ]
+        for index in range(charges):
+            host_extra.append(stamped(201 + index,
+                                      "LIVETEST-TERRAIN-CHARGE host_price=280,00 balance_after=440,00"))
+        append_to(host_log, host_extra)
+        return case
+
+    case = terrain_case("a-terrain-probe-pass")
+    cases.append(("(а) walk_tnt: парные хэши рельефа совпали, списание одно", case, (), 0, "ИТОГ: ПРОЙДЕН"))
+    case = terrain_case("a-terrain-probe-ground-hash", guest_hashes=("bbbb1111", "aaaa2222", "aaaa3333"))
+    cases.append(("(а) walk_tnt: groundHash гостя разошёлся с хостом", case, (), 1, "groundHash"))
+    case = terrain_case("a-terrain-probe-surface-hash", guest_hashes=("aaaa1111", "bbbb2222", "aaaa3333"))
+    cases.append(("(а) walk_tnt: surfaceHash гостя разошёлся с хостом", case, (), 1, "surfaceHash"))
+    case = terrain_case("a-terrain-probe-color-hash", guest_hashes=("aaaa1111", "aaaa2222", "bbbb3333"))
+    cases.append(("(а) walk_tnt: colorHash гостя разошёлся с хостом", case, (), 1, "colorHash"))
+    case = terrain_case("a-terrain-probe-two-charges", charges=2)
+    cases.append(("(а) walk_tnt: списание за копание не одно (2)", case, (), 1, "списание за копание должно быть ровно одно, найдено 2"))
+    case = terrain_case("a-terrain-probe-no-charge", charges=0)
+    cases.append(("(а) walk_tnt: списания за копание нет", case, (), 1, "списание за копание должно быть ровно одно, найдено 0"))
+
     broken = 0
     for title, directory, extra, want_code, needle in cases:
         code, text = run_verdict(directory, extra)

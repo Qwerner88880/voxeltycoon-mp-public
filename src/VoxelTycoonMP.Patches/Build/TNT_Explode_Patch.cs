@@ -11,19 +11,26 @@ public static class TNT_Explode_Patch
 {
 	public static bool Applying;
 
-	private static bool Prefix(Xyz center, ref int radius, bool isRealExplosion)
+	private static bool Prefix(Xyz center, ref int radius, bool isRealExplosion,
+		out UnityEngine.Random.State? __state)
 	{
+		__state = null;
 		if (Applying || !isRealExplosion)
 		{
 			return true;
 		}
 		radius = ClampRadius(radius);
 		var net = ModEntry.Net;
-		if (net == null || !net.IsActive || net.IsHost)
+		if (net == null || !net.IsActive)
 		{
-			// Локальный взрыв хоста (и solo) стартует с того же seed, что получат клиенты
-			// в ApplyTnt; тогда новый EmitEjecta/DepositEjecta детерминирован у всех.
-			MiscIntents.SeedTntRandom(center.X, center.Y, center.Z, radius);
+			// В одиночной игре не трогаем общий UnityEngine.Random.
+			return true;
+		}
+		if (net.IsHost)
+		{
+			// Локальный взрыв хоста стартует с того же seed, что получат клиенты
+			// в ApplyTnt; Finalizer возвращает прежний Random.state после взрыва.
+			__state = MiscIntents.SeedTntRandom(center.X, center.Y, center.Z, radius);
 			return true;
 		}
 		if (!SessionController.CanSubmitCommands)
@@ -51,6 +58,16 @@ public static class TNT_Explode_Patch
 			MpLog.Error($"TNT patch failed: {ex.Message}");
 		}
 		return false;
+	}
+
+	[HarmonyFinalizer]
+	private static Exception Finalizer(Exception __exception, UnityEngine.Random.State? __state)
+	{
+		if (__state.HasValue)
+		{
+			UnityEngine.Random.state = __state.Value;
+		}
+		return __exception;
 	}
 
 	private static void Postfix(Xyz center, ref int radius, bool isRealExplosion)

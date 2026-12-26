@@ -122,8 +122,9 @@ public sealed partial class LiveTestScript
 		return true;
 	}
 
-	// Зеркальное действие: выполняется на обеих сторонах, не является намерением и только
-	// читает рельеф/цвет и деньги. Хэши высот — главный суд, цвет — справочно.
+	// Диагностическое действие: выполняется только назначенной стороной (role=), не является
+	// намерением и только читает рельеф/цвет и деньги. Параметр step= связывает гостевой замер
+	// с хостовым в сценарии; суд сравнивает все три хэша и одно списание за terraform.
 	private void RunTerrainProbeMirror(ScriptAction action, float elapsed)
 	{
 		bool ok = TryFindTerrainCell(out Xz xz, out int ground);

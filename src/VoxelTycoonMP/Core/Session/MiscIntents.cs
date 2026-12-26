@@ -81,28 +81,40 @@ public static class MiscIntents
 	{
 		MutationJournal.NoteUncovered("tnt explosion; not invertible");
 		TNT_Explode_Patch.Applying = true;
+		UnityEngine.Random.State randomBefore = default;
+		bool seeded = ModEntry.Net != null && ModEntry.Net.IsActive;
 		try
 		{
-			SeedTntRandom(x, y, z, radius);
+			if (seeded)
+			{
+				randomBefore = SeedTntRandom(x, y, z, radius);
+			}
 			LazyManager<TNT>.Current.Explode(new Xyz(x, y, z), radius, true);
 		}
 		finally
 		{
+			if (seeded)
+			{
+				UnityEngine.Random.state = randomBefore;
+			}
 			TNT_Explode_Patch.Applying = false;
 		}
 	}
 
 	// 0.90 TNT.Explode генерирует разлёт обломков (EmitEjecta) и при падении меняет рельеф
-	// (DepositEjecta) через UnityEngine.Random. Хост и гость обязаны получить одинаковое
-	// случайное состояние до взрыва, иначе кратер совпадёт, а выброшенные блоки — нет.
-	internal static void SeedTntRandom(int x, int y, int z, int radius)
+	// (DepositEjecta) через UnityEngine.Random. Только в активной сетевой сессии хост и
+	// гость получают одинаковое состояние до взрыва; вызывающий обязан вернуть
+	// предыдущее состояние Random.state после взрыва (или при исключении).
+	internal static UnityEngine.Random.State SeedTntRandom(int x, int y, int z, int radius)
 	{
+		UnityEngine.Random.State previous = UnityEngine.Random.state;
 		unchecked
 		{
 			int seed = x * 73856093 ^ y * 19349663 ^ z * 83492791
 				^ (int)((uint)radius * 2654435761u);
 			UnityEngine.Random.InitState(seed);
 		}
+		return previous;
 	}
 
 	private static bool ForeignObjectNearTnt(NetMessage msg, CompanyRecord actor)

@@ -6,8 +6,8 @@
 # host t=215 ≈ guest t=162 — обе стороны снимают рельеф в один момент стены.
 # Запуск: LiveTest.ps1 -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\walk_tnt.txt -Duration 190
 t=30 kind=terraform role=guest
-t=47 kind=terrain_probe role=guest
+t=47 kind=terrain_probe role=guest step=3
 t=100 kind=terrain_probe role=host
 t=150 kind=tnt role=guest
-t=162 kind=terrain_probe role=guest
+t=162 kind=terrain_probe role=guest step=6
 t=215 kind=terrain_probe role=host

@@ -360,6 +360,40 @@ def parse_state(line):
     return state
 
 
+TERRAIN_DIGEST_FIELDS = ("groundHash", "surfaceHash", "colorHash")
+TERRAIN_PAIR_WALL_SECONDS = 15.0
+
+
+def parse_terrain(line):
+    """LIVETEST-TERRAIN t=.. role=.. x=.. z=.. groundHash=.. surfaceHash=.. colorHash=.. → dict."""
+    match = re.search(r"LIVETEST-TERRAIN\b(.*)$", line)
+    if not match:
+        return None
+    fields = dict(re.findall(r"(\w+)=([^\s]+)", match.group(1)))
+    if not all(fields.get(key) for key in TERRAIN_DIGEST_FIELDS):
+        return None
+    terrain = {"role": fields.get("role", ""), "wall": wall_seconds(line)}
+    try:
+        terrain["t"] = float(fields.get("t", "0"))
+    except ValueError:
+        terrain["t"] = None
+    for key in TERRAIN_DIGEST_FIELDS:
+        terrain[key] = fields[key]
+    return terrain
+
+
+def nearest_terrain(lines, wall, tolerance):
+    """Ближайший к wall замер рельефа среди строк стороны; None — вне допуска."""
+    candidates = []
+    for line in lines or []:
+        terrain = parse_terrain(line)
+        if terrain is not None and terrain.get("wall") is not None and wall is not None:
+            distance = abs(terrain["wall"] - wall)
+            if distance <= tolerance:
+                candidates.append((distance, terrain))
+    return min(candidates, key=lambda item: item[0])[1] if candidates else None
+
+
 def parse_script_line(line):
     """LIVETEST-SCRIPT: file=.. actions=.. role=.. → dict или None."""
     match = re.search(r"LIVETEST-SCRIPT:\s*(.*)$", line)
@@ -1123,6 +1157,39 @@ def judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail):
         step_id, kind, command, want, target))
 
 
+def judge_terrain_probe(step_id, step, ok, host, host_lines, guest_lines, say, fail):
+    """Парный замер рельефа: хэши сторон обязаны совпасть (иначе зелёный вердикт был бы ложным)."""
+    action_wall = ok.get("wall")
+    guest_terrain = nearest_terrain(guest_lines, action_wall, 5.0)
+    if guest_terrain is None:
+        fail("ПРОВАЛ (а): действие id={} terrain_probe: у гостя нет LIVETEST-TERRAIN рядом с действием".format(step_id))
+        return
+    pair_id = step.get("step") or 0
+    anchor = action_wall
+    if pair_id:
+        pair_actions = host["actions"].get(pair_id, []) if host else []
+        pair_action = next((a for a in pair_actions
+                            if a.get("ok") == "1" and a.get("kind") == "terrain_probe"), None)
+        if pair_action is None:
+            fail("ПРОВАЛ (а): действие id={} terrain_probe: хост не записал парный замер id={}".format(
+                step_id, pair_id))
+            return
+        anchor = pair_action.get("wall")
+    host_terrain = nearest_terrain(host_lines, anchor, TERRAIN_PAIR_WALL_SECONDS)
+    if host_terrain is None:
+        fail("ПРОВАЛ (а): действие id={} terrain_probe: нет парного LIVETEST-TERRAIN хоста в окне {} с".format(
+            step_id, num(TERRAIN_PAIR_WALL_SECONDS)))
+        return
+    diffs = ["{}: хост {} ≠ гость {}".format(key, host_terrain[key], guest_terrain[key])
+             for key in TERRAIN_DIGEST_FIELDS if host_terrain[key] != guest_terrain[key]]
+    if diffs:
+        fail("ПРОВАЛ (а): действие id={} terrain_probe: хэши рельефа разошлись — {}".format(
+            step_id, "; ".join(diffs)))
+        return
+    say("  ok id={} terrain_probe: хэши рельефа совпали с хостом (ground={}, surface={}, color={})".format(
+        step_id, guest_terrain["groundHash"], guest_terrain["surfaceHash"], guest_terrain["colorHash"]))
+
+
 def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=None, guest_lines=None,
                       others=None):
     """Доставка действия гостя: гость отправил намерение (ok=1 в своём логе), хост применил его
@@ -1145,8 +1212,7 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
         if ok is None:
             fail("ПРОВАЛ (а): действие id={} terrain_probe: гость не записал замер (ok=1)".format(step_id))
             return
-        say("  ok id={} terrain_probe: гость записал диагностический замер рельефа (t={})".format(
-            step_id, num(ok.get("t") or 0)))
+        judge_terrain_probe(step_id, step, ok, host, host_lines, guest_lines, say, fail)
         return
     if kind in ("terraform", "tnt"):
         actions = guest["actions"].get(step_id, [])
@@ -1157,11 +1223,35 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
                 step_id, kind, reasons or "в логе гостя нет LIVETEST-ACTION"))
             return
         marker = "TERRAIN-BEGIN" if kind == "terraform" else "TNT @ "
-        evidence = [line for line in (host_lines or []) if marker in line]
+        action_wall = ok.get("wall")
+
+        def in_action_window(line):
+            if action_wall is None:
+                return True
+            at = wall_seconds(line)
+            return at is not None and action_wall - 1.0 <= at <= action_wall + DELIVERY_WINDOW
+
+        evidence = [line for line in (host_lines or []) if marker in line and in_action_window(line)]
         if not evidence:
             fail("ПРОВАЛ (а): действие id={} {}: гость отправил ok=1, но у хоста нет следа применения ({})".format(
                 step_id, kind, marker.strip()))
             return
+        if kind == "terraform":
+            charges = [line for line in (host_lines or [])
+                       if "LIVETEST-TERRAIN-CHARGE" in line and in_action_window(line)]
+            if len(charges) != 1:
+                fail("ПРОВАЛ (а): действие id={} terraform: списание за копание должно быть ровно одно, найдено {}".format(
+                    step_id, len(charges)))
+                return
+            begin_price = re.search(r"\bhost_price=([0-9]+(?:[.,][0-9]+)?)", evidence[0])
+            charge_price = re.search(r"\bhost_price=([0-9]+(?:[.,][0-9]+)?)", charges[0])
+            if begin_price and charge_price:
+                before = float(begin_price.group(1).replace(",", "."))
+                charged = float(charge_price.group(1).replace(",", "."))
+                if abs(before - charged) > 0.01:
+                    fail("ПРОВАЛ (а): действие id={} terraform: цена в TERRAIN-BEGIN {} ≠ списанию {}".format(
+                        step_id, num(before), num(charged)))
+                    return
         say("  ok id={} {}: гость отправил намерение (t={}), хост-свидетельств: {}".format(
             step_id, kind, num(ok.get("t") or 0), len(evidence)))
         return
