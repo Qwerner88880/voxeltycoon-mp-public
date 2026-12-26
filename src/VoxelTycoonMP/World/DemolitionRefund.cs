@@ -28,11 +28,22 @@ internal static class DemolitionRefund
 		// каждая постройка — один раз: повтор ссылки в сообщении давал бы повторный возврат
 		// за тот же снос (батч-резолв ставит один экземпляр в каждую повторную ссылку)
 		var counted = new HashSet<Building>();
+		var countedCrossings = new HashSet<object>();
 		for (int i = 0; i < removed.Length; i++)
 		{
 			Building building = removed[i];
 			Company owner = building?.Company;
-			if (owner == null || !counted.Add(building))
+			if (building == null || !counted.Add(building))
+			{
+				continue;
+			}
+			// до проверки владельца: городская дорога ничья, но переезд через рельсы игрока оплатил он
+			double crossingRefund = CrossingRefundOf(building, countedCrossings, out Company payer);
+			if (crossingRefund > 0.0)
+			{
+				refunds.Add((building, payer, crossingRefund));
+			}
+			if (owner == null)
 			{
 				continue;
 			}
@@ -75,6 +86,24 @@ internal static class DemolitionRefund
 			// Возврат начислен, поэтому в журнал уходит он же с обратным знаком — откат
 			// забирает возврат, а не начисляет его второй раз
 			MutationJournal.NoteMoney(0.0 - sum, owner.Id);
+			if (LiveTest.Active)
+			{
+				MpLog.Info(FormattableString.Invariant($"LIVETEST-REFUND host_refund={sum:F2} balance_after={owner.Money:F2}"));
+			}
+		}
+	}
+
+	private static double CrossingRefundOf(Building building, HashSet<object> counted, out Company payer)
+	{
+		payer = null;
+		try
+		{
+			return LevelCrossings.RefundFor(building, counted, out payer);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"DemolitionRefund: refund for a level crossing is not computed: {ex.Message}");
+			return 0.0;
 		}
 	}
 

@@ -3,6 +3,7 @@ using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using VoxelTycoon.Tracks;
+using VoxelTycoon.Tracks.Rails;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP.Patches;
@@ -73,6 +74,10 @@ public static class Vehicle_OnUpdate_Patch
 			if (vehicle.IsEnabled && !vehicle.IsWrecked && RunningTimeGetter != null && RunningTimeSetter != null)
 			{
 				RunningTimeSetter(vehicle, RunningTimeGetter(vehicle) + Time.deltaTime);
+			}
+			if (vehicle is Train train)
+			{
+				LevelCrossings.WarnAhead(train);
 			}
 			UpdateWarningIndicatorMethod?.Invoke(vehicle, null);
 			PushNotificationsMethod?.Invoke(vehicle, null);

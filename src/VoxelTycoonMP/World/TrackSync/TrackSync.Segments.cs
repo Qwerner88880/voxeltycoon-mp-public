@@ -558,6 +558,8 @@ public static partial class TrackSync
 				if (charge && company != null)
 				{
 					totalPrice += built.Price;
+					// инструмент игры берёт за новый переезд надбавку сверх цены кусков
+					totalPrice += LevelCrossings.SurchargeCompletedBy(built);
 				}
 			}
 			catch (Exception exSegment)

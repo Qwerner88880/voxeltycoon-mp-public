@@ -171,6 +171,17 @@ internal static class UpdateCompatTests
 		Check("TrackSync.Refund добавляет AddCrossingRefund",
 			typeof(TrackSync).Assembly.GetType("VoxelTycoonMP.TrackSync") != null
 				&& Source("src/VoxelTycoonMP/World/TrackSync/TrackSync.cs").Contains("AddCrossingRefund"));
+		// Переезд складывается сам из кусков, а его деньги и предупреждение о поезде мод повторяет
+		// через internal-члены игры: пропажа любого — бесплатный переезд или поздний шлагбаум у гостя.
+		var crossings = typeof(ModEntry).Assembly.GetType("VoxelTycoonMP.LevelCrossings");
+		Check("LevelCrossings: все члены игры найдены",
+			crossings?.GetProperty("Bound", Any)?.GetValue(null, null) is true);
+		Check("Постройка гостя: хост берёт надбавку за переезд",
+			Source("src/VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs").Contains("LevelCrossings.SurchargeCompletedBy(built)"));
+		Check("Снос гостя: хост возвращает надбавку за переезд",
+			Source("src/VoxelTycoonMP/World/DemolitionRefund.cs").Contains("LevelCrossings.RefundFor("));
+		Check("Гость предупреждает переезды перед поездом",
+			Source("src/VoxelTycoonMP.Patches/Vehicles/Vehicle_OnUpdate_Patch.cs").Contains("LevelCrossings.WarnAhead(train)"));
 		Check("ApplyHostWreckState создаёт wreck-couplings",
 			Source("src/VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs").Contains("CreateWreckCouplings"));
 		Check("generic TrackRebuilder-патчи удалены (0.90: shared generic + LevelCrossing.CanRemove<T>)",

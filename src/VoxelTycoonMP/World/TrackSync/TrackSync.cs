@@ -1167,11 +1167,7 @@ public static partial class TrackSync
 		double totalPrice = 0.0;
 		// С 25.12 переезд (LevelCrossing) имеет отдельную надбавку к цене дороги;
 		// RemoveHelper.AddCrossingRefund возвращает её той же формулой, что и игра.
-		// Метод internal, а CrossingSection — internal-тип, поэтому вызываем рефлексией.
 		var crossingRefund = new PriceCounter();
-		var addCrossingRefund = typeof(RemoveHelper).GetMethod("AddCrossingRefund",
-			System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public
-			| System.Reflection.BindingFlags.NonPublic);
 		// возврат — по каждой постройке один раз: повтор ссылки в списке не удваивал бы его
 		var seen = new HashSet<Building>();
 		using (ScopedCompany.Push(actor))
@@ -1189,9 +1185,9 @@ public static partial class TrackSync
 					if (found[i] != null && seen.Add(found[i]))
 					{
 						totalPrice += RemoveHelper.GetRemovePrice(found[i].Company, found[i].BuildTime, found[i].Price);
-						if (found[i] is Track && addCrossingRefund != null)
+						if (found[i] is Track track)
 						{
-							addCrossingRefund.Invoke(null, new object[] { crossingRefund, found[i] });
+							LevelCrossings.AddCrossingRefund?.Invoke(crossingRefund, track);
 						}
 					}
 				}
@@ -1454,6 +1450,10 @@ public static partial class TrackSync
 			}
 			MutationJournal.NoteMoney(price, company.Id);
 			company.AddMoney(0.0 - price, BudgetItem.Buildings, false);
+			if (LiveTest.Active)
+			{
+				MpLog.Info(FormattableString.Invariant($"LIVETEST-TRACK-CHARGE host_price={price:F2} balance_after={company.Money:F2}"));
+			}
 		}
 		catch (Exception ex)
 		{
