@@ -103,7 +103,8 @@ SLOW_REPLY_KINDS = {"region_license"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
 ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
                 "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat",
-                "build_crossing", "demolish_crossing", "stale_flip", "water_dig")
+                "build_crossing", "demolish_crossing", "stale_flip", "water_dig",
+                "build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 STATE_FIELDS = ("buildings", "routes", "vehicles", "vehiclesWithRoute", "companies", "moneyTotal", "warehouseItems",
                 "loans")
 # Допуски равенства состояний сторон: счётчики мира — строго равны; деньги и склады живут своей
@@ -1939,6 +1940,7 @@ def judge_newgame(run, host, host_lines):
 # Переезды и вода 0.90. Шаг любой стороны судят самописцы обеих (LIVETEST-CROSSINGS, LIVETEST-WATER)
 CROSSING_KINDS = ("build_crossing", "demolish_crossing", "stale_flip")
 WATER_KINDS = ("water_dig",)
+WIRED_KINDS = ("build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # деньги за шаг гостя обязаны пройти у хоста за столько секунд
 CROSSING_MONEY_WINDOW = 15.0
 # игра закрывает шлагбаум за 4 секунды хода поезда; две — запас на поток позиций
@@ -2016,6 +2018,65 @@ def judge_crossing(step_id, step, contract, actor_lines, host_lines, guest_lines
     say("  ok id={} {}: переезд {} {} у обеих сторон; хост {} {} (из них надбавка {})".format(
         step_id, kind, site["at"], "стоит" if built else "убран", "списал" if built else "вернул",
         num(paid), num(surcharge)))
+
+
+def judge_wired_rail(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
+    """Рельсы с электрификацией: у обеих сторон одинаковы, а доплату за неё хост взял с гостя (вернул
+    при сносе) ровно как игра. Замену соседа перестройщиком игра не оплачивает."""
+    ok = step_done(step_id, step, contract, fail)
+    if ok is None:
+        return
+    kind = step["kind"]
+    built = kind == "build_wired_rail"
+    at_action = marked(actor_lines, "LIVETEST-WIRED-BUILD" if built else "LIVETEST-WIRED-REMOVE",
+                       ok["wall"] - 2.0, ok["wall"] + 0.5)
+    if not at_action:
+        fail("ПРОВАЛ (а): действие id={} {}: сторона не записала цену рельсов".format(step_id, kind))
+        return
+    site = at_action[-1][1]
+    before = marked(host_lines, "LIVETEST-WIRED", None, ok["wall"] - 1.0)
+    last = [marked(lines, "LIVETEST-WIRED", ok["wall"], ok["wall"] + DELIVERY_WINDOW) for lines in (host_lines, guest_lines)]
+    if not before or not last[0] or not last[1]:
+        fail("ПРОВАЛ (а): действие id={} {}: нет замеров рельсов с электрификацией у обеих сторон".format(step_id, kind))
+        return
+    host_last, guest_last = last[0][-1][1], last[1][-1][1]
+    if (host_last["count"], host_last["hash"]) != (guest_last["count"], guest_last["hash"]):
+        fail("ПРОВАЛ (а): действие id={} {}: рельсы с электрификацией разные — у хоста {} ({}), у гостя {} ({})".format(
+            step_id, kind, host_last["count"], host_last["hash"], guest_last["count"], guest_last["hash"]))
+        return
+    if (int(host_last["count"]) > int(before[-1][1]["count"])) != built:
+        fail("ПРОВАЛ (а): действие id={} {}: рельсов с электрификацией было {}, стало {}".format(
+            step_id, kind, before[-1][1]["count"], host_last["count"]))
+        return
+    if not step["role"].startswith("guest"):
+        say("  ok id={} {}: рельсы у обеих сторон одинаковы".format(step_id, kind))
+        return
+    window = (ok["wall"] - 1.0, ok["wall"] + CROSSING_MONEY_WINDOW)
+    wires = marked(host_lines, "LIVETEST-WIRES", *window)
+    def total(lines, field):
+        return sum(float(fields[field]) for _, fields in lines if field in fields)
+    taken = total(wires, "due") + total(wires, "replacement") - total(wires, "refund")
+    expected = float(site["wires"]) if built else -float(site["wires"])
+    if expected == 0.0:
+        fail("ПРОВАЛ (а): действие id={} {}: электрификация у игры бесплатна — деньги судить нечем".format(step_id, kind))
+        return
+    if abs(taken - expected) > 0.05:
+        fail("ПРОВАЛ (а): действие id={} {}: за электрификацию хост {} {}, игра — {}".format(
+            step_id, kind, "списал" if taken >= 0 else "вернул", num(abs(taken)), num(abs(expected))))
+        return
+    # деньги целиком: электрификация обязана дойти до счёта, а не только до расчёта
+    paid = (total(marked(host_lines, "LIVETEST-TRACK-CHARGE", *window), "host_price")
+            - total(marked(host_lines, "LIVETEST-REFUND", *window), "host_refund"))
+    whole = float(site["expected"]) if built else -float(site["expected"])
+    extra = paid - whole
+    if kind != "cut_wired_rail" and abs(extra) > 0.05:
+        fail("ПРОВАЛ (а): действие id={} {}: всего хост {} {}, игра — {}".format(
+            step_id, kind, "списал" if paid >= 0 else "вернул", num(abs(paid)), num(abs(whole))))
+        return
+    say("  ok id={} {}: рельсы у обеих сторон одинаковы; за электрификацию хост {} {}, как игра".format(
+        step_id, kind, "списал" if built else "вернул", num(abs(taken))))
+    if abs(extra) > 0.05:
+        say("     замечание: замену соседнего рельса игра даёт бесплатно, а хост взял за неё {}".format(num(extra)))
 
 
 def judge_barriers(host_lines, guest_lines, say, fail):
@@ -2168,13 +2229,14 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         # Шаг гостя судится по логу гостя: он отправляет намерение, а хост применяет —
         # доставкой считает возвращённое хостом имя в пробе
         step_def = steps[step_id - 1] if steps is not None and 1 <= step_id <= len(steps) else None
-        if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS:
+        if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS + WIRED_KINDS:
             by_guest = step_def.get("role", "host").startswith("guest")
             if step_def["kind"] in WATER_KINDS:
                 judge_water_dig(step_id, step_def, guest if by_guest else host, host_lines, guest_lines, say, fail)
             else:
-                judge_crossing(step_id, step_def, guest if by_guest else host, guest_lines if by_guest else host_lines,
-                               host_lines, guest_lines, say, fail)
+                judge = judge_wired_rail if step_def["kind"] in WIRED_KINDS else judge_crossing
+                judge(step_id, step_def, guest if by_guest else host, guest_lines if by_guest else host_lines,
+                      host_lines, guest_lines, say, fail)
             continue
         if step_def is not None and step_def.get("role", "host").startswith("guest"):
             judge_guest_action(step_id, step_def, guest, say, fail, host_lines, host, guest_lines,

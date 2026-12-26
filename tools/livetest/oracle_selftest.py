@@ -2092,6 +2092,47 @@ def main():
     cases.append(("(а) шлагбаум у гостя предупреждён, но не опустился", crossing_case("a-crossing-half", guest_closed="0.53"), (), 1, "опущен на 0.53"))
     cases.append(("(а) шлагбаум: поезд за прогон не прошёл", crossing_case("a-crossing-no-train", passes=False), (), 1, "ни один поезд не прошёл"))
 
+    # рельсы сразу с электрификацией: доплата и её возврат, замена соседа перестройщиком
+    def wired_case(name, due="150.00", refund="45.00", replacement="45.00", charge="1425.00", guest_hash="bbbb1111"):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=6 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=6 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] +
+              ["t=150 kind=build_wired_rail role=guest", "t=240 kind=cut_wired_rail role=guest"])
+        def wired(role, second, count, digest):
+            return stamped(second, "LIVETEST-WIRED t=1 role={} count={} hash={}".format(role, count, digest))
+        def wires(second, what, amount):
+            return stamped(second, "LIVETEST-WIRES {}={} at=5,1,7 mode=1".format(what, amount))
+        append_to(guest_log, [
+            wired("guest", 195, 0, "aaaa1111"),
+            stamped(200, "LIVETEST-WIRED-BUILD t=150 role=guest at=5,1,7 pieces=3 rails=975.00 wires=450.00 expected=1425.00"),
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=build_wired_rail role=guest target=building:3@5,1,7 ok=1 reason=sent"),
+            wired("guest", 205, 3, guest_hash),
+            stamped(290, "LIVETEST-WIRED-REMOVE t=240 role=guest at=5,1,7 pieces=1 rails=97.50 wires=45.00 expected=142.50"),
+            stamped(290, "LIVETEST-ACTION t=240 id=6 kind=cut_wired_rail role=guest target=building:3@5,1,7 ok=1 reason=sent"),
+            wired("guest", 295, 2, "cccc1111")])
+        append_to(host_log, [
+            wired("host", 195, 0, "aaaa1111")] + [wires(201, "due", due)] * 3 + [
+            stamped(201, "LIVETEST-TRACK-CHARGE host_price={} balance_after=1000.00".format(charge)),
+            wired("host", 206, 3, "bbbb1111"),
+            wires(291, "refund", refund), stamped(291, "LIVETEST-REFUND host_refund=142.50 balance_after=1000.00"),
+            wires(291, "refund", refund), stamped(291, "LIVETEST-REFUND host_refund=142.50 balance_after=1000.00"),
+            wires(291, "replacement", replacement),
+            stamped(291, "LIVETEST-TRACK-CHARGE host_price=370.00 balance_after=1000.00"),
+            wired("host", 296, 2, "cccc1111")])
+        return case
+
+    cases.append(("(а) рельсы гостя с электрификацией: деньги как у игры", wired_case("a-wired-pass"), (), 0, "ИТОГ: ПРОЙДЕН"))
+    cases.append(("(а) рельсы гостя: лишнее за замену соседа печатается", wired_case("a-wired-note"), (), 0, "хост взял за неё 227.5"))
+    cases.append(("(а) рельсы гостя: электрификация бесплатно", wired_case("a-wired-free", due="0.00", charge="975.00"), (), 1, "за электрификацию хост списал 0"))
+    cases.append(("(а) рельсы гостя: доплата посчитана, но не списана", wired_case("a-wired-unpaid", charge="975.00"), (), 1, "всего хост списал 975"))
+    cases.append(("(а) рельсы гостя: электрификация не возвращена", wired_case("a-wired-no-refund", refund="0.00", replacement="0.00"), (), 1, "за электрификацию хост списал 0"))
+    cases.append(("(а) рельсы гостя: замена соседа взята за новую", wired_case("a-wired-replaced", replacement="150.00"), (), 1, "за электрификацию хост списал 60"))
+    cases.append(("(а) рельсы гостя: у сторон разные", wired_case("a-wired-differs", guest_hash="dddd1111"), (), 1, "рельсы с электрификацией разные"))
+
     # вода 0.90: копание у берега обязано затопить клетку у обеих сторон одинаково
     def water_case(name, guest_wet=81, guest_hash="cccc1111"):
         case = clone(base, os.path.join(root, name))
