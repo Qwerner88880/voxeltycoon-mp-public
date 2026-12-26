@@ -58,6 +58,18 @@ internal static class HygieneTests
         var manifest = MpUpdateChecker.ParseManifest("{\"version\":\"v197\",\"protocol\":38}");
         Check("update: manifest version is parsed", manifest.Version == "v197");
         Check("update: manifest protocol is parsed", manifest.Protocol == 38);
+        var no089 = MpUpdateChecker.ParseManifestForLine("{\"version\":\"v209\",\"protocol\":38}", "0.89");
+        Check("update: 0.89 has no entry in v209 root -> no update",
+            no089.Version == "" && !MpUpdateChecker.IsNewerAvailable(no089, "v207.1", 37, out _));
+        var next089 = MpUpdateChecker.ParseManifestForLine(
+            "{\"version\":\"v209\",\"protocol\":38,\"lines\":{\"0.89\":{\"version\":\"v207.2\",\"protocol\":37}}}", "0.89");
+        Check("update: 0.89 entry v207.2 is newer than v207.1",
+            next089.Version == "v207.2" && next089.Protocol == 37
+                && MpUpdateChecker.IsNewerAvailable(next089, "v207.1", 37, out bool mismatch089) && !mismatch089);
+        var current089 = MpUpdateChecker.ParseManifestForLine(
+            "{\"version\":\"v209\",\"protocol\":38,\"lines\":{\"0.89\":{\"version\":\"v207.1\",\"protocol\":37}}}", "0.89");
+        Check("update: 0.89 entry v207.1 is current, not newer",
+            !MpUpdateChecker.IsNewerAvailable(current089, "v207.1", 37, out _));
         bool rejected = false;
         try
         {

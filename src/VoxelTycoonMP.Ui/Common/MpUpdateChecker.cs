@@ -26,25 +26,29 @@ internal static class MpUpdateChecker
 
 	internal const string VersionFileUrl = "https://raw.githubusercontent.com/Qwerner88880/voxeltycoon-mp-public/main/version.json";
 
-	private const string StatusKey = "VTMP.UpdateCheck.Status";
+	private const string LineKey = "0.89";
 
-	private const string RevisionKey = "VTMP.UpdateCheck.Revision";
+	private const string KeyPrefix = "VTMP.UpdateCheck." + LineKey + ".";
 
-	private const string HandledRevisionKey = "VTMP.UpdateCheck.HandledRevision";
+	private const string StatusKey = KeyPrefix + "Status";
 
-	private const string LatestVersionKey = "VTMP.UpdateCheck.LatestVersion";
+	private const string RevisionKey = KeyPrefix + "Revision";
 
-	private const string LatestProtocolKey = "VTMP.UpdateCheck.LatestProtocol";
+	private const string HandledRevisionKey = KeyPrefix + "HandledRevision";
 
-	private const string ErrorKey = "VTMP.UpdateCheck.Error";
+	private const string LatestVersionKey = KeyPrefix + "LatestVersion";
 
-	private const string PrefLastCheckedTicks = "VTMP.UpdateCheck.LastCheckedTicks";
+	private const string LatestProtocolKey = KeyPrefix + "LatestProtocol";
 
-	private const string PrefLatestVersion = "VTMP.UpdateCheck.CachedLatestVersion";
+	private const string ErrorKey = KeyPrefix + "Error";
 
-	private const string PrefLatestProtocol = "VTMP.UpdateCheck.CachedLatestProtocol";
+	private const string PrefLastCheckedTicks = KeyPrefix + "LastCheckedTicks";
 
-	private const string PrefNotifiedVersion = "VTMP.UpdateCheck.NotifiedVersion";
+	private const string PrefLatestVersion = KeyPrefix + "CachedLatestVersion";
+
+	private const string PrefLatestProtocol = KeyPrefix + "CachedLatestProtocol";
+
+	private const string PrefNotifiedVersion = KeyPrefix + "NotifiedVersion";
 
 	private const long CacheTicks = 6L * TimeSpan.TicksPerHour;
 
@@ -120,7 +124,7 @@ internal static class MpUpdateChecker
 	{
 		try
 		{
-			var manifest = ParseManifest(FetchManifest());
+			var manifest = ParseManifestForLine(FetchManifest(), LineKey);
 			SharedState.Set(LatestVersionKey, manifest.Version);
 			SharedState.Set(LatestProtocolKey, manifest.Protocol);
 			SharedState.Set(ErrorKey, "");
@@ -162,6 +166,25 @@ internal static class MpUpdateChecker
 			throw new FormatException("version.json has no valid version");
 		}
 		int protocol = root["protocol"] != null ? (int)root["protocol"] : MpLog.Version;
+		return new MpUpdateManifest { Version = version, Protocol = protocol };
+	}
+
+	// Общий version.json main: 0.89 читает только свою запись, а корневые
+	// version/protocol остаются для 0.90. Нет записи — обновлений нет.
+	internal static MpUpdateManifest ParseManifestForLine(string json, string line)
+	{
+		var root = JObject.Parse(json ?? "");
+		JObject entry = (root["lines"] as JObject)?[line] as JObject;
+		if (entry == null)
+		{
+			return new MpUpdateManifest();
+		}
+		string version = ((string)entry["version"] ?? "").Trim();
+		if (version.Length == 0 || !TryParseVersion(version, out _))
+		{
+			throw new FormatException("version.json has no valid version");
+		}
+		int protocol = entry["protocol"] != null ? (int)entry["protocol"] : MpLog.Version;
 		return new MpUpdateManifest { Version = version, Protocol = protocol };
 	}
 
@@ -215,15 +238,22 @@ internal static class MpUpdateChecker
 
 	internal static bool IsNewerAvailable(out bool protocolMismatch)
 	{
+		var manifest = new MpUpdateManifest { Version = LatestVersion, Protocol = LatestProtocol };
+		return IsNewerAvailable(manifest, MpLog.ModVersion, MpLog.Version, out protocolMismatch);
+	}
+
+	internal static bool IsNewerAvailable(MpUpdateManifest manifest, string currentVersion, int currentProtocol,
+		out bool protocolMismatch)
+	{
 		protocolMismatch = false;
-		string latest = LatestVersion;
+		string latest = manifest?.Version ?? "";
 		if (string.IsNullOrEmpty(latest))
 		{
 			return false;
 		}
-		bool newer = CompareVersions(latest, MpLog.ModVersion) > 0;
-		int protocol = LatestProtocol;
-		protocolMismatch = newer && protocol != 0 && protocol != MpLog.Version;
+		bool newer = CompareVersions(latest, currentVersion) > 0;
+		int protocol = manifest.Protocol;
+		protocolMismatch = newer && protocol != 0 && protocol != currentProtocol;
 		return newer;
 	}
 
