@@ -109,7 +109,7 @@
 | StorageSnapshot | 17 | Snapshot | bulk |  | CaptureSeq, StorageSnapshot, WorldInstanceId |
 | Tainted | 56 | Control |  |  | Reason |
 | TerrainProbe | 117 | Snapshot | bulk |  | TerrainProbe |
-| TimeSync | 8 | Snapshot | collapse |  | ExpensesInflation, ForceClock, ForcedPause, PlayerName, TimeScale, WorldInstanceId, WorldSeq, WorldTime |
+| TimeSync | 8 | Snapshot | collapse |  | ExpensesInflation, ForceClock, ForcedPause, LightingHold, LightingHour, PlayerName, TimeScale, WorldInstanceId, WorldSeq, WorldTime |
 | TransferStart | 80 | Control | bypass pump |  | ChunkCount, SaveFilename, SaveHash, SaveSize, TransferId, WorldSeq |
 | VehicleAttach | 14 | World |  |  | Vehicle, VehicleAttach |
 | VehicleDepotMembership | 16 | World |  |  | DepotMembershipAdded, DepotRef, VehicleId |

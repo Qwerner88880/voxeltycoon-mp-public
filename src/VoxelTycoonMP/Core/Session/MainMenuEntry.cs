@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using HarmonyLib;
+using VoxelTycoon;
+using VoxelTycoon.AssetManagement;
 using VoxelTycoon.Modding;
+using VoxelTycoon.Serialization;
 using VoxelTycoon.UI.Windows;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Patches;
@@ -351,6 +355,11 @@ public class MainMenuEntry : MainMenuMod
 			+ (LiveTest.IsHost ? $"hosting '{LiveTest.Save}'" : $"joining {LiveTest.JoinAddress}"));
 		if (LiveTest.IsHost)
 		{
+			if (LiveTest.NewGame)
+			{
+				StartLiveTestNewGame();
+				return;
+			}
 			SessionController.SetHostIntent("coop");
 			if (!LiveTest.LoadTestSave())
 			{
@@ -361,6 +370,30 @@ public class MainMenuEntry : MainMenuMod
 		else
 		{
 			MainMenuFrame_AddMenuItems_Patch.JoinByAddress(LiveTest.JoinAddress);
+		}
+	}
+
+	// Live-дым 0.90: создать новый мир из главного меню без кликов. Нужен для регрессии
+	// CityRoadSpawner/City.Grow/CityRoadSpawner.SpawnRoad после обновления 25.12.
+	private static void StartLiveTestNewGame()
+	{
+		try
+		{
+			var packIds = new List<PackId>();
+			foreach (var pack in LazyManager<PackManager>.Current.GetPacks())
+			{
+				packIds.Add(pack.Id);
+			}
+			EnabledPacksPerSaveHelper.SetEnabledPackIds(packIds);
+			var settings = WorldSettings.PreFilled();
+			settings.SeedString = "vtmp-newgame-smoke";
+			MpLog.Info($"LIVETEST: menu role=host — starting new game seed={settings.SeedString}");
+			SaveManager.StartNewGame("GameScene", settings);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"LIVETEST new game failed: {ex}");
+			Application.Quit();
 		}
 	}
 

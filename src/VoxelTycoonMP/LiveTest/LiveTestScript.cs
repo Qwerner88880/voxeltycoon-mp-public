@@ -391,6 +391,7 @@ public sealed partial class LiveTestScript
 				+ $"warehouseItems={warehouseItems} loans={loans}"
 				+ (probe != null ? $" probe={probe}" : "")
 				+ (lineProbes != null ? $" {lineProbes}" : ""));
+			LogCompanies(elapsed, trigger);
 		}
 		catch (Exception ex)
 		{
@@ -418,6 +419,14 @@ public sealed partial class LiveTestScript
 		{
 			return ProbeStorage(target);
 		}
+		if (target.StartsWith(ModePrefix, StringComparison.Ordinal))
+		{
+			return ProbeMode(target);
+		}
+		if (target.StartsWith(ResearchPrefix, StringComparison.Ordinal))
+		{
+			return ProbeResearch(target);
+		}
 		if (target.StartsWith(SignalPrefix, StringComparison.Ordinal))
 		{
 			return ProbeSignal(target);
@@ -434,7 +443,7 @@ public sealed partial class LiveTestScript
 		{
 			return ProbeRoute(target.Substring("route:".Length));
 		}
-		return null;
+		return ProbeContractTarget(target);
 	}
 
 	private static string ProbeBuilding(string key)
@@ -893,6 +902,14 @@ public sealed partial class LiveTestScript
 
 	private void Run(ScriptAction action, float elapsed)
 	{
+		if (action.Kind == "terrain_probe")
+		{
+			if (RunsHere(action))
+			{
+				RunTerrainProbeMirror(action, elapsed);
+			}
+			return;
+		}
 		if (action.Kind == "probe")
 		{
 			if (RunsHere(action))
@@ -1076,6 +1093,11 @@ public sealed partial class LiveTestScript
 			_deliverySnapshots.Add((action.Index, _gameAtSeconds + 1f, _actionTarget));
 			_deliverySnapshots.Add((action.Index, _gameAtSeconds + 3f, _actionTarget));
 			_deliverySnapshots.Add((action.Index, _gameAtSeconds + 8f, _actionTarget));
+			if (action.Kind == "region_license")
+			{
+				// ответ приходит после потока нового города (~2500 сообщений, ~20 с)
+				_deliverySnapshots.Add((action.Index, _gameAtSeconds + 30f, _actionTarget));
+			}
 		}
 	}
 
@@ -1266,7 +1288,7 @@ public sealed partial class LiveTestScript
 			ghost = recipe.Instantiate();
 			step = "rotation";
 			ghost.SetRotation(action.Rotation);
-			ghost.Company = actor;
+			SetGhostOwner(ghost, actor);
 			step = "position";
 			Xyz position = action.Position.X != int.MinValue ? action.Position : ResolvePosition(ghost);
 			if (position.X == int.MinValue)
@@ -1436,6 +1458,16 @@ public sealed partial class LiveTestScript
 		return true;
 	}
 
+	// Рельсы и дороги рецепта — дети призрака: инструмент игры ставит владельца и им
+	private static void SetGhostOwner(Building ghost, Company actor)
+	{
+		ghost.Company = actor;
+		for (int i = 0; i < ghost.ChildrenCount; i++)
+		{
+			ghost.GetChild(i).Company = actor;
+		}
+	}
+
 	// Бесконечный баланс компании (настройка «бесконечные деньги» в сейве) не повод отказывать
 	// действию: сам факт постройки и его доставку гостю оракул судит по счётчикам. Но списание
 	// при таком балансе бессмысленно, поэтому деньги не тратим, а LIVETEST-STATE пишет
@@ -1456,7 +1488,7 @@ public sealed partial class LiveTestScript
 			ghost = recipe.Instantiate();
 			step = "rotation";
 			ghost.SetRotation(action.Rotation);
-			ghost.Company = actor;
+			SetGhostOwner(ghost, actor);
 			step = "position";
 			Xyz position = action.Position.X != int.MinValue ? action.Position : ResolvePosition(ghost);
 			if (position.X == int.MinValue)
@@ -2352,11 +2384,13 @@ public sealed partial class LiveTestScript
 		{
 			if (transforms[i].name == "PlayerRow")
 			{
-				// строка участника: имя — первый её текст (за ним статус и пинг)
+				// строка участника: имя — первый её текст (за ним статус и пинг), кроме буквы на месте
+				// аватара: без картинки Steam она стоит раньше имени («L» вместо «LT-Host»)
 				var texts = transforms[i].GetComponentsInChildren<Text>();
-				if (texts.Length > 0)
+				var name = Array.Find(texts, text => text.transform.parent.name != "Avatar");
+				if (name != null)
 				{
-					names.Add(UiToken(texts[0].text));
+					names.Add(UiToken(name.text));
 				}
 			}
 		}
@@ -2780,7 +2814,8 @@ public sealed partial class LiveTestScript
 			reason = "no_company";
 			return false;
 		}
-		VehicleDepot depot = ServingDepot(action, null);
+		// в раздельном режиме первое депо мира — чужое: хост обязан отказать, покупка идёт в своём
+		VehicleDepot depot = CompanyRegistry.IsSeparate ? FirstOwned<VehicleDepot>(actor, null) : ServingDepot(action, null);
 		if (depot == null)
 		{
 			reason = "depot_not_found";

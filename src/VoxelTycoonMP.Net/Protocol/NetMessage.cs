@@ -271,6 +271,11 @@ public class NetMessage
 	// задают: TimeSync
 	public double ExpensesInflation;
 
+	// задают: TimeSync (обновление 25.12: динамическое время суток LightingManager)
+	public float LightingHour = -1f;
+
+	public bool LightingHold;
+
 	// задают: MoneySync
 	public double Money;
 

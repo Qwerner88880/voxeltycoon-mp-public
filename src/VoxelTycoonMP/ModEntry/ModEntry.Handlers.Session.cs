@@ -347,6 +347,7 @@ public partial class ModEntry
 			MultiplayerState.ClientWorldSeq = msg.WorldSeq;
 		}
 		TimeSyncState.ApplyWorldClock(msg.WorldTime, msg.ForceClock);
+		TimeSyncState.ApplyLightingFromHost(msg.LightingHour, msg.LightingHold);
 		if (msg.ForceClock)
 		{
 			Permissions.ResetDenialNotice();

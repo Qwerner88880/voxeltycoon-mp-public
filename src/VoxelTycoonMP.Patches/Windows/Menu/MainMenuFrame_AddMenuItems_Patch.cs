@@ -20,18 +20,15 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(MainMenuFrame), "AddMenuItems")]
 public static class MainMenuFrame_AddMenuItems_Patch
 {
-	private static readonly MethodInfo AddMenuItemMethod = AccessTools.Method(typeof(MainMenuFrame), "AddMenuItem", new Type[]
+	private static MethodInfo ResolveAddMenuItem(params Type[] argumentTypes)
 	{
-		typeof(string),
-		typeof(Action)
-	}, null);
+		return AccessTools.Method(typeof(MainMenuFrame), "AddMenuItem", argumentTypes, null);
+	}
 
-	private static readonly MethodInfo AddMenuItemWithSubMethod = AccessTools.Method(typeof(MainMenuFrame), "AddMenuItem", new Type[]
-	{
-		typeof(string),
-		typeof(string),
-		typeof(Action)
-	}, null);
+	private static readonly MethodInfo AddMenuItemMethod = ResolveAddMenuItem(typeof(string), typeof(Action));
+
+	private static readonly MethodInfo AddMenuItemWithSubMethod =
+		ResolveAddMenuItem(typeof(string), typeof(string), typeof(Action));
 
 	private static MainMenuItem _reconnectItem;
 

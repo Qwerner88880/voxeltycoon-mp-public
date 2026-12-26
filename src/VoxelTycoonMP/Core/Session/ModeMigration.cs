@@ -897,7 +897,7 @@ public static class ModeMigration
 	// Сирота — построенное здание без компании и без города. Деревья и декорации не в счёт:
 	// генератор мира и инструмент посадки строят их ничьими, они есть в каждом обычном
 	// мире, и с ними проверка отклоняла любую смену режима
-	private static bool IsOrphanAfterMigration(Building building)
+	internal static bool IsOrphanAfterMigration(Building building)
 	{
 		return building != null && building.IsBuilt && building.Company == null && building.City == null
 			&& !(building is Plant) && !(building is Decoration);
@@ -914,6 +914,13 @@ public static class ModeMigration
 				if (IsOrphanAfterMigration(buildings[i]))
 				{
 					violationCount++;
+					// без имён отказ «orphan_buildings: 9» нечем разбирать: хост не знает, что чинить
+					if (violationCount <= 20)
+					{
+						var orphan = buildings[i];
+						MpLog.Info($"MIGRATION orphan: {orphan.GetType().Name} {orphan.AssetId}@{orphan.Position.X},{orphan.Position.Y},{orphan.Position.Z}"
+							+ $" parent={orphan.Parent?.GetType().Name ?? "-"} parentCompany={orphan.Parent?.Company?.Id ?? 0}");
+					}
 				}
 			}
 			if (violationCount > 0)

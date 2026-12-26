@@ -10,6 +10,9 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(StoreWindowOverviewTabFooter), "DoAction")]
 public static class StoreWindowOverviewTabFooter_DoAction_Patch
 {
+	private static readonly System.Reflection.FieldInfo DemandField =
+		AccessTools.Field(typeof(StoreWindowOverviewTabFooter), "_demand");
+
 	private static bool Prefix(StoreWindowOverviewTabFooter __instance)
 	{
 		try
@@ -17,7 +20,7 @@ public static class StoreWindowOverviewTabFooter_DoAction_Patch
 			// E-03: цена host-local финансирования спроса до мутации — в заголовок журнала.
 			if (HostLocalJournal.Eligible)
 			{
-				object hostDemandObj = AccessTools.Field(typeof(StoreWindowOverviewTabFooter), "_demand")?.GetValue(__instance);
+				object hostDemandObj = DemandField?.GetValue(__instance);
 				if (hostDemandObj is CityDemand hostDemand && hostDemand.City != null && hostDemand.Item != null)
 				{
 					MpOpContext.NoteJournalOpPrice(hostDemand.FundPrice);
@@ -28,7 +31,7 @@ public static class StoreWindowOverviewTabFooter_DoAction_Patch
 			{
 				return true;
 			}
-			object demandObj = AccessTools.Field(typeof(StoreWindowOverviewTabFooter), "_demand")?.GetValue(__instance);
+			object demandObj = DemandField?.GetValue(__instance);
 			var demand = demandObj as CityDemand;
 			if (demand == null || demand.City == null || demand.Item == null)
 			{
@@ -63,7 +66,7 @@ public static class StoreWindowOverviewTabFooter_DoAction_Patch
 			{
 				return;
 			}
-			object demandObj = AccessTools.Field(typeof(StoreWindowOverviewTabFooter), "_demand")?.GetValue(__instance);
+			object demandObj = DemandField?.GetValue(__instance);
 			var demand = demandObj as CityDemand;
 			if (demand == null || demand.City == null || demand.Item == null)
 			{

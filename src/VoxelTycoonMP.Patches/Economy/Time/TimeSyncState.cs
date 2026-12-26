@@ -148,4 +148,40 @@ public static class TimeSyncState
 			ApplyingFromNetwork = false;
 		}
 	}
+
+	// Обновление 25.12: LightingManager.Hour теперь живёт отдельно от TimeManager и
+	// сохраняется в сейв. Хост шлёт час/паузу в каждом TimeSync; клиент не двигает
+	// час сам (SetTimeOfDay/HoldTime у клиента заблокированы патчами хоста-авторитета),
+	// а здесь только применяет присланное. HoldTime=false оставляет локальное течение
+	// времени — между heartbeat (3с) расхождение мало и снова сводится к хосту.
+	public static void ApplyLightingFromHost(float hour, bool hold)
+	{
+		if (hour < 0f || hour >= 24f)
+		{
+			return;
+		}
+		var lighting = Manager<LightingManager>.Current;
+		if (lighting == null)
+		{
+			return;
+		}
+		bool wasApplying = ApplyingFromNetwork;
+		ApplyingFromNetwork = true;
+		try
+		{
+			// Hour — публичный сеттер: он же зовёт внутренний SetTimeOfDay(smooth:false).
+			// Сеттер Hour ставит HoldTime=true, поэтому после него возвращаем
+			// хостовое значение HoldTime (false снова разрешает локальное течение часа).
+			lighting.Hour = hour;
+			lighting.HoldTime = hold;
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.Error($"TimeSyncState.ApplyLightingFromHost: {swallowed.Message}");
+		}
+		finally
+		{
+			ApplyingFromNetwork = wasApplying;
+		}
+	}
 }

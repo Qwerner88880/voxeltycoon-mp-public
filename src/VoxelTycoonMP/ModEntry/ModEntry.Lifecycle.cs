@@ -625,6 +625,10 @@ public partial class ModEntry
 			"ClientReady queued (pack "
 				+ $"{(ActivePackResolver.HasStored ? $"{ActivePackResolver.StoredKind}:{ActivePackResolver.StoredId}" : "?")}, "
 				+ $"build {MpLog.BuildId})");
+		// загрузка сейва ставит порядок обхода каждому расписанию (VehicleSchedule.Read) и
+		// выглядит как правка игрока: гость при входе слал хосту расписания всех машин, а в
+		// раздельном режиме получал столько же отказов «принадлежит другой компании»
+		RouteEditSync.Reset();
 		SessionController.Transition(SessionRole.Client, SessionState.Ready, "client ready");
 		_convergedSaveAt = Time.unscaledTime + 15f;
 		try
@@ -682,6 +686,9 @@ public partial class ModEntry
 		if (Net != null && Net.IsActive && Net.IsHost)
 		{
 			var timeManager = LazyManager<TimeManager>.Current;
+			var lighting = Manager<LightingManager>.Current;
+			float lightingHour = lighting != null ? lighting.Hour : -1f;
+			bool lightingHold = lighting != null && lighting.HoldTime;
 			var message = new NetMessage
 			{
 				Type = MsgType.TimeSync,
@@ -691,7 +698,9 @@ public partial class ModEntry
 				WorldTime = timeManager.WorldTimeAsDouble,
 				ForceClock = forceClock,
 				WorldInstanceId = MultiplayerState.WorldInstanceId,
-				WorldSeq = OperationStreams.WorldSeq
+				WorldSeq = OperationStreams.WorldSeq,
+				LightingHour = lightingHour,
+				LightingHold = lightingHold
 			};
 			if (Company.Current != null)
 			{

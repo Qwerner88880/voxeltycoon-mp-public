@@ -12,6 +12,12 @@ namespace VoxelTycoonMP.Ui;
 // Жизненный цикл: старт мира, Shutdown, Tick, открытие/закрытие полной карты, хоткеи, идентичность мира.
 internal static partial class MapOverlayController
 {
+	// В текущей сборке (игра 0.90): собственная карта и миникарта мода вырезаны — в игре есть
+	// официальные WorldMap (M) и WorldMinimap. Код контроллера оставлен только как
+	// исторический/для 0.89-линии; в main Tick не создаёт UI, не читает настройки и
+	// не перехватывает ввод.
+	private static bool MapFeatureRemoved => true;
+
 	private static RegionManager _worldRegionManager;
 
 	private static bool _selfTestDone;
@@ -118,6 +124,10 @@ internal static partial class MapOverlayController
 
 	private static void TickInner(bool sessionActive)
 	{
+		if (MapFeatureRemoved)
+		{
+			return;
+		}
 		try
 		{
 			// мира нет или сессия выключена — карта недоступна, мировое состояние сбрасывается.
@@ -249,7 +259,7 @@ internal static partial class MapOverlayController
 		}
 	}
 
-	private static bool IsFullOpen()
+	internal static bool IsFullOpen()
 	{
 		return _fullRoot != null && _fullRoot.activeSelf;
 	}
@@ -613,5 +623,14 @@ internal static partial class MapOverlayController
 			}
 		}
 		return true;
+	}
+
+	// GameUI.Minimap — internal-свойство нового типа WorldMinimap. В обычном игровом
+	// виде он выключен; включается только в прогулке/поездке и занимает тот же угол.
+	private static bool IsOfficialMinimapActive()
+	{
+		var view = CameraController.Current?.View as FreeCameraView;
+		return view != null
+			&& ((view.WalkMode && view.WalkMinimapVisible) || (view.RiddenVehicle != null && view.RideMinimapVisible));
 	}
 }

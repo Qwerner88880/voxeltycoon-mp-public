@@ -7,7 +7,11 @@ using VoxelTycoon.Serialization;
 namespace VoxelTycoonMP.Patches;
 
 // Запуск и остановка машины: клиент шлёт просьбу хосту, хост рассылает результат.
-[HarmonyPatch(typeof(VehicleExtensions), "SetIsEnabled")]
+// В обновлении игры появились две перегрузки: SetIsEnabled(bool) и
+// SetIsEnabled(bool, bool playUiHorn); короткая делегирует в длинную.
+// Патчим только длинную, иначе Harmony не выбирает цель и оба вызова
+// проходят через два экземпляра патча (двойной broadcast).
+[HarmonyPatch(typeof(VehicleExtensions), "SetIsEnabled", new[] { typeof(Vehicle), typeof(bool), typeof(bool) })]
 public static class VehicleExtensions_SetIsEnabled_Patch
 {
 	/// <summary>Сетевое применение (хост применяет интент клиента / клиент applies):

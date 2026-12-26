@@ -136,11 +136,11 @@ public partial class ProductionSync
 		}
 	}
 
-	private static void KickDeviceAnimation(Device device, int state)
+	private static void KickDeviceAnimation(Device device, int state, bool flooded = false)
 	{
 		try
 		{
-			bool active = IsActiveState(device, state);
+			bool active = !flooded && IsActiveState(device, state);
 			TickMineLabAnimation(device, active);
 			object building = DeviceAnimationField?.GetValue(device);
 			var animation = building as Animation;

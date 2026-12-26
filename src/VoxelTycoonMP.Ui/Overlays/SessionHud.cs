@@ -85,6 +85,18 @@ public class SessionHud : Frame
 		_nextRetryAt = 0f;
 	}
 
+	/// <summary>Новая официальная карта/миникарта занимает тот же правый верхний угол.
+	/// На время их показа прячем HUD целиком; карта сама вернёт его на следующем тике.</summary>
+	internal static void SetHiddenByGameUi(bool hidden)
+	{
+		var current = _current;
+		if (current == null || current.gameObject.activeSelf == !hidden)
+		{
+			return;
+		}
+		current.gameObject.SetActive(!hidden);
+	}
+
 	protected override void InitializeFrame()
 	{
 		base.InitializeFrame();

@@ -291,6 +291,11 @@ public static class EconomyIntents
 				MpOpContext.Reject("no_region");
 				return;
 			}
+			// Проверка соседства ДО денег: иначе UnlockRegion бросит после ChargeRegionPrice.
+			if (!RegionUnlockable(regionManager, region, msg.RegionId))
+			{
+				return;
+			}
 			// HostApplySide: краш-реплей идёт до BeginHosting и должен списывать
 			// лицензию как хост; бродкасты — только живому хосту с аудиторией
 		bool hostSide = ModEntry.HostApplySide;
@@ -356,6 +361,18 @@ public static class EconomyIntents
 			}
 		}
 		return null;
+	}
+
+	// Обновление 25.12: Visible открывается только соседним с уже открытым (CanUnlock).
+	private static bool RegionUnlockable(RegionManager regionManager, Region region, int regionId)
+	{
+		if (regionManager.CanUnlock(region))
+		{
+			return true;
+		}
+		MpLog.Info($"REGION-DENIED: region {regionId} is not adjacent to an unlocked region");
+		MpOpContext.Reject("no_region");
+		return false;
 	}
 
 	// Цена региона: в реплее — записанная живая (инфляция/Area откатаны к сейву),

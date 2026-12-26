@@ -85,6 +85,7 @@ param(
   [string]$Scenario = 'tools\livetest\scenarios\late5.txt',
   [switch]$Gate,
   [switch]$HostOnly,
+  [switch]$NewGame,
   [switch]$Visible,
   [switch]$Build,
   [switch]$WithMods,
@@ -102,12 +103,20 @@ param(
   [switch]$PruneOnly
 )
 $Follow = -not $NoFollow
+if ($NewGame) { $HostOnly = $true }
 # Сценарии с жёсткими предусловиями мира: на fixture-livetest.sav их целей нет
 # (production1: у компании нет Device; storage1: нет Warehouse) — только imkizyg.
 # Карта применяется лишь когда -Save не передан явно.
 $savedByScenario = @{
   'production1.txt' = 'imkizygiv45.cloud.sav'
   'storage1.txt'    = 'imkizygiv45.cloud.sav'
+  # малый мир с конечными деньгами; раздельный режим включает первый шаг сценария
+  'separate1.txt'          = 'fixture-livetest.sav'
+  'separate_contracts.txt' = 'fixture-livetest.sav'
+  'separate_progress.txt'  = 'fixture-livetest.sav'
+  'separate_license.txt'   = 'fixture-livetest.sav'
+  'separate_trio.txt'      = 'fixture-livetest.sav'
+  'guest_route.txt'        = 'fixture-livetest.sav'
 }
 if (-not $PSBoundParameters.ContainsKey('Save') -and $Scenario -and $savedByScenario.ContainsKey((Split-Path -Leaf $Scenario))) {
   $Save = $savedByScenario[(Split-Path -Leaf $Scenario)]
@@ -277,10 +286,10 @@ if (-not (Get-Process steam -ErrorAction SilentlyContinue)) {
 # ── папка прогона и тестовая копия сейва ────────────────────────────────────
 if (-not $NoPrune) { Prune-LivetestRuns }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$run = Join-Path $repoRoot ("_livetest\{0}-x{1}-lag{2}-{3}" -f $stamp, $Speed, $Lag, $(if ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }))
+$run = Join-Path $repoRoot ("_livetest\{0}-x{1}-lag{2}-{3}" -f $stamp, $Speed, $Lag, $(if ($NewGame) { 'newgame' } elseif ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }))
 $roleNames = @('host') + @(1..$Guests | ForEach-Object { if ($_ -eq 1) { 'guest' } else { "guest$_" } })
 foreach ($part in ($roleNames + @('shots', 'dumps'))) { New-Item -ItemType Directory -Path (Join-Path $run $part) -Force | Out-Null }
-Set-Content -Path (Join-Path $run 'mode.txt') -Value $(if ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }) -Encoding ASCII
+Set-Content -Path (Join-Path $run 'mode.txt') -Value $(if ($NewGame) { 'newgame' } elseif ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }) -Encoding ASCII
 $savesBefore = @(Get-ChildItem $saves -File | ForEach-Object { $_.Name })
 Copy-Item $sourcePath (Join-Path $saves $testSave) -Force
 Remove-Item (Join-Path $saves 'vtmp-livetest.opsjournal') -ErrorAction SilentlyContinue
@@ -327,20 +336,38 @@ catch {
   Write-Host ("зону папки прогона проверить не удалось ({0}) — копия игры для гостя: {1}" -f $_.Exception.Message, $guestRoot)
 }
 function Ensure-GuestCopy {
-  if (Test-Path (Join-Path $guestRoot 'VoxelTycoon.exe')) { return }
-  Write-Host "готовлю копию игры для гостя: $guestRoot"
+  # Копия переживает обновления игры. Раньше она создавалась один раз и после
+  # апдейта Steam хост видел 0.90, а гость из старой копии — 0.89 (join отклонён
+  # MODS: game version differs). Сверяем отпечаток exe + VoxelTycoon.dll и
+  # обновляем копию, сохраняя junction Content и снимая single-instance заново.
+  $sourceExe = Get-Item (Join-Path $gameRoot 'VoxelTycoon.exe')
+  $sourceDll = Join-Path $gameRoot 'VoxelTycoon_Data\Managed\VoxelTycoon.dll'
+  $sourceDllItem = Get-Item $sourceDll
+  $sourceDllHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $sourceDll).Hash
+  $stamp = "{0}|{1}|{2}|{3}" -f $sourceExe.VersionInfo.FileVersion, $sourceDllItem.Length, $sourceDllItem.LastWriteTimeUtc.Ticks, $sourceDllHash
+  $stampPath = Join-Path $guestRoot 'vtmp-source-stamp.txt'
+  $guestExe = Join-Path $guestRoot 'VoxelTycoon.exe'
+  if ((Test-Path $guestExe) -and (Test-Path $stampPath) -and ((Get-Content -LiteralPath $stampPath -Raw).Trim() -eq $stamp)) {
+    return
+  }
+  $refreshing = Test-Path $guestExe
+  Write-Host ("{0} копию игры для гостя: {1}" -f ($(if ($refreshing) { 'обновляю' } else { 'готовлю' })), $guestRoot)
   New-Item -ItemType Directory -Path $guestRoot -Force | Out-Null
   foreach ($item in 'VoxelTycoon.exe', 'UnityPlayer.dll', 'UnityCrashHandler64.exe') {
     Copy-Item (Join-Path $gameRoot $item) (Join-Path $guestRoot $item) -Force
   }
   foreach ($item in 'MonoBleedingEdge', 'VoxelTycoon_Data', 'D3D12') {
-    & robocopy (Join-Path $gameRoot $item) (Join-Path $guestRoot $item) /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    & robocopy (Join-Path $gameRoot $item) (Join-Path $guestRoot $item) /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "копирование $item не удалось (robocopy: $LASTEXITCODE)" }
   }
-  New-Item -ItemType Junction -Path (Join-Path $guestRoot 'Content') -Target (Join-Path $gameRoot 'Content') | Out-Null
+  $guestContent = Join-Path $guestRoot 'Content'
+  if (-not (Test-Path $guestContent)) {
+    New-Item -ItemType Junction -Path $guestContent -Target (Join-Path $gameRoot 'Content') | Out-Null
+  }
   $bootConfig = Join-Path $guestRoot 'VoxelTycoon_Data\boot.config'
   $kept = Get-Content $bootConfig | Where-Object { $_ -notmatch '^single-instance=' }
   Set-Content -Path $bootConfig -Value $kept -Encoding ASCII
+  Set-Content -LiteralPath $stampPath -Value $stamp -Encoding ASCII
   Write-Host 'копия игры готова'
 }
 Ensure-GuestCopy
@@ -386,6 +413,7 @@ function Build-Arguments([string]$role, [int]$roleDuration, [int]$life = 1, [str
   if ($scenarioPath) { $lines += ("script=`"{0}`"" -f $scenarioPath) }
   $lines += "life=$life"
   if ($role -eq 'host') {
+    if ($NewGame) { $lines += 'newgame=1' }
     # несколько гостей на одной машине - только без Steam (второй пир того же аккаунта заменяет
     # первого): хост прогона с steam=0 принимает пиры без билета, как хост LAN
     if ($Guests -gt 1) { $lines += 'steam=0' }

@@ -1,7 +1,5 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Tracks;
@@ -12,18 +10,14 @@ using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP.Patches;
 
-// Снос путей через перестройщик игры (инструмент сноса, TrackRebuilder.TryRebuildImmediately):
-// игра сама ставит куски-замены — заглушку на новом конце, поворот вместо развилки. Раньше
-// замены знала только сторона, где сносили, и у второй оставались голые концы.
-//  - хост: замены рассылаются всем (TrackBuildSync.ReportRebuild);
-//  - клиент в общей компании: снос локальный, замены уходят хосту обычной стройкой путей;
-//  - клиент в раздельных компаниях: снос ждёт плана хоста, поэтому замены локально НЕ строятся
-//    (раньше вставали поверх ещё стоящих кусков); их построит хост при применении сноса.
+// Синхронизация кусков-замен после сноса путей (заглушка на конце, поворот развилки).
+// Раньше здесь были Harmony-патчи на generic TrackRebuilder<...>.TryRebuildImmediately,
+// но обновление 25.12 добавило внутрь shared-generic вызов LevelCrossing.CanRemove<T>,
+// и пропатченный Mono generic-код стал падать при создании города (CityRoadSpawner).
+// Оставляем только безопасный путь-событие BuildingBuilt → OnTrackBuilt → FlushEventPending:
+// он ловит replacements на обеих сторонах без патча generic-метода.
 internal static class TrackRebuildSync
 {
-	// повторный вход (перестройщик внутри перестройщика, общий код дженериков) — без действий
-	private static int _depth;
-
 	// Запасной путь без Harmony на generic-методе: куски пути, построенные ВНЕ инструментов стройки и
 	// вне применения чужих сообщений (после сноса перестройщик ставит заглушки/повороты), ловятся по
 	// событию BuildingBuilt и отправляются пачкой в следующем кадре. В логе первого плейтеста патч на
@@ -40,7 +34,7 @@ internal static class TrackRebuildSync
 				return;
 			}
 			var net = ModEntry.Net;
-			if (net == null || !net.IsActive || _depth > 0 || ModEntry.ReplayingJournal || DemolitionSync.SuppressSend
+			if (net == null || !net.IsActive || ModEntry.ReplayingJournal || DemolitionSync.SuppressSend
 				|| TrackBuildSync.BuildingTracks)
 			{
 				return;
@@ -130,102 +124,6 @@ internal static class TrackRebuildSync
 		}
 	}
 
-	internal static bool Prefix(object tracksToBuild, object tracksToRemove, ref bool result, out bool report)
-	{
-		report = false;
-		try
-		{
-			var net = ModEntry.Net;
-			if (net == null || !net.IsActive || ModEntry.ReplayingJournal || _depth > 0)
-			{
-				return true;
-			}
-			var toBuild = tracksToBuild as IList;
-			var toRemove = tracksToRemove as IList;
-			// только чистый снос: стройку городом (TryBuildImmediately) рассылает CityGrowthSync
-			bool pureRemoval = toRemove != null && toRemove.Count > 0 && (toBuild == null || toBuild.Count == 0);
-			if (!pureRemoval)
-			{
-				return true;
-			}
-			// трассировка только перехватываемых вызовов (чистый снос): рост городов зовёт
-			// TryRebuildImmediately на каждую дорогу, и трассировка до фильтра заливала лог
-			MpLog.Dbg($"TRACK-REBUILD prefix: remove={toRemove.Count}");
-			if (!net.IsHost)
-			{
-				// применение сетевого сообщения или собственная стройка путей — не действие игрока
-				if (DemolitionSync.SuppressSend || TrackBuildSync.BuildingTracks)
-				{
-					return true;
-				}
-				if (CompanyRegistry.IsSeparate)
-				{
-					var targets = new List<Building>();
-					foreach (object item in toRemove)
-					{
-						if (item is Building building)
-						{
-							targets.Add(building);
-						}
-					}
-					// Remove перехватывает RemovalFlow: цели уходят в план сноса хоста
-					foreach (var building in targets)
-					{
-						building.Remove();
-					}
-					result = true;
-					return false;
-				}
-			}
-			_depth++;
-			report = true;
-		}
-		catch (Exception ex)
-		{
-			MpLog.Error($"TrackRebuildSync.Prefix failed: {ex.Message}");
-		}
-		return true;
-	}
-
-	internal static void Postfix(TrackKind kind, object tracksToBuild, bool result, bool report)
-	{
-		if (!report)
-		{
-			return;
-		}
-		_depth = Math.Max(0, _depth - 1);
-		try
-		{
-			if (!result || tracksToBuild is not IList built)
-			{
-				return;
-			}
-			var pieces = new List<Track>();
-			foreach (object item in built)
-			{
-				if (item is Track track && track.IsBuilt)
-				{
-					pieces.Add(track);
-				}
-			}
-			TrackBuildSync.ReportRebuild(kind, pieces);
-		}
-		catch (Exception ex)
-		{
-			MpLog.Error($"TrackRebuildSync.Postfix failed: {ex.Message}");
-		}
-	}
-
-	internal static Exception Finalizer(Exception exception, bool report)
-	{
-		// исключение в оригинале: Postfix не выполнится, глубина не должна залипнуть
-		if (exception != null && report)
-		{
-			_depth = Math.Max(0, _depth - 1);
-		}
-		return exception;
-	}
-
 	/// <summary>Хост, раздельные компании: снос пути от клиента — через перестройщик игры, как
 	/// у инструмента сноса, чтобы встали заглушки/повороты (их разошлёт Postfix). Что
 	/// перестройщик не снёс (занято, отказ) — останется простому сносу вызывающего.</summary>
@@ -288,65 +186,5 @@ internal static class TrackRebuildSync
 		{
 			MutationJournal.NoteRemovedBuilding(BuildCapture.RefOf(track), track);
 		}
-	}
-}
-
-[HarmonyPatch(typeof(TrackRebuilder<RoadRebuilder, Road>), "TryRebuildImmediately")]
-public static class RoadRebuilder_TryRebuildImmediately_Patch
-{
-	private static bool Prefix(object __instance, object tracksToBuild, object tracksToRemove, ref bool __result, out bool __state)
-	{
-		__state = false;
-		return __instance is not RoadRebuilder || TrackRebuildSync.Prefix(tracksToBuild, tracksToRemove, ref __result, out __state);
-	}
-
-	private static void Postfix(object tracksToBuild, bool __result, bool __state)
-	{
-		TrackRebuildSync.Postfix(TrackKind.Road, tracksToBuild, __result, __state);
-	}
-
-	private static Exception Finalizer(Exception __exception, bool __state)
-	{
-		return TrackRebuildSync.Finalizer(__exception, __state);
-	}
-}
-
-[HarmonyPatch(typeof(TrackRebuilder<RailRebuilder, Rail>), "TryRebuildImmediately")]
-public static class RailRebuilder_TryRebuildImmediately_Patch
-{
-	private static bool Prefix(object __instance, object tracksToBuild, object tracksToRemove, ref bool __result, out bool __state)
-	{
-		__state = false;
-		return __instance is not RailRebuilder || TrackRebuildSync.Prefix(tracksToBuild, tracksToRemove, ref __result, out __state);
-	}
-
-	private static void Postfix(object tracksToBuild, bool __result, bool __state)
-	{
-		TrackRebuildSync.Postfix(TrackKind.Rail, tracksToBuild, __result, __state);
-	}
-
-	private static Exception Finalizer(Exception __exception, bool __state)
-	{
-		return TrackRebuildSync.Finalizer(__exception, __state);
-	}
-}
-
-[HarmonyPatch(typeof(TrackRebuilder<ConveyorRebuilder, Conveyor>), "TryRebuildImmediately")]
-public static class ConveyorRebuilder_TryRebuildImmediately_Patch
-{
-	private static bool Prefix(object __instance, object tracksToBuild, object tracksToRemove, ref bool __result, out bool __state)
-	{
-		__state = false;
-		return __instance is not ConveyorRebuilder || TrackRebuildSync.Prefix(tracksToBuild, tracksToRemove, ref __result, out __state);
-	}
-
-	private static void Postfix(object tracksToBuild, bool __result, bool __state)
-	{
-		TrackRebuildSync.Postfix(TrackKind.Conveyor, tracksToBuild, __result, __state);
-	}
-
-	private static Exception Finalizer(Exception __exception, bool __state)
-	{
-		return TrackRebuildSync.Finalizer(__exception, __state);
 	}
 }

@@ -790,13 +790,39 @@ def main():
         case = signal_case(root, "a-signal-{}".format(len(cases)), **kwargs)
         cases.append(("(а) сигнал: " + label, case, (), code, needle))
     for kind, command, want in (("mine_off", "MineEnabledIntent", 0), ("device_on", "DeviceEnabledIntent", 1),
-                                ("recipe_set", "DeviceRecipeIntent", 1)):
+                                ("recipe_set", "DeviceRecipeIntent", 1),
+                                ("research_set", "LabResearchIntent", 1),
+                                ("warehouse_item", "StorageItemIntent", 1), ("contract_sign", "ContractIntent", 1),
+                                ("contract_end", "ContractIntent", 0), ("region_license", "RegionUnlockIntent", 1),
+                                ("own_route", "RouteEditIntent", 1)):
         for label, found, code, needle in (("значение дошло", want, 0, "ok id=5 " + kind),
                                            ("значение не дошло", 1 - want, 1, "ожидалось {}".format(want))):
             case = signal_case(root, "a-state-{}".format(len(cases)), kind=kind, last_found=found)
             replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "SignalSyncMsg", command)
             replace_in(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
                        "found={}\n15:01:38".format(0), "found={}\n15:01:38".format(want))
+            cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
+    for kind, command, closes, code, needle in (
+            ("region_license", "RegionUnlockIntent", True, 0, "через 25 с"),
+            ("region_license", "RegionUnlockIntent", False, 1, "не закрылась эхом"),
+            ("own_route", "RouteEditIntent", True, 1, "не закрылась эхом")):
+        case = signal_case(root, "a-slow-{}".format(len(cases)), kind=kind, last_found=1, stuck=True)
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "SignalSyncMsg", command)
+        replace_in(guest_log, "SignalSyncMsg", command)
+        if closes:
+            append_to(guest_log, ["15:01:55.000 PENDING seq=17 ({}) -> Applied".format(command)])
+        cases.append(("(а) {}: поздний ответ {}".format(kind, "пришёл" if closes else "не пришёл"), case, (), code, needle))
+    for kind, denied, kept in (("foreign_demolish", "REMOVAL-DENIED: foreign_building", 1),
+                               ("foreign_research", "OWNERSHIP-DENIED lab research: 'A' lab, actor 'B'", 0),
+                               ("contract_lapsed", "CONTRACT 2 ended (unsatisfied): penalty 500000 a -> b", 0),
+                               ("contract_banned", "OPSTREAM op seq=9 (ContractIntent) REJECTED by handler: contract_banned", 0)):
+        for label, line, found, code, needle in (
+                ("хост отказал", denied, kept, 0, "ok id=5 " + kind),
+                ("отказа нет", "OP op=17 SomeIntent APPLIED", kept, 1, "не записал отказа"),
+                ("отказ есть, а чужое изменилось", denied, 1 - kept, 1, "чужое изменилось")):
+            case = signal_case(root, "a-foreign-{}".format(len(cases)), kind=kind, last_found=found)
+            replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "OP op=17 SignalSyncMsg APPLIED", line)
             cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
 
     for label, kwargs, code, needle in (
@@ -1192,6 +1218,14 @@ def main():
     append_to(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
               ["15:00:05.000  ERROR WORLD-SYNC STUCK: zones [(96,128)] differ after 3 reconcile rounds (retry every 10s)"])
     cases.append(("(д) мир гостя не сошёлся с хостом (WORLD-SYNC STUCK)", case, (), 1, "ПРОВАЛ (д)"))
+    # (д) эхо загрузки: гость при входе шлёт хосту расписания, которых не правил (прогон 20261223-203418)
+    for label, at, code, needle in (("сразу после входа", "15:00:06.000", 1, "расписания, которых не правил: 1"),
+                                    ("позже, правкой игрока", "15:00:30.000", 0, "ложных правок расписаний при входе гостя нет")):
+        case = clone(base, os.path.join(root, "d-join-echo-{}".format(len(cases))))
+        append_to(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
+                  ["15:00:05.000  LIVETEST: guest ready — the measured part of the run starts",
+                   at + "  Route edit: sending schedule snapshot of vehicle 1 (route=1, tasks=2) to host"])
+        cases.append(("(д) расписание от гостя " + label, case, (), code, needle))
 
     # (а) найдено и не удержалось: первый снимок доставки читает found=1, поздние — found=0
     case = road_case(root, "a-road-found-then-gone")
@@ -1978,6 +2012,47 @@ def main():
                "lastProc=0,0ms inboxPending=0"])
     cases.append(("POS HEALTH: maxJump с десятичной запятой прочитан как 53.7, а не срезан до 53", case, (), 0,
                   "наибольший 53.7 м"))
+
+    # walk_tnt: ключевой суд — хэши рельефа парных замеров, а не только факт замера; списание
+    # за копание должно быть ровно одним. База — зелёная; любой расхождение/лишнее списание — красные.
+    def terrain_case(name, guest_hashes=("aaaa1111", "aaaa2222", "aaaa3333"),
+                     host_hashes=("aaaa1111", "aaaa2222", "aaaa3333"), charges=1):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=6 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=6 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] +
+              ["t=150 kind=terraform role=guest", "t=160 kind=terrain_probe role=guest"])
+        append_to(guest_log, [
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=terraform role=guest target=terrain:10,10 ok=1 reason=sent"),
+            stamped(200, "LIVETEST-TERRAFORM t=150 role=guest x=10 z=10 from=1 target=0 after=1 price=280,00 applied=0 paid=0 moneyBefore=1000,00 moneyAfter=1000,00"),
+            stamped(210, "LIVETEST-TERRAIN t=160 role=guest x=10 z=10 ground=0 surface=0 groundHash={} surfaceHash={} colorHash={} money=1000,00".format(*guest_hashes)),
+            stamped(210, "LIVETEST-ACTION t=160 id=6 kind=terrain_probe role=guest target=terrain:10,10 ok=1 reason=ok"),
+        ])
+        host_extra = [
+            stamped(201, "TERRAIN-BEGIN ops=1 client_price=0 host_price=280 balance_before=1000"),
+            stamped(210, "LIVETEST-TERRAIN t=100 role=host x=10 z=10 ground=0 surface=0 groundHash={} surfaceHash={} colorHash={} money=1000,00".format(*host_hashes)),
+        ]
+        for index in range(charges):
+            host_extra.append(stamped(201 + index,
+                                      "LIVETEST-TERRAIN-CHARGE host_price=280,00 balance_after=440,00"))
+        append_to(host_log, host_extra)
+        return case
+
+    case = terrain_case("a-terrain-probe-pass")
+    cases.append(("(а) walk_tnt: парные хэши рельефа совпали, списание одно", case, (), 0, "ИТОГ: ПРОЙДЕН"))
+    case = terrain_case("a-terrain-probe-ground-hash", guest_hashes=("bbbb1111", "aaaa2222", "aaaa3333"))
+    cases.append(("(а) walk_tnt: groundHash гостя разошёлся с хостом", case, (), 1, "groundHash"))
+    case = terrain_case("a-terrain-probe-surface-hash", guest_hashes=("aaaa1111", "bbbb2222", "aaaa3333"))
+    cases.append(("(а) walk_tnt: surfaceHash гостя разошёлся с хостом", case, (), 1, "surfaceHash"))
+    case = terrain_case("a-terrain-probe-color-hash", guest_hashes=("aaaa1111", "aaaa2222", "bbbb3333"))
+    cases.append(("(а) walk_tnt: colorHash гостя разошёлся с хостом", case, (), 1, "colorHash"))
+    case = terrain_case("a-terrain-probe-two-charges", charges=2)
+    cases.append(("(а) walk_tnt: списание за копание не одно (2)", case, (), 1, "списание за копание должно быть ровно одно, найдено 2"))
+    case = terrain_case("a-terrain-probe-no-charge", charges=0)
+    cases.append(("(а) walk_tnt: списания за копание нет", case, (), 1, "списание за копание должно быть ровно одно, найдено 0"))
 
     broken = 0
     for title, directory, extra, want_code, needle in cases:

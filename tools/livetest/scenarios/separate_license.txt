@@ -1,0 +1,5 @@
+# Лицензия региона гостя в раздельном режиме: денег компании не хватает, шаг добирает займом —
+# поэтому гость до этого ничего не строит.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\separate_license.txt -Duration 110
+t=2 kind=switch_mode name=separate
+t=25 kind=region_license role=guest

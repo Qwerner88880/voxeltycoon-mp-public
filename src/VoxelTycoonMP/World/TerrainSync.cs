@@ -16,7 +16,16 @@ public class TerrainSync
 	{
 		Flatten,
 		Lower,
-		Raise
+		Raise,
+		// Новый инструмент обновления 25.12: осушение воды в колонке (WorldManager.DrainWater).
+		// В квадре (op,x,y,z) y — целевая высота грунта, как у Flatten.
+		Drain,
+		// Результаты новых фоновых симуляций игры. Их генерирует только хост; клиент
+		// не симулирует сам и применяет эти квады через ApplyFromHost. От клиента
+		// такие op в TerrainEditIntent запрещены.
+		WaterFill,
+		TunnelFlood,
+		LavaSolidify
 	}
 
 	/// <summary>Санитарный конверт координат клетки рельефа из сети: x и z не дальше от
@@ -100,6 +109,49 @@ public class TerrainSync
 		if (instance != null && instance._dirty)
 		{
 			instance._pendingPrice += price;
+		}
+	}
+
+	private static bool IsAutomaticOp(Op op)
+	{
+		return op >= Op.WaterFill;
+	}
+
+	/// <summary>Хост записал результат фоновой симуляции воды/лавы (FillWater,
+	/// заполнение тоннеля, SolidifyLava). Идёт той же очередью и летописью, что
+	/// обычный рельеф, но без денег и прав игрока — ApplyIntentOnHost узнаёт эти op
+	/// и не принимает их от клиента.</summary>
+	public static void RecordHostAutomatic(Op op, int x, int y, int z)
+	{
+		try
+		{
+			if (SuppressCapture || ModEntry.ReplayingJournal)
+			{
+				return;
+			}
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive || !net.IsHost)
+			{
+				return;
+			}
+			var instance = _instance;
+			if (instance == null)
+			{
+				return;
+			}
+			instance._ops.Add((int)op);
+			instance._ops.Add(x);
+			instance._ops.Add(y);
+			instance._ops.Add(z);
+			if (!instance._dirty)
+			{
+				instance._dirty = true;
+				instance._sendAt = Time.unscaledTime + 0.6f;
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"TerrainSync.RecordHostAutomatic failed: {ex.Message}");
 		}
 	}
 
@@ -310,6 +362,17 @@ public class TerrainSync
 				MpOpContext.RejectApply("terrain_intent_empty");
 				return;
 			}
+			if (!replay)
+			{
+				for (int i = 0; i + 3 < msg.FlattenTargets.Length; i += 4)
+				{
+					if (IsAutomaticOp((Op)msg.FlattenTargets[i]))
+					{
+						MpOpContext.RejectApply("terrain_system_op");
+						return;
+					}
+				}
+			}
 			// диапазон цели — ДО расчёта цены: ToolHelper.GetFlattenPrice циклит от текущей
 			// высоты клетки до цели, и y≈±2·10⁹ из сети замораживал хост на ~10⁹ итераций
 			// ещё до проверок NaN/денег (применение клампится игрой, замирание уже произошло).
@@ -393,6 +456,10 @@ public class TerrainSync
 				}
 				MutationJournal.NoteMoney(totalPrice, payer.Id);
 				payer.AddMoney(0.0 - totalPrice, BudgetItem.Buildings, false);
+				if (LiveTest.Active)
+				{
+					MpLog.Info($"LIVETEST-TERRAIN-CHARGE host_price={totalPrice:F2} balance_after={payer.Money:F2}");
+				}
 			}
 			// летопись в реплее уже записана до краша — повторная запись дублировала события
 			if (!ModEntry.ReplayingJournal)
@@ -506,10 +573,28 @@ public class TerrainSync
 		double totalPrice = 0.0;
 		for (int i = 0; i + 3 < flattenTargets.Length; i += 4)
 		{
+			Op op = (Op)flattenTargets[i];
+			if (IsAutomaticOp(op))
+			{
+				// Фоновая вода/лава — не доходная операция игрока и не списывает деньги.
+				continue;
+			}
 			int cellX = flattenTargets[i + 1];
 			int targetHeight = flattenTargets[i + 2];
 			int cellZ = flattenTargets[i + 3];
-			int height = world.GetHeight(new Xz(cellX, cellZ), false);
+			var xz = new Xz(cellX, cellZ);
+			// С 25.12 высота колонки разделена на Surface и Ground. FlattenTool для обычного
+			// выравнивания передаёт в GetFlattenPrice высоту грунта, а для осушения — старую
+			// поверхность воды (Surface) с целью Ground. Цена обязана совпадать с инструментом.
+			int height = op == Op.Lower || op == Op.Raise || op == Op.Drain
+				? world.GetHeight(xz, false)
+				: world.GetGroundHeight(xz, false);
+			if (op == Op.Drain)
+			{
+				// Для DrainWater игровые координаты y не участвуют (метод берёт Xz).
+				// Цель считаем сами: иначе клиент прислал бы y=64 и получил осушение даром.
+				targetHeight = world.GetGroundHeight(xz, false);
+			}
 			totalPrice += ToolHelper.GetFlattenPrice(new Xyz(cellX, height, cellZ), targetHeight);
 		}
 		return totalPrice;
@@ -526,8 +611,23 @@ public class TerrainSync
 			{
 				int x = flattenTargets[i + 1];
 				int z = flattenTargets[i + 3];
-				MutationJournal.NoteTerrain(x, z, WorldManagerHeightHelper.HeightAt(x, z));
-				ApplyOne(world, (Op)flattenTargets[i], flattenTargets[i + 1], flattenTargets[i + 2], flattenTargets[i + 3]);
+				Op op = (Op)flattenTargets[i];
+				if (IsAutomaticOp(op))
+				{
+					ApplyOne(world, op, flattenTargets[i + 1], flattenTargets[i + 2], flattenTargets[i + 3]);
+					continue;
+				}
+				// Осушение снимает воду и опускает грунт: FlattenHeight обратно поднял бы
+				// грунт, а не вернул воду. Честной инверсии нет — откат обязан уйти в taint.
+				if (op == Op.Drain)
+				{
+					MutationJournal.NoteUncovered("terrain drain water; not invertible");
+				}
+				else
+				{
+					MutationJournal.NoteTerrain(x, z, WorldManagerHeightHelper.HeightAt(x, z));
+				}
+				ApplyOne(world, op, flattenTargets[i + 1], flattenTargets[i + 2], flattenTargets[i + 3]);
 			}
 		}
 		finally
@@ -611,6 +711,18 @@ public class TerrainSync
 				break;
 			case Op.Raise:
 				world.RaiseHeight(xyz, true, false);
+				break;
+			case Op.Drain:
+				world.DrainWater(new Xz(x, z), false);
+				break;
+			case Op.WaterFill:
+				WaterSimulationSync.ApplyWaterFill(world, new Xz(x, z), y);
+				break;
+			case Op.TunnelFlood:
+				WaterSimulationSync.ApplyTunnelFlood(world, xyz);
+				break;
+			case Op.LavaSolidify:
+				WaterSimulationSync.ApplyLavaSolidify(world, xyz);
 				break;
 			default:
 				world.FlattenHeight(xyz, true, false);

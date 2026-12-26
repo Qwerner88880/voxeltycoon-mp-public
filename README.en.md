@@ -2,10 +2,10 @@
 
 **[Русский](README.md) | English**
 
-An unofficial multiplayer mod for [Voxel Tycoon](https://store.steampowered.com/app/1092790/Voxel_Tycoon/).
+An unofficial multiplayer mod for [Voxel Tycoon](https://store.steampowered.com/app/732050/Voxel_Tycoon/).
 It lets you share one world with a friend or a group, over Steam or a local network.
 
-**Status:** beta. **Protocol:** 37. **License:** MIT.
+**Status:** beta. **Protocol:** 38. **License:** MIT.
 **Steam Workshop:** [Multiplayer BETA](https://steamcommunity.com/sharedfiles/filedetails/?id=3821840070).
 Not affiliated with the developers of Voxel Tycoon.
 
@@ -32,8 +32,8 @@ missing, open an issue: the project keeps getting additions and improvements.
 - Guest permissions: building, demolition, vehicles, terrain, electrification, research, licenses,
   finance and ownership restrictions.
 - The Access list is stored per world.
-- Chat, player cursors with names, live build previews, a chronicle of actions, a minimap and an
-  extended map with routes.
+- Chat, player cursors with names, live build previews, a chronicle of actions; on 0.90 —
+  the official world map and minimap (the mod's own map is removed), on 0.89 — the mod map/minimap.
 
 Screenshots come from a test run; player names and data in them are fictional.
 
@@ -47,6 +47,12 @@ Screenshots come from a test run; player names and data in them are fictional.
 - All players must have the same game version, the same mod build and the same set of mods.
 - For Steam play: Steam running and signed in.
 - For building from source: .NET SDK (C# 11, .NET Framework 4.8) and Python 3.
+
+**Game versions:** the main archive is `VoxelTycoonMP-universal-v209-v207.1-workshop.zip`:
+it picks **v209** (0.90, protocol 38) or **v207.1** (0.89, protocol 37) automatically.
+Separate build archives remain available. Both peers must match on game and mod version;
+see [GAME_VERSION_SUPPORT.md](docs/GAME_VERSION_SUPPORT.md) and
+[UNIVERSAL_LOADER.md](docs/UNIVERSAL_LOADER.md).
 
 ## Getting started
 

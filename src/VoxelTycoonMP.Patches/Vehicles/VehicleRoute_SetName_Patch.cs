@@ -30,6 +30,14 @@ public static class VehicleRoute_SetName_Patch
 			var members = __instance.Vehicles;
 			if (members == null || members.Count == 0)
 			{
+				// Конструктор маршрута присваивает имя раньше, чем добавляет машину: это
+				// создание, а не переименование — снимок расписания уйдёт по RouteCreated.
+				// Хост отклонял такое имя (маршрута он ещё не знает), и откат отказа стирал
+				// сам снимок: гость не мог сохранить новый маршрут
+				if (!RouteEditSync.IsRegistered(__instance))
+				{
+					return;
+				}
 				// rename маршрута без машин: name-only интент (хост применяет имя через
 				// RouteEditSync.ApplyRenameOnly) — раньше ввод молча откатывался
 				if (!SessionController.CanSubmitCommands)

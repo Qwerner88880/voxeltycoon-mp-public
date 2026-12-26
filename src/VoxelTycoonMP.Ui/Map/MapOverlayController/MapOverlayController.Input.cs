@@ -1,6 +1,5 @@
 using System;
-using System.Collections;
-using System.Reflection;
+using UnityEngine;
 using VoxelTycoon;
 using VoxelTycoonMP.Net;
 
@@ -30,12 +29,13 @@ internal static partial class MapOverlayController
 			cameraView.AllowInput = false;
 		}
 		_interceptor = new MapInputInterceptor();
-		LazyManager<InputManager>.Current.PushInputHandler(_interceptor);
+		LazyManager<InputManager>.Current.Router.Register(InputLayer.ModeExit, _interceptor, KeyCode.Escape);
 		_inputScopeHeld = true;
 	}
 
-	/// <summary>Освобождение ввода: идемпотентно. PopInputHandler игры кидает исключение,
-	/// если сверху стоим не мы (чужое окно всплыло поверх) — тогда снимаем себя по индексу.</summary>
+	/// <summary>Освобождение ввода: идемпотентно. Router не имеет порядка поверх нашего
+	/// перехватчика (он blocks-input, пока карта открыта), поэтому снимаем себя только
+	/// если действительно зарегистрированы.</summary>
 	private static void ReleaseInput()
 	{
 		if (!_inputScopeHeld)
@@ -44,23 +44,9 @@ internal static partial class MapOverlayController
 		}
 		try
 		{
-			try
+			if (!LazyManager<InputManager>.Current.Router.TryUnregister(InputLayer.ModeExit, _interceptor))
 			{
-				LazyManager<InputManager>.Current.PopInputHandler(_interceptor);
-			}
-			catch (InvalidOperationException)
-			{
-				var handlersField = typeof(InputManager).GetField("_inputHandlers", BindingFlags.Instance | BindingFlags.NonPublic);
-				var handlers = handlersField?.GetValue(LazyManager<InputManager>.Current) as IList;
-				int handlerIndex = handlers?.IndexOf(_interceptor) ?? (-1);
-				if (handlerIndex >= 0)
-				{
-					handlers.RemoveAt(handlerIndex);
-				}
-				else
-				{
-					MpLog.Error("MAP: перехватчик ввода не найден в стеке InputManager");
-				}
+				MpLog.Error("MAP: перехватчик ввода не найден в InputRouter");
 			}
 			if (_restoreAllowInput)
 			{

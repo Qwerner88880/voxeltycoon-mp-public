@@ -272,12 +272,14 @@ public partial class ModEntry
 				VehicleExtensions_SetIsEnabled_Patch.Applying = true;
 				try
 				{
-					// сеттер игры пишет _isEnabled ДО OnIsEnabledChanged — исключение
+					// Сеттер свойства игры пишет _isEnabled ДО OnIsEnabledChanged — исключение
 					// в событии оставляет мир полуприменённым, инверсии у мутации нет:
 					// помечаем ДО мутации, иначе Failed->Rollback вернул бы вакуумный
-					// true «ничего не изменилось» и молча выбросил изменённый мир
+					// true «ничего не изменилось» и молча выбросил изменённый мир.
+					// В обновлении игры SetIsEnabled(value, playUiHorn) всегда играет гудок
+					// при включении; сетевому применению нужен только property-setter.
 					MutationJournal.NoteUncovered("vehicle set-enabled; not invertible");
-					VehicleExtensions.SetIsEnabled(vehicle, msg.VehicleEnabled, 0);
+					vehicle.IsEnabled = msg.VehicleEnabled;
 				}
 				finally
 				{

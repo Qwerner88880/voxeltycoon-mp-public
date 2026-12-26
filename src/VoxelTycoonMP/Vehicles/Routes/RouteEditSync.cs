@@ -224,6 +224,8 @@ public static class RouteEditSync
 				ColorG = route?.Color.g ?? 0f,
 				ColorB = route?.Color.b ?? 0f,
 				TraverseOrder = (int)vehicle.Schedule.TraverseOrder,
+				TaskIndex = vehicle.Schedule.TaskIndex,
+				TraverseOrderInversed = vehicle.Schedule.TraverseOrderInversed,
 				VehicleIds = new int[] { vehicle.Id },
 				ClientCreated = route != null && RouteSync.ClientCreatedIds.Contains(route.Id)
 			};
@@ -542,6 +544,12 @@ public static class RouteEditSync
 		return ApplyResult.Applied;
 	}
 
+	// Маршрут уже в списке игры: пока работает его конструктор, там его ещё нет
+	public static bool IsRegistered(VehicleRoute route)
+	{
+		return route != null && FindRouteOrNull(LazyManager<VehicleRouteManager>.Current, route.Id) == route;
+	}
+
 	// Маршрут по id или null. VehicleRouteManager.FindById на отсутствующем id бросает
 	// ArgumentException, а отсутствие здесь — штатный случай: маршрут умер после выхода
 	// последней машины, и ApplyToSharedRoute создаёт новый (со снятием старого id у клиентов).
@@ -598,12 +606,13 @@ public static class RouteEditSync
 					try
 					{
 						int taskIndex = vehicles[i].Schedule.TaskIndex;
+						bool inversed = vehicles[i].Schedule.TraverseOrderInversed;
 						// та же защита, что и в клиентском apply: Clean внутри Set не должен
 						// обрывать перепривязку на нестартовавшей подзадаче
 						RouteSync.CleanScheduleTolerant(vehicles[i]);
 						VehicleRoute.Set(vehicles[i], null);
 						VehicleRoute.Set(vehicles[i], vehicleRoute);
-						RestoreTaskIndex(vehicles[i], taskIndex);
+						RestoreSchedulePosition(vehicles[i], taskIndex, inversed);
 					}
 					catch (Exception ex)
 					{
@@ -627,17 +636,19 @@ public static class RouteEditSync
 		}
 	}
 
-	// Clean/CopyFrom сбрасывают TaskIndex в 0 (RemoveTask → Max(IndexOf(null),0)), и машина
-	// уходит в начало расписания. Компенсирующий TaskStateSync.ReapplyAfterScheduleChange на
-	// хосте — no-op (_latest наполняется только клиентским приёмником ApplyTaskStates),
-	// поэтому индекс восстанавливаем явно, с clamp к новому числу задач: правка могла его
-	// изменить (при пустом расписании оставляем 0 — единственный безопасный индекс).
-	private static void RestoreTaskIndex(Vehicle vehicle, int taskIndex)
+	// Clean/CopyFrom сбрасывают позицию в расписании (TaskIndex и обратный обход), и машина
+	// уходит в начало. Компенсирующий TaskStateSync.ReapplyAfterScheduleChange на хосте —
+	// no-op (_latest наполняется только клиентским приёмником ApplyTaskStates), поэтому
+	// позицию восстанавливаем явно, с clamp к новому числу задач. С 25.12 обход тоже
+	// часть позиции: RemoveTask/MoveTask меняют и его.
+	internal static void RestoreSchedulePosition(Vehicle vehicle, int taskIndex, bool inversed)
 	{
 		var tasks = vehicle.Schedule.GetTasks();
-		if (tasks.Count > 0)
+		vehicle.Schedule.CopyTaskIndexFrom(tasks.Count > 0 ? Mathf.Clamp(taskIndex, 0, tasks.Count - 1) : 0);
+		var prop = TaskStateSync.ScheduleInversedProp;
+		if (prop != null && prop.CanWrite)
 		{
-			vehicle.Schedule.CopyTaskIndexFrom(Mathf.Min(taskIndex, tasks.Count - 1));
+			prop.SetValue(vehicle.Schedule, tasks.Count > 0 && inversed);
 		}
 	}
 
@@ -666,11 +677,12 @@ public static class RouteEditSync
 			{
 				// Clean ниже сбрасывает TaskIndex держателя — сохраняем его позицию
 				int holderTaskIndex = holder.Schedule.TaskIndex;
+				bool holderInversed = holder.Schedule.TraverseOrderInversed;
 				// VT205-09: известный сбой Schedule.Clean на нестартовавшей подзадаче
 				// (TryCancelCurrentSubTask/Cancel) — чистим терпимо, как на клиенте.
 				RouteSync.CleanScheduleTolerant(holder);
 				holder.Schedule.CopyFrom(edited.Schedule.GetTasks().ToList(), edited.Schedule.TraverseOrder);
-				RestoreTaskIndex(holder, holderTaskIndex);
+				RestoreSchedulePosition(holder, holderTaskIndex, holderInversed);
 			}
 			finally
 			{
@@ -788,9 +800,6 @@ public static class RouteEditSync
 			RouteSync.SuppressSendDuringApply = true;
 			try
 			{
-				// Clean сбрасывает TaskIndex в 0 — сохраняем позицию машины в расписании
-				// (клиент ниже переприменит её из _latest, на хосте восстановление здесь единственное)
-				int taskIndex = vehicle.Schedule.TaskIndex;
 				// VT205-09: Schedule.Clean бросает на назначенной нестартовавшей
 				// подзадаче (TryCancelCurrentSubTask → Cancel). Терпимая чистка
 				// снимает такие подзадачи и не оставляет расписание полупустым.
@@ -802,7 +811,10 @@ public static class RouteEditSync
 				}
 				// мусорный int из сети отсечён прегейтом TasksResolvable — сюда доходит только значение enum'а
 				vehicle.Schedule.TraverseOrder = (VehicleScheduleTraverseOrder)dto.TraverseOrder;
-				RestoreTaskIndex(vehicle, taskIndex);
+				// Новый TaskIndex/Inversed из DTO — результат игры на стороне автора правки
+				// (RemoveTask/MoveTask уже пересчитали позицию). Свою старую позицию хоста
+				// не восстанавливаем: иначе после удаления A перед текущей B машина прыгала на C.
+				RestoreSchedulePosition(vehicle, dto.TaskIndex, dto.TraverseOrderInversed);
 			}
 			finally
 			{

@@ -63,7 +63,9 @@ public partial class ProductionSync
 			{
 				typeof(Lab).GetField("_isEnabled", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(lab, state.IsEnabled);
 			}
-			bool isActive = IsActiveState(building, state.State);
+			bool flooded = building.IsFlooded;
+			ClearMineLabUpdateStateIfFlooded(building, flooded);
+			bool isActive = !flooded && IsActiveState(building, state.State);
 			try
 			{
 				var field = MineLabFieldOf(building.GetType(), "_animationState");
@@ -118,6 +120,14 @@ public partial class ProductionSync
 		catch (Exception ex)
 		{
 			MpLog.Error($"ApplyMineLabState failed: {ex.Message}");
+		}
+	}
+
+	private static void ClearMineLabUpdateStateIfFlooded(Building building, bool flooded)
+	{
+		if (flooded)
+		{
+			MineLabFieldOf(building.GetType(), "_updateState")?.SetValue(building, null);
 		}
 	}
 
@@ -519,8 +529,7 @@ public partial class ProductionSync
 	// с конца и не трогает уже стоящие routed — зовём только на увеличение
 	private static void TopUpPlainCargoes(ItemStorage itemStorage, int hostCount, int capacity)
 	{
-		_cargoesField ??= typeof(ItemStorage).GetField("_cargoes", BindingFlags.Instance | BindingFlags.NonPublic);
-		var cargoList = _cargoesField?.GetValue(itemStorage) as IList;
+		var cargoList = GetCargoesField()?.GetValue(itemStorage) as IList;
 		if (cargoList == null || cargoList.Count >= hostCount)
 		{
 			return;
@@ -531,8 +540,7 @@ public partial class ProductionSync
 	// Удаление всех маршрутизированных грузов (Route != null) из списка склада
 	private static void RemoveRoutedCargoes(ItemStorage itemStorage)
 	{
-		_cargoesField ??= typeof(ItemStorage).GetField("_cargoes", BindingFlags.Instance | BindingFlags.NonPublic);
-		var cargoList = _cargoesField?.GetValue(itemStorage) as IList;
+		var cargoList = GetCargoesField()?.GetValue(itemStorage) as IList;
 		if (cargoList == null)
 		{
 			return;
@@ -549,8 +557,7 @@ public partial class ProductionSync
 	private static bool RebuildRoutedCargoes(ItemStorage itemStorage, StorageEntryDto entry, int capacity,
 		StorageSnapshotRefs refs)
 	{
-		_cargoesField ??= typeof(ItemStorage).GetField("_cargoes", BindingFlags.Instance | BindingFlags.NonPublic);
-		var cargoList = _cargoesField?.GetValue(itemStorage) as IList;
+		var cargoList = GetCargoesField()?.GetValue(itemStorage) as IList;
 		var cargoItem = itemStorage.Item;
 		if (cargoList == null || cargoItem == null)
 		{
@@ -610,6 +617,12 @@ public partial class ProductionSync
 			}
 		}
 		return true;
+	}
+
+	private static FieldInfo GetCargoesField()
+	{
+		return _cargoesField ??= typeof(ItemStorage).GetField("_cargoes",
+			BindingFlags.Instance | BindingFlags.NonPublic);
 	}
 
 	// unit != null — передан из ApplyEntry; null (отложенный путь ApplyDeferredEntry) — резолвим сами
@@ -925,16 +938,21 @@ public partial class ProductionSync
 		if (Enum.IsDefined(typeof(DeviceState), deviceStateDto.State))
 		{
 			var state = (DeviceState)deviceStateDto.State;
+			bool flooded = device.IsFlooded;
 			if (DeviceStateField != null)
 			{
 				DeviceStateField.SetValue(device, state);
 			}
 			if (DeviceUpdateStateField != null)
 			{
-				DeviceUpdateStateField.SetValue(device, state);
+				// У затопленного устройства игра ставит _updateState=null, оставляя State=Working.
+				DeviceUpdateStateField.SetValue(device, flooded ? null : (DeviceState?)state);
 			}
-			NotifyDeviceStateChanged(device, state);
-			KickDeviceAnimation(device, deviceStateDto.State);
+			if (!flooded)
+			{
+				NotifyDeviceStateChanged(device, state);
+			}
+			KickDeviceAnimation(device, deviceStateDto.State, flooded);
 		}
 		else
 		{

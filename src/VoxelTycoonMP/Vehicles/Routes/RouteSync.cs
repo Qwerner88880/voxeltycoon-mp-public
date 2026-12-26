@@ -101,6 +101,8 @@ public class RouteSync
 				ColorG = route.Color.g,
 				ColorB = route.Color.b,
 				TraverseOrder = (int)vehicle.Schedule.TraverseOrder,
+				TaskIndex = vehicle.Schedule.TaskIndex,
+				TraverseOrderInversed = vehicle.Schedule.TraverseOrderInversed,
 				Tasks = taskDtos?.ToArray(),
 				VehicleIds = ConvertVehicleIds(route)
 			};
@@ -779,6 +781,7 @@ public class RouteSync
 				firstVehicle.Schedule.AddTask(rootTasks[i], null);
 			}
 		}
+		RouteEditSync.RestoreSchedulePosition(firstVehicle, dto.TaskIndex, dto.TraverseOrderInversed);
 		return true;
 	}
 
@@ -941,9 +944,12 @@ public class RouteSync
 				}
 				try
 				{
+					int taskIndex = member.Schedule.TaskIndex;
+					bool inversed = member.Schedule.TraverseOrderInversed;
 					CleanScheduleTolerant(member);
 					VehicleRoute.Set(member, null);
 					VehicleRoute.Set(member, route);
+					RouteEditSync.RestoreSchedulePosition(member, taskIndex, inversed);
 					TaskStateSync.ReapplyAfterScheduleChange(member);
 				}
 				catch (Exception exMember)

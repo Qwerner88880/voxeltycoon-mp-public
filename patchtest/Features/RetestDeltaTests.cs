@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Cities;
+using VoxelTycoon.Deposits;
 using VoxelTycoon.Researches;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
@@ -842,6 +843,8 @@ internal static class RetestDeltaTests
         SetInstance(Field(typeof(Region), "<Id>k__BackingField"), region, id);
         SetInstance(Field(typeof(Region), "<State>k__BackingField"), region, state);
         SetInstance(Field(typeof(Region), "<Tier>k__BackingField"), region, tier);
+        SetInstance(Field(typeof(Region), "_cities"), region, new List<City>());
+        SetInstance(Field(typeof(Region), "_deposits"), region, new List<Deposit>());
         var area = new HashSet<Xz>();
         for (int i = 0; i < areaCount; i++) area.Add(new Xz(i, 0));
         SetInstance(Field(typeof(Region), "<Area>k__BackingField"), region, area);
@@ -898,7 +901,7 @@ internal static class RetestDeltaTests
         InstallMoneyWorld(1.0, (1, "g", 5000000.0));
         company = CompanyResolver.Resolve(1);
         var visible = MakeRegion(901, RegionState.Visible, areaCount: 100, tier: 0);
-        InstallRegionManager(visible);
+        InstallRegionManager(MakeRegion(910, RegionState.Unlocked, areaCount: 1, tier: 0), visible);
         using (var net = new NetEnv(host: true, active: true))
         {
             try

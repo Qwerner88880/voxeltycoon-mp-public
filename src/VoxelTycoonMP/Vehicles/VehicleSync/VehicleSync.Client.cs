@@ -8,6 +8,7 @@ using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Rails;
 using VoxelTycoon.Tracks.Roads;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
 
 namespace VoxelTycoonMP;
 
@@ -550,7 +551,29 @@ public partial class VehicleSync
 				RestoreLocallyWreckedUnit(unit);
 			}
 		}
+		if (wrecked)
+		{
+			// Обновление 25.12: Train/Car.Wreck после base.Wreck() создаёт wreck-суставы
+			// и режет коллайдеры юнитов. Клиент Wreck не вызывает, поэтому доделываем это
+			// здесь тем же приватным методом игры (false = не restoring-ветка).
+			ApplyClientWreckExtras(vehicle);
+		}
 		MpLog.Info($"VEHTRACE host wreck state applied: vehicle={vehicle.Id} wrecked={wrecked} units={units.Count}");
+	}
+
+	private static void ApplyClientWreckExtras(Vehicle vehicle)
+	{
+		try
+		{
+			var couplings = vehicle.GetType().GetMethod("CreateWreckCouplings",
+				BindingFlags.Instance | BindingFlags.NonPublic);
+			couplings?.Invoke(vehicle, new object[] { false });
+			Vehicle_OnUpdate_Patch.RefreshWarningIndicator(vehicle);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"VehicleSync.ApplyClientWreckExtras: {ex.Message}");
+		}
 	}
 
 	private static void RestoreLocallyWreckedUnit(VehicleUnit unit)

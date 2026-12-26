@@ -1,0 +1,10 @@
+# Раздельные предприятия: лаборатория гостя доводит исследование, гость ставит депо, покупает
+# машину и сам создаёт ей маршрут тем же вызовом, что окно машины.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\separate_progress.txt -Duration 170
+t=2 kind=switch_mode name=separate
+t=112 kind=research_finish
+t=20 kind=build_factory role=guest
+t=32 kind=research_set role=guest
+t=80 kind=build_depot role=guest
+t=94 kind=buy_vehicle role=guest
+t=108 kind=own_route role=guest

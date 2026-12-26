@@ -61,11 +61,13 @@ NUMBER_LOCALE = re.compile(r"([A-Za-z]+)=(-?\d+(?:[.,]\d+)?|INF|NaN)")
 #                 Пишет та сторона, которой шаг назначен (role=); каждое значение — один токен
 # Постройка гостем (BuilderTool.BuildGhost под патчем мода → BuildIntent): судится применением у
 # хоста и последним снимком доставки гостя (judge_guest_build)
-GUEST_BUILD_KINDS = ("build_factory", "build_depot", "build_road", "build_rail")
+GUEST_BUILD_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "build_warehouse")
 # какой операцией хост применяет постройку гостя: здание — намерение инструмента стройки,
 # линия пути — подтверждение сборки кусков
-GUEST_BUILD_APPLIED = {"build_factory": "BuildIntent", "build_depot": "BuildIntent",
+GUEST_BUILD_APPLIED = {"build_factory": "BuildIntent", "build_depot": "BuildIntent", "build_warehouse": "BuildIntent",
                        "build_road": "TrackBuildConfirmed", "build_rail": "TrackBuildConfirmed"}
+# после входа гостя столько секунд сценарий его расписаний не трогает: отправленное — эхо загрузки
+JOIN_QUIET_SECONDS = 5.0
 # строка применения у хоста не может быть раньше действия гостя; запас — на задержку записи журнала
 APPLIED_GRACE = 2.0
 # ниже таких кадров/с у стороны — машина была занята другим (03.12: другое шло на 7–17): только заметка,
@@ -80,14 +82,27 @@ GUEST_REMOVAL_DENIED = re.compile(r"(DEMOLISH-DENIED|OWNERSHIP-DENIED demolish|P
 STATE_KINDS = {"build_signal": "SignalSyncMsg", "remove_signal": "SignalSyncMsg",
                "mine_off": "MineEnabledIntent", "mine_on": "MineEnabledIntent",
                "device_off": "DeviceEnabledIntent", "device_on": "DeviceEnabledIntent",
-               "recipe_clear": "DeviceRecipeIntent", "recipe_set": "DeviceRecipeIntent"}
+               "recipe_clear": "DeviceRecipeIntent", "recipe_set": "DeviceRecipeIntent",
+               "research_set": "LabResearchIntent", "warehouse_item": "StorageItemIntent",
+               "contract_sign": "ContractIntent", "contract_end": "ContractIntent",
+               "region_license": "RegionUnlockIntent", "own_route": "RouteEditIntent"}
+# Гость трогает чужое в раздельном режиме: хост обязан отказать. Значение — строка отказа хоста и
+# found последнего снимка гостя (чужое здание стоит, чужая лаборатория не исследует выбранное)
+FOREIGN_KINDS = {"foreign_demolish": (re.compile(r"REMOVAL-DENIED|OWNERSHIP-DENIED demolish"), 1),
+                 "foreign_research": (re.compile(r"OWNERSHIP-DENIED lab research"), 0),
+                 # сорванный контракт: хост закончил его раньше шага, новый под запретом
+                 "contract_lapsed": (re.compile(r"CONTRACT \d+ ended \(unsatisfied\)"), 0),
+                 "contract_banned": (re.compile(r"\(ContractIntent\) REJECTED by handler: contract_banned"), 0)}
 # Виды, которые не двигают мировых счётчиков и судятся только пробой значения: хост меняет
 # содержимое склада сам (команды гостя на содержимое склада нет), гость читает пробой.
 # Без пробы судить доставку нечем — вердикт обязан на это падать
-PROBE_ONLY_KINDS = {"storage_set"}
+PROBE_ONLY_KINDS = {"storage_set", "contract_seed", "research_finish"}
+# Хост отвечает на них после потока нового города: срок ожидания команды истекает раньше ответа.
+# Ответ всё равно обязателен, а задержка печатается заметкой
+SLOW_REPLY_KINDS = {"region_license"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
 ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
-                "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat")
+                "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat")
 STATE_FIELDS = ("buildings", "routes", "vehicles", "vehiclesWithRoute", "companies", "moneyTotal", "warehouseItems",
                 "loans")
 # Допуски равенства состояний сторон: счётчики мира — строго равны; деньги и склады живут своей
@@ -343,6 +358,40 @@ def parse_state(line):
                 # имя цели в пробе (переименовываемые здания): пробелы драйвер заменяет подчёркиванием
                 state["probe"]["name"] = name_match.group(1)
     return state
+
+
+TERRAIN_DIGEST_FIELDS = ("groundHash", "surfaceHash", "colorHash")
+TERRAIN_PAIR_WALL_SECONDS = 15.0
+
+
+def parse_terrain(line):
+    """LIVETEST-TERRAIN t=.. role=.. x=.. z=.. groundHash=.. surfaceHash=.. colorHash=.. → dict."""
+    match = re.search(r"LIVETEST-TERRAIN\b(.*)$", line)
+    if not match:
+        return None
+    fields = dict(re.findall(r"(\w+)=([^\s]+)", match.group(1)))
+    if not all(fields.get(key) for key in TERRAIN_DIGEST_FIELDS):
+        return None
+    terrain = {"role": fields.get("role", ""), "wall": wall_seconds(line)}
+    try:
+        terrain["t"] = float(fields.get("t", "0"))
+    except ValueError:
+        terrain["t"] = None
+    for key in TERRAIN_DIGEST_FIELDS:
+        terrain[key] = fields[key]
+    return terrain
+
+
+def nearest_terrain(lines, wall, tolerance):
+    """Ближайший к wall замер рельефа среди строк стороны; None — вне допуска."""
+    candidates = []
+    for line in lines or []:
+        terrain = parse_terrain(line)
+        if terrain is not None and terrain.get("wall") is not None and wall is not None:
+            distance = abs(terrain["wall"] - wall)
+            if distance <= tolerance:
+                candidates.append((distance, terrain))
+    return min(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
 def parse_script_line(line):
@@ -1028,6 +1077,37 @@ def judge_city_read(step, read, host, side, label, say, fail):
             (last["wall"] or 0.0) - (first["wall"] or 0.0)))
 
 
+def judge_guest_foreign(step_id, step, guest, host_lines, say, fail):
+    """Гость трогает чужое: запрос ушёл (ok=1), хост записал отказ не раньше него, и в последнем
+    снимке доставки гостя чужое осталось прежним. Без строки отказа суд невозможен: «ничего не
+    изменилось» выглядит так же, как потерянный запрос."""
+    kind = step["kind"]
+    denied_pattern, want = FOREIGN_KINDS[kind]
+    actions = guest["actions"].get(step_id, [])
+    ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
+    if ok is None:
+        reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in actions}))
+        fail("ПРОВАЛ (а): действие id={} {}: гость не отправил запрос — причины: {}".format(
+            step_id, kind, reasons or "в логе гостя нет LIVETEST-ACTION"))
+        return
+    target = (ok.get("target") or "").strip()
+    action_wall = ok.get("wall")
+    denied = [line for line in host_lines or [] if denied_pattern.search(line)
+              and (kind == "contract_lapsed" or action_wall is None or (wall_seconds(line) or 0.0) >= action_wall - APPLIED_GRACE)]
+    if not denied:
+        fail("ПРОВАЛ (а): действие id={} {}: хост не записал отказа — запрос на чужое потерян или "
+             "принят".format(step_id, kind))
+        return
+    votes = [s for s in guest["by_trigger"].get(str(step_id), [])
+             if s.get("probe") and s["probe"]["target"] == target]
+    if not votes or votes[-1]["probe"]["found"] != want:
+        fail("ПРОВАЛ (а): действие id={} {}: чужое изменилось у гостя — found={}, ожидалось {}, цель {}".format(
+            step_id, kind, votes[-1]["probe"]["found"] if votes else "нет пробы", want, target or "?"))
+        return
+    say("  ok id={} {}: хост отказал («{}»), чужое у гостя не изменилось — {}".format(
+        step_id, kind, denied[0].split("  ", 1)[-1].strip()[:110], target))
+
+
 def judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail):
     """Действие-состояние гостем: гость сам мир не меняет (мод отменяет и шлёт команду), поэтому
     нужны два свидетеля: хост записал применение не раньше действия гостя, и в ПОСЛЕДНЕМ снимке
@@ -1062,12 +1142,52 @@ def judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail):
              "цель {}".format(step_id, kind, votes[-1]["probe"]["found"], want, target))
         return
     stuck = next((line for line in guest_lines or [] if "({}) -> UNKNOWN".format(command) in line), None)
+    if stuck is not None and kind in SLOW_REPLY_KINDS:
+        closed = next((line for line in guest_lines if "({}) -> Applied".format(command) in line
+                       and (wall_seconds(line) or 0.0) > (wall_seconds(stuck) or 0.0)), None)
+        if closed is not None:
+            say("  ЗАМЕТКА (а) id={} {}: ответ хоста дошёл до гостя через {:.0f} с — после срока ожидания "
+                "команды".format(step_id, kind, (wall_seconds(closed) or 0.0) - (action_wall or 0.0)))
+            stuck = None
     if stuck is not None:
         fail("ПРОВАЛ (а): действие id={} {}: команда гостя не закрылась эхом хоста — {}".format(
             step_id, kind, stuck.strip()[:160]))
         return
     say("  ok id={} {}: хост применил {} гостя, у гостя found={} — {}".format(
         step_id, kind, command, want, target))
+
+
+def judge_terrain_probe(step_id, step, ok, host, host_lines, guest_lines, say, fail):
+    """Парный замер рельефа: хэши сторон обязаны совпасть (иначе зелёный вердикт был бы ложным)."""
+    action_wall = ok.get("wall")
+    guest_terrain = nearest_terrain(guest_lines, action_wall, 5.0)
+    if guest_terrain is None:
+        fail("ПРОВАЛ (а): действие id={} terrain_probe: у гостя нет LIVETEST-TERRAIN рядом с действием".format(step_id))
+        return
+    pair_id = step.get("step") or 0
+    anchor = action_wall
+    if pair_id:
+        pair_actions = host["actions"].get(pair_id, []) if host else []
+        pair_action = next((a for a in pair_actions
+                            if a.get("ok") == "1" and a.get("kind") == "terrain_probe"), None)
+        if pair_action is None:
+            fail("ПРОВАЛ (а): действие id={} terrain_probe: хост не записал парный замер id={}".format(
+                step_id, pair_id))
+            return
+        anchor = pair_action.get("wall")
+    host_terrain = nearest_terrain(host_lines, anchor, TERRAIN_PAIR_WALL_SECONDS)
+    if host_terrain is None:
+        fail("ПРОВАЛ (а): действие id={} terrain_probe: нет парного LIVETEST-TERRAIN хоста в окне {} с".format(
+            step_id, num(TERRAIN_PAIR_WALL_SECONDS)))
+        return
+    diffs = ["{}: хост {} ≠ гость {}".format(key, host_terrain[key], guest_terrain[key])
+             for key in TERRAIN_DIGEST_FIELDS if host_terrain[key] != guest_terrain[key]]
+    if diffs:
+        fail("ПРОВАЛ (а): действие id={} terrain_probe: хэши рельефа разошлись — {}".format(
+            step_id, "; ".join(diffs)))
+        return
+    say("  ok id={} terrain_probe: хэши рельефа совпали с хостом (ground={}, surface={}, color={})".format(
+        step_id, guest_terrain["groundHash"], guest_terrain["surfaceHash"], guest_terrain["colorHash"]))
 
 
 def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=None, guest_lines=None,
@@ -1086,8 +1206,60 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
     if kind == "demolish":
         judge_guest_demolish(step_id, step, guest, host_lines, host, say, fail)
         return
+    if kind == "terrain_probe":
+        actions = guest["actions"].get(step_id, [])
+        ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
+        if ok is None:
+            fail("ПРОВАЛ (а): действие id={} terrain_probe: гость не записал замер (ok=1)".format(step_id))
+            return
+        judge_terrain_probe(step_id, step, ok, host, host_lines, guest_lines, say, fail)
+        return
+    if kind in ("terraform", "tnt"):
+        actions = guest["actions"].get(step_id, [])
+        ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
+        if ok is None:
+            reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in actions}))
+            fail("ПРОВАЛ (а): действие id={} {}: гость не дал ok=1 — причины: {}".format(
+                step_id, kind, reasons or "в логе гостя нет LIVETEST-ACTION"))
+            return
+        marker = "TERRAIN-BEGIN" if kind == "terraform" else "TNT @ "
+        action_wall = ok.get("wall")
+
+        def in_action_window(line):
+            if action_wall is None:
+                return True
+            at = wall_seconds(line)
+            return at is not None and action_wall - 1.0 <= at <= action_wall + DELIVERY_WINDOW
+
+        evidence = [line for line in (host_lines or []) if marker in line and in_action_window(line)]
+        if not evidence:
+            fail("ПРОВАЛ (а): действие id={} {}: гость отправил ok=1, но у хоста нет следа применения ({})".format(
+                step_id, kind, marker.strip()))
+            return
+        if kind == "terraform":
+            charges = [line for line in (host_lines or [])
+                       if "LIVETEST-TERRAIN-CHARGE" in line and in_action_window(line)]
+            if len(charges) != 1:
+                fail("ПРОВАЛ (а): действие id={} terraform: списание за копание должно быть ровно одно, найдено {}".format(
+                    step_id, len(charges)))
+                return
+            begin_price = re.search(r"\bhost_price=([0-9]+(?:[.,][0-9]+)?)", evidence[0])
+            charge_price = re.search(r"\bhost_price=([0-9]+(?:[.,][0-9]+)?)", charges[0])
+            if begin_price and charge_price:
+                before = float(begin_price.group(1).replace(",", "."))
+                charged = float(charge_price.group(1).replace(",", "."))
+                if abs(before - charged) > 0.01:
+                    fail("ПРОВАЛ (а): действие id={} terraform: цена в TERRAIN-BEGIN {} ≠ списанию {}".format(
+                        step_id, num(before), num(charged)))
+                    return
+        say("  ok id={} {}: гость отправил намерение (t={}), хост-свидетельств: {}".format(
+            step_id, kind, num(ok.get("t") or 0), len(evidence)))
+        return
     if kind in STATE_KINDS:
         judge_guest_state(step_id, step, guest, host_lines, guest_lines, say, fail)
+        return
+    if kind in FOREIGN_KINDS:
+        judge_guest_foreign(step_id, step, guest, host_lines, say, fail)
         return
     if kind in ("loan", "repay"):
         judge_guest_ledger_action(step_id, step, guest, say, fail)
@@ -1700,6 +1872,69 @@ def judge_hostkill(run, host_lines, guest_lines, steps, host, guest):
     return report, fails
 
 
+def judge_newgame(run, host, host_lines):
+    """Отдельный суд `-NewGame`: мир создан, крашей/дампов/ошибок мода нет.
+
+    Сценарий и гости в этом режиме намеренно пустые; проверки pair/hostonly сюда
+    не подмешиваются и не ослабляются — каждая режимная ветка судит своё.
+    """
+    report = []
+    fails = []
+
+    def say(line=""):
+        report.append(line)
+
+    def fail(text):
+        fails.append(text)
+
+    say("=== NEWGAME: новая игра ===")
+    say("-- (а) мир создан")
+    contract = read_contract(host_lines)
+    last = last_state(contract)
+    beats = [state for state in contract["states"] if state["trigger"] == "beat"]
+    buildings = last["counters"].get("buildings", 0) if last else 0
+    if not host.get("world"):
+        fail("ПРОВАЛ (newgame): хост не дошёл до мира")
+    elif not beats:
+        fail("ПРОВАЛ (newgame): у хоста нет LIVETEST-STATE с trigger=beat — мир не отчитался")
+    elif buildings <= 0:
+        fail("ПРОВАЛ (newgame): в новом мире нет построек (buildings=0)")
+    else:
+        say("  мир создан: построек {:.0f}, heartbeats {}, fps min {}".format(
+            buildings, len(beats), num(host.get("fps_min")) if host.get("fps_min") is not None else "?"))
+
+    say("-- (б) краши (.dmp и исключения Unity в Player.log)")
+    notes = []
+    dumps = collect_dumps(run)
+    if dumps:
+        notes.append("свежих .dmp в папке прогона: {}".format(len(dumps)))
+        for path in dumps[:8]:
+            notes.append("  " + os.path.relpath(path, run))
+    player_log = os.path.join(run, "host", "Player.log")
+    if not os.path.exists(player_log):
+        notes.append("host: Player.log отсутствует — процесс не оставил лог Unity")
+    else:
+        hits = crash_lines(player_log, host_lines)
+        if hits:
+            notes.append("host Player.log, исключений: {}".format(len(hits)))
+            for line in hits[:5]:
+                notes.append("  " + line[:220])
+    if notes:
+        say("  " + "\n  ".join(notes))
+        fail("ПРОВАЛ (newgame): краш — " + "; ".join(n for n in notes if not n.startswith("  ")))
+    else:
+        say("  свежих .dmp нет, исключений Unity в Player.log не найдено")
+
+    say("-- (в) ошибки мода")
+    if host.get("errors"):
+        for line in host["errors"][:8]:
+            say("  " + line[:220])
+        fail("ПРОВАЛ (newgame): ERROR в журнале мода хоста: {}".format(len(host["errors"])))
+    else:
+        say("  ERROR в журнале мода хоста нет")
+    return report, fails
+
+
 def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest", guest_logs=None):
     """Возвращает (строки отчёта, список провалов). Ничего не молчит: отсутствие строки = ПРОВАЛ."""
     report = []
@@ -2293,6 +2528,16 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
                  stuck[0].split("ERROR", 1)[-1].strip()[:200]))
         else:
             say("  WORLD-SYNC STUCK в журнале гостя нет")
+        # вход в мир — не правка: гость, ничего не трогавший, расписаний хосту не шлёт
+        ready = next((wall_seconds(line) for line in find(guest_lines or [], "LIVETEST: guest ready")
+                      if wall_seconds(line) is not None), None)
+        echoes = [line for line in find(guest_lines, "Route edit: sending schedule snapshot")
+                  if ready is not None and wall_seconds(line) is not None
+                  and 0 <= wall_seconds(line) - ready <= JOIN_QUIET_SECONDS]
+        if echoes:
+            fail("ПРОВАЛ (д): гость при входе отправил хосту расписания, которых не правил: {}".format(len(echoes)))
+        else:
+            say("  ложных правок расписаний при входе гостя нет")
 
     # (г) НЕТ МОЛЧАНИЯ: отсутствие ожидаемой LIVETEST-ACTION или отсутствие LIVETEST-STATE
     #     хотя бы с trigger=beat у гостя = ПРОВАЛ
@@ -2326,6 +2571,7 @@ EXPECTED_DELTA = {
     # ожидаемое изменение счётчиков у гостя после успешного действия хоста;
     # поля вне контракта (площади, цены) здесь не участвуют
     "build_factory": {"buildings": 1},
+    "build_warehouse": {"buildings": 1},
     "build_depot": {"buildings": 1},
     # Сегменты пути — здания (Track наследует Building), поэтому цепочка из трёх сегментов
     # поднимает счётчик зданий на три у обеих сторон
@@ -2349,6 +2595,9 @@ EXPECTED_DELTA = {
     # Содержимое склада здания: мировые счётчики не двигает (warehouseItems — сумма всех
     # складов обеих экономик, действием сценария она сдвинуться не обязана), суд — только проба
     "storage_set": {},
+    # Режим и исследование мировых счётчиков не двигают: суд — проба режима и лаборатории
+    "switch_mode": {}, "research_set": {}, "research_finish": {}, "warehouse_item": {},
+    "contract_seed": {}, "contract_sign": {}, "contract_end": {}, "region_license": {}, "own_route": {},
     # Переименование гостя: мировой счётчик зданий не меняется, суд — возвращённое имя в пробе
     "rename": {},
     # Заём и погашение (кнопки BorrowButton/RepayButton окна бюджета): один клик = один шаг
@@ -2370,7 +2619,10 @@ TRACK_LINE_KINDS = {"build_road", "build_rail"}
 EXPECTED_PROBE = {"build_factory": 1, "build_depot": 1, "build_road": 1, "build_rail": 1,
                   "buy_vehicle": 1, "buy_train": 1, "assign_route": 1, "add_train_stops": 1, "demolish": 0,
                   "rename": 1, "sell_vehicle": 0, "build_signal": 1, "remove_signal": 0, "mine_off": 0, "mine_on": 1,
-                  "device_off": 0, "device_on": 1, "recipe_clear": 0, "recipe_set": 1, "storage_set": 1}
+                  "device_off": 0, "device_on": 1, "recipe_clear": 0, "recipe_set": 1, "storage_set": 1,
+                  "switch_mode": 1, "research_set": 1, "research_finish": 1, "build_warehouse": 1, "warehouse_item": 1,
+                  # поставка контракта не создаёт: после contract_seed договора ещё нет
+                  "contract_seed": 0, "contract_sign": 1, "contract_end": 0, "region_license": 1, "own_route": 1}
 
 
 def expect_for(expect):
@@ -2616,12 +2868,12 @@ def main():
         say("Подмена ожиданий через --expect: " + "; ".join("{}={}".format(k, v) for k, v in overrides.items()))
     if expect.get("_scenario"):
         say("Файл сценария: " + expect["_scenario"])
-    if mode == "hostonly":
+    if mode in ("hostonly", "newgame"):
         guest = {"role": "guest", "log": None}
     for report in (host, guest):
         say()
         if not report["log"]:
-            if report["role"] == "guest" and mode == "hostonly":
+            if report["role"] == "guest" and mode in ("hostonly", "newgame"):
                 continue
             if report["role"] == "guest" and host.get("log") and not host.get("world"):
                 say("[guest] не запускался: хост не дошёл до мира")
@@ -2691,20 +2943,27 @@ def main():
     # журналы остальных гостей нужны и первому суду: шаг одного гостя читает показанное у другого
     other_reports = {"guest": guest}
     other_logs = {"guest": guest_lines}
-    for other in (guest_roles_of(run) if mode != "hostonly" else []):
+    for other in (guest_roles_of(run) if mode not in ("hostonly", "newgame") else []):
         if other == "guest":
             continue
         other_reports[other] = role_report(run, other)
         if other_reports[other].get("log"):
             other_logs[other] = other_reports[other].get("lines", [])
-    assertion_lines, assertion_fails = run_assertions(run, host_lines, guest_lines, mode, expect, guest_logs=other_logs)
-    say()
-    for line in assertion_lines:
-        say(line)
-    verdict.extend(assertion_fails)
+    if mode == "newgame":
+        newgame_lines, newgame_fails = judge_newgame(run, host, host_lines)
+        say()
+        for line in newgame_lines:
+            say(line)
+        verdict.extend(newgame_fails)
+    else:
+        assertion_lines, assertion_fails = run_assertions(run, host_lines, guest_lines, mode, expect, guest_logs=other_logs)
+        say()
+        for line in assertion_lines:
+            say(line)
+        verdict.extend(assertion_fails)
     # (ж) возврат гостя после убитого процесса: включается файлом rejoin.txt папки прогона;
     # судится по журналу первого гостя (убивает и поднимает стенд только его)
-    if mode != "hostonly" and os.path.exists(os.path.join(run, "rejoin.txt")):
+    if mode not in ("hostonly", "newgame") and os.path.exists(os.path.join(run, "rejoin.txt")):
         say()
         say("-- (ж) возврат гостя после убитого процесса (в папке прогона rejoin.txt) --")
         rejoin_report, rejoin_fails = judge_rejoin(run, host_lines, guest_lines)
@@ -2712,7 +2971,7 @@ def main():
             say(line)
         verdict.extend(rejoin_fails)
     # (з) возврат хоста после убитого процесса: включается файлом hostkill.txt папки прогона
-    if mode != "hostonly" and os.path.exists(os.path.join(run, "hostkill.txt")):
+    if mode not in ("hostonly", "newgame") and os.path.exists(os.path.join(run, "hostkill.txt")):
         say()
         say("-- (з) возврат хоста после убитого процесса (в папке прогона hostkill.txt) --")
         scenario_path = expect.get("_scenario") or os.path.join(run, "scenario.txt")
@@ -2774,11 +3033,11 @@ def main():
         "scenario.txt" if os.path.exists(os.path.join(run, "scenario.txt")) else "-")
     follow = str(follow_flag(run))
     expect_overridden = any(not key.startswith("_") for key in expect)
-    if not expect_overridden:
+    if mode != "newgame" and not expect_overridden:
         verdict.extend(regression_fails(run, scenario_name, follow, mode, jumps, max_jump))
     fails = [v for v in verdict if not v.startswith("СКАЧКИ")]
     metric_lines = [v for v in verdict if v.startswith("СКАЧКИ")]
-    if not expect_overridden:
+    if mode != "newgame" and not expect_overridden:
         append_metrics(run, {
             "run": os.path.basename(run), "scenario": scenario_name, "follow": follow, "mode": mode,
             "jumps": jumps, "maxJump": "{:.1f}".format(max_jump),
