@@ -8,7 +8,9 @@ t=90 kind=build_factory
 t=100 kind=build_depot
 t=110 kind=buy_vehicle
 t=120 kind=assign_route
-t=132 kind=research_set
+# позже чужого шага гостя (foreign_research): 26.12.2026 они совпали по времени, и хост сам
+# включил в своей лаборатории исследование, которого гостю не дали
+t=165 kind=research_set
 t=44 kind=loan role=guest
 t=54 kind=repay role=guest
 t=64 kind=build_factory role=guest

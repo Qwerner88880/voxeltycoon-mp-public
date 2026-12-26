@@ -90,9 +90,16 @@ public sealed partial class LiveTestScript
 	// что и словарь видов: действием хоста, строкой хоста у гостя и памятью перезапущенного хоста
 	private readonly Dictionary<int, string> _actionTargetsById = new();
 
+	// самописцы переездов и берега работают только в сценариях, где есть их шаги
+	private readonly bool _watchesCrossings;
+
+	private readonly bool _watchesShore;
+
 	public LiveTestScript(string path)
 	{
 		Load(path);
+		_watchesCrossings = ScenarioHas("build_crossing");
+		_watchesShore = ScenarioHas("water_dig");
 		MpLog.Info($"LIVETEST-SCRIPT: file={Path.GetFileName(path)} actions={_actions.Count} role={LiveTest.Role}"
 		+ (LiveTest.PlayerName != null ? $" name={LiveTest.PlayerName}" : "") + $" life={LiveTest.Life}");
 		RestoreActionMemory();
@@ -286,6 +293,10 @@ public sealed partial class LiveTestScript
 			while (_nextIndex < _actions.Count && _actions[_nextIndex].AtSeconds <= elapsed)
 			{
 				ScriptAction action = _actions[_nextIndex];
+				if (action.Kind == "demolish_crossing" && RunsHere(action) && CrossingBusy())
+				{
+					break;
+				}
 				_nextIndex++;
 				// шаг другой жизни процесса (до или после перезапуска) не исполняется и не повторяется
 				if (action.Life != LiveTest.Life)
@@ -296,6 +307,14 @@ public sealed partial class LiveTestScript
 			}
 			FlushDeliverySnapshots(elapsed);
 			FlushUiReads(elapsed);
+			if (_watchesCrossings)
+			{
+				TickCrossings(elapsed);
+			}
+			if (_watchesShore)
+			{
+				TickShore(elapsed);
+			}
 		}
 		catch (Exception ex)
 		{

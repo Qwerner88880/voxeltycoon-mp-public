@@ -102,7 +102,8 @@ PROBE_ONLY_KINDS = {"storage_set", "contract_seed", "research_finish"}
 SLOW_REPLY_KINDS = {"region_license"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
 ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
-                "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat")
+                "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat",
+                "build_crossing", "demolish_crossing", "stale_flip", "water_dig")
 STATE_FIELDS = ("buildings", "routes", "vehicles", "vehiclesWithRoute", "companies", "moneyTotal", "warehouseItems",
                 "loans")
 # Допуски равенства состояний сторон: счётчики мира — строго равны; деньги и склады живут своей
@@ -1935,6 +1936,139 @@ def judge_newgame(run, host, host_lines):
     return report, fails
 
 
+# Переезды и вода 0.90. Шаг любой стороны судят самописцы обеих (LIVETEST-CROSSINGS, LIVETEST-WATER)
+CROSSING_KINDS = ("build_crossing", "demolish_crossing", "stale_flip")
+WATER_KINDS = ("water_dig",)
+# деньги за шаг гостя обязаны пройти у хоста за столько секунд
+CROSSING_MONEY_WINDOW = 15.0
+# игра закрывает шлагбаум за 4 секунды хода поезда; две — запас на поток позиций
+MIN_BARRIER_LEAD = 2.0
+# поезд, который подходил к месту, пока переезд строили, предупредить заранее не мог никто
+BARRIER_SETTLE = 10.0
+WATER_WINDOW = 40.0
+WATER_DIGESTS = ("wetHash", "groundHash", "surfaceHash", "colorHash")
+
+
+def marked(lines, marker, since=None, until=None):
+    """Строки с меткой marker в окне часов стены: [(секунды, поля ключ=значение)]."""
+    found = []
+    for line in lines or []:
+        if marker + " " not in line:
+            continue
+        wall = wall_seconds(line)
+        if wall is None or (since is not None and wall < since) or (until is not None and wall > until):
+            continue
+        found.append((wall, dict(re.findall(r"(\w+)=([^\s]+)", line.split(marker, 1)[1]))))
+    return found
+
+
+def step_done(step_id, step, contract, fail):
+    """Строка ok=1 шага у стороны, которой он назначен; None — провал уже записан."""
+    actions = contract["actions"].get(step_id, [])
+    ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == step["kind"]), None)
+    if ok is None or ok.get("wall") is None:
+        reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in actions}))
+        fail("ПРОВАЛ (а): действие id={} {}: сторона {} не дала ok=1 — причины: {}".format(
+            step_id, step["kind"], step["role"], reasons or "в её логе нет LIVETEST-ACTION"))
+        return None
+    return ok
+
+
+def judge_crossing(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
+    """Переезд появился (исчез) у обеих сторон и удержался; за шаг гостя хост взял (вернул) ровно
+    столько, сколько игра показала гостю, вместе с надбавкой за переезд."""
+    ok = step_done(step_id, step, contract, fail)
+    if ok is None:
+        return
+    kind = step["kind"]
+    if kind == "stale_flip":
+        # дальше об этом судит шлагбаум: он обязан закрываться вовремя и у таких поездов
+        say("  ok id={} stale_flip: поездов с застрявшим разворотом у гостя — {}".format(step_id, ok.get("target")))
+        return
+    built = kind == "build_crossing"
+    at_action = marked(actor_lines, "LIVETEST-CROSSING-BUILD" if built else "LIVETEST-CROSSING-REMOVE",
+                       ok["wall"] - 2.0, ok["wall"] + 0.5)
+    if not at_action:
+        fail("ПРОВАЛ (а): действие id={} {}: сторона не записала место и цену переезда".format(step_id, kind))
+        return
+    site = at_action[-1][1]
+    for side, lines in (("хоста", host_lines), ("гостя", guest_lines)):
+        seen = marked(lines, "LIVETEST-CROSSINGS", ok["wall"], ok["wall"] + DELIVERY_WINDOW)
+        if not seen or (site["at"] in seen[-1][1].get("at", "").split(";")) != built:
+            fail("ПРОВАЛ (а): действие id={} {}: через {:.0f} с у {} переезд {} {}".format(
+                step_id, kind, DELIVERY_WINDOW, side, site["at"],
+                "не записан" if not seen else "не появился" if built else "остался"))
+            return
+    if not step["role"].startswith("guest"):
+        say("  ok id={} {}: переезд {} {} у обеих сторон".format(step_id, kind, site["at"], "стоит" if built else "убран"))
+        return
+    expected, surcharge = float(site["expected"]), float(site["surcharge"])
+    if surcharge <= 0.0:
+        fail("ПРОВАЛ (а): действие id={} {}: надбавка за переезд у игры нулевая — деньги судить нечем".format(step_id, kind))
+        return
+    marker, field = ("LIVETEST-TRACK-CHARGE", "host_price") if built else ("LIVETEST-REFUND", "host_refund")
+    paid = sum(float(fields[field]) for _, fields in
+               marked(host_lines, marker, ok["wall"] - 1.0, ok["wall"] + CROSSING_MONEY_WINDOW))
+    if abs(paid - expected) > 0.05:
+        fail("ПРОВАЛ (а): действие id={} {}: хост {} {}, игра показала гостю {} (из них надбавка {})".format(
+            step_id, kind, "списал" if built else "вернул", num(paid), num(expected), num(surcharge)))
+        return
+    say("  ok id={} {}: переезд {} {} у обеих сторон; хост {} {} (из них надбавка {})".format(
+        step_id, kind, site["at"], "стоит" if built else "убран", "списал" if built else "вернул",
+        num(paid), num(surcharge)))
+
+
+def judge_barriers(host_lines, guest_lines, say, fail):
+    """Каждый въезд поезда на переезд: шлагбаум закрыт заранее, у гостя — как у хоста."""
+    for side, lines in (("хоста", host_lines), ("гостя", guest_lines)):
+        appeared = {}
+        for wall, fields in marked(lines, "LIVETEST-CROSSINGS"):
+            for at in fields.get("at", "-").split(";"):
+                appeared.setdefault(at, wall)
+        passes = [(wall, fields) for wall, fields in marked(lines, "LIVETEST-CROSSING-PASS")
+                  if wall >= appeared.get(fields["at"], wall) + BARRIER_SETTLE]
+        if not passes:
+            fail("ПРОВАЛ (а): шлагбаум: у {} за прогон ни один поезд не прошёл переезд — судить нечем".format(side))
+            continue
+        # lead — когда начал закрываться, closed — опустился ли к въезду поезда до конца (1.00)
+        late = [fields for _, fields in passes
+                if float(fields["lead"]) < MIN_BARRIER_LEAD or float(fields["closed"]) < 0.99]
+        if late:
+            fail("ПРОВАЛ (а): шлагбаум: у {} поздно закрылся {} раз из {} — {}".format(side, len(late), len(passes), "; ".join(
+                "переезд {} поезд {} за {} с, опущен на {}, скорость {}".format(
+                    f["at"], f["vehicle"], f["lead"], f["closed"], f["speed"]) for f in late[:4])))
+            continue
+        say("  ok шлагбаум: у {} поездов через переезд {}, закрывался не позже чем за {} с".format(
+            side, len(passes), num(min(float(fields["lead"]) for _, fields in passes))))
+
+
+def judge_water_dig(step_id, step, contract, host_lines, guest_lines, say, fail):
+    """Вода затекла в выкопанную клетку у обеих сторон, и кусок берега у них одинаков."""
+    ok = step_done(step_id, step, contract, fail)
+    if ok is None:
+        return
+    last = {}
+    for side, lines in (("хоста", host_lines), ("гостя", guest_lines)):
+        before = marked(lines, "LIVETEST-WATER", None, ok["wall"])
+        after = marked(lines, "LIVETEST-WATER", ok["wall"], ok["wall"] + WATER_WINDOW)
+        if not before or not after or "wet" not in before[-1][1] or "wet" not in after[-1][1]:
+            fail("ПРОВАЛ (а): действие id={} water_dig: у {} нет замеров берега до и после".format(step_id, side))
+            return
+        was, now = int(before[-1][1]["wet"]), int(after[-1][1]["wet"])
+        if now <= was:
+            fail("ПРОВАЛ (а): действие id={} water_dig: у {} вода не затекла за {:.0f} с (клеток воды {} → {})".format(
+                step_id, side, WATER_WINDOW, was, now))
+            return
+        last[side] = after[-1][1]
+    diffs = ["{}: хост {} ≠ гость {}".format(key, last["хоста"].get(key), last["гостя"].get(key))
+             for key in ("x", "z", "wet") + WATER_DIGESTS if last["хоста"].get(key) != last["гостя"].get(key)]
+    if diffs:
+        fail("ПРОВАЛ (а): действие id={} water_dig: берег у сторон разный — {}".format(step_id, "; ".join(diffs)))
+        return
+    say("  ok id={} water_dig: вода затекла у обеих сторон, берег одинаков (клеток воды {})".format(
+        step_id, last["гостя"]["wet"]))
+
+
 def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest", guest_logs=None):
     """Возвращает (строки отчёта, список провалов). Ничего не молчит: отсутствие строки = ПРОВАЛ."""
     report = []
@@ -2034,6 +2168,14 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         # Шаг гостя судится по логу гостя: он отправляет намерение, а хост применяет —
         # доставкой считает возвращённое хостом имя в пробе
         step_def = steps[step_id - 1] if steps is not None and 1 <= step_id <= len(steps) else None
+        if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS:
+            by_guest = step_def.get("role", "host").startswith("guest")
+            if step_def["kind"] in WATER_KINDS:
+                judge_water_dig(step_id, step_def, guest if by_guest else host, host_lines, guest_lines, say, fail)
+            else:
+                judge_crossing(step_id, step_def, guest if by_guest else host, guest_lines if by_guest else host_lines,
+                               host_lines, guest_lines, say, fail)
+            continue
         if step_def is not None and step_def.get("role", "host").startswith("guest"):
             judge_guest_action(step_id, step_def, guest, say, fail, host_lines, host, guest_lines,
                                [lines for role, lines in logs.items() if role != guest_role])
@@ -2352,6 +2494,8 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             say("  ok id={} {}: хост ok=1 (t={}), гость через {}".format(step_id, kind, num(ok_host.get("t") or 0), delay))
         if seen:
             say("     " + "; ".join(seen))
+    if guest_role == "guest" and mode != "hostonly" and any(step["kind"] == "build_crossing" for step in steps or []):
+        judge_barriers(host_lines, guest_lines, say, fail)
 
     # (б) РАВЕНСТВО СТОРОН: последние LIVETEST-STATE сторон, сверенные по общему watermark.
     # Хост живёт дольше гостя и в этот хвост сам строит свой мир (городская стройка): сверять
