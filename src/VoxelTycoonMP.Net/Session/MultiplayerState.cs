@@ -301,6 +301,21 @@ public static class MultiplayerState
 		set => SharedState.Set("VTMP.LastMpSaveHash", value);
 	}
 
+	// Снимок мира хоста из последнего оффера (WorldCheck) — его сверяет копия мода, созданная
+	// уже в загруженном мире
+	public static string HostWorldCheck
+	{
+		get => SharedState.Get<string>("VTMP.HostWorldCheck");
+		set => SharedState.Set("VTMP.HostWorldCheck", value);
+	}
+
+	// Мир уже скачивался заново, потому что загрузился не таким, как у хоста
+	public static bool WorldDownloadedAgain
+	{
+		get => SharedState.Get<bool>("VTMP.WorldDownloadedAgain");
+		set => SharedState.Set("VTMP.WorldDownloadedAgain", value);
+	}
+
 	public static string PendingNetSavePath
 	{
 		get => SharedState.Get<string>("VTMP.PendingNetSavePath");

@@ -521,6 +521,7 @@ public static class MainMenuFrame_AddMenuItems_Patch
 		MultiplayerState.JoinAttemptId = Guid.NewGuid().ToString("N").Substring(0, 8);
 		MultiplayerState.RegenerateClientJoinNonce();
 		MultiplayerState.JoinCancelled = false;
+		MultiplayerState.WorldDownloadedAgain = false;
 		MultiplayerState.ProgressBytes = 0;
 		MultiplayerState.TotalBytes = 0;
 		MultiplayerState.LastProgressAt = Time.realtimeSinceStartup;

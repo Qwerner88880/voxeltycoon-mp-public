@@ -75,8 +75,9 @@ internal static class PlayerBugTests
 		}
 		string ready = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
 		int announce = ready.IndexOf("private void AnnounceClientReady()", StringComparison.Ordinal);
-		int restart = ready.IndexOf("NetSession.RestartHostSilence();", StringComparison.Ordinal);
-		Check("гость сбрасывает отсчёт, объявляя готовность", announce >= 0 && restart > announce);
+		int restart = announce < 0 ? -1 : ready.IndexOf("NetSession.RestartHostSilence();", announce, StringComparison.Ordinal);
+		int sent = announce < 0 ? -1 : ready.IndexOf("Type = MsgType.ClientReady", announce, StringComparison.Ordinal);
+		Check("гость сбрасывает отсчёт, объявляя готовность", restart > announce && sent > restart);
 	}
 
 	// Хост в только что созданном мире жал «Разрешить» 5 раз подряд и получал whitelist_save_failed

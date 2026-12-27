@@ -140,6 +140,9 @@ public class NetMessage
 	// задают: SaveOffer; список кусков мира (WorldBlocks), только если гость сказал HasWorldPieces
 	public string WorldIndex;
 
+	// задают: SaveOffer; образцы земли и число построек хоста (WorldCheck) для сверки после загрузки
+	public string WorldCheck;
+
 	// задают: SaveRequest; какие куски из списка уже есть
 	public string HeldBlocks;
 

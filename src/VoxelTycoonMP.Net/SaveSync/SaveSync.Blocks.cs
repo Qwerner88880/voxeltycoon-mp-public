@@ -225,7 +225,7 @@ public partial class SaveSync
 	}
 
 	// Куски подвели или больше не нужны; fromDisk — и прошлый мир тоже
-	private void ForgetPieces(bool fromDisk = true)
+	internal void ForgetPieces(bool fromDisk = true)
 	{
 		_partial = null;
 		_pieces = null;

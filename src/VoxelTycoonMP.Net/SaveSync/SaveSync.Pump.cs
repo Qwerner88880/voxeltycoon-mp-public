@@ -768,6 +768,7 @@ public partial class SaveSync
 					TerrainSync.FlushBeforeSnapshot();
 					metadata = MpWorldSave.Save("Multiplayer");
 					_offerManifest = ModCompatibility.BuildManifest();
+					_offerWorldCheck = WorldCheck.Capture()?.Serialize();
 					// слот хоста остаётся полным; клиенту уходит отдельная санитизированная
 					// копия без сырых PlayerIdentityGuid (VT205-01). Не смогли её сделать —
 					// честно отказываем, а не отдаём полный слот хоста как раньше.
@@ -842,6 +843,9 @@ public partial class SaveSync
 	// манифест модов мира на момент сейва (собирается на главном потоке)
 	private string[] _offerManifest;
 
+	// образцы земли и число построек на тот же момент
+	private string _offerWorldCheck;
+
 	private void OfferSave(ExtendedSaveMetadata metadata, int forPeerKey = 0, bool guestHasPieces = false)
 	{
 		// VT205-01: отдаём ТОЛЬКО санитизированную копию. Фолбэк на сам слот хоста
@@ -905,7 +909,8 @@ public partial class SaveSync
 			CompressedSize = compressedSize,
 			WorldSeq = _lastOfferWorldSeq,
 			ModManifest = _offerManifest,
-			WorldIndex = worldIndex
+			WorldIndex = worldIndex,
+			WorldCheck = _offerWorldCheck
 		});
 		int targetKey = forPeerKey != 0 ? forPeerKey : _joiningPeerKey;
 		_door.Forget(targetKey);

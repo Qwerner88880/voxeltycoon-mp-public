@@ -49,6 +49,7 @@ internal static class JoinFlowTests
 		CheckJoinWatch();
 		CheckReconnectDriverWaits();
 		CheckGameFiles();
+		CheckWorldAfterLoad();
 		Console.WriteLine(_failed == 0 ? "JOIN: ALL OK" : $"JOIN: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
 	}
@@ -406,6 +407,63 @@ internal static class JoinFlowTests
 		string source = Source("src/VoxelTycoonMP/Mods/ModCompatibility.cs");
 		Check("хост кладёт отпечатки в манифест, гость сверяет со своими",
 			source.Contains("GameFiles.KeyPrefix + file.Key") && source.Contains("installed, GameFiles.Current())"));
+	}
+
+	// Мир загрузился: та же ли это земля и все ли постройки на месте
+	private static void CheckWorldAfterLoad()
+	{
+		int[] Land(int changed, Action<int[], int> change)
+		{
+			var land = new int[WorldCheck.Points * 3];
+			for (int i = 0; i < WorldCheck.Points; i++)
+			{
+				land[i * 3] = 7;
+				land[i * 3 + 1] = i % 20;
+				land[i * 3 + 2] = 0x406080;
+				if (i < changed)
+				{
+					change(land, i * 3);
+				}
+			}
+			return land;
+		}
+		var host = new WorldCheck(Land(0, null), 1000, 5);
+		var received = WorldCheck.Parse(host.Serialize());
+		Check("тот же мир проходит сверку", received != null && !new WorldCheck(Land(0, null), 1000, 5).CompareWith(received).Any);
+
+		var desert = new WorldCheck(Land(200, (land, at) => land[at] = 8), 1000, 5).CompareWith(received);
+		Check("другие биомы: у хоста лес, у гостя пустыня — играть не начинаем",
+			desert.Land && desert.MessageKey == "mp_world_differs_land", desert.Details);
+		var sand = new WorldCheck(Land(200, (land, at) => land[at + 2] = 0x40A0C0), 1000, 5).CompareWith(received);
+		var hills = new WorldCheck(Land(200, (land, at) => land[at + 1] += 5), 1000, 5).CompareWith(received);
+		Check("те же биомы, но другой цвет или рельеф — тоже замечены", sand.Land && hills.Land);
+		var rounding = new WorldCheck(Land(WorldCheck.Points, (land, at) =>
+		{
+			land[at + 1]++;
+			land[at + 2] += 0x010101;
+		}), 1000, 5).CompareWith(received);
+		var border = new WorldCheck(Land(20, (land, at) => land[at] = 8), 1000, 5).CompareWith(received);
+		Check("погрешность расчёта на другой машине за другой мир не считается", !rounding.Any && !border.Any);
+
+		var half = new WorldCheck(Land(0, null), 500, 1).CompareWith(received);
+		Check("мир загрузился без половины построек — играть не начинаем",
+			half.Buildings && !half.Land && half.MessageKey == "mp_world_differs_buildings");
+		Check("единичные отличия построек оставлены обычной сверке", !new WorldCheck(Land(0, null), 990, 1).CompareWith(received).Any);
+		Check("снимка нет или он чужого вида — вход не закрывается",
+			WorldCheck.Parse(null) == null && WorldCheck.Parse("") == null && WorldCheck.Parse("AAAA") == null && WorldCheck.Parse("не base64") == null);
+
+		MultiplayerState.HostWorldCheck = null;
+		var same = typeof(ModEntry).GetMethod("SameWorldAsHost", Any);
+		object entry = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+		Check("хост без снимка — гость входит как раньше", (bool)same.Invoke(entry, null));
+
+		string source = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
+		int check = source.IndexOf("sameWorld = SameWorldAsHost()", StringComparison.Ordinal);
+		int ready = source.IndexOf("StartupStep(\"client ready announce\"", StringComparison.Ordinal);
+		Check("гость сообщает о готовности только после сверки",
+			check > 0 && ready > check && source.Substring(check, ready - check).Contains("if (sameWorld)"));
+		Check("второй раз подряд мир заново не качается",
+			source.Contains("bool again = !MultiplayerState.WorldDownloadedAgain;") && source.Contains("MultiplayerState.WorldDownloadedAgain = again;"));
 	}
 
 	// Переподключение из открытого мира: пока хост сообщает о себе, запрос входа не повторяется

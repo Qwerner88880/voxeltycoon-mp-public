@@ -51,6 +51,7 @@ public partial class SaveSync
 		bool isExportOffer = msg.SaveIsExport && msg.Type == MsgType.HostSaveFileOffer;
 		if (!isExportOffer)
 		{
+			MultiplayerState.HostWorldCheck = msg.WorldCheck;
 			var modReport = ModCompatibility.Check(msg.ModManifest);
 			if (!modReport.Ok)
 			{

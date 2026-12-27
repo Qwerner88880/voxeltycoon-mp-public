@@ -369,7 +369,12 @@ public partial class ModEntry
 		StartupStep("game events subscribe", SubscribeGameEvents);
 		if (Net != null && Net.IsActive && !Net.IsHost)
 		{
-			StartupStep("client ready announce", AnnounceClientReady);
+			bool sameWorld = true;
+			StartupStep("world check", () => sameWorld = SameWorldAsHost());
+			if (sameWorld)
+			{
+				StartupStep("client ready announce", AnnounceClientReady);
+			}
 		}
 		if (Net != null && Net.IsActive && Net.IsHost)
 		{
@@ -648,6 +653,46 @@ public partial class ModEntry
 				RouteSync.SendRouteById(previousRouteId, removed: true);
 			}
 		}
+	}
+
+	// Клиент: мир загрузился таким же, как у хоста? Нет — играть в разных мирах нельзя: мир один раз
+	// скачивается заново целиком, а если и это не помогло — выход в меню с объяснением
+	private bool SameWorldAsHost()
+	{
+		var host = WorldCheck.Parse(MultiplayerState.HostWorldCheck);
+		var own = host == null ? null : WorldCheck.Capture();
+		if (own == null)
+		{
+			return true;
+		}
+		var difference = own.CompareWith(host);
+		if (!difference.Any)
+		{
+			MpLog.Info($"WORLD-CHECK: мир как у хоста; {difference.Details}");
+			MultiplayerState.WorldDownloadedAgain = false;
+			return true;
+		}
+		bool again = !MultiplayerState.WorldDownloadedAgain;
+		MpLog.Error($"WORLD-CHECK: мир НЕ как у хоста, {(again ? "скачиваю заново" : "второй раз подряд — выход в меню")}; {difference.Details}");
+		MultiplayerState.WorldDownloadedAgain = again;
+		// долгая загрузка мира — не молчание хоста (как в AnnounceClientReady)
+		NetSession.RestartHostSilence();
+		// после первого кадра: из OnGameStarted сцену менять рано
+		MultiplayerState.RunOnMainThread(() =>
+		{
+			if (again)
+			{
+				_saveSync?.ForgetPieces();
+				NotifyStatic(MpStrings.Get("mp_world_reloading"));
+				_reconnect.Start();
+			}
+			else
+			{
+				MultiplayerState.ClientFrozen = false;
+				HandleHostDisconnected(difference.MessageKey);
+			}
+		});
+		return false;
 	}
 
 	// Клиент: мир загружен — сообщить хосту и перевести сессию в Ready.

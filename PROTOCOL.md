@@ -103,7 +103,7 @@
 | RouteSyncMsg | 28 | World | bulk |  | Route |
 | SaveChunk | 6 | Control | bulk bypass pump |  |  |
 | SaveMatched | 51 | Control | bypass pump |  | SaveFilename |
-| SaveOffer | 4 | Control | bypass pump |  | CompressedSize, ModManifest, SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveSize, WorldIndex, WorldSeq |
+| SaveOffer | 4 | Control | bypass pump |  | CompressedSize, ModManifest, SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveSize, WorldCheck, WorldIndex, WorldSeq |
 | SessionClosing | 66 | Control |  |  | Reason |
 | SignalStatesSync | 32 | Snapshot |  |  | SignalStateRefs, SignalStates |
 | StatsSync | 87 | Snapshot | bulk |  | CaptureSeq, StatsJson, WorldInstanceId |
