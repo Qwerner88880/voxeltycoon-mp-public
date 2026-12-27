@@ -44,6 +44,16 @@ public sealed class PeerLivenessMonitor
 		LastFrameAt[peerKey] = now;
 	}
 
+	/// <summary>Отсчёт тишины заново, но только для уже известного пира: запись, созданная здесь
+	/// после обрыва, спрятала бы сам обрыв.</summary>
+	public void RestartSilence(int peerKey, float now)
+	{
+		if (LastFrameAt.TryGetValue(peerKey, out float lastFrameAt))
+		{
+			LastFrameAt.TryUpdate(peerKey, now, lastFrameAt);
+		}
+	}
+
 	public void NoteGone(int peerKey)
 	{
 		LastFrameAt.TryRemove(peerKey, out _);
