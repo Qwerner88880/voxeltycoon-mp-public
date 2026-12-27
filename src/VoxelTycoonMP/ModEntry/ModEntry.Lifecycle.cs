@@ -329,6 +329,8 @@ public partial class ModEntry
 		// от тихой деградации после обновлений Steam)
 		StartupStep("reflection smoke", () => ReflectionSmoke.Run());
 		StartupStep("map overlay start", MapOverlayController.OnWorldStarted);
+		StartupStep("update watch", WatchFirstUpdates);
+		StartupStep("world generation log", LogWorldGeneration);
 		StartupStep("crash journal replay", ReplayJournalAfterCrash);
 		if (_pendingIntentMode != null)
 		{
@@ -379,6 +381,24 @@ public partial class ModEntry
 			}
 			StartupStep("zombie cleanup", CleanupZombieVehicles);
 		}
+	}
+
+	private void WatchFirstUpdates()
+	{
+		SceneController.Current.StartCoroutine(ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent));
+	}
+
+	// Игроки сообщали о разных биомах у хоста и гостя, а сравнить их стороны было нечем: номер версии
+	// игры у разных сборок бета-ветки один. Одинаковые строки в двух логах — одинаковая земля
+	private static void LogWorldGeneration()
+	{
+		var settings = WorldSettings.Current;
+		var biomes = new List<string>();
+		foreach (var biome in Manager<BiomeManager>.Current.GenerationBiomes)
+		{
+			biomes.Add($"{biome.AssetId}({biome.Temperature:0.##};{biome.Humidity:0.##};{biome.Probability:0.##})");
+		}
+		MpLog.Info($"WORLD-GEN: game {Application.version}/{Application.buildGUID} seed={settings.Seed} biomes={string.Join(", ", biomes)}");
 	}
 
 	// Зеркало ShutdownStep для старта мира: сбой одного шага не должен срывать

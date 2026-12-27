@@ -108,7 +108,41 @@ public partial class ModEntry
 
 	private static float _nextLogShareAt;
 
+	// Кадр мода приходил хотя бы раз после загрузки этого мира (см. ModManagerGuard)
+	private bool _updatesSeen;
+
+	private string _lastFrameError;
+
+	private float _lastFrameErrorAt;
+
 	protected override void OnUpdate()
+	{
+		_updatesSeen = true;
+		try
+		{
+			RunFrame();
+		}
+		catch (Exception ex)
+		{
+			// игра тоже только записала бы его, но в свой Player.log: в присланных логах мода сбой
+			// кадра был не виден вовсе
+			NoteFrameError(ex);
+		}
+	}
+
+	private void NoteFrameError(Exception error)
+	{
+		string text = $"{error.GetType().Name}: {error.Message}";
+		if (text == _lastFrameError && Time.unscaledTime - _lastFrameErrorAt < 60f)
+		{
+			return;
+		}
+		_lastFrameError = text;
+		_lastFrameErrorAt = Time.unscaledTime;
+		MpLog.Error($"OnUpdate: сбой кадра (повторы того же — раз в минуту): {error}");
+	}
+
+	private void RunFrame()
 	{
 		TickOutsideSession();
 		if (LiveTest.Active)
