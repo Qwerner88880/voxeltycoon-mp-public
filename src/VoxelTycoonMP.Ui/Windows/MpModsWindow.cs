@@ -56,7 +56,7 @@ internal sealed class MpModsWindow : RichWindow
 			return;
 		}
 		_initialized = true;
-		Title = MpStrings.Get("mp_mods_window_title");
+		Title = MpStrings.Get(_report?.OnlyGameFiles == true ? "mp_files_window_title" : "mp_mods_window_title");
 		Draggable = false;
 		Width = Constraint.Fixed(MpUi.Scaled(360f));
 		Height = Constraint.FitContent(null);
@@ -73,12 +73,28 @@ internal sealed class MpModsWindow : RichWindow
 		{
 			AddSection(body, "mp_mods_missing_cap", _report.Missing);
 			AddSection(body, "mp_mods_different_cap", _report.Different);
+			AddSection(body, "mp_files_different_cap", GameFileRows(_report.GameFiles), workshop: false);
 			AddNote(body);
 		}
 		MpButtonFactory.AddWide(body, MpStrings.Get("mp_ok"), new Color32(0x6b, 0x6b, 0x6b, 0xff), Close);
 	}
 
-	private static void AddSection(Transform body, string captionKey, List<string> items)
+	// игроку важно, земля это или остальное; сами виды файлов — в логе
+	private static List<string> GameFileRows(List<string> kinds)
+	{
+		var rows = new List<string>();
+		if (kinds.Exists(GameFiles.IsLandKind))
+		{
+			rows.Add(MpStrings.Get("mp_files_land"));
+		}
+		if (kinds.Exists(kind => !GameFiles.IsLandKind(kind)))
+		{
+			rows.Add(MpStrings.Get("mp_files_other"));
+		}
+		return rows;
+	}
+
+	private static void AddSection(Transform body, string captionKey, List<string> items, bool workshop = true)
 	{
 		if (items == null || items.Count == 0)
 		{
@@ -93,11 +109,11 @@ internal sealed class MpModsWindow : RichWindow
 		cap.horizontalOverflow = HorizontalWrapMode.Overflow;
 		for (int i = 0; i < items.Count; i++)
 		{
-			AddModRow(section.transform, items[i]);
+			AddModRow(section.transform, items[i], workshop);
 		}
 	}
 
-	private static void AddModRow(Transform parent, string title)
+	private static void AddModRow(Transform parent, string title, bool workshop)
 	{
 		var row = LayoutHelper.AddUIChild(parent, "ModsRow");
 		LayoutHelper.MakeLayoutGroup(row.transform, LayoutHelper.Orientation.Horizontal,
@@ -107,9 +123,12 @@ internal sealed class MpModsWindow : RichWindow
 		label.alignment = TextAnchor.MiddleLeft;
 		label.horizontalOverflow = HorizontalWrapMode.Overflow;
 		label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-		var link = RefText(row.transform, MpStrings.Get("mp_mods_workshop"), 12f, new Color32(0x2f, 0x8f, 0xd8, 0xff));
-		link.alignment = TextAnchor.MiddleRight;
-		link.horizontalOverflow = HorizontalWrapMode.Overflow;
+		if (workshop)
+		{
+			var link = RefText(row.transform, MpStrings.Get("mp_mods_workshop"), 12f, new Color32(0x2f, 0x8f, 0xd8, 0xff));
+			link.alignment = TextAnchor.MiddleRight;
+			link.horizontalOverflow = HorizontalWrapMode.Overflow;
+		}
 		var line = LayoutHelper.AddUIChild(parent, "ModsRowLine");
 		var image = line.AddComponent<Image>();
 		image.color = new Color32(0xec, 0xec, 0xec, 0xff);
@@ -121,7 +140,11 @@ internal sealed class MpModsWindow : RichWindow
 
 	private void AddNote(Transform body)
 	{
-		string note = MpStrings.Get("mp_mods_restart_hint");
+		string note = MpStrings.Get(_report.OnlyGameFiles ? "mp_files_hint" : "mp_mods_restart_hint");
+		if (_report.GameFiles.Count > 0 && !_report.OnlyGameFiles)
+		{
+			note += "\n" + MpStrings.Get("mp_files_hint");
+		}
 		if (_report.GameDiffers)
 		{
 			note = MpStrings.Get("mp_mods_game", _report.HostGame ?? "?", _report.LocalGame ?? "?") + "\n" + note;

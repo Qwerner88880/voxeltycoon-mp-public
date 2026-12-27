@@ -96,12 +96,12 @@ public partial class SaveSync
 		}));
 	}
 
-	/// <summary>Вход отклонён из-за модов: список в окне, соединение закрывается.</summary>
+	/// <summary>Вход отклонён из-за модов или файлов игры: список в окне, соединение закрывается.</summary>
 	private void RejectJoinForMods(ModCompatibility.Report report)
 	{
 		MpLog.Error($"MODS: вход отклонён: не хватает [{string.Join(", ", report.Missing)}], версии отличаются "
-			+ $"[{string.Join(", ", report.Different)}], игра хоста {report.HostGame ?? "?"} / у вас {report.LocalGame ?? "?"}");
-		MultiplayerState.StatusText = MpStrings.Get("mp_mods_status");
+			+ $"[{string.Join(", ", report.Different)}], файлы игры отличаются [{string.Join(", ", report.GameFiles)}], игра хоста {report.HostGame ?? "?"} / у вас {report.LocalGame ?? "?"}");
+		MultiplayerState.StatusText = MpStrings.Get(report.OnlyGameFiles ? "mp_files_status" : "mp_mods_status");
 		MultiplayerState.RunOnMainThread(() =>
 		{
 			ModCompatibility.ShowProblem(report);

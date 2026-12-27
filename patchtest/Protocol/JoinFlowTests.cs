@@ -48,6 +48,7 @@ internal static class JoinFlowTests
 		CheckHostDoor();
 		CheckJoinWatch();
 		CheckReconnectDriverWaits();
+		CheckGameFiles();
 		Console.WriteLine(_failed == 0 ? "JOIN: ALL OK" : $"JOIN: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
 	}
@@ -352,6 +353,59 @@ internal static class JoinFlowTests
 		string menu = Source("src/VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs");
 		Check("вход из меню ведёт JoinWatch, а не счёт до 20 секунд",
 			menu.Contains("WatchJoin(net, attemptId, generation, displayName, reasonTag);") && !menu.Contains("waitSeconds"));
+	}
+
+	// Версия игры одна, а файлы биомов разные: раньше такой гость входил и видел другую землю
+	private static void CheckGameFiles()
+	{
+		string root = Path.Combine(Path.GetTempPath(), "vtmp-gamefiles-" + Guid.NewGuid().ToString("N"));
+		string Copy(string name, string biome, string newline)
+		{
+			string dir = Path.Combine(root, name);
+			Directory.CreateDirectory(Path.Combine(dir, "biomes", "arctic"));
+			Directory.CreateDirectory(Path.Combine(dir, "roads"));
+			File.WriteAllText(Path.Combine(dir, "biomes", "arctic", "arctic.biome"), "{" + newline + biome + newline + "}");
+			File.WriteAllText(Path.Combine(dir, "roads", "road.road"), "{}");
+			return dir;
+		}
+		try
+		{
+			string hostDir = Copy("host", "\"Humidity\": 0.062", "\r\n");
+			var host = GameFiles.FingerprintsOf(hostDir);
+			Check("одинаковые файлы игры совпадают, даже с другими переводами строк",
+				host.Count == 2 && GameFiles.Differences(host, GameFiles.FingerprintsOf(Copy("same", "\"Humidity\": 0.062", "\n"))).Count == 0);
+			File.WriteAllText(Path.Combine(hostDir, "Thumbs.db"), "x");
+			File.WriteAllText(Path.Combine(hostDir, "ru.strings"), "x");
+			Check("посторонние файлы, звук и переводы входу не мешают",
+				GameFiles.Differences(host, GameFiles.FingerprintsOf(hostDir)).Count == 0);
+			var other = GameFiles.FingerprintsOf(Copy("other", "\"Humidity\": 0.062\"", "\n"));
+			var different = GameFiles.Differences(host, other);
+			Check("другой биом той же версии игры замечен и назван",
+				different.SequenceEqual(new[] { "biome" }) && GameFiles.IsLandKind("biome") && !GameFiles.IsLandKind("road"));
+			Check("непрочитанные файлы входу не мешают", GameFiles.Differences(host, null).Count == 0
+				&& GameFiles.Differences(new Dictionary<string, string>(), other).Count == 0);
+
+			var manifest = ModCompatibility.Serialize("1.0", host.Select(pair => new ModCompatibility.Entry
+			{
+				Key = GameFiles.KeyPrefix + pair.Key,
+				Title = "",
+				Fingerprint = pair.Value
+			}).ToList());
+			var none = new Dictionary<string, ModCompatibility.Entry>();
+			var report = ModCompatibility.Compare(manifest, "1.0", none, other);
+			Check("сверка манифеста закрывает вход именно из-за файлов игры",
+				!report.Ok && report.OnlyGameFiles && report.Missing.Count == 0 && report.GameFiles.Single() == "biome");
+			Check("при тех же файлах вход открыт", ModCompatibility.Compare(manifest, "1.0", none, host).Ok);
+			var updated = ModCompatibility.Compare(manifest, "2.0", none, other);
+			Check("разные версии игры — говорим про версию, а не про файлы", updated.GameDiffers && updated.GameFiles.Count == 0);
+		}
+		finally
+		{
+			Directory.Delete(root, true);
+		}
+		string source = Source("src/VoxelTycoonMP/Mods/ModCompatibility.cs");
+		Check("хост кладёт отпечатки в манифест, гость сверяет со своими",
+			source.Contains("GameFiles.KeyPrefix + file.Key") && source.Contains("installed, GameFiles.Current())"));
 	}
 
 	// Переподключение из открытого мира: пока хост сообщает о себе, запрос входа не повторяется

@@ -309,6 +309,7 @@ public partial class ModEntry
 		_lastFrameAt = 0f;
 		MpLog.Info($"ModEntry initialized: {ActivePackLabel()}, build {MpLog.BuildId}");
 		ModCompatibility.CacheGameVersion();
+		GameFiles.Prepare();
 		// каждый шаг изолирован (зеркало ShutdownStep в Deinitialize): раньше один
 		// try/catch на всё тело позволял сбою середины (мета партии, MoneySync) молча
 		// пропустить SubscribeGameEvents/AnnounceClientReady — сессия жила
