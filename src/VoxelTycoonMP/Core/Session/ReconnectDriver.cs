@@ -346,6 +346,7 @@ public class ReconnectDriver
 				Type = MsgType.Hello,
 				ProtocolVersion = MpLog.Version,
 				BuildId = MpLog.BuildId,
+				GameVersion = ModCompatibility.GameVersion(),
 				ReleaseWatermark = VoxelTycoonMP.Net.ReleaseWatermark.Value,
 				AssemblyHash = AntiTamper.OwnHashHexForHello(),
 				SteamId = steamId,

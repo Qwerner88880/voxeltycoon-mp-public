@@ -233,6 +233,7 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			Type = MsgType.Hello,
 			ProtocolVersion = MpLog.Version,
 			BuildId = MpLog.BuildId,
+			GameVersion = ModCompatibility.GameVersion(),
 			ClientSaveHash = GetLocalSaveHash(),
 			ReleaseWatermark = VoxelTycoonMP.Net.ReleaseWatermark.Value,
 			AssemblyHash = VoxelTycoonMP.AntiTamper.OwnHashHexForHello(),

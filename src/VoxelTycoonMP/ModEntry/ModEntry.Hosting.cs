@@ -147,6 +147,8 @@ public partial class ModEntry
 			{
 				MultiplayerState.RunOnMainThread(VoxelTycoonMP.Ui.HostRoomWindow.Open);
 			}
+			// после комнаты хоста, чтобы предупреждение оказалось поверх неё
+			MultiplayerState.RunOnMainThread(WarnAboutWorldVersion);
 		}
 		catch (Exception hostingError)
 		{
@@ -172,6 +174,36 @@ public partial class ModEntry
 			Net = new NetSession();
 			SessionController.Transition(SessionRole.Off, SessionState.Solo, "host start failed");
 			NotifyStatic(MpStrings.Get("mp_host_start_failed", hostingError.Message));
+		}
+	}
+
+	// Мир начинали на другой версии игры. Первое открытие на новой версии — окно; дальше о том же
+	// напоминают уведомление и строка в комнате хоста
+	private static void WarnAboutWorldVersion()
+	{
+		string current = ModCompatibility.GameVersion();
+		string saved = WorldVersion.TakeFirstOpening(current);
+		if (saved != null)
+		{
+			MpLog.Info($"WORLD-VERSION: мир сохранён на игре {saved}, открыт на {current}");
+			if (!LiveTest.Active)
+			{
+				MpConfirmDialogs.ShowWorldVersion(saved, current);
+			}
+		}
+		else
+		{
+			RemindAboutWorldVersion();
+		}
+	}
+
+	// и хосту, и гостю: гость узнаёт версию мира из скачанного сейва
+	private static void RemindAboutWorldVersion()
+	{
+		string current = ModCompatibility.GameVersion();
+		if (WorldVersion.FromOtherGame(current))
+		{
+			NotifyStatic(MpStrings.Get("mp_world_version_line", WorldVersion.OriginGame, current));
 		}
 	}
 

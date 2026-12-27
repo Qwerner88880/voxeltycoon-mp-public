@@ -31,6 +31,10 @@ public class JoinFlowWindow : RichWindow
 
 	private Text _stallText;
 
+	private Text _hostVersionsText;
+
+	private Text _ownVersionsText;
+
 	private RectTransform _progressFill;
 
 	private GameObject _retryGo;
@@ -68,6 +72,8 @@ public class JoinFlowWindow : RichWindow
 		MultiplayerState.TotalBytes = 0;
 		MultiplayerState.LastProgressAt = Time.realtimeSinceStartup;
 		MultiplayerState.StatusText = null;
+		MultiplayerState.HostBuildId = null;
+		MultiplayerState.HostGameVersion = null;
 		var window = UIManager.Current.CreateFrame<JoinFlowWindow>(0);
 		window._attemptId = attemptId;
 		window._address = address;
@@ -98,8 +104,10 @@ public class JoinFlowWindow : RichWindow
 			AddFlowRow(body, "!", new Color32(0xa8, 0x37, 0x2a, 0xff),
 				MpStrings.Get("mp_flow_lan_warning"), true);
 		}
-		var versions = AddFlowRow(body, "✓", new Color32(0x4f, 0x9a, 0x12, 0xff), MpStrings.Get("mp_flow_versions"), false);
-		AddFlowValue(versions, $"v{MpLog.Version}", new Color32(0x88, 0x88, 0x88, 0xff), 12f);
+		var hostRow = AddFlowRow(body, "", new Color(0f, 0f, 0f, 0f), MpStrings.Get("mp_confirm_version_host"), false);
+		_hostVersionsText = AddFlowValue(hostRow, "…", new Color32(0x88, 0x88, 0x88, 0xff), 12f);
+		var ownRow = AddFlowRow(body, "", new Color(0f, 0f, 0f, 0f), MpStrings.Get("mp_confirm_version_you"), false);
+		_ownVersionsText = AddFlowValue(ownRow, "", new Color32(0x88, 0x88, 0x88, 0xff), 12f);
 		var loading = AddFlowRow(body, "●", new Color32(0x7c, 0xc5, 0x1f, 0xff), MpStrings.Get("mp_flow_loading"), true);
 		_progressText = AddFlowValue(loading, "", new Color32(0x88, 0x88, 0x88, 0xff), 12f);
 		BuildProgressBar(body);
@@ -261,8 +269,20 @@ public class JoinFlowWindow : RichWindow
 		}
 	}
 
+	// версии хоста известны с первого его ответа: до этого — многоточие, а не «совпадают»
+	private void RefreshVersions()
+	{
+		var own = SideVersions.Own;
+		var host = new SideVersions(MultiplayerState.HostGameVersion, MultiplayerState.HostBuildId);
+		_ownVersionsText.text = own.Text(host);
+		_hostVersionsText.text = host.Known ? host.Text(own) : "…";
+		_hostVersionsText.color = !host.Known ? new Color32(0x88, 0x88, 0x88, 0xff)
+			: host.Matches(own) ? new Color32(0x4f, 0x9a, 0x12, 0xff) : new Color32(0xa8, 0x2a, 0x20, 0xff);
+	}
+
 	private void Refresh()
 	{
+		RefreshVersions();
 		float now = Time.realtimeSinceStartup;
 		long progressBytes = MultiplayerState.ProgressBytes;
 		string statusText = MultiplayerState.StatusText;

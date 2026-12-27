@@ -167,7 +167,7 @@ internal static class ModCompatibility
 		}
 	}
 
-	private static string GameVersion()
+	internal static string GameVersion()
 	{
 		// без фолбэка: кэш заполняется на главном потоке (MainMenuEntry/Initialize),
 		// а отсюда нас зовут и из потока приёма сейва, где Application.version нельзя

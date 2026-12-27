@@ -301,6 +301,19 @@ public static class MultiplayerState
 		set => SharedState.Set("VTMP.LastMpSaveHash", value);
 	}
 
+	// Версии хоста, как он их назвал при этом входе (SideVersions): игра и сборка мода
+	public static string HostGameVersion
+	{
+		get => SharedState.Get<string>("VTMP.HostGameVersion");
+		set => SharedState.Set("VTMP.HostGameVersion", value);
+	}
+
+	public static string HostBuildId
+	{
+		get => SharedState.Get<string>("VTMP.HostBuildId");
+		set => SharedState.Set("VTMP.HostBuildId", value);
+	}
+
 	// Снимок мира хоста из последнего оффера (WorldCheck) — его сверяет копия мода, созданная
 	// уже в загруженном мире
 	public static string HostWorldCheck

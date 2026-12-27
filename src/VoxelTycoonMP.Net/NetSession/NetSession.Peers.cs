@@ -116,14 +116,15 @@ public partial class NetSession
 	{
 		string reason =
 			$"version/build mismatch: proto {clientHello?.ProtocolVersion.ToString() ?? "?"}/{MpLog.Version} build "
-				+ $"{clientHello?.BuildId ?? "?"}/{MpLog.BuildId}";
+				+ $"{clientHello?.BuildId ?? "?"}/{MpLog.BuildId} game {clientHello?.GameVersion ?? "?"}/{ModCompatibility.GameVersion()}";
 		RejectAndDisconnect(peerKey, () =>
 		{
 			string json = MpJson.Serialize(new NetMessage
 			{
 				Type = MsgType.VersionMismatch,
 				ProtocolVersion = MpLog.Version,
-				BuildId = MpLog.BuildId
+				BuildId = MpLog.BuildId,
+				GameVersion = ModCompatibility.GameVersion()
 			});
 			SendControlFrameBeforeClose(peerKey, json, "VersionMismatch");
 		}, reason);

@@ -50,6 +50,8 @@ internal static class JoinFlowTests
 		CheckReconnectDriverWaits();
 		CheckGameFiles();
 		CheckWorldAfterLoad();
+		CheckVersions();
+		CheckWorldVersion();
 		Console.WriteLine(_failed == 0 ? "JOIN: ALL OK" : $"JOIN: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
 	}
@@ -470,6 +472,82 @@ internal static class JoinFlowTests
 		Check("пока мир качается заново, прежний стоит и команд не шлёт", freeze > 0 && freeze < reload && stop > reload && start > stop);
 		Check("второй раз подряд мир заново не качается",
 			source.Contains("bool again = !MultiplayerState.WorldDownloadedAgain;") && source.Contains("MultiplayerState.WorldDownloadedAgain = again;"));
+	}
+
+	// Обе стороны видят обе пары версий и что обновлять
+	private static void CheckVersions()
+	{
+		var host = new SideVersions("0.90.0.0", "v212+aaaaaaaa");
+		Check("одинаковые версии входу не мешают", host.Matches(new SideVersions("0.90.0.0", "v212+aaaaaaaa")));
+		var oldGame = new SideVersions("0.89.0.26", "v212+aaaaaaaa");
+		Check("другая версия игры при том же моде — отказ и совет обновить игру",
+			!host.Matches(oldGame) && host.AdviceKey(oldGame) == "mp_versions_fix_game" && oldGame.OlderThan(host) && !host.OlderThan(oldGame));
+		var oldMod = new SideVersions("", "v211+bbbbbbbb");
+		Check("старый мод не сообщает версию игры, но сам назван и совет верный",
+			!host.Matches(oldMod) && oldMod.Mod == "v211" && host.AdviceKey(oldMod) == "mp_versions_fix_mod" && oldMod.OlderThan(host));
+		var oldBoth = new SideVersions("0.89.0.26", "v207.1+cccccccc");
+		Check("отличаются и игра, и мод", host.AdviceKey(oldBoth) == "mp_versions_fix_both" && oldBoth.OlderThan(host));
+		var otherBuild = new SideVersions("0.90.0.0", "v212+dddddddd");
+		Check("та же версия мода из другой сборки", !host.Matches(otherBuild)
+			&& host.AdviceKey(otherBuild) == "mp_versions_fix_build" && !otherBuild.OlderThan(host) && !host.OlderThan(otherBuild));
+		Check("версии сравниваются числами, а не буквами", SideVersions.CompareNumbers("0.90.0.9", "0.90.0.10") < 0
+			&& SideVersions.CompareNumbers("v207.1", "v211") < 0 && SideVersions.CompareNumbers("0.90", "0.90.0.0") == 0
+			&& SideVersions.CompareNumbers(null, "") == 0);
+
+		foreach (string file in new[]
+		{
+			"src/VoxelTycoonMP/Core/Session/ReconnectDriver.cs",
+			"src/VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs",
+			"src/VoxelTycoonMP.Net/NetSession/NetSession.Peers.cs",
+			"src/VoxelTycoonMP.Net/SaveSync/SaveSync.Door.cs",
+			"src/VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs"
+		})
+		{
+			Check($"версия игры отправляется: {Path.GetFileName(file)}", Source(file).Contains("GameVersion = ModCompatibility.GameVersion()"));
+		}
+		string pump = Source("src/VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs");
+		Check("хост сверяет версии раньше билета Steam и списка допуска",
+			pump.IndexOf("!own.Matches(guest)", StringComparison.Ordinal) is > 0 and var at
+				&& pump.IndexOf("SteamAuth.Begin(peerKey", StringComparison.Ordinal) > at);
+	}
+
+	// Мир начинали на другой версии игры: предупреждение один раз окном, дальше напоминание
+	private static void CheckWorldVersion()
+	{
+		const string old = "0.89.0.26";
+		const string now = "0.90.0.0";
+		WorldVersion.Begin(newWorld: true, savedGame: null, currentGame: now);
+		Check("новый мир: предупреждать не о чем", WorldVersion.TakeFirstOpening(now) == null && !WorldVersion.FromOtherGame(now));
+
+		WorldVersion.Begin(newWorld: false, savedGame: old, currentGame: now);
+		WorldVersion.FromSave(null);
+		Check("старый мир без записи мода: версия взята из самого сейва",
+			WorldVersion.FromOtherGame(now) && WorldVersion.TakeFirstOpening(now) == old);
+		Check("окно показывается один раз", WorldVersion.TakeFirstOpening(now) == null);
+
+		// мир пересохранён на новой версии: игра помнит только её, старую помнит мод
+		string kept = WorldVersion.ToSave();
+		WorldVersion.Begin(newWorld: false, savedGame: now, currentGame: now);
+		WorldVersion.FromSave(kept);
+		Check("после пересохранения окна нет, а напоминание остаётся",
+			WorldVersion.TakeFirstOpening(now) == null && WorldVersion.FromOtherGame(now) && WorldVersion.OriginGame == old);
+		WorldVersion.FromSave("{не json");
+		Check("испорченная запись прежнюю версию не стирает", WorldVersion.OriginGame == old);
+
+		MultiplayerState.WorldInstanceId = "versionworld00000000000000000000";
+		using var stream = new MemoryStream();
+		var writer = new VoxelTycoon.Serialization.StateBinaryWriter(stream, leaveOpen: true);
+		WorldExtension.Write(writer);
+		writer.WriteInt(0xBEEF);
+		stream.Position = 0;
+		WorldVersion.Begin(newWorld: false, savedGame: now, currentGame: now);
+		var reader = new VoxelTycoon.Serialization.StateBinaryReader(stream, leaveOpen: true);
+		WorldExtension.Read(reader);
+		Check("версия мира переживает запись и чтение сейва, соседние данные на месте",
+			WorldVersion.OriginGame == old && WorldExtension.Pending.HasData && reader.ReadInt() == 0xBEEF);
+		WorldExtension.ResetPending();
+		Check("формат данных мода в сейве прежний: старый мод их прочитает",
+			Source("src/VoxelTycoonMP/World/WorldExtension.cs").Contains("private const int SchemaVersion = 6;"));
 	}
 
 	// Переподключение из открытого мира: пока хост сообщает о себе, запрос входа не повторяется

@@ -26,7 +26,7 @@
 | DeviceRecipeIntent | 70 | — | cmd | Buildings | AssetId, ResearchId, Rotation, X, Y, Z |
 | DeviceSwapIntent | 72 | — | cmd | Buildings | AssetId, CargoConnection, Rotation, SignalConnection, X, Y, Z |
 | FilterIntent | 73 | — | cmd | Buildings | AssetId, CargoItemId, Rotation, SaveFreshCopy, X, Y, Z |
-| Hello | 0 | — | bypass pump |  | AssemblyHash, BuildId, ClientSaveHash, HasWorldPieces, JoinAttemptId, JoinNonce, PlayerIdentityGuid, PlayerName, ProtocolVersion, ReleaseWatermark, SteamAuthTicket, SteamId |
+| Hello | 0 | — | bypass pump |  | AssemblyHash, BuildId, ClientSaveHash, GameVersion, HasWorldPieces, JoinAttemptId, JoinNonce, PlayerIdentityGuid, PlayerName, ProtocolVersion, ReleaseWatermark, SteamAuthTicket, SteamId |
 | HostSaveRequest | 45 | — | legacy |  |  |
 | HqUpgradeIntent | 94 | — | cmd | Finance | CompanyId, HqCompanyId |
 | LoanIntent | 68 | — | cmd | Finance | BuildPrice, CompanyId, ResearchId |
@@ -86,7 +86,7 @@
 | DeviceStatesSync | 18 | Snapshot | bulk |  | CaptureSeq, DeviceStates, WorldInstanceId |
 | HostSaveFileOffer | 47 | Control | bypass pump |  | SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveIsExport, SaveSize |
 | HostSaveResult | 46 | Control | bypass pump |  | Reason, SaveConfirmedFilename, SaveFreshCopy, SaveOk |
-| JoinStatus | 125 | Control | bypass pump |  | Reason |
+| JoinStatus | 125 | Control | bypass pump |  | BuildId, GameVersion, Reason |
 | ModFieldSync | 120 | Snapshot | bulk |  | ModFieldPack, ModFieldPaths, ModFieldValues |
 | ModStateSync | 119 | Snapshot | bulk |  | ModStateData, ModStateKeys |
 | MoneySync | 3 | Snapshot |  |  | CompanyId, LoanCount, Money |
@@ -103,7 +103,7 @@
 | RouteSyncMsg | 28 | World | bulk |  | Route |
 | SaveChunk | 6 | Control | bulk bypass pump |  |  |
 | SaveMatched | 51 | Control | bypass pump |  | SaveFilename |
-| SaveOffer | 4 | Control | bypass pump |  | CompressedSize, ModManifest, SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveSize, WorldCheck, WorldIndex, WorldSeq |
+| SaveOffer | 4 | Control | bypass pump |  | BuildId, CompressedSize, GameVersion, ModManifest, SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveSize, WorldCheck, WorldIndex, WorldSeq |
 | SessionClosing | 66 | Control |  |  | Reason |
 | SignalStatesSync | 32 | Snapshot |  |  | SignalStateRefs, SignalStates |
 | StatsSync | 87 | Snapshot | bulk |  | CaptureSeq, StatsJson, WorldInstanceId |
@@ -120,7 +120,7 @@
 | VehiclePositionsV2 | 97 | Control | bulk legacy |  |  |
 | VehicleStatsSync | 53 | Snapshot | bulk |  | CaptureSeq, StationStats, VehicleStats, WorldInstanceId |
 | VehicleTaskState | 52 | Snapshot | bulk |  | CaptureSeq, VehicleTaskStates, WorldInstanceId |
-| VersionMismatch | 81 | Control |  |  | BuildId, ProtocolVersion |
+| VersionMismatch | 81 | Control |  |  | BuildId, GameVersion, ProtocolVersion |
 | VersionSync | 57 | Snapshot | bulk |  | SnapshotKeys, SnapshotRoutes, VersionKeys, VersionValues |
 | WorldStateSync | 90 | Snapshot | bulk |  | CaptureSeq, StatsJson, WorldInstanceId |
 

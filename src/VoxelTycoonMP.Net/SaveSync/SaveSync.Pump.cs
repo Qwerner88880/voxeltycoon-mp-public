@@ -165,11 +165,7 @@ public partial class SaveSync
 		// только от хоста: иначе клиент мог остановить хосту сеть (как в диспетчере)
 		if (message.Type == MsgType.VersionMismatch && !_net.IsHost)
 		{
-			MultiplayerState.StatusText = MpStrings.Get("mp_version_mismatch_client", MpLog.Version, MpLog.BuildId,
-				message.ProtocolVersion, message.BuildId ?? "?");
-			MpLog.Error(
-				$"Host rejected: version/build mismatch (host proto={message.ProtocolVersion} build={message.BuildId ?? "?"}, ours "
-					+ $"{MpLog.Version}/{MpLog.BuildId})");
+			ModEntry.ShowVersionRefusal(message);
 			StopNetQuietly();
 			return false;
 		}
@@ -402,13 +398,16 @@ public partial class SaveSync
 		{
 			return;
 		}
-		if (msg.ProtocolVersion != MpLog.Version || msg.BuildId != MpLog.BuildId)
+		var guest = SideVersions.Of(msg);
+		var own = SideVersions.Own;
+		if (msg.ProtocolVersion != MpLog.Version || !own.Matches(guest))
 		{
-			StatusMessages.Enqueue(MpStrings.Get("mp_version_mismatch_host", msg.ProtocolVersion, MpLog.Version,
-				$"{MpLog.ModVersion} {msg.BuildId ?? "?"}/{MpLog.BuildId}"));
+			StatusMessages.Enqueue(MpStrings.Get("mp_version_mismatch_host",
+				string.IsNullOrEmpty(msg.PlayerName) ? "?" : msg.PlayerName,
+				guest.Text(own), own.Text(guest), MpStrings.Get(own.AdviceKey(guest))));
 			MpLog.Error(
 				$"Hello with mismatched version/build: proto {msg.ProtocolVersion}/{MpLog.Version} build "
-					+ $"{msg.BuildId ?? "?"}/{MpLog.BuildId}, disconnecting");
+					+ $"{msg.BuildId ?? "?"}/{MpLog.BuildId}, game {msg.GameVersion ?? "?"}/{own.Game}, disconnecting");
 			NetSession.SendVersionMismatchAndDisconnect(senderKey, msg);
 			return;
 		}
@@ -893,7 +892,9 @@ public partial class SaveSync
 			WorldSeq = _lastOfferWorldSeq,
 			ModManifest = _offerManifest,
 			WorldIndex = worldIndex,
-			WorldCheck = _offerWorldCheck
+			WorldCheck = _offerWorldCheck,
+			BuildId = MpLog.BuildId,
+			GameVersion = ModCompatibility.GameVersion()
 		});
 		int targetKey = forPeerKey != 0 ? forPeerKey : _joiningPeerKey;
 		_door.Forget(targetKey);

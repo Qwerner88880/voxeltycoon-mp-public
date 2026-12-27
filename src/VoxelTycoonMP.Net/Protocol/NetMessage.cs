@@ -20,6 +20,9 @@ public class NetMessage
 
 	public string BuildId;
 
+	// задают: Hello, VersionMismatch, JoinStatus, SaveOffer
+	public string GameVersion;
+
 	public string WorldInstanceId;
 
 	public string JoinNonce;

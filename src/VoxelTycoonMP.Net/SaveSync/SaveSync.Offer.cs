@@ -52,6 +52,7 @@ public partial class SaveSync
 		if (!isExportOffer)
 		{
 			MultiplayerState.HostWorldCheck = msg.WorldCheck;
+			NoteHostVersions(msg);
 			var modReport = ModCompatibility.Check(msg.ModManifest);
 			if (!modReport.Ok)
 			{

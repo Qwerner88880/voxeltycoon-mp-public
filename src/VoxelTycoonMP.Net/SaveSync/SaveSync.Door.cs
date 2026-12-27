@@ -25,7 +25,9 @@ public partial class SaveSync
 			NetSession.SendToPeerKey(status.Key, MpJson.Serialize(new NetMessage
 			{
 				Type = MsgType.JoinStatus,
-				Reason = status.Value
+				Reason = status.Value,
+				BuildId = MpLog.BuildId,
+				GameVersion = ModCompatibility.GameVersion()
 			}));
 		}
 	}
@@ -177,12 +179,22 @@ public partial class SaveSync
 	private static void HandleJoinStatus(NetMessage msg)
 	{
 		MultiplayerState.NoteHostSignal();
+		NoteHostVersions(msg);
 		// напоминание, разошедшееся с оффером: мир уже идёт, статус показывает приём
 		if (SessionController.State is not (SessionState.Connecting or SessionState.Reconnecting))
 		{
 			return;
 		}
 		MultiplayerState.StatusText = JoinStatusText(msg.Reason);
+	}
+
+	internal static void NoteHostVersions(NetMessage msg)
+	{
+		if (!string.IsNullOrEmpty(msg.BuildId))
+		{
+			MultiplayerState.HostBuildId = msg.BuildId;
+			MultiplayerState.HostGameVersion = msg.GameVersion;
+		}
 	}
 
 	internal static string JoinStatusText(string phase)

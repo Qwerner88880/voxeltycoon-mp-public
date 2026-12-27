@@ -285,6 +285,12 @@ public partial class ModEntry
 		}
 	}
 
+	// перед чтением сейва: после него игра уже не помнит, на какой версии он записан
+	protected override void OnGameStarting()
+	{
+		StartupStep("world version", WorldVersion.BeginWorld);
+	}
+
 	protected override void Read(StateBinaryReader reader)
 	{
 		WorldExtension.Read(reader);
@@ -657,6 +663,7 @@ public partial class ModEntry
 		if (sameWorld)
 		{
 			AnnounceClientReady();
+			RemindAboutWorldVersion();
 		}
 	}
 

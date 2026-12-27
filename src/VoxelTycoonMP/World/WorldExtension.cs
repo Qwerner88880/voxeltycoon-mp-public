@@ -99,6 +99,9 @@ public static class WorldExtension
 				stateWriter.WriteString(MpJson.Serialize(CompanyRegions.Snapshot()));
 				stateWriter.WriteString(DepositClaims.SnapshotJson());
 				stateWriter.WriteString(ContractRegistry.SnapshotJson());
+				// хвост без смены схемы: мод постарше читает только свои поля, а незнакомую схему
+				// пропускал бы целиком — вместе с компаниями
+				stateWriter.WriteString(WorldVersion.ToSave());
 			}
 			finally
 			{
@@ -159,6 +162,7 @@ public static class WorldExtension
 				string regionsJson = schemaVersion >= 4 ? stateReader.ReadString() : null;
 				string depositSlotsJson = schemaVersion >= 5 ? stateReader.ReadString() : null;
 				string contractsJson = schemaVersion >= 6 ? stateReader.ReadString() : null;
+				WorldVersion.FromSave(schemaVersion >= 6 && stream.Position < stream.Length ? stateReader.ReadString() : null);
 				if (string.IsNullOrEmpty(worldInstanceId))
 				{
 					MpLog.Error("EXT read: empty WorldId — ignored");
