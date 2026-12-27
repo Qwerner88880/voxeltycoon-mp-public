@@ -438,6 +438,7 @@ public partial class ModEntry
 		// У мирового экземпляра SaveSync на клиенте pump остановлен (Stop при входе),
 		// поэтому таймаут копии тикаем здесь, на главном потоке, каждый кадр.
 		_saveSync?.TickCopyDelivery();
+		_saveSync?.TickDoor();
 		if (_saveSync != null)
 		{
 			while (_saveSync.StatusMessages.TryDequeue(out string queued))

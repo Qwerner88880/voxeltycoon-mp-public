@@ -271,7 +271,7 @@ internal static class HelloAdmissionTests
             int joinedAt = pumpSource.IndexOf("private void OnClientJoined", StringComparison.Ordinal);
             string joinedBody = joinedAt >= 0 ? pumpSource.Substring(joinedAt) : "";
             int whitelistAt = joinedBody.IndexOf("SessionWhitelist.CheckAdmission", StringComparison.Ordinal);
-            int capacityAt = joinedBody.IndexOf("CheckCapacity(senderKey", StringComparison.Ordinal);
+            int capacityAt = joinedBody.IndexOf("CapacityOf(senderKey", StringComparison.Ordinal);
             int markAdmittedAt = joinedBody.IndexOf("SessionWhitelist.MarkAdmitted(senderKey)", StringComparison.Ordinal);
             int admitCallAt = joinedBody.IndexOf("ModEntry.AdmitHostPeer(senderKey, hello)", StringComparison.Ordinal);
             Check("source: OnClientJoined calls AdmitHostPeer after whitelist/capacity/MarkAdmitted",

@@ -54,7 +54,7 @@
 | VehicleTowIntent | 88 | — | cmd | Vehicles | DepotRef, VehicleId |
 | VehicleUnitStorageIntent | 109 | — | cmd | Vehicles | CargoItemId, Refitable, UnitIndex, VehicleId |
 
-## Хост → клиент (64)
+## Хост → клиент (65)
 
 | Тип | № | Полоса | Флаги | Право | Поля |
 |---|---|---|---|---|---|
@@ -86,6 +86,7 @@
 | DeviceStatesSync | 18 | Snapshot | bulk |  | CaptureSeq, DeviceStates, WorldInstanceId |
 | HostSaveFileOffer | 47 | Control | bypass pump |  | SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveIsExport, SaveSize |
 | HostSaveResult | 46 | Control | bypass pump |  | Reason, SaveConfirmedFilename, SaveFreshCopy, SaveOk |
+| JoinStatus | 125 | Control | bypass pump |  | Reason |
 | ModFieldSync | 120 | Snapshot | bulk |  | ModFieldPack, ModFieldPaths, ModFieldValues |
 | ModStateSync | 119 | Snapshot | bulk |  | ModStateData, ModStateKeys |
 | MoneySync | 3 | Snapshot |  |  | CompanyId, LoanCount, Money |

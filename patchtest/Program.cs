@@ -98,6 +98,7 @@ internal static class Program
             ("--loan", LoanTests.Run),
             ("--update-compat", UpdateCompatTests.Run),
             ("--player-bugs", PlayerBugTests.Run),
+            ("--join", JoinFlowTests.Run),
         };
     }
 

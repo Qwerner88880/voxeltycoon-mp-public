@@ -1137,8 +1137,8 @@ public partial class ModEntry
 	private static readonly Dictionary<ulong, float> _joinRequestShownAt = new();
 
 	/// <summary>Хост: незнакомый Steam-аккаунт пытался войти при включённом списке доверенных.
-	/// Показываем запрос; «Разрешить» добавляет игрока в общий список (во всех мирах хоста), игроку
-	/// достаточно зайти ещё раз.</summary>
+	/// Показываем запрос; «Разрешить» добавляет игрока в общий список (во всех мирах хоста), и игрок,
+	/// ждущий у двери, входит сам (SaveSync.TickDoor).</summary>
 	public static void ShowJoinRequest(ulong steamId, string playerName, string releaseWatermark = null)
 	{
 		try
@@ -1154,7 +1154,10 @@ public partial class ModEntry
 				return;
 			}
 			float now = Time.unscaledTime;
-			if (_joinRequestShownAt.TryGetValue(steamId, out float shownAt) && now - shownAt < 60f)
+			// ждущему у двери запрос показывается всегда: закрытое уведомление иначе оставляло бы его
+			// ждать ответа, которого хост уже не может дать
+			bool waiting = _saveSync?.IsWaitingAtDoor(steamId) == true;
+			if (!waiting && _joinRequestShownAt.TryGetValue(steamId, out float shownAt) && now - shownAt < 60f)
 			{
 				MpLog.Info("JOIN-REQUEST skipped: повтор " + steamId + " в пределах 60 с");
 				return;
@@ -1169,14 +1172,20 @@ public partial class ModEntry
 				MpLog.Info("JOIN-REQUEST allow " + steamId + ": " + (added ? "добавлен" : "ошибка " + addError));
 				if (added)
 				{
-					ShowNotification(MpStrings.Get("mp_wl_allowed", display));
+					ShowNotification(MpStrings.Get(
+						_saveSync?.IsWaitingAtDoor(steamId) == true ? "mp_wl_allowed_entering" : "mp_wl_allowed", display));
 				}
 				else
 				{
 					ShowNotification(MpStrings.Get("mp_wl_add_failed"));
 				}
 			};
-			MpCornerNotifications.ShowJoinRequest(steamId, playerName, releaseWatermark, allow, null);
+			Action deny = () =>
+			{
+				MpLog.Info("JOIN-REQUEST deny " + steamId);
+				_saveSync?.DeclineJoinRequest(steamId);
+			};
+			MpCornerNotifications.ShowJoinRequest(steamId, playerName, releaseWatermark, allow, deny);
 			MpLog.Info("JOIN-REQUEST shown for " + steamId + " ('" + display + "')");
 		}
 		catch (Exception ex)
@@ -1190,6 +1199,7 @@ public partial class ModEntry
 		// до ForgetPeer ниже: потом SteamId этого пира уже не узнать
 		string disconnectKey = IdentityKeyOf(peerKey);
 		_instance?._saveRequestQueue.Remove(peerKey);
+		_saveSync?.ForgetJoiner(peerKey);
 		try
 		{
 			RemovalPlanStore.RemoveForPeer(peerKey);
@@ -1327,7 +1337,9 @@ public partial class ModEntry
 				if (Net.IsHost)
 				{
 					var peer = HostPeerRegistry.Find(peerKey);
-					if (peer == null && idleSeconds < UnadmittedSilenceLimitSeconds)
+					// гость у двери молчит законно: ждёт ответа хоста или очереди, свой предел у JoinDoor
+					if (peer == null && (idleSeconds < UnadmittedSilenceLimitSeconds
+						|| _saveSync?.IsWaitingAtDoor(peerKey) == true))
 					{
 						continue;
 					}

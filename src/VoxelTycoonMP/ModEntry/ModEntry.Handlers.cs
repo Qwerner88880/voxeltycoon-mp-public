@@ -42,6 +42,7 @@ public partial class ModEntry
 			[MsgType.HostSaveResult] = HandleCase_SaveTransfer,
 			[MsgType.HostSaveFileOffer] = HandleCase_SaveTransfer,
 			[MsgType.SaveMatched] = HandleCase_SaveTransfer,
+			[MsgType.JoinStatus] = HandleCase_SaveTransfer,
 			// Вне входа (экспорт копии сейва готовому клиенту) pump спит и эти два типа
 			// приходят сюда. Без записей клиент не узнавал номер передачи — бинарные чанки
 			// копились в очереди и экспорт не завершался; отмена передачи терялась.

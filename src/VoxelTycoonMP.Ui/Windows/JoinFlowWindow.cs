@@ -300,7 +300,9 @@ public class JoinFlowWindow : RichWindow
 		}
 		string stallText = "";
 		float lastProgressAt = MultiplayerState.LastProgressAt;
-		if (lastProgressAt > 0f && !MultiplayerState.JoinCancelled)
+		// свежее известие хоста уже стоит в строке этапа: «нет движения» и «Повторить» рядом с ним
+		// подбивали бы оборвать вход, который идёт
+		if (lastProgressAt > 0f && !MultiplayerState.JoinCancelled && !HostKeepsInTouch())
 		{
 			if (MultiplayerState.ProgressBytes == 0 && now - lastProgressAt <= 60f)
 			{
@@ -327,6 +329,11 @@ public class JoinFlowWindow : RichWindow
 					+ $"{MpStrings.Get("mp_protocol")} v{MpLog.Version} "
 					+ $"({MpLog.ModVersion}){MpStrings.Get("mp_details_bytes", progressBytes, totalBytes)}{cancelledNote}";
 		}
+	}
+
+	private static bool HostKeepsInTouch()
+	{
+		return SessionController.State == SessionState.Connecting && MultiplayerState.HostSignalAge < 10.0;
 	}
 
 	private static bool IsLobbyErrorStatus(string statusText)
