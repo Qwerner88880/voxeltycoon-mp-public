@@ -1,0 +1,207 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using VoxelTycoon;
+using VoxelTycoon.Modding;
+using VoxelTycoon.Tools.Remover.Handlers;
+using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
+
+namespace PatchTest;
+
+// Поломки из первых логов живых игроков (26.12.2026, v209, раздельные компании).
+internal static class PlayerBugTests
+{
+	private static int _failed;
+
+	private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static
+		| BindingFlags.Public | BindingFlags.NonPublic;
+
+	private static void Check(string name, bool ok, string detail = null)
+	{
+		Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (detail != null ? " :: " + detail : ""));
+		if (!ok) _failed++;
+	}
+
+	private static string Source(string relative)
+	{
+		string dir = AppContext.BaseDirectory;
+		while (dir != null && !File.Exists(Path.Combine(dir, "tools", "verify_all.cmd")))
+		{
+			dir = Directory.GetParent(dir)?.FullName;
+		}
+		return File.ReadAllText(Path.Combine(dir ?? ".", relative)).Replace("\r\n", "\n");
+	}
+
+	public static int Run()
+	{
+		_failed = 0;
+		Console.WriteLine("== PLAYER LOGS 2026-12-26 ==");
+		CheckHostSilenceAfterLoad();
+		CheckOwnEditsAreNotStale();
+		CheckRemovalWaitsForHost();
+		CheckModManagerRevival();
+		CheckRetriesEndInRejection();
+		Console.WriteLine(_failed == 0 ? "PLAYER-BUGS: ALL OK" : $"PLAYER-BUGS: {_failed} FAILED");
+		return _failed == 0 ? 0 : 1;
+	}
+
+	// Мир грузился 39 с, хост молчал законно — гость сам рвал связь сразу после загрузки
+	private static void CheckHostSilenceAfterLoad()
+	{
+		var monitor = new PeerLivenessMonitor(timeoutSeconds: 30f);
+		monitor.Clear();
+		try
+		{
+			monitor.NoteConnected(0, 100f);
+			Check("загрузка 39 с: без сброса хост считается пропавшим", monitor.DeadPeers(139f)?.Contains(0) ?? false);
+			monitor.RestartSilence(0, 139f);
+			Check("после загрузки отсчёт тишины хоста начинается заново", monitor.DeadPeers(140f) == null);
+			Check("хост, молчащий и дальше, всё равно считается пропавшим", monitor.DeadPeers(170f)?.Contains(0) ?? false);
+			monitor.NoteGone(0);
+			monitor.RestartSilence(0, 171f);
+			Check("сброс не оживляет уже закрытое соединение", monitor.TrackedCount == 0);
+		}
+		finally
+		{
+			monitor.Clear();
+		}
+		string ready = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
+		int announce = ready.IndexOf("private void AnnounceClientReady()", StringComparison.Ordinal);
+		int restart = ready.IndexOf("NetSession.RestartHostSilence();", StringComparison.Ordinal);
+		Check("гость сбрасывает отсчёт, объявляя готовность", announce >= 0 && restart > announce);
+	}
+
+	private static NetMessage Command(string nonce, long expected)
+	{
+		return new NetMessage
+		{
+			JoinNonce = nonce,
+			ExpectedKeys = new[] { "Z:17,6" },
+			ExpectedVersions = new[] { expected },
+		};
+	}
+
+	// Дорога гостя через четыре помехи — пять команд с одной версией зоны; хост принимал по одной за круг
+	private static void CheckOwnEditsAreNotStale()
+	{
+		var zone = new HashSet<string> { "Z:17,6" };
+		ObjectVersions.Clear();
+		try
+		{
+			for (int i = 0; i < 11; i++)
+			{
+				ObjectVersions.BumpAll(zone, "host");
+			}
+			int accepted = 0;
+			for (int op = 0; op < 17; op++)
+			{
+				if (CommandPipeline.FindVersionMismatch(zone, Command("guest", 11)) == null)
+				{
+					accepted++;
+					ObjectVersions.BumpAll(zone, "guest");
+				}
+			}
+			Check("дорога через 16 помех: хост принимает все 17 команд с первого раза", accepted == 17, accepted.ToString());
+			Check("чужая команда с той же старой версией — «нужно обновить»",
+				CommandPipeline.FindVersionMismatch(zone, Command("other", 11)) == "Z:17,6");
+			Check("версия старее своей цепочки правок — «нужно обновить»",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 10)) == "Z:17,6");
+			Check("версия из будущего — «нужно обновить»",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 99)) == "Z:17,6");
+			ObjectVersions.BumpAll(zone, "other");
+			Check("после чужой правки зоны прежняя версия гостя устарела",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 28)) == "Z:17,6");
+			ObjectVersions.BumpAll(zone, "guest");
+			Check("чужая правка внутри своей цепочки не теряется",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 28)) == "Z:17,6"
+				&& CommandPipeline.FindVersionMismatch(zone, Command("guest", 29)) == null);
+			ObjectVersions.BumpAll(zone);
+			Check("правка без автора обрывает цепочку",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 29)) == "Z:17,6");
+		}
+		finally
+		{
+			ObjectVersions.Clear();
+		}
+		Check("обе точки применения называют автора правки",
+			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce)")
+			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs").Contains("BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce)"));
+	}
+
+	// Снос дороги гостем в раздельных компаниях: соседние куски перестраивал сам гость от чужого имени
+	private static void CheckRemovalWaitsForHost()
+	{
+		var pairs = new (Type Handler, Type Patch)[]
+		{
+			(typeof(RoadRemoverHandler), typeof(RoadRemoverHandler_TryRemoveImmediately_Patch)),
+			(typeof(RailRemoverHandler), typeof(RailRemoverHandler_TryRemoveImmediately_Patch)),
+			(typeof(ConveyorRemoverHandler), typeof(ConveyorRemoverHandler_TryRemoveImmediately_Patch)),
+		};
+		foreach (var (handler, patch) in pairs)
+		{
+			var target = handler.GetMethod("TryRemoveImmediately", Any | BindingFlags.DeclaredOnly);
+			Check($"{handler.Name}: свой обычный метод сноса (не общий generic-код)",
+				target != null && !target.IsGenericMethod && !handler.IsGenericType && !target.IsAbstract
+				&& target.GetParameters().Single().Name == "targets");
+			Check($"{handler.Name}: снос гостя передаётся хосту", Array.IndexOf(ModEntry.PatchClasses, patch) >= 0);
+			object[] arguments = { null, true };
+			bool runsOriginal = (bool)AccessTools.Method(patch, "Prefix").Invoke(null, arguments);
+			Check($"{handler.Name}: вне сетевой игры снос идёт обычным путём", runsOriginal);
+		}
+	}
+
+	// После повторной загрузки мира игра держала менеджер модов без живого объекта: OnUpdate не приходил
+	private static void CheckModManagerRevival()
+	{
+		Check("поле объекта у менеджера модов найдено", ModManagerGuard.Bound);
+
+		var manager = (ModManager)RuntimeHelpers.GetUninitializedObject(typeof(ModManager));
+		var old = (UpdateBehaviour)RuntimeHelpers.GetUninitializedObject(typeof(UpdateBehaviour));
+		var fresh = (UpdateBehaviour)RuntimeHelpers.GetUninitializedObject(typeof(UpdateBehaviour));
+		int frames = 0;
+		int destroyed = 0;
+		old.OnUpdateAction = () => frames++;
+		old.OnDestroyAction = () => destroyed++;
+		var field = typeof(LazyManager<ModManager>).GetField("<Behaviour>k__BackingField", Any);
+		field.SetValue(manager, old);
+		bool revived = ModManagerGuard.Revive(manager, _ => fresh);
+		fresh.OnUpdateAction?.Invoke();
+		fresh.OnDestroyAction?.Invoke();
+		Check("новый объект получает кадры и выгрузку менеджера", revived && frames == 1 && destroyed == 1);
+		Check("прежний объект больше ничего не вызывает", old.OnUpdateAction == null && old.OnDestroyAction == null);
+		Check("менеджер ссылается на новый объект", ReferenceEquals(field.GetValue(manager), fresh));
+
+		int revivals = 0;
+		var healthy = ModManagerGuard.Watch(() => true, () => revivals++);
+		while (healthy.MoveNext())
+		{
+		}
+		Check("кадры идут — менеджер не трогаем", revivals == 0);
+		var silent = ModManagerGuard.Watch(() => false, () => revivals++);
+		int waited = 0;
+		while (silent.MoveNext())
+		{
+			waited++;
+		}
+		Check("кадров нет — оживляем один раз после ожидания", revivals == 1 && waited == ModManagerGuard.FramesToWait);
+		Check("проверка запускается на каждой загрузке мира",
+			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
+			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("_updatesSeen = true;"));
+	}
+
+	// Команда с кончившимися повторами оставалась «исход неизвестен», гость спрашивал хоста каждые 5 с
+	private static void CheckRetriesEndInRejection()
+	{
+		Check("повторы конечны: два ещё есть, после трёх — отказ",
+			!PendingCommands.RefreshExhausted(2) && PendingCommands.RefreshExhausted(3));
+		string pending = Source("src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs");
+		Check("кончившиеся повторы закрывают команду отказом с откатом",
+			pending.Contains("resultCode == NetSession.OpResultCodes.NeedsRefresh && RefreshExhausted(pending.Retries)"));
+	}
+}

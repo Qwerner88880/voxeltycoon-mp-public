@@ -27,7 +27,7 @@ public static class MpLog
 	// обновления 25.12 синхронизируется от хоста; старый клиент поле не знает.
 	public const int Version = 38;
 
-	public static readonly string ModVersion = "v210";
+	public static readonly string ModVersion = "v211";
 
 	public static readonly string BuildId = ComputeBuildId();
 
