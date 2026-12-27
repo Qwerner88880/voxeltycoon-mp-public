@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using HarmonyLib;
 using UnityEngine;
 using VoxelTycoon;
@@ -388,17 +389,31 @@ public partial class ModEntry
 		SceneController.Current.StartCoroutine(ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent));
 	}
 
-	// Игроки сообщали о разных биомах у хоста и гостя, а сравнить их стороны было нечем: номер версии
-	// игры у разных сборок бета-ветки один. Одинаковые строки в двух логах — одинаковая земля
+	// Игроки сообщали о разных биомах у хоста и гостя. Биом игра считает из настроек мира (они приходят
+	// в сейве) и файлов биомов на диске, а файлы базовой игры при входе не сверяются: разные файлы под
+	// одним номером версии дают разную землю. map — биомы сеткой вокруг старта: совпал у хоста и гостя —
+	// земля одна; разошёлся — виноватого видно в остальной строке
 	private static void LogWorldGeneration()
 	{
 		var settings = WorldSettings.Current;
 		var biomes = new List<string>();
 		foreach (var biome in Manager<BiomeManager>.Current.GenerationBiomes)
 		{
-			biomes.Add($"{biome.AssetId}({biome.Temperature:0.##};{biome.Humidity:0.##};{biome.Probability:0.##})");
+			biomes.Add($"{Path.GetFileNameWithoutExtension(biome.AssetUri)}({biome.Temperature:0.##};{biome.Humidity:0.##};"
+				+ $"{biome.Probability:0.##};{biome.ClimateTag};{ColorUtility.ToHtmlStringRGB(biome.CoverColor)})");
 		}
-		MpLog.Info($"WORLD-GEN: game {Application.version}/{Application.buildGUID} seed={settings.Seed} biomes={string.Join(", ", biomes)}");
+		const int step = 100;
+		const int radius = 10 * step;
+		var map = new StringBuilder();
+		for (int x = -radius; x <= radius; x += step)
+		{
+			for (int z = -radius; z <= radius; z += step)
+			{
+				map.Append(Manager<WorldManager>.Current.GetBiome(new Xz(x, z)).AssetUri).Append('|');
+			}
+		}
+		MpLog.Info($"WORLD-GEN: game {Application.version}/{Application.buildGUID} seed={settings.Seed} generator={settings.GeneratorId} "
+			+ $"region={settings.RegionSizeMultiplier:0.##} map={PositionBinary.Fnv1a(map.ToString()):x16} biomes={string.Join(", ", biomes)}");
 	}
 
 	// Зеркало ShutdownStep для старта мира: сбой одного шага не должен срывать
