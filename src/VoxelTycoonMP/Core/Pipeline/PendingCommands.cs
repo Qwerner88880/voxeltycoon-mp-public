@@ -338,6 +338,10 @@ public static class PendingCommands
 				pending.AppliedWorldSeq = 0;
 			}
 			clearBuildPreview = pending.Kind == MsgType.BuildIntent;
+			if (resultCode == NetSession.OpResultCodes.NeedsRefresh && RefreshExhausted(pending.Retries))
+			{
+				resultCode = NetSession.OpResultCodes.StaleVersion;
+			}
 			switch (resultCode)
 			{
 				case NetSession.OpResultCodes.Ok:
@@ -553,6 +557,7 @@ public static class PendingCommands
 	{
 		if (pending.State != State.Rejected)
 		{
+			MpLog.Info($"PENDING seq={seq} resolved by summary -> Rejected (outcome {outcome})");
 			if (pending.Kind == MsgType.DemolishConfirmed && !string.IsNullOrEmpty(pending.Json))
 			{
 				(demolitionJsons ??= new List<string>()).Add(pending.Json);
@@ -578,7 +583,6 @@ public static class PendingCommands
 			_ => NetSession.OpResultCodes.Rejected,
 		};
 		pending.ResolvedAt = Time.unscaledTime;
-		MpLog.Info($"PENDING seq={seq} resolved by summary -> Rejected (outcome {outcome})");
 	}
 
 	/// <summary>Закрытие превью «ждёт подтверждения»: ClearMine делает сетевую отправку
@@ -711,6 +715,15 @@ public static class PendingCommands
 		return state == State.Sent || state == State.Unknown;
 	}
 
+	private const int MaxRefreshRetries = 3;
+
+	// Повторы со свежими версиями кончились. Хост такую команду не применил и не запомнил, спрашивать
+	// об исходе некого: это отказ с обычным откатом, а не «исход неизвестен» с запросом каждые 5 с
+	internal static bool RefreshExhausted(int retries)
+	{
+		return retries >= MaxRefreshRetries;
+	}
+
 	public static void OnVersionsArrived()
 	{
 		List<Entry> entries = null;
@@ -722,7 +735,7 @@ public static class PendingCommands
 				// ретраёв needs-refresh было ровно 1: третья подряд
 				// стройка в одной зоне оставалась Unknown навсегда (OutcomeQuery каждые
 				// 5с до конца сессии). 3 ретрая покрывают цепочку быстрых правок.
-				if (pending.ResultCode == NetSession.OpResultCodes.NeedsRefresh && WaitingForVersions(pending.State) && pending.Retries < 3 && !string.IsNullOrEmpty(pending.Json))
+				if (pending.ResultCode == NetSession.OpResultCodes.NeedsRefresh && WaitingForVersions(pending.State) && !RefreshExhausted(pending.Retries) && !string.IsNullOrEmpty(pending.Json))
 				{
 					entries ??= new List<Entry>();
 					entries.Add(pending);
@@ -758,7 +771,7 @@ public static class PendingCommands
 						wasSent = _pending.TryGetValue(pendingEntry.OpSeq, out var live)
 							&& ReferenceEquals(live, pendingEntry)
 							&& WaitingForVersions(live.State)
-							&& live.Retries < 3
+							&& !RefreshExhausted(live.Retries)
 							&& live.ResultCode == NetSession.OpResultCodes.NeedsRefresh;
 						if (wasSent)
 						{

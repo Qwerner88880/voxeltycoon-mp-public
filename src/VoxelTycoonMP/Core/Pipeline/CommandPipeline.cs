@@ -29,24 +29,12 @@ public static class CommandPipeline
 
 	public static NetMessage BuildVersionSync(HashSet<string> subset)
 	{
-		var allVersions = ObjectVersions.All;
 		var keys = new List<string>();
 		var versions = new List<ulong>();
-		if (subset == null)
+		foreach (string key in subset ?? ObjectVersions.Keys)
 		{
-			foreach (var pair in allVersions)
-			{
-				keys.Add(pair.Key);
-				versions.Add(pair.Value);
-			}
-		}
-		else
-		{
-			foreach (string subsetKey in subset)
-			{
-				keys.Add(subsetKey);
-				versions.Add(ObjectVersions.Get(subsetKey));
-			}
+			keys.Add(key);
+			versions.Add(ObjectVersions.Get(key));
 		}
 		var snapshotKeys = new List<string>();
 		var routeDtos = new List<RouteDto>();
@@ -163,7 +151,8 @@ public static class CommandPipeline
 			string key = msg.ExpectedKeys[i];
 			// версии — ulong: сравниваем без сужения до long (при больших счётчиках
 			// (long)каст мог дать ложное несовпадение по знаку)
-			if (planned.Contains(key) && msg.ExpectedVersions[i] != 0 && (ulong)msg.ExpectedVersions[i] != ObjectVersions.Get(key))
+			if (planned.Contains(key) && msg.ExpectedVersions[i] != 0
+				&& !ObjectVersions.IsCurrentFor(key, (ulong)msg.ExpectedVersions[i], msg.JoinNonce))
 			{
 				return key;
 			}
