@@ -1141,7 +1141,7 @@ public partial class ModEntry
 				// бампят заявленные ключи — иначе ExpectedKeys/needs-refresh для них
 				// были вакуумны. Свои NoteTouched остаются точнее и идут в тот же набор.
 				MpOpContext.NotePlannedTouchedAsActual();
-				ObjectVersions.BumpAll(MpOpContext.ActualTouched);
+				ObjectVersions.BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce);
 			}
 			if (applyResult == ApplyResult.Deferred)
 			{

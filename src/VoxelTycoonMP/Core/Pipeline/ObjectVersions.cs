@@ -7,36 +7,46 @@ namespace VoxelTycoonMP;
 // Версии объектов мира на хосте: команда клиента, опиравшаяся на устаревшее состояние, отклоняется как «нужно обновить».
 public static class ObjectVersions
 {
-	private static readonly Dictionary<string, ulong> _versions = new();
+	// Номер версии и чьи правки подняли её последними: Author менял объект подряд, начиная с версии Before
+	private static readonly Dictionary<string, (ulong Number, string Author, ulong Before)> _versions = new();
 
 	private static readonly Dictionary<string, ulong> _clientCache = new();
 
-	public static IReadOnlyDictionary<string, ulong> All => _versions;
+	public static IEnumerable<string> Keys => _versions.Keys;
 
 	public static ulong Get(string key)
 	{
-		if (!_versions.TryGetValue(key, out var version))
-		{
-			return 0;
-		}
-		return version;
+		return _versions.TryGetValue(key, out var version) ? version.Number : 0;
 	}
 
 	// internal: в продуктовом коде вызываются только внутри этого файла
 	// (BumpAll/ClientApply/EnrichWithVersions); внешний потребитель — patchtest (InternalsVisibleTo)
-	internal static void Bump(string key)
+	internal static void Bump(string key, string author = null)
 	{
 		_versions.TryGetValue(key, out var version);
-		_versions[key] = version + 1;
+		bool sameAuthor = !string.IsNullOrEmpty(author) && version.Author == author;
+		_versions[key] = (version.Number + 1, author, sameAuthor ? version.Before : version.Number);
 	}
 
-	public static void BumpAll(IEnumerable<string> keys)
+	/// <summary>Заявленная версия не устарела для автора: она текущая либо с тех пор зону менял только
+	/// он сам. Одна дорога гостя — это снос каждого куска и дерева на пути плюс стройка, и все команды
+	/// уходят с одной версией зоны. Пока свои же правки считались чужими, каждый круг needs-refresh
+	/// пропускал одну команду, три повтора кончались, и дорога с четырьмя помехами терялась.</summary>
+	internal static bool IsCurrentFor(string key, ulong expected, string author)
+	{
+		_versions.TryGetValue(key, out var version);
+		return expected == version.Number
+			|| (expected < version.Number && !string.IsNullOrEmpty(author)
+				&& version.Author == author && expected >= version.Before);
+	}
+
+	public static void BumpAll(IEnumerable<string> keys, string author = null)
 	{
 		try
 		{
 			foreach (string key in keys)
 			{
-				Bump(key);
+				Bump(key, author);
 			}
 		}
 		catch (Exception ex)

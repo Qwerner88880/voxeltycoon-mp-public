@@ -212,7 +212,7 @@ internal static class MiscV205FixesTests
         Check("VT205-24: CompleteHostOperation bumps planned keys on Applied",
             update.Contains("MpOpContext.NotePlannedTouchedAsActual();")
             && update.IndexOf("NotePlannedTouchedAsActual", StringComparison.Ordinal)
-                < update.IndexOf("ObjectVersions.BumpAll(MpOpContext.ActualTouched);", StringComparison.Ordinal));
+                < update.IndexOf("ObjectVersions.BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce);", StringComparison.Ordinal));
         Check("VT205-24: deferred retry path also bumps planned keys",
             deps.Contains("MpOpContext.NotePlannedTouchedAsActual();"));
         Check("VT205-24: helper only adds planned keys (never PartialApply)",
