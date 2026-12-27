@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
@@ -15,7 +16,8 @@ namespace VoxelTycoonMP.Patches;
 // но обновление 25.12 добавило внутрь shared-generic вызов LevelCrossing.CanRemove<T>,
 // и пропатченный Mono generic-код стал падать при создании города (CityRoadSpawner).
 // Оставляем только безопасный путь-событие BuildingBuilt → OnTrackBuilt → FlushEventPending:
-// он ловит replacements на обеих сторонах без патча generic-метода.
+// он ловит replacements на обеих сторонах без патча generic-метода. Правило раздельных компаний
+// (снос гостя ждёт хоста) держат патчи обычных классов инструмента сноса — см. DeferRemovalToHost.
 internal static class TrackRebuildSync
 {
 	// Запасной путь без Harmony на generic-методе: куски пути, построенные ВНЕ инструментов стройки и
@@ -177,6 +179,42 @@ internal static class TrackRebuildSync
 		catch (Exception ex)
 		{
 			MpLog.Error($"TrackRebuildSync.RemoveTracksWithRebuild failed (plain removal follows): {ex.Message}");
+		}
+	}
+
+	/// <summary>Гость в раздельных компаниях: снос пути ждёт решения хоста, поэтому замены соседей
+	/// локально не строятся — их поставит хост, применяя снос. Иначе они вставали поверх ещё стоящих
+	/// кусков, уходили хосту с чужой компанией и возвращались отказом «компания ещё не назначена».
+	/// true — цели переданы хосту, перестройщик игры запускать нельзя.</summary>
+	internal static bool DeferRemovalToHost(IList targets)
+	{
+		try
+		{
+			var net = ModEntry.Net;
+			if (targets == null || net == null || !net.IsActive || net.IsHost || !CompanyRegistry.IsSeparate
+				|| ModEntry.ReplayingJournal || DemolitionSync.SuppressSend || TrackBuildSync.BuildingTracks)
+			{
+				return false;
+			}
+			var buildings = new List<Building>();
+			foreach (object target in targets)
+			{
+				if (target is Building building)
+				{
+					buildings.Add(building);
+				}
+			}
+			// Remove перехватывает RemovalFlow: цели уходят в план сноса хоста
+			foreach (var building in buildings)
+			{
+				building.Remove();
+			}
+			return buildings.Count > 0;
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"TrackRebuildSync.DeferRemovalToHost failed: {ex.Message}");
+			return false;
 		}
 	}
 
