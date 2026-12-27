@@ -47,6 +47,8 @@ internal static class PlayerBugTests
 		CheckRemovalWaitsForHost();
 		CheckModManagerRevival();
 		CheckRetriesEndInRejection();
+		CheckAllowInUnsavedWorld();
+		CheckReconnectButtonDoesNotRepeatHello();
 		Console.WriteLine(_failed == 0 ? "PLAYER-BUGS: ALL OK" : $"PLAYER-BUGS: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
 	}
@@ -75,6 +77,58 @@ internal static class PlayerBugTests
 		int announce = ready.IndexOf("private void AnnounceClientReady()", StringComparison.Ordinal);
 		int restart = ready.IndexOf("NetSession.RestartHostSilence();", StringComparison.Ordinal);
 		Check("гость сбрасывает отсчёт, объявляя готовность", announce >= 0 && restart > announce);
+	}
+
+	// Хост в только что созданном мире жал «Разрешить» 5 раз подряд и получал whitelist_save_failed
+	private static void CheckAllowInUnsavedWorld()
+	{
+		const ulong guest = 76561197960265729;
+		MpMeta.ResetRulesToDefaults();
+		try
+		{
+			Check("новый мир закрыт для незнакомых", SessionWhitelist.Enabled && !SessionWhitelist.Contains(guest));
+			bool added = SessionWhitelist.Add(guest, "Гость", null, out string error);
+			Check("«Разрешить» в ещё не сохранённом мире впускает гостя",
+				added && error == null && SessionWhitelist.Contains(guest), error);
+			Check("убрать гостя там же тоже можно",
+				SessionWhitelist.Remove(guest, null, out _) && !SessionWhitelist.Contains(guest));
+			Check("переключатель допуска там же не откатывается",
+				SessionWhitelist.SetEnabled(false, null) && !SessionWhitelist.Enabled);
+			Check("неверный Steam-ID по-прежнему отклоняется",
+				!SessionWhitelist.Add(1, "x", null, out string bad) && bad == "whitelist_bad_id");
+		}
+		finally
+		{
+			MpMeta.ResetRulesToDefaults();
+		}
+		string marked = Source("src/VoxelTycoonMP.Net/Session/MpMeta.cs");
+		marked = marked.Substring(marked.IndexOf("public static void MarkSaved(", StringComparison.Ordinal));
+		int captured = marked.IndexOf("WhitelistData whitelist = CurrentWhitelist;", StringComparison.Ordinal);
+		int loaded = marked.IndexOf("LoadOrCreate(saveFilename)", StringComparison.Ordinal);
+		int stored = marked.IndexOf("meta.Whitelist = whitelist;", StringComparison.Ordinal);
+		Check("первый сейв мира уносит список из памяти в файл", captured >= 0 && captured < loaded && loaded < stored);
+	}
+
+	// Кнопка «Переподключиться» через 5–7 с после Hello: второй оффер посреди скачивания, мир выброшен
+	private static void CheckReconnectButtonDoesNotRepeatHello()
+	{
+		float now = 100f;
+		var next = typeof(ReconnectDriver).GetField("_reconnectNextAttemptAt", Any);
+		var driver = new ReconnectDriver { Clock = () => now };
+		driver.NoteHelloSent();
+		next.SetValue(driver, 115f);
+		now = 107f;
+		driver.RequestNow();
+		Check("хост ещё готовит мир: кнопка не шлёт второй запрос входа", (float)next.GetValue(driver) == 115f);
+		now = 116f;
+		driver.RequestNow();
+		Check("хост так и не ответил: кнопка начинает попытку сразу", (float)next.GetValue(driver) == 116f);
+		driver.NoteHelloSent();
+		next.SetValue(driver, 131f);
+		now = 118f;
+		driver.OnLinkLost(true, _ => { });
+		driver.RequestNow();
+		Check("связь оборвалась: кнопка начинает попытку сразу", (float)next.GetValue(driver) == 118f);
 	}
 
 	private static NetMessage Command(string nonce, long expected)
