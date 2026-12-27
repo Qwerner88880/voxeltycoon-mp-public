@@ -67,7 +67,6 @@ public partial class SaveSync
 		NetSession.SendAdmissionDeniedAndDisconnect(guest.PeerKey, reason);
 	}
 
-	// true — гость ждёт у двери; false — ждать негде, гостю уже отказано
 	// Незнакомый игрок ждёт у двери, а хост видит запрос «разрешить?»: после «Разрешить» гость
 	// входит сам. Отказ с просьбой зайти ещё раз сбивал с толку — в первых логах живых игроков
 	// так закончились 12 входов из 41
@@ -90,6 +89,7 @@ public partial class SaveSync
 		}
 	}
 
+	// true — гость ждёт у двери; false — ждать негде, гостю уже отказано
 	private bool HoldAtDoor(int peerKey, string playerName, NetMessage hello, string phase, string refusal)
 	{
 		ulong steamId = SteamIdentityRegistry.SteamIdOf(peerKey);

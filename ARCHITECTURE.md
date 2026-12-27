@@ -104,9 +104,9 @@
 авторитетной:
 
 - клиентское сохранение мира заблокировано; клиентский автосейв подавляется
-  (`SaveManager_Save_Patch`, `ModEntry.Lifecycle.cs:338-349`); кэш готового
-  мира при реконнекте сейчас отключён — каждый вход запрашивает свежую копию
-  у хоста (`src/VoxelTycoonMP.Net/Session/MultiplayerState.cs:81-85`);
+  (`SaveManager_Save_Patch`, `ModEntry.Lifecycle.cs:338-349`); готовый
+  мир при реконнекте не переиспользуется — каждый вход собирает свежую копию
+  хоста, а куски прошлой (`last_world.bin`) только сокращают передачу;
 - часть действий на клиенте оптимистична: постройка путей и снос в coop
   меняют локальный мир до ответа хоста; отвергнутый исход откатывается, а
   неизвестный исход требует ресинка (`src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:319-326`,
@@ -191,7 +191,20 @@ UI-состоянием считается всё, что нужно для по
    Гость до загрузки мира получает через pump предложение сейва и поток
    чанков; после загрузки мира копия мира подхватывает сессию. В это время
    `SaveSync.PumpOwnsInbox` может быть `true`, и главный `PumpInbox` не читает
-   Inbox.
+   Inbox. Шаги входа:
+   - `JoinDoor` держит гостя до ответа хоста или в очереди; `SaveSync.TickDoor`
+     впускает, когда выполнено само условие допуска. Пока гость ждёт или мир
+     готовится, хост шлёт `JoinStatus`, и гость не считает его зависшим.
+     За попыткой у гостя следит `JoinWatch` (меню) или `ReconnectDriver` (мир).
+   - `SaveOffer` несёт манифест (`ModCompatibility`: версия, моды и отпечатки
+     файлов игры из `GameFiles`), список кусков мира (`WorldIndex`) и образцы
+     мира (`WorldCheck`). Манифест сверяется до скачивания.
+   - Гость отвечает, какие куски у него уже есть (`HeldBlocks`) — из прерванной
+     передачи или из `last_world.bin`; хост шлёт недостающие (`WorldBlocks`).
+     Собранный файл проверяется тем же MD5, что и целый.
+   - После загрузки, до `ClientReady`, гость сверяет мир с образцами
+     (`WorldCheck`, `ModEntry.SameWorldAsHost`): отличия — одно скачивание
+     заново целиком, затем выход в меню.
 3. **Работа.** `ModEntry.OnUpdate` на главном потоке крутит синки, обрабатывает
    ограниченную порцию Inbox, применяет команды/подтверждения и отправляет
    исходящие буферы. Подробности — ниже.
@@ -546,7 +559,7 @@ production/stats/city growth. Каждый шаг, включая ранние, 
 | `src/VoxelTycoonMP.Net/NetSession/` | Inbox/outbox, пиры, приём/отправка, порядок, буферизация операций |
 | `src/VoxelTycoonMP.Net/Protocol/` | `NetMessage`, `MsgType`, `MessageClassification`, JSON, коды отказа |
 | `src/VoxelTycoonMP.Net/Session/` | `SessionController`, `MultiplayerState`, `SharedState`, `MpMeta`, реестры пиров/игроков |
-| `src/VoxelTycoonMP.Net/SaveSync/` | передача сейва, офферы, экспорт, приём, TransferCopies |
+| `src/VoxelTycoonMP.Net/SaveSync/` | передача сейва, офферы, экспорт, приём, ожидание у двери (`SaveSync.Door.cs`), докачка (`SaveSync.Blocks.cs`, `WorldBlocks.cs`), TransferCopies |
 | `src/VoxelTycoonMP.Net/Transport/` | Steam P2P/SNS, TCP, AutoDiscovery, соединения |
 | `src/VoxelTycoonMP.Patches/` | Harmony-патчи игры; часть точек входа мы изменяем только через них |
 | `src/VoxelTycoonMP.Ui/` | окна/HUD/карта/настройки; UGUI Contracts; не авторитетное состояние |

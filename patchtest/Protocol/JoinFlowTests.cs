@@ -463,6 +463,11 @@ internal static class JoinFlowTests
 		Check("гость сообщает о готовности только после сверки",
 			check > 0 && ready > check && source.Substring(check, ready - check).Contains("if (sameWorld)")
 				&& source.Contains("StartupStep(\"client ready announce\", AnnounceReadyInSameWorld);"));
+		int reload = source.IndexOf("_saveSync?.ForgetPieces();", StringComparison.Ordinal);
+		int freeze = source.IndexOf("MultiplayerState.ClientFrozen = true;", check, StringComparison.Ordinal);
+		int stop = source.IndexOf("_reconnect.Stop();", Math.Max(reload, 0), StringComparison.Ordinal);
+		int start = source.IndexOf("_reconnect.Start();", Math.Max(reload, 0), StringComparison.Ordinal);
+		Check("пока мир качается заново, прежний стоит и команд не шлёт", freeze > 0 && freeze < reload && stop > reload && start > stop);
 		Check("второй раз подряд мир заново не качается",
 			source.Contains("bool again = !MultiplayerState.WorldDownloadedAgain;") && source.Contains("MultiplayerState.WorldDownloadedAgain = again;"));
 	}

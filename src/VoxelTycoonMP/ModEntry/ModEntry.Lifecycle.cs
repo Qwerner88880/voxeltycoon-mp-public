@@ -74,7 +74,7 @@ public partial class ModEntry
 			{
 				TimeSyncState.ApplyingFromNetwork = false;
 			}
-			MpLog.Info("LINK-LOST: мир поставлен на паузу до возвращения хоста");
+			MpLog.Info("LINK-LOST: мир поставлен на паузу до ответа хоста");
 		}
 		catch (Exception ex)
 		{
@@ -687,8 +687,13 @@ public partial class ModEntry
 		{
 			if (again)
 			{
+				// как при потере хоста: мир, который сейчас заменят, стоит на паузе и команд не шлёт
+				PauseWorldForLostHost();
+				MultiplayerState.ClientFrozen = true;
 				_saveSync?.ForgetPieces();
 				NotifyStatic(MpStrings.Get("mp_world_reloading"));
+				// вход мог сам быть переподключением: Start при открытом окне ничего не делает
+				_reconnect.Stop();
 				_reconnect.Start();
 			}
 			else
