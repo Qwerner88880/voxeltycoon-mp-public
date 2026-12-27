@@ -346,7 +346,7 @@ public partial class SaveSync
 				HandleOffer(msg);
 				break;
 			case MsgType.SaveRequest:
-				SendFile(msg.SaveFilename, senderKey, msg.WorldSeq);
+				SendFile(msg.SaveFilename, senderKey, msg.WorldSeq, msg.HeldBlocks);
 				break;
 			case MsgType.TransferStart:
 				SteamSnsTransport.ConnectBulk(_net);
@@ -829,7 +829,7 @@ public partial class SaveSync
 			int capturedPeerKey = senderKey;
 			var offerThread = new Thread(() =>
 			{
-				OfferSave(captured, capturedPeerKey);
+				OfferSave(captured, capturedPeerKey, hello?.HasWorldPieces == true);
 			})
 			{
 				IsBackground = true,
@@ -842,7 +842,7 @@ public partial class SaveSync
 	// манифест модов мира на момент сейва (собирается на главном потоке)
 	private string[] _offerManifest;
 
-	private void OfferSave(ExtendedSaveMetadata metadata, int forPeerKey = 0)
+	private void OfferSave(ExtendedSaveMetadata metadata, int forPeerKey = 0, bool guestHasPieces = false)
 	{
 		// VT205-01: отдаём ТОЛЬКО санитизированную копию. Фолбэк на сам слот хоста
 		// (сырые PlayerIdentityGuid) убран: нет копии — честный отказ.
@@ -866,12 +866,17 @@ public partial class SaveSync
 		long compressedSize = 0;
 		long saveSize;
 		string saveHash;
+		string worldIndex = null;
 		try
 		{
 			byte[] saveBytes = File.ReadAllBytes(savePath);
 			saveSize = saveBytes.LongLength;
 			saveHash = ComputeHash(saveBytes);
 			compressedSize = GetOrBuildCheckpoint(savePath, saveBytes, saveHash).Packed.LongLength;
+			if (guestHasPieces)
+			{
+				worldIndex = BuildWorldIndex(saveBytes, saveHash);
+			}
 		}
 		catch (Exception ex)
 		{
@@ -899,7 +904,8 @@ public partial class SaveSync
 			SaveCompressed = true,
 			CompressedSize = compressedSize,
 			WorldSeq = _lastOfferWorldSeq,
-			ModManifest = _offerManifest
+			ModManifest = _offerManifest,
+			WorldIndex = worldIndex
 		});
 		int targetKey = forPeerKey != 0 ? forPeerKey : _joiningPeerKey;
 		_door.Forget(targetKey);

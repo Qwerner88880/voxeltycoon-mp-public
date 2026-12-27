@@ -39,7 +39,7 @@ public partial class SaveSync
 
 	private static int _nextSendTransferId;
 
-	private void SendFile(string filename, int requesterKey = 0, long requesterWorldSeq = -1L)
+	private void SendFile(string filename, int requesterKey = 0, long requesterWorldSeq = -1L, string heldBlocks = null)
 	{
 		// раньше SaveRequest шёл прямо в SendFile без единой точки допуска (OnClientJoined) —
 		// пир мог получить SaveMatched + реплей журнала операций, ни разу не пройдя вайтлист,
@@ -154,7 +154,7 @@ public partial class SaveSync
 		path = transferPath;
 		var sendThread = new Thread(() =>
 		{
-			SendFileCore(path, filename, fileTargetKey);
+			SendFileCore(path, filename, fileTargetKey, heldBlocks);
 		})
 		{
 			IsBackground = true,
@@ -314,12 +314,14 @@ public partial class SaveSync
 
 	// Поток отправки сейва одному пиру: сжатый сейв -> анонс TransferStart -> бинарные чанки по
 	// порядку. Обрыв на любом чанке — TransferAbort клиенту.
-	private void SendFileCore(string path, string filename, int targetKey = 0)
+	private void SendFileCore(string path, string filename, int targetKey = 0, string heldBlocks = null)
 	{
 		var stopwatch = Stopwatch.StartNew();
 		try
 		{
 			LoadPackedSave(path, filename, out byte[] packed, out string hash, out long originalLength);
+			byte[] missing = PackMissing(heldBlocks, hash, packed.Length);
+			packed = missing ?? packed;
 			// количество чанков обязано считаться тем же ChunkSize, которым шлёт цикл ниже:
 			// при рассинхроне (объявили 95 по 200КБ, послали 38 по 500КБ) клиент ждал чанк 94,
 			// а хост на чанке 38 получал отрицательный размер и рвал передачу (стабильные 40%)
@@ -329,7 +331,7 @@ public partial class SaveSync
 			{
 				try
 				{
-					AnnounceTransfer(targetKey, filename, chunkCount, packed.Length, hash, transferId);
+					AnnounceTransfer(targetKey, filename, chunkCount, packed.Length, hash, transferId, missing != null);
 				}
 				catch (Exception exAnnounce)
 				{
@@ -434,6 +436,10 @@ public partial class SaveSync
 		finally
 		{
 			TransferCopies.Release(path);
+			if (heldBlocks != null)
+			{
+				ForgetHostBlocks();
+			}
 			EndSendFile(targetKey);
 		}
 	}
@@ -460,7 +466,7 @@ public partial class SaveSync
 	// Control-полосы: replay-парковка и op-буфер ему не нужны (это не подтверждение
 	// операции; чанки этого же потока и так идут напрямую), priority:true сохраняет
 	// прежнюю hi-очередь (не-bulk тип шёл с высоким приоритетом и через SendToPeerKey).
-	private void AnnounceTransfer(int targetKey, string filename, int chunkCount, int packedLength, string hash, int transferId)
+	private void AnnounceTransfer(int targetKey, string filename, int chunkCount, int packedLength, string hash, int transferId, bool missingOnly)
 	{
 		NetSession.SendReliableWithRetry(targetKey, NetSession.FrameKindJson,
 			Encoding.UTF8.GetBytes(MpJson.Serialize(new NetMessage
@@ -471,6 +477,7 @@ public partial class SaveSync
 				SaveSize = packedLength,
 				SaveHash = hash,
 				TransferId = transferId,
+				MissingOnly = missingOnly,
 				// граница входа S — seq сейва при создании (раньше не заполнялось,
 				// SetJoinBoundary не срабатывал никогда).
 				// ЭКСПОРТ готовому пиру: S не ставим (0) — клиент
@@ -596,15 +603,7 @@ public partial class SaveSync
 			{
 				return _lastCheckpoint;
 			}
-			byte[] packedBytes;
-			using (var output = new MemoryStream())
-			{
-				using (var gzip = new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true))
-				{
-					gzip.Write(original, 0, original.Length);
-				}
-				packedBytes = output.ToArray();
-			}
+			byte[] packedBytes = Gzip(original);
 			_lastCheckpoint = new Checkpoint
 			{
 				Path = path,
@@ -655,15 +654,7 @@ public partial class SaveSync
 					DateTime writeBefore = statBefore.Exists ? statBefore.LastWriteTimeUtc : DateTime.MinValue;
 					byte[] saveBytes = File.ReadAllBytes(path);
 					string precompressedHash = ComputeHash(saveBytes);
-					byte[] packedBytes;
-					using (var output = new MemoryStream())
-					{
-						using (var gzip = new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true))
-						{
-							gzip.Write(saveBytes, 0, saveBytes.Length);
-						}
-						packedBytes = output.ToArray();
-					}
+					byte[] packedBytes = Gzip(saveBytes);
 					var statAfter = new FileInfo(path);
 					long lengthAfter = statAfter.Exists ? statAfter.Length : (-1);
 					DateTime writeAfter = statAfter.Exists ? statAfter.LastWriteTimeUtc : DateTime.MinValue;

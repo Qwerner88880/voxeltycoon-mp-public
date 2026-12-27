@@ -52,6 +52,9 @@
     <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(ManagedDir)\UnityEngine.ImageConversionModule.dll" Private="false" />
     <!-- скриншоты живого прогона (tools/livetest) -->
     <Reference Include="UnityEngine.ScreenCaptureModule" HintPath="$(ManagedDir)\UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <!-- формат тела сейва (WorldBlocks): те же библиотеки, что у самой игры -->
+    <Reference Include="K4os.Compression.LZ4" HintPath="$(ManagedDir)\K4os.Compression.LZ4.dll" Private="false" />
+    <Reference Include="K4os.Compression.LZ4.Streams" HintPath="$(ManagedDir)\K4os.Compression.LZ4.Streams.dll" Private="false" />
     <Reference Include="Newtonsoft.Json" HintPath="$(ManagedDir)\Newtonsoft.Json.dll" Private="false" />
     <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(ManagedDir)\com.rlabrecque.steamworks.net.dll" Private="false" />
     <Reference Include="System.Core" />

@@ -353,7 +353,8 @@ public class ReconnectDriver
 				PlayerIdentityGuid = MpSettings.IdentityGuid,
 				PlayerName = MpSettings.DisplayName,
 				JoinNonce = MultiplayerState.ClientJoinNonce,
-				JoinAttemptId = MultiplayerState.JoinAttemptId
+				JoinAttemptId = MultiplayerState.JoinAttemptId,
+				HasWorldPieces = SaveSync.HoldsWorldPieces
 			}));
 			NoteHelloSent();
 		}

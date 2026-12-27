@@ -241,7 +241,8 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			PlayerIdentityGuid = MpSettings.IdentityGuid,
 			PlayerName = MpSettings.DisplayName,
 			JoinNonce = MultiplayerState.ClientJoinNonce,
-			JoinAttemptId = attemptId
+			JoinAttemptId = attemptId,
+			HasWorldPieces = SaveSync.HoldsWorldPieces
 		};
 	}
 

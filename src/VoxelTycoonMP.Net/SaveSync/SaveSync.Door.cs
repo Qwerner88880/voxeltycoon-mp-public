@@ -43,6 +43,10 @@ public partial class SaveSync
 	internal void ForgetJoiner(int peerKey)
 	{
 		_door.Forget(peerKey);
+		if (peerKey != 0 && peerKey == _joiningPeerKey)
+		{
+			ForgetHostBlocks();
+		}
 	}
 
 	/// <summary>Хост нажал «Отклонить»: ждущему гостю — отказ сразу.</summary>

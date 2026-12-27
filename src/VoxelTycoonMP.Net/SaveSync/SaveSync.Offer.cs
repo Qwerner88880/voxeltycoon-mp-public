@@ -86,13 +86,19 @@ public partial class SaveSync
 		_incomingHash = msg.SaveHash;
 		_incomingCompressed = msg.SaveCompressed;
 		_incomingWorldSeq = msg.WorldSeq;
-		// Кэш клиента отключён (MultiplayerState.ClientCacheEnabled = false): всегда полная
-		// передача — SaveRequest БЕЗ WorldSeq (с WorldSeq при точном совпадении seq хост
+		// Кэш клиента отключён (MultiplayerState.ClientCacheEnabled = false): мир всегда
+		// передаётся (целиком или недостающими кусками) — SaveRequest БЕЗ WorldSeq (с WorldSeq при точном совпадении seq хост
 		// ответил бы SaveMatched без передачи — см. SendFile)
+		string heldBlocks = isExportOffer ? null : TakeHeldBlocks(msg);
+		if (heldBlocks != null)
+		{
+			StatusMessages.Enqueue(MpStrings.Get("mp_sm_resume", _pieces.HeldPercent));
+		}
 		_net.SendToHost(MpJson.Serialize(new NetMessage
 		{
 			Type = MsgType.SaveRequest,
-			SaveFilename = msg.SaveFilename
+			SaveFilename = msg.SaveFilename,
+			HeldBlocks = heldBlocks
 		}));
 	}
 

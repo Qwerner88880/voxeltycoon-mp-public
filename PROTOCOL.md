@@ -26,7 +26,7 @@
 | DeviceRecipeIntent | 70 | — | cmd | Buildings | AssetId, ResearchId, Rotation, X, Y, Z |
 | DeviceSwapIntent | 72 | — | cmd | Buildings | AssetId, CargoConnection, Rotation, SignalConnection, X, Y, Z |
 | FilterIntent | 73 | — | cmd | Buildings | AssetId, CargoItemId, Rotation, SaveFreshCopy, X, Y, Z |
-| Hello | 0 | — | bypass pump |  | AssemblyHash, BuildId, ClientSaveHash, JoinAttemptId, JoinNonce, PlayerIdentityGuid, PlayerName, ProtocolVersion, ReleaseWatermark, SteamAuthTicket, SteamId |
+| Hello | 0 | — | bypass pump |  | AssemblyHash, BuildId, ClientSaveHash, HasWorldPieces, JoinAttemptId, JoinNonce, PlayerIdentityGuid, PlayerName, ProtocolVersion, ReleaseWatermark, SteamAuthTicket, SteamId |
 | HostSaveRequest | 45 | — | legacy |  |  |
 | HqUpgradeIntent | 94 | — | cmd | Finance | CompanyId, HqCompanyId |
 | LoanIntent | 68 | — | cmd | Finance | BuildPrice, CompanyId, ResearchId |
@@ -42,7 +42,7 @@
 | ReplacementSettingsIntent | 95 | — | cmd | Vehicles | CompanyGuid, ReplacementMoneyThreshold, ReplacementVehicleType, ReplacementWearThreshold, ReplacementWearToggled |
 | RouteEditIntent | 30 | — | cmd | Vehicles | Route |
 | RouteUnlinkIntent | 35 | — | cmd | Vehicles | VehicleId |
-| SaveRequest | 5 | — | bypass pump |  | SaveFilename |
+| SaveRequest | 5 | — | bypass pump |  | HeldBlocks, SaveFilename |
 | SaveRequestFromClient | 62 | — |  |  | PlayerName, SaveFreshCopy |
 | StateHealRequest | 114 | — |  |  | StateHealGroups |
 | StatsRequest | 93 | — |  |  | StatsScope, StatsTargetId |
@@ -103,7 +103,7 @@
 | RouteSyncMsg | 28 | World | bulk |  | Route |
 | SaveChunk | 6 | Control | bulk bypass pump |  |  |
 | SaveMatched | 51 | Control | bypass pump |  | SaveFilename |
-| SaveOffer | 4 | Control | bypass pump |  | CompressedSize, ModManifest, SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveSize, WorldSeq |
+| SaveOffer | 4 | Control | bypass pump |  | CompressedSize, ModManifest, SaveCompressed, SaveDisplayName, SaveFilename, SaveHash, SaveSize, WorldIndex, WorldSeq |
 | SessionClosing | 66 | Control |  |  | Reason |
 | SignalStatesSync | 32 | Snapshot |  |  | SignalStateRefs, SignalStates |
 | StatsSync | 87 | Snapshot | bulk |  | CaptureSeq, StatsJson, WorldInstanceId |
@@ -111,7 +111,7 @@
 | Tainted | 56 | Control |  |  | Reason |
 | TerrainProbe | 117 | Snapshot | bulk |  | TerrainProbe |
 | TimeSync | 8 | Snapshot | collapse |  | ExpensesInflation, ForceClock, ForcedPause, LightingHold, LightingHour, PlayerName, TimeScale, WorldInstanceId, WorldSeq, WorldTime |
-| TransferStart | 80 | Control | bypass pump |  | ChunkCount, SaveFilename, SaveHash, SaveSize, TransferId, WorldSeq |
+| TransferStart | 80 | Control | bypass pump |  | ChunkCount, MissingOnly, SaveFilename, SaveHash, SaveSize, TransferId, WorldSeq |
 | VehicleAttach | 14 | World |  |  | Vehicle, VehicleAttach |
 | VehicleDepotMembership | 16 | World |  |  | DepotMembershipAdded, DepotRef, VehicleId |
 | VehicleFleet | 42 | Snapshot | bulk |  | VehicleEnabledFlags, VehicleIds, VehicleInversedFlags, VehicleTaskIndexes, VehicleWaitingFlags, VehicleWreckedFlags |
