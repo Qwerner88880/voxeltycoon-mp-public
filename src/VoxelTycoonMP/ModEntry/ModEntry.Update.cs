@@ -237,9 +237,10 @@ public partial class ModEntry
 		if (_liveTestScript == null && !string.IsNullOrEmpty(LiveTest.ScriptPath))
 		{
 			// Хост стартует сценарий сразу (он уже в мире), гость — только после готовности: до Ready
-			// его мир ещё не загружен и действия нашли бы пустой мир. Игровые часы обеих сторон
+			// его мир ещё не загружен и действия нашли бы пустой мир. Сейв,
+			// загруженный гостем посреди прогона, — одиночный мир: сценарий там идёт сразу. Игровые часы обеих сторон
 			// идут от старта мира, поэтому тайминги строк сценария на сторонах совпадают.
-			bool mayStart = LiveTest.IsHost || SessionController.State == SessionState.Ready;
+			bool mayStart = LiveTest.IsHost || SessionController.State == SessionState.Ready || (LiveTest.Life > 1 && SessionController.State == SessionState.Solo);
 			if (mayStart)
 			{
 				_liveTestScript = new LiveTestScript(LiveTest.ScriptPath);

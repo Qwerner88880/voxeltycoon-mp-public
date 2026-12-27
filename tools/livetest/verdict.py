@@ -105,6 +105,12 @@ ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy
                 "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat",
                 "build_crossing", "demolish_crossing", "stale_flip", "water_dig",
                 "build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
+# Шаги переключения мира: не доставка действия хоста, а выход в меню / загрузка другого сейва.
+WORLD_CONTROL_KINDS = {"to_menu", "load_save"}
+WORLD_CHECK_OK_RE = re.compile(
+    r"WORLD-CHECK: мир как у хоста; земля: отличаются (\d+) из 441 точек.*?"
+    r"построек (\d+), у хоста (\d+)")
+COMPANY_LOADED_RE = re.compile(r"COMPANY registry loaded: (\d+) company\(ies\)")
 STATE_FIELDS = ("buildings", "routes", "vehicles", "vehiclesWithRoute", "companies", "moneyTotal", "warehouseItems",
                 "loans")
 # Допуски равенства состояний сторон: счётчики мира — строго равны; деньги и склады живут своей
@@ -2130,6 +2136,85 @@ def judge_water_dig(step_id, step, contract, host_lines, guest_lines, say, fail)
         step_id, last["гостя"]["wet"]))
 
 
+def world_segments(lines, role):
+    """Куски журнала по запускам мира этой стороны: (номер жизни, строки до метки старта мира).
+    Метка LIVETEST: world role=... пишется уже в новом мире; его ModEntry initialized — до неё,
+    а между предыдущей меткой и этой лежат конец прошлого мира, меню и новый вход."""
+    marker = "LIVETEST: world role=" + role
+    marks = [(i, line) for i, line in enumerate(lines) if marker in line]
+    segments = []
+    previous = -1
+    for number, (index, line) in enumerate(marks, start=1):
+        match = re.search(r"life (\d+)", line)
+        life = int(match.group(1)) if match else number
+        segments.append((life, lines[previous + 1:index + 1]))
+        previous = index
+    return segments
+
+
+def judge_world_cycles(role, lines, steps, mode, say, fail):
+    """Критерии многократных загрузок в одном процессе: на каждую жизнь ровно один
+    ModEntry initialized, нет EXT read failed, компании загружены; у гостя в сетевом мире —
+    WORLD-CHECK без отличий. Локальный мир после load_save WORLD-CHECK не пишет."""
+    is_guest = role.startswith("guest")
+    expected_actions = [step for step in (steps or [])
+                        if step.get("role", "host") == role and step["kind"] in WORLD_CONTROL_KINDS]
+    expected_lives = 1 + len(expected_actions)
+    # Гость после load_save попадает в одиночный мир: следующая жизнь без хоста и без WORLD-CHECK.
+    local_lives = {step.get("life", 1) + 1 for step in expected_actions
+                   if is_guest and step["kind"] == "load_save"}
+    segments = world_segments(lines, role)
+    if len(segments) != expected_lives:
+        fail("ПРОВАЛ (е2): {}: ожидалось жизней {} по сценарию, в журнале {}{}".format(
+            role, expected_lives, len(segments),
+            " (жизни: {})".format(", ".join(str(life) for life, _ in segments)) if segments else ""))
+    life_companies = {}
+    for life, segment in segments:
+        text = "\n".join(segment)
+        label = "{} life {}".format(role, life)
+        initialized = text.count("ModEntry initialized")
+        ext_failed = text.count("EXT read failed")
+        if initialized != 1:
+            fail("ПРОВАЛ (е2): {}: строк ModEntry initialized {}, ожидалась одна".format(label, initialized))
+        if ext_failed:
+            fail("ПРОВАЛ (е2): {}: EXT read failed — {}".format(label, ext_failed))
+        company_lines = COMPANY_LOADED_RE.findall(text)
+        companies = max((int(value) for value in company_lines), default=0)
+        if not company_lines:
+            fail("ПРОВАЛ (е2): {}: нет строки COMPANY registry loaded".format(label))
+        elif companies <= 0:
+            fail("ПРОВАЛ (е2): {}: компании не загружены (0)".format(label))
+        if companies > 0:
+            life_companies[life] = companies
+        check_note = ""
+        if is_guest and life not in local_lives:
+            if "WORLD-CHECK: мир НЕ как у хоста" in text:
+                fail("ПРОВАЛ (е2): {}: WORLD-CHECK сообщил, что мир не как у хоста".format(label))
+            else:
+                matches = WORLD_CHECK_OK_RE.findall(text)
+                if not matches:
+                    fail("ПРОВАЛ (е2): {}: нет WORLD-CHECK: мир как у хоста".format(label))
+                else:
+                    land, guest_buildings, host_buildings = (int(value) for value in matches[-1])
+                    if land != 0 or guest_buildings != host_buildings:
+                        fail("ПРОВАЛ (е2): {}: WORLD-CHECK с отличиями (земля {}/441, построек {}/{})".format(
+                            label, land, guest_buildings, host_buildings))
+                    else:
+                        check_note = ", WORLD-CHECK ok (0/441, построек {}/{})".format(
+                            guest_buildings, host_buildings)
+        elif is_guest:
+            check_note = ", локальный мир (WORLD-CHECK не нужен)"
+        say("  {}: ModEntry initialized={}, EXT read failed={}, компаний={}{}{}".format(
+            label, initialized, ext_failed, companies, check_note,
+            "" if initialized == 1 and not ext_failed and companies > 0 else "  <-- ПРОВАЛ"))
+    if is_guest:
+        joined_companies = [companies for life, companies in life_companies.items() if life not in local_lives]
+        if len(set(joined_companies)) > 1:
+            fail("ПРОВАЛ (е2): {}: в сетевых жизнях разное число компаний {} — компании не пережили повторный вход".format(
+                role, joined_companies))
+    return expected_lives
+
+
 def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest", guest_logs=None):
     """Возвращает (строки отчёта, список провалов). Ничего не молчит: отсутствие строки = ПРОВАЛ."""
     report = []
@@ -2217,6 +2302,19 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         step_role = steps[step_id - 1].get("role", "host") if steps is not None and 1 <= step_id <= len(steps) else "host"
         if step_role.startswith("guest") and step_role != guest_role:
             continue
+        step_def = steps[step_id - 1] if steps is not None and 1 <= step_id <= len(steps) else None
+        if step_def is not None and step_def["kind"] in WORLD_CONTROL_KINDS:
+            side = guest if step_role.startswith("guest") else host
+            actions = side["actions"].get(step_id, [])
+            ok_action = next((a for a in actions if a.get("ok") == "1"), None)
+            if not ok_action:
+                reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in actions})) or "строки нет"
+                fail("ПРОВАЛ (а): шаг переключения id={} {}: нет ok=1 ({})".format(
+                    step_id, step_def["kind"], reasons))
+            else:
+                say("  ok id={} {}: {} выполнен (life={})".format(
+                    step_id, step_def["kind"], step_role, step_def.get("life", 1)))
+            continue
         if (steps[step_id - 1]["kind"] if steps is not None and 1 <= step_id <= len(steps) else None) == "probe":
             probe_step = steps[step_id - 1]
             judge_probe(step_id, probe_step, side_by_role(host, guest, probe_step), host, side_label(probe_step), say, fail)
@@ -2228,7 +2326,6 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             continue
         # Шаг гостя судится по логу гостя: он отправляет намерение, а хост применяет —
         # доставкой считает возвращённое хостом имя в пробе
-        step_def = steps[step_id - 1] if steps is not None and 1 <= step_id <= len(steps) else None
         if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS + WIRED_KINDS:
             by_guest = step_def.get("role", "host").startswith("guest")
             if step_def["kind"] in WATER_KINDS:
@@ -2559,6 +2656,13 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
     if guest_role == "guest" and mode != "hostonly" and any(step["kind"] == "build_crossing" for step in steps or []):
         judge_barriers(host_lines, guest_lines, say, fail)
 
+    if steps is not None and any(step["kind"] in WORLD_CONTROL_KINDS for step in steps):
+        say("-- (е2) загрузки мира в одном процессе: один ModEntry initialized на жизнь, "
+            "нет EXT read failed, компании загружены, у гостя WORLD-CHECK без отличий")
+        judge_world_cycles("host", host_lines, steps, mode, say, fail)
+        if mode != "hostonly":
+            judge_world_cycles(guest_role, guest_lines, steps, mode, say, fail)
+
     # (б) РАВЕНСТВО СТОРОН: последние LIVETEST-STATE сторон, сверенные по общему watermark.
     # Хост живёт дольше гостя и в этот хвост сам строит свой мир (городская стройка): сверять
     # последний снимок гостя с последним снимком хоста нельзя — хост успевает отстроиться вперёд.
@@ -2749,6 +2853,8 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
     #     хотя бы с trigger=beat у гостя = ПРОВАЛ
     say("-- (г) нет молчания (строки обязаны быть)")
     silent = []
+    world_control_only = bool(steps) and all(
+        step["kind"] in WORLD_CONTROL_KINDS or step["kind"] == "probe" for step in steps)
     if mode != "hostonly":
         beats = [s for s in guest["states"] if s["trigger"] == "beat"]
         if not guest["states"]:
@@ -2757,10 +2863,10 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             silent.append("у гостя нет LIVETEST-STATE с trigger=beat (периодическое состояние раз в ~10 с)")
         else:
             say("  у гостя состояний {}, из них heartbeat {}".format(len(guest["states"]), len(beats)))
-    if not host["actions"] and not no_actions:
+    if not host["actions"] and not no_actions and not world_control_only:
         silent.append("у хоста нет ни одной LIVETEST-ACTION (ожидались действия сценария)")
     elif not host["actions"]:
-        say("  действий хоста нет намеренно (директива сценария actions=none)")
+        say("  действий хоста нет намеренно (директива actions=none или только шаги переключения мира)")
     else:
         say("  у хоста действий {}, у гостя {}".format(len(host["actions"]), len(guest["actions"])))
     if host["script"]:

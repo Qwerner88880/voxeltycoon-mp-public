@@ -1,0 +1,14 @@
+# Загрузка другого сейва прямо из мира, без выхода в меню (путь «Загрузить игру»).
+# Мир A (host): fixture-livetest.sav. Гость входит к хосту (жизнь 1), затем грузит
+# другой сейв fixture-separate.sav прямо из мира — становится одиночным (жизнь 2),
+# потом выходит в меню и меню стенда снова входит к тому же хосту (жизнь 3).
+# В Content перед запуском должна быть тестовая сборка этой ветки; -Build у стенда кладёт её туда сам.
+# Запуск (пример; fixture-separate.sav должен лежать в папке сохранений игры):
+#   tools\livetest\LiveTest.ps1 -Scenario tools\livetest\scenarios\reloadworld.txt ^
+#       -Save fixture-livetest.sav -Duration 150 -StartDelay 5 -JoinDelay 30
+# Критерии вердикта (е2): у гостя три жизни, в каждой ровно один ModEntry initialized,
+# нет EXT read failed, компании загружены; в сетевых жизнях 1 и 3 — WORLD-CHECK без
+# отличий (0/441, построек как у хоста); жизнь 2 — локальный сейв, WORLD-CHECK не пишется.
+# У хоста одна жизнь и один ModEntry initialized.
+t=20 kind=load_save role=guest life=1 save=fixture-separate.sav
+t=20 kind=to_menu role=guest life=2

@@ -117,6 +117,9 @@ $savedByScenario = @{
   'separate_license.txt'   = 'fixture-livetest.sav'
   'separate_trio.txt'      = 'fixture-livetest.sav'
   'guest_route.txt'        = 'fixture-livetest.sav'
+  # многократные загрузки в одном процессе: малый мир, чтобы прогон был коротким
+  'reenter3.txt'           = 'fixture-livetest.sav'
+  'reloadworld.txt'        = 'fixture-livetest.sav'
 }
 if (-not $PSBoundParameters.ContainsKey('Save') -and $Scenario -and $savedByScenario.ContainsKey((Split-Path -Leaf $Scenario))) {
   $Save = $savedByScenario[(Split-Path -Leaf $Scenario)]
@@ -539,7 +542,15 @@ try {
     $hostDuration = $KillHostAt + $HostRelaunchDelay + $Duration + 90 + 140
   }
   elseif ($KillGuestAt -gt 0) { $hostDuration = $Duration + $JoinDelay + $KillGuestAt + $RejoinDelay + 140 }
-  else { $hostDuration = $Duration + $JoinDelay + 90 }
+  else {
+    # каждая смена мира гостем (меню или загрузка сейва и новый вход) — ещё до минуты: хост обязан
+    # пережить последнюю жизнь гостя, иначе вместо выхода по таймеру гость увидит обрыв связи
+    $worldSwitches = 0
+    if ($scenarioPath) {
+      $worldSwitches = @(Select-String -LiteralPath $scenarioPath -Pattern '^\s*t=.*kind=(to_menu|load_save)\s.*role=guest').Count
+    }
+    $hostDuration = $Duration + $JoinDelay + 90 + 60 * $worldSwitches
+  }
   $pids['host'] = Start-Role 'host' $(if ($hostLife1Duration -gt 0) { $hostLife1Duration } else { $hostDuration }) $desktopHandle
   $hostStartedAt = Get-Date
   Write-Host ("хост запущен, pid {0}" -f $pids['host'])
