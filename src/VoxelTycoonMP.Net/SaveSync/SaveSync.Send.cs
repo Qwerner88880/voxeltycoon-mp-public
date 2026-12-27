@@ -325,13 +325,13 @@ public partial class SaveSync
 			// количество чанков обязано считаться тем же ChunkSize, которым шлёт цикл ниже:
 			// при рассинхроне (объявили 95 по 200КБ, послали 38 по 500КБ) клиент ждал чанк 94,
 			// а хост на чанке 38 получал отрицательный размер и рвал передачу (стабильные 40%)
-			int chunkCount = (packed.Length + (ChunkSize - 1)) / ChunkSize;
+			int chunkCount = ChunkCountOf(packed.Length);
 			int transferId = Interlocked.Increment(ref _nextSendTransferId);
 			if (targetKey != 0)
 			{
 				try
 				{
-					AnnounceTransfer(targetKey, filename, chunkCount, packed.Length, hash, transferId, missing != null);
+					AnnounceTransfer(targetKey, filename, packed.Length, hash, transferId, missing != null);
 				}
 				catch (Exception exAnnounce)
 				{
@@ -444,6 +444,11 @@ public partial class SaveSync
 		}
 	}
 
+	private static int ChunkCountOf(int length)
+	{
+		return (length + (ChunkSize - 1)) / ChunkSize;
+	}
+
 	// Сжатый сейв: заранее подготовленный, если он ещё актуален, иначе читаем файл и сжимаем.
 	private void LoadPackedSave(string path, string filename, out byte[] packed, out string hash, out long originalLength)
 	{
@@ -466,14 +471,14 @@ public partial class SaveSync
 	// Control-полосы: replay-парковка и op-буфер ему не нужны (это не подтверждение
 	// операции; чанки этого же потока и так идут напрямую), priority:true сохраняет
 	// прежнюю hi-очередь (не-bulk тип шёл с высоким приоритетом и через SendToPeerKey).
-	private void AnnounceTransfer(int targetKey, string filename, int chunkCount, int packedLength, string hash, int transferId, bool missingOnly)
+	private void AnnounceTransfer(int targetKey, string filename, int packedLength, string hash, int transferId, bool missingOnly)
 	{
 		NetSession.SendReliableWithRetry(targetKey, NetSession.FrameKindJson,
 			Encoding.UTF8.GetBytes(MpJson.Serialize(new NetMessage
 			{
 				Type = MsgType.TransferStart,
 				SaveFilename = filename,
-				ChunkCount = chunkCount,
+				ChunkCount = ChunkCountOf(packedLength),
 				SaveSize = packedLength,
 				SaveHash = hash,
 				TransferId = transferId,

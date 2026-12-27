@@ -19,7 +19,7 @@ internal sealed class JoinDoor
 		// 0 — личность Steam не подтверждена (LAN без Steam)
 		public ulong SteamId;
 
-		public string PlayerName;
+		public string PlayerName => Hello?.PlayerName;
 
 		public NetMessage Hello;
 
@@ -58,7 +58,7 @@ internal sealed class JoinDoor
 
 	/// <summary>Гость ждёт у двери. false — мест для ожидания нет. replacedPeerKey — прежнее
 	/// соединение того же аккаунта (0 — не было): его место занял новый запрос.</summary>
-	public bool Hold(int peerKey, ulong steamId, string playerName, NetMessage hello, string phase, out int replacedPeerKey)
+	public bool Hold(int peerKey, ulong steamId, NetMessage hello, string phase, out int replacedPeerKey)
 	{
 		replacedPeerKey = 0;
 		lock (_gate)
@@ -93,7 +93,6 @@ internal sealed class JoinDoor
 			{
 				PeerKey = peerKey,
 				SteamId = steamId,
-				PlayerName = playerName,
 				Hello = hello,
 				Phase = phase,
 				Since = now,

@@ -70,7 +70,7 @@ internal static class JoinFlowTests
 	{
 		double now = 100.0;
 		var door = new JoinDoor { Clock = () => now };
-		Check("незнакомый гость ждёт", door.Hold(7, Alice, "Alice", null, JoinPhase.WaitingHost, out int replaced) && replaced == 0
+		Check("незнакомый гость ждёт", door.Hold(7, Alice, Hello("Alice"), JoinPhase.WaitingHost, out int replaced) && replaced == 0
 			&& door.IsWaiting(7));
 		var due = door.DueStatuses();
 		Check("первое известие уходит сразу", due != null && due.Count == 1 && due[0].Key == 7 && due[0].Value == JoinPhase.WaitingHost);
@@ -79,13 +79,13 @@ internal static class JoinFlowTests
 		now += 2.5;
 		Check("и не реже", door.DueStatuses()?.Count == 1);
 		Check("новое соединение того же аккаунта занимает место прежнего",
-			door.Hold(8, Alice, "Alice", null, JoinPhase.WaitingHost, out replaced) && replaced == 7 && !door.IsWaiting(7)
+			door.Hold(8, Alice, Hello("Alice"), JoinPhase.WaitingHost, out replaced) && replaced == 7 && !door.IsWaiting(7)
 			&& door.WaitingBySteamId(Alice)?.PeerKey == 8);
 		now += JoinDoor.HostAnswerLimitSeconds;
 		Check("через пять минут без ответа гостя отпускают", door.IsExpired(door.WaitingBySteamId(Alice)));
-		door.Hold(8, Alice, "Alice", null, JoinPhase.Queue, out _);
+		door.Hold(8, Alice, Hello("Alice"), JoinPhase.Queue, out _);
 		Check("смена причины ожидания начинает срок заново", !door.IsExpired(door.WaitingBySteamId(Alice)));
-		door.Hold(8, Alice, "Alice", null, JoinPhase.Preparing, out _);
+		door.Hold(8, Alice, Hello("Alice"), JoinPhase.Preparing, out _);
 		Check("допущенный больше не ждёт у двери, но известия получает",
 			!door.IsWaiting(8) && door.DueStatuses()?.Single().Value == JoinPhase.Preparing);
 		now += JoinDoor.PreparingLimitSeconds + 1.0;
@@ -94,12 +94,12 @@ internal static class JoinFlowTests
 		var crowded = new JoinDoor { Clock = () => now };
 		for (int i = 0; i < JoinDoor.MaxWaiting; i++)
 		{
-			crowded.Hold(100 + i, Alice + 10UL + (ulong)i, "g" + i, null, JoinPhase.WaitingHost, out _);
+			crowded.Hold(100 + i, Alice + 10UL + (ulong)i, Hello("g" + i), JoinPhase.WaitingHost, out _);
 		}
 		Check("мест у двери — ограниченное число",
-			!crowded.Hold(200, Bob, "Bob", null, JoinPhase.WaitingHost, out _) && crowded.Waiting().Count == JoinDoor.MaxWaiting);
+			!crowded.Hold(200, Bob, Hello("Bob"), JoinPhase.WaitingHost, out _) && crowded.Waiting().Count == JoinDoor.MaxWaiting);
 		Check("ушедший освобождает место", crowded.Forget(100)
-			&& crowded.Hold(200, Bob, "Bob", null, JoinPhase.WaitingHost, out _));
+			&& crowded.Hold(200, Bob, Hello("Bob"), JoinPhase.WaitingHost, out _));
 		crowded.NoteDeclined(Bob);
 		Check("отклонённый запрос какое-то время не повторяется", crowded.RecentlyDeclined(Bob) && !crowded.RecentlyDeclined(Alice));
 		now += JoinDoor.DeclineMemorySeconds;
@@ -459,9 +459,10 @@ internal static class JoinFlowTests
 
 		string source = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
 		int check = source.IndexOf("sameWorld = SameWorldAsHost()", StringComparison.Ordinal);
-		int ready = source.IndexOf("StartupStep(\"client ready announce\"", StringComparison.Ordinal);
+		int ready = source.IndexOf("AnnounceClientReady();", StringComparison.Ordinal);
 		Check("гость сообщает о готовности только после сверки",
-			check > 0 && ready > check && source.Substring(check, ready - check).Contains("if (sameWorld)"));
+			check > 0 && ready > check && source.Substring(check, ready - check).Contains("if (sameWorld)")
+				&& source.Contains("StartupStep(\"client ready announce\", AnnounceReadyInSameWorld);"));
 		Check("второй раз подряд мир заново не качается",
 			source.Contains("bool again = !MultiplayerState.WorldDownloadedAgain;") && source.Contains("MultiplayerState.WorldDownloadedAgain = again;"));
 	}

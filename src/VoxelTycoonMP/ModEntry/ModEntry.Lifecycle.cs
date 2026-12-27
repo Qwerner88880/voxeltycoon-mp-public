@@ -369,12 +369,7 @@ public partial class ModEntry
 		StartupStep("game events subscribe", SubscribeGameEvents);
 		if (Net != null && Net.IsActive && !Net.IsHost)
 		{
-			bool sameWorld = true;
-			StartupStep("world check", () => sameWorld = SameWorldAsHost());
-			if (sameWorld)
-			{
-				StartupStep("client ready announce", AnnounceClientReady);
-			}
+			StartupStep("client ready announce", AnnounceReadyInSameWorld);
 		}
 		if (Net != null && Net.IsActive && Net.IsHost)
 		{
@@ -652,6 +647,16 @@ public partial class ModEntry
 				MpLog.Info($"Route event: unset vehicle {vehicle.Id} from route {previousRouteId} (tombstone)");
 				RouteSync.SendRouteById(previousRouteId, removed: true);
 			}
+		}
+	}
+
+	private void AnnounceReadyInSameWorld()
+	{
+		bool sameWorld = true;
+		StartupStep("world check", () => sameWorld = SameWorldAsHost());
+		if (sameWorld)
+		{
+			AnnounceClientReady();
 		}
 	}
 

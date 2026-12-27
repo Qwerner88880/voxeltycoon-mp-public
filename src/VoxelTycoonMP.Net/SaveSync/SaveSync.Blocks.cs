@@ -237,9 +237,9 @@ public partial class SaveSync
 		{
 			File.Delete(LastWorldPath());
 		}
-		catch (Exception swallowed)
+		catch (Exception ex)
 		{
-			MpLog.Swallowed("SaveSync.ForgetPieces", swallowed);
+			MpLog.Error($"BLOCKS: прошлый мир не удалён: {ex.Message}");
 		}
 	}
 
@@ -283,7 +283,7 @@ public partial class SaveSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"BLOCKS: до места обрыва распаковано {output.Length}B ({ex.GetType().Name})");
+			MpLog.Info($"BLOCKS: до места обрыва распаковано {output.Length}B ({ex.GetType().Name})");
 		}
 		return output.ToArray();
 	}

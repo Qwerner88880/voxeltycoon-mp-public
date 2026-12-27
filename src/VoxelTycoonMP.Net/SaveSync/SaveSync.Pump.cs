@@ -698,24 +698,7 @@ public partial class SaveSync
 		// и назначения компании, а не после
 		if (!SessionWhitelist.CheckAdmission(senderKey, out var whitelistReason))
 		{
-			ulong deniedSteamId = SteamIdentityRegistry.SteamIdOf(senderKey);
-			if (whitelistReason != "whitelist_denied" || deniedSteamId == 0 || _door.RecentlyDeclined(deniedSteamId))
-			{
-				string refusal = whitelistReason == "whitelist_denied" && deniedSteamId != 0 ? "host_declined" : whitelistReason;
-				MpLog.Info($"WHITELIST-DENIED: peer {senderKey} ('{playerName ?? "?"}'): {refusal}");
-				_door.Forget(senderKey);
-				NetSession.SendAdmissionDeniedAndDisconnect(senderKey, refusal);
-				return;
-			}
-			// незнакомый игрок ждёт у двери, а хост видит запрос «разрешить?»: после «Разрешить»
-			// гость входит сам. Отказ с просьбой зайти ещё раз сбивал с толку — в первых логах
-			// живых игроков так закончились 12 входов из 41
-			if (HoldAtDoor(senderKey, playerName, hello, JoinPhase.WaitingHost, whitelistReason))
-			{
-				string requesterName = playerName;
-				string requesterWatermark = hello?.ReleaseWatermark;
-				MultiplayerState.RunOnMainThread(() => ModEntry.ShowJoinRequest(deniedSteamId, requesterName, requesterWatermark));
-			}
+			AskHostOrRefuse(senderKey, playerName, hello, whitelistReason);
 			return;
 		}
 		switch (CapacityOf(senderKey, playerName, hello))
@@ -740,7 +723,7 @@ public partial class SaveSync
 			_door.Forget(senderKey);
 			return;
 		}
-		NotePreparing(senderKey, playerName, hello);
+		NotePreparing(senderKey, hello);
 		_joiningPeerKey = senderKey;
 		MultiplayerState.JoiningPeerKey = senderKey;
 		// реальный nonce из Hello: по нему BeginApply(msg) восстанавливает контекст актора

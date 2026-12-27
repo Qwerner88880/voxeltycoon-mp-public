@@ -76,9 +76,9 @@ internal static class GameFiles
 			return LazyManager<PackManager>.Current.GetPacks(PacksQuery.IncludeDisabled).OfType<BasePack>()
 				.FirstOrDefault()?.Directory?.FullName;
 		}
-		catch (Exception swallowed)
+		catch (Exception ex)
 		{
-			MpLog.Swallowed("GameFiles.BaseDirectory", swallowed);
+			MpLog.Error($"GAME-FILES: папка игры не найдена, файлы не сверяются: {ex.Message}");
 			return null;
 		}
 	}
@@ -99,9 +99,9 @@ internal static class GameFiles
 				return lines;
 			}
 		}
-		catch (Exception swallowed)
+		catch (Exception ex)
 		{
-			MpLog.Swallowed("GameFiles.Load", swallowed);
+			MpLog.Error($"GAME-FILES: файлы игры не прочитаны и не сверяются: {ex.Message}");
 			return null;
 		}
 	}

@@ -175,7 +175,7 @@ internal sealed class WorldBlocks
 		catch (Exception ex) when (cutShort)
 		{
 			// так и должно быть: файл кончился посреди сжатого блока
-			MpLog.Dbg($"WorldBlocks: распаковано {content.Length}B до места обрыва ({ex.GetType().Name})");
+			MpLog.Info($"BLOCKS: тело мира распаковано, {content.Length}B до места обрыва ({ex.GetType().Name})");
 			return false;
 		}
 	}

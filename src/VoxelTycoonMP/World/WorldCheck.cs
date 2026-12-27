@@ -85,9 +85,9 @@ internal sealed class WorldCheck
 			CountBuildings(out int buildings, out long hash);
 			return new WorldCheck(land, buildings, hash);
 		}
-		catch (Exception swallowed)
+		catch (Exception ex)
 		{
-			MpLog.Swallowed("WorldCheck.Capture", swallowed);
+			MpLog.Error($"WORLD-CHECK: мир не снят, сверки не будет: {ex.Message}");
 			return null;
 		}
 	}
@@ -151,9 +151,9 @@ internal sealed class WorldCheck
 			}
 			return new WorldCheck(land, buildings, hash);
 		}
-		catch (Exception swallowed)
+		catch (Exception ex)
 		{
-			MpLog.Swallowed("WorldCheck.Parse", swallowed);
+			MpLog.Error($"WORLD-CHECK: снимок хоста не прочитан, сверки не будет: {ex.Message}");
 			return null;
 		}
 	}

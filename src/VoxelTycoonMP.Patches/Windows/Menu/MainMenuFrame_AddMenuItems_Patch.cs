@@ -326,23 +326,14 @@ public static class MainMenuFrame_AddMenuItems_Patch
 		MultiplayerState.Progress = 0;
 		MultiplayerState.StatusText = MpStrings.Get("mp_join_retrying", displayName);
 		bool connected = false;
-		using (var answered = new ManualResetEvent(false))
+		// без Dispose: ответ транспорта может прийти и позже предела ожидания
+		var answered = new ManualResetEventSlim(false);
+		net.BeginReconnect(5000, ok =>
 		{
-			net.BeginReconnect(5000, ok =>
-			{
-				connected = ok;
-				try
-				{
-					answered.Set();
-				}
-				catch (ObjectDisposedException)
-				{
-					// ответ пришёл позже предела ожидания: соединение увидит следующий шаг
-					MpLog.Dbg("JOIN-RETRY: поздний ответ транспорта");
-				}
-			});
-			answered.WaitOne(15000);
-		}
+			connected = ok;
+			answered.Set();
+		});
+		answered.Wait(15000);
 		if (!connected || JoinAttemptChanged(attemptId, generation))
 		{
 			return;

@@ -68,11 +68,33 @@ public partial class SaveSync
 	}
 
 	// true — гость ждёт у двери; false — ждать негде, гостю уже отказано
+	// Незнакомый игрок ждёт у двери, а хост видит запрос «разрешить?»: после «Разрешить» гость
+	// входит сам. Отказ с просьбой зайти ещё раз сбивал с толку — в первых логах живых игроков
+	// так закончились 12 входов из 41
+	private void AskHostOrRefuse(int peerKey, string playerName, NetMessage hello, string reason)
+	{
+		ulong steamId = SteamIdentityRegistry.SteamIdOf(peerKey);
+		bool unknownPlayer = reason == "whitelist_denied" && steamId != 0;
+		if (!unknownPlayer || _door.RecentlyDeclined(steamId))
+		{
+			string refusal = unknownPlayer ? "host_declined" : reason;
+			MpLog.Info($"WHITELIST-DENIED: peer {peerKey} ('{playerName ?? "?"}'): {refusal}");
+			_door.Forget(peerKey);
+			NetSession.SendAdmissionDeniedAndDisconnect(peerKey, refusal);
+			return;
+		}
+		if (HoldAtDoor(peerKey, playerName, hello, JoinPhase.WaitingHost, reason))
+		{
+			string watermark = hello?.ReleaseWatermark;
+			MultiplayerState.RunOnMainThread(() => ModEntry.ShowJoinRequest(steamId, playerName, watermark));
+		}
+	}
+
 	private bool HoldAtDoor(int peerKey, string playerName, NetMessage hello, string phase, string refusal)
 	{
 		ulong steamId = SteamIdentityRegistry.SteamIdOf(peerKey);
 		bool known = _door.PhaseOf(peerKey) == phase;
-		if (!_door.Hold(peerKey, steamId, playerName, hello, phase, out int replaced))
+		if (!_door.Hold(peerKey, steamId, hello, phase, out int replaced))
 		{
 			MpLog.Info($"JOIN-DOOR: peer {peerKey} ('{playerName ?? "?"}') — ждущих уже {JoinDoor.MaxWaiting}, отказ");
 			NetSession.SendAdmissionDeniedAndDisconnect(peerKey, refusal);
@@ -91,9 +113,9 @@ public partial class SaveSync
 
 	// С этой минуты и до оффера гость получает «готовлю мир»: сохранение большого мира занимает
 	// десятки секунд, а гость считал хост зависшим через 20
-	private void NotePreparing(int peerKey, string playerName, NetMessage hello)
+	private void NotePreparing(int peerKey, NetMessage hello)
 	{
-		_door.Hold(peerKey, SteamIdentityRegistry.SteamIdOf(peerKey), playerName, hello, JoinPhase.Preparing, out int replaced);
+		_door.Hold(peerKey, SteamIdentityRegistry.SteamIdOf(peerKey), hello, JoinPhase.Preparing, out int replaced);
 		if (replaced != 0)
 		{
 			NetSession.DisconnectPeer(replaced, "same player joined on a new connection");
@@ -134,7 +156,7 @@ public partial class SaveSync
 				else if (guest.Phase != JoinPhase.WaitingHost)
 				{
 					// пока стоял в очереди, хост убрал его из доверенных
-					_door.Hold(guest.PeerKey, guest.SteamId, guest.PlayerName, guest.Hello, JoinPhase.WaitingHost, out _);
+					_door.Hold(guest.PeerKey, guest.SteamId, guest.Hello, JoinPhase.WaitingHost, out _);
 				}
 				continue;
 			}
