@@ -2054,6 +2054,108 @@ def main():
     case = terrain_case("a-terrain-probe-no-charge", charges=0)
     cases.append(("(а) walk_tnt: списания за копание нет", case, (), 1, "списание за копание должно быть ровно одно, найдено 0"))
 
+    # переезды 0.90: деньги гостя с надбавкой, переезд у обеих сторон, шлагбаум закрыт заранее
+    def crossing_case(name, charge="26880.00", refund="8064.00", guest_keeps=False, guest_lead="4.10", guest_closed="1.00", passes=True):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=6 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=6 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] +
+              ["t=150 kind=build_crossing role=guest", "t=240 kind=demolish_crossing role=guest"])
+        def crossings(role, second, at):
+            return stamped(second, "LIVETEST-CROSSINGS t=1 role={} count={} at={}".format(role, 0 if at == "-" else 1, at))
+        def passing(role, lead, closed="1.00"):
+            return stamped(230, "LIVETEST-CROSSING-PASS t=1 role={} at=5,1,7 lead={} closed={} vehicle=9 speed=14.00".format(role, lead, closed))
+        append_to(guest_log, [
+            crossings("guest", 195, "-"),
+            stamped(200, "LIVETEST-CROSSING-BUILD t=150 role=guest at=5,1,7 pieces=4 price=8960.00 surcharge=17920.00 expected=26880.00 run=40"),
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=build_crossing role=guest target=building:3@4,1,7 ok=1 reason=sent"),
+            crossings("guest", 200, "5,1,7")] + ([passing("guest", guest_lead, guest_closed)] if passes else []) + [
+            stamped(290, "LIVETEST-CROSSING-REMOVE t=240 role=guest at=5,1,7 pieces=4 refund=2688.00 surcharge=5376.00 expected=8064.00"),
+            stamped(290, "LIVETEST-ACTION t=240 id=6 kind=demolish_crossing role=guest target=building:3@4,1,7 ok=1 reason=sent"),
+            crossings("guest", 291, "5,1,7" if guest_keeps else "-")])
+        append_to(host_log, [
+            crossings("host", 195, "-"),
+            stamped(201, "LIVETEST-TRACK-CHARGE host_price={} balance_after=1000.00".format(charge)),
+            crossings("host", 201, "5,1,7")] + ([passing("host", "4.20")] if passes else []) + [
+            stamped(291, "LIVETEST-REFUND host_refund={} balance_after=1000.00".format(refund)),
+            crossings("host", 291, "-")])
+        return case
+
+    cases.append(("(а) переезд гостя: деньги, обе стороны и шлагбаум верны", crossing_case("a-crossing-pass"), (), 0, "ИТОГ: ПРОЙДЕН"))
+    cases.append(("(а) переезд гостя: хост не взял надбавку", crossing_case("a-crossing-free", charge="8960.00"), (), 1, "хост списал 8960"))
+    cases.append(("(а) переезд гостя: хост не вернул надбавку", crossing_case("a-crossing-no-refund", refund="2688.00"), (), 1, "хост вернул 2688"))
+    cases.append(("(а) переезд гостя: после сноса остался у гостя", crossing_case("a-crossing-stays", guest_keeps=True), (), 1, "у гостя переезд 5,1,7 остался"))
+    cases.append(("(а) шлагбаум у гостя закрылся вместе с поездом", crossing_case("a-crossing-late", guest_lead="0.00"), (), 1, "у гостя поздно закрылся 1 раз из 1"))
+    cases.append(("(а) шлагбаум у гостя предупреждён, но не опустился", crossing_case("a-crossing-half", guest_closed="0.53"), (), 1, "опущен на 0.53"))
+    cases.append(("(а) шлагбаум: поезд за прогон не прошёл", crossing_case("a-crossing-no-train", passes=False), (), 1, "ни один поезд не прошёл"))
+
+    # рельсы сразу с электрификацией: доплата и её возврат, замена соседа перестройщиком
+    def wired_case(name, due="150.00", refund="45.00", replacement="45.00", charge="1425.00", guest_hash="bbbb1111"):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=6 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=6 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] +
+              ["t=150 kind=build_wired_rail role=guest", "t=240 kind=cut_wired_rail role=guest"])
+        def wired(role, second, count, digest):
+            return stamped(second, "LIVETEST-WIRED t=1 role={} count={} hash={}".format(role, count, digest))
+        def wires(second, what, amount):
+            return stamped(second, "LIVETEST-WIRES {}={} at=5,1,7 mode=1".format(what, amount))
+        append_to(guest_log, [
+            wired("guest", 195, 0, "aaaa1111"),
+            stamped(200, "LIVETEST-WIRED-BUILD t=150 role=guest at=5,1,7 pieces=3 rails=975.00 wires=450.00 expected=1425.00"),
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=build_wired_rail role=guest target=building:3@5,1,7 ok=1 reason=sent"),
+            wired("guest", 205, 3, guest_hash),
+            stamped(290, "LIVETEST-WIRED-REMOVE t=240 role=guest at=5,1,7 pieces=1 rails=97.50 wires=45.00 expected=142.50"),
+            stamped(290, "LIVETEST-ACTION t=240 id=6 kind=cut_wired_rail role=guest target=building:3@5,1,7 ok=1 reason=sent"),
+            wired("guest", 295, 2, "cccc1111")])
+        append_to(host_log, [
+            wired("host", 195, 0, "aaaa1111")] + [wires(201, "due", due)] * 3 + [
+            stamped(201, "LIVETEST-TRACK-CHARGE host_price={} balance_after=1000.00".format(charge)),
+            wired("host", 206, 3, "bbbb1111"),
+            wires(291, "refund", refund), stamped(291, "LIVETEST-REFUND host_refund=142.50 balance_after=1000.00"),
+            wires(291, "refund", refund), stamped(291, "LIVETEST-REFUND host_refund=142.50 balance_after=1000.00"),
+            wires(291, "replacement", replacement),
+            stamped(291, "LIVETEST-TRACK-CHARGE host_price=370.00 balance_after=1000.00"),
+            wired("host", 296, 2, "cccc1111")])
+        return case
+
+    cases.append(("(а) рельсы гостя с электрификацией: деньги как у игры", wired_case("a-wired-pass"), (), 0, "ИТОГ: ПРОЙДЕН"))
+    cases.append(("(а) рельсы гостя: лишнее за замену соседа печатается", wired_case("a-wired-note"), (), 0, "хост взял за неё 227.5"))
+    cases.append(("(а) рельсы гостя: электрификация бесплатно", wired_case("a-wired-free", due="0.00", charge="975.00"), (), 1, "за электрификацию хост списал 0"))
+    cases.append(("(а) рельсы гостя: доплата посчитана, но не списана", wired_case("a-wired-unpaid", charge="975.00"), (), 1, "всего хост списал 975"))
+    cases.append(("(а) рельсы гостя: электрификация не возвращена", wired_case("a-wired-no-refund", refund="0.00", replacement="0.00"), (), 1, "за электрификацию хост списал 0"))
+    cases.append(("(а) рельсы гостя: замена соседа взята за новую", wired_case("a-wired-replaced", replacement="150.00"), (), 1, "за электрификацию хост списал 60"))
+    cases.append(("(а) рельсы гостя: у сторон разные", wired_case("a-wired-differs", guest_hash="dddd1111"), (), 1, "рельсы с электрификацией разные"))
+
+    # вода 0.90: копание у берега обязано затопить клетку у обеих сторон одинаково
+    def water_case(name, guest_wet=81, guest_hash="cccc1111"):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=5 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=5 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] + ["t=150 kind=water_dig role=guest"])
+        def shore(role, second, wet, digest):
+            return stamped(second, "LIVETEST-WATER t=1 role={} x=5 z=7 wet={} wetHash={} groundHash=1 surfaceHash=2 colorHash=3".format(
+                role, wet, digest))
+        append_to(guest_log, [
+            shore("guest", 195, 80, "aaaa1111"),
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=water_dig role=guest target=water:5,8 ok=1 reason=sent"),
+            shore("guest", 215, guest_wet, guest_hash)])
+        append_to(host_log, [shore("host", 196, 80, "aaaa1111"), shore("host", 216, 81, "cccc1111")])
+        return case
+
+    cases.append(("(а) вода затекла в яму гостя у обеих сторон", water_case("a-water-pass"), (), 0, "ИТОГ: ПРОЙДЕН"))
+    cases.append(("(а) вода у гостя не затекла", water_case("a-water-dry", guest_wet=80), (), 1, "у гостя вода не затекла"))
+    cases.append(("(а) вода у гостя затекла не туда", water_case("a-water-other", guest_hash="dddd1111"), (), 1, "wetHash: хост"))
+
     broken = 0
     for title, directory, extra, want_code, needle in cases:
         code, text = run_verdict(directory, extra)

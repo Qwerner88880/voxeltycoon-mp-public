@@ -448,6 +448,7 @@ VoxelTycoonMP.ProductionSync._lastResyncRequest
 VoxelTycoonMP.ProductionSync._lastVehicleResyncAt
 VoxelTycoonMP.ProductionSync._pendingByVehicle
 VoxelTycoonMP.ProductionSync._pendingVehicleSeenAt
+VoxelTycoonMP.RailElectrification._refunded
 VoxelTycoonMP.ReflectionSmoke.Targets
 VoxelTycoonMP.RemovalFlow.ApplyDemolishPayload
 VoxelTycoonMP.RemovalFlow.ApplyTrackRebuildPayload

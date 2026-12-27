@@ -36,8 +36,7 @@ public partial class ProductionSync
 			{
 				return 0;
 			}
-			_cargoesField ??= typeof(ItemStorage).GetField("_cargoes", BindingFlags.Instance | BindingFlags.NonPublic);
-			if (_cargoesField?.GetValue(itemStorage) is not IList { Count: not 0 } cargoes)
+			if (GetCargoesField()?.GetValue(itemStorage) is not IList { Count: not 0 } cargoes)
 			{
 				return 0;
 			}
@@ -71,8 +70,7 @@ public partial class ProductionSync
 			{
 				return 0;
 			}
-			_cargoesField ??= typeof(ItemStorage).GetField("_cargoes", BindingFlags.Instance | BindingFlags.NonPublic);
-			if (_cargoesField?.GetValue(itemStorage) is not IList { Count: not 0 } cargoes)
+			if (GetCargoesField()?.GetValue(itemStorage) is not IList { Count: not 0 } cargoes)
 			{
 				return 0;
 			}

@@ -217,7 +217,7 @@ public static partial class TrackSync
 				MpOpContext.NotePartialApply("terrain_flatten_incomplete");
 				return;
 			}
-			double totalPrice = BuildSegments(msg.TrackSegments, msg.TrackKind, company);
+			double totalPrice = BuildSegments(msg.TrackSegments, msg.TrackKind, company, replacements: IsRebuilderReport(msg));
 			totalPrice += BuildBridges(msg.Bridges, msg.TrackKind, company);
 			totalPrice += flattenCost;
 			totalPrice += removedCost;
@@ -261,6 +261,13 @@ public static partial class TrackSync
 			// клиенту уходит ack об ошибке, журнал откатит что сможет
 			MpOpContext.NotePartialApply($"track_apply_error: {ex.Message}");
 		}
+	}
+
+	// Замены, которые после сноса поставил перестройщик игры (TrackBuildSync.ReportRebuild), а не
+	// инструмент: у инструмента есть цена, у перекладки — ещё и список снесённого
+	private static bool IsRebuilderReport(NetMessage msg)
+	{
+		return msg.BuildPrice == 0.0 && (msg.RemovedSegments == null || msg.RemovedSegments.Length == 0);
 	}
 
 	// Путь клиента строится поверх чужого куска, которого нет в его списке сноса: клиент
@@ -1167,11 +1174,7 @@ public static partial class TrackSync
 		double totalPrice = 0.0;
 		// С 25.12 переезд (LevelCrossing) имеет отдельную надбавку к цене дороги;
 		// RemoveHelper.AddCrossingRefund возвращает её той же формулой, что и игра.
-		// Метод internal, а CrossingSection — internal-тип, поэтому вызываем рефлексией.
 		var crossingRefund = new PriceCounter();
-		var addCrossingRefund = typeof(RemoveHelper).GetMethod("AddCrossingRefund",
-			System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public
-			| System.Reflection.BindingFlags.NonPublic);
 		// возврат — по каждой постройке один раз: повтор ссылки в списке не удваивал бы его
 		var seen = new HashSet<Building>();
 		using (ScopedCompany.Push(actor))
@@ -1189,9 +1192,9 @@ public static partial class TrackSync
 					if (found[i] != null && seen.Add(found[i]))
 					{
 						totalPrice += RemoveHelper.GetRemovePrice(found[i].Company, found[i].BuildTime, found[i].Price);
-						if (found[i] is Track && addCrossingRefund != null)
+						if (found[i] is Track track)
 						{
-							addCrossingRefund.Invoke(null, new object[] { crossingRefund, found[i] });
+							LevelCrossings.AddCrossingRefund?.Invoke(crossingRefund, track);
 						}
 					}
 				}
@@ -1454,6 +1457,10 @@ public static partial class TrackSync
 			}
 			MutationJournal.NoteMoney(price, company.Id);
 			company.AddMoney(0.0 - price, BudgetItem.Buildings, false);
+			if (LiveTest.Active)
+			{
+				MpLog.Info(FormattableString.Invariant($"LIVETEST-TRACK-CHARGE host_price={price:F2} balance_after={company.Money:F2}"));
+			}
 		}
 		catch (Exception ex)
 		{

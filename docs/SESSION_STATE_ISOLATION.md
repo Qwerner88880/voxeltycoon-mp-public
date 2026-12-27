@@ -1,6 +1,6 @@
 # Изоляция сессий: инвентаризация статического состояния (T-13)
 
-Сгенерировано из `tools/static_state_baseline.txt` (актуально **837 имён**, **149 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`; E-03 добавляет метаданные экономической операции `MpOpContext._journalOpTimeDays` и `_journalOpPrice`, сбрасываемые в `EndOp`).
+Сгенерировано из `tools/static_state_baseline.txt` (актуально **838 имён**, **150 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`; E-03 добавляет метаданные экономической операции `MpOpContext._journalOpTimeDays` и `_journalOpPrice`, сбрасываемые в `EndOp`).
 
 Колонки: **Тип / поля baseline** → **область жизни** → **где сбрасывается** → **что остаётся намеренно**.
 Полный список полей каждого типа приведён в приложении; ни одно имя baseline не потеряно. Для process/UI/patch-инфраструктуры сброс не требуется: это не состояние мира/сессии (кэши, пулы спрайтов, ссылки на патчи, счётчики логов и диагностика), либо сброс уже входит в перечисленный lifecycle-метод.
@@ -55,7 +55,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.Ui.MpSettings` | `MpSettings (намеренно: настройки игрока)` | да; переживает сессию/мир по дизайну |
 | `VoxelTycoonMP.Ui.MpStrings` | `локализация процесса` | да; переживает сессию/мир по дизайну |
 
-## Приложение: все 837 полей baseline по типам
+## Приложение: все 838 полей baseline по типам
 
 | Тип | Поля baseline (полный список) | Область жизни | Где сбрасывается | Намеренно остаётся |
 |---|---|---|---|---|
@@ -158,6 +158,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.Permissions` | `Buildings`, `Demolish`, `Electrification`, `Finance`, `OwnCompanyOnly`, `PersonalAuthorshipOnly`, `RegionLicense`, `Research`, `Revision`, `Terrain`, `Tracks`, `Vehicles`, `_denialNotified` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.PlayerNameHelper` | `_cached`, `_fallback`, `_nextSteamRetryAt` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.ProductionSync` | `ApplyingDeviceState`, `AssetIdProps`, `BufferElemProps`, `DeferredRetryCounts`, `DeferredStorageEntries`, `MineLabFields`, `_cargoesField`, `_deferredFirstSeenAt`, `_failedRestoreTargets`, `_lastDeferredAttempt`, `_lastDeviceStates`, `_lastPendingVehiclePrune`, `_lastResyncRequest`, `_lastVehicleResyncAt`, `_pendingByVehicle`, `_pendingVehicleSeenAt` | сессия/мир | ResetStaticSessionState → ResetSessionState | нет (сброшено) |
+| `VoxelTycoonMP.RailElectrification` | `_refunded` | сессия/мир | ResetStaticSessionState → DemolitionSync.ResetSessionState → RailElectrification.ResetSessionState | нет (сброшено) |
 | `VoxelTycoonMP.ReflectionSmoke` | `Targets` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.RemovalFlow` | `ApplyDemolishPayload`, `ApplyTrackRebuildPayload`, `PendingOps`, `PendingRemovals`, `PendingTrackRebuilds`, `_demolishPlanOpCounter`, `_dialogOpen`, `_nextRequestId` | сессия/мир | ResetStaticSessionState → OnSessionLost | нет (сброшено) |
 | `VoxelTycoonMP.RemovalPlanStore` | `OutcomeStamps`, `Outcomes`, `OutcomesByRequest`, `OutcomesByRequestOrder`, `Plans`, `_epoch`, `_nextId` | жизнь мира/сессии | Clear (ResetStateForNewWorld) | нет (lifecycle сбрасывает) |

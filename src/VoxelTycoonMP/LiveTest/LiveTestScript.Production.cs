@@ -49,6 +49,19 @@ public sealed partial class LiveTestScript
 				return RunWalkTerraform(actor, guest, out reason);
 			case "tnt":
 				return RunTnt(action, actor, guest, out reason);
+			case "build_crossing":
+				return BuildCrossing(actor, guest, out reason);
+			case "stale_flip":
+				return KeepTrainsFlipping(out reason);
+			case "demolish_crossing":
+				return DemolishCrossing(guest, out reason);
+			case "build_wired_rail":
+				return BuildWiredRail(action, actor, guest, out reason);
+			case "cut_wired_rail":
+			case "demolish_wired_rail":
+				return RemoveWiredRail(action.Kind == "cut_wired_rail", guest, out reason);
+			case "water_dig":
+				return DigWater(actor, guest, out reason);
 			default:
 				return RunContractAction(action, actor, guest, out reason);
 		}

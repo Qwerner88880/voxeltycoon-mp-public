@@ -1,0 +1,15 @@
+# 0.90: переезды и растекание воды. Нужен мир с ходящими поездами (сейв по умолчанию).
+# build_crossing — дорога из четырёх кусков поперёк рельсов, по которым эта сторона уже видела
+# поезд; demolish_crossing убирает последнюю свою. Судится: переезд появился и исчез у обеих
+# сторон, хост взял и вернул надбавку гостя, каждый поезд застал шлагбаум уже закрытым.
+# water_dig — ямка ниже уровня воды у берега: вода обязана затечь у обеих сторон одинаково.
+# Часы сторон свои: гость входит позже хоста почти на минуту.
+# Запуск: LiveTest.ps1 -Build -Scenario tools\livetest\scenarios\crossing_water.txt -Duration 320
+# stale_flip — у гостя поезда помечены разворачивающимися, как после входа посреди разворота
+t=5 kind=stale_flip role=guest
+t=70 kind=build_crossing role=host
+t=90 kind=water_dig role=host
+t=75 kind=build_crossing role=guest
+t=120 kind=water_dig role=guest
+t=170 kind=demolish_crossing role=guest
+t=275 kind=demolish_crossing role=host
