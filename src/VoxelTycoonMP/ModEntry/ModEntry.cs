@@ -41,6 +41,8 @@ public partial class ModEntry : Mod
 
 	private static SaveSync _saveSync;
 
+	private const string HarmonyId = "voxeltycoonmp.poc";
+
 	private Harmony _harmony;
 
 	private readonly ReconnectDriver _reconnect = new();

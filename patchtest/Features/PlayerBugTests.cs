@@ -236,15 +236,20 @@ internal static class PlayerBugTests
 		Register(previous);
 		Register(other);
 
-		int dropped = ModManagerGuard.DropPreviousCopies(manager, current);
+		var dropped = ModManagerGuard.DropPreviousCopies(manager, current);
 		Register(current);
-		Check("экземпляр мода из прошлого мира убран из всех списков игры", dropped == 1
+		Check("экземпляр мода из прошлого мира убран из всех списков игры", dropped.SequenceEqual(new[] { previous })
 			&& mods.SequenceEqual(new[] { other, current }) && !packs.ContainsKey(previous)
 			&& manager.GetModsForPack(pack).Count == 2);
-		Check("обычная загрузка: убирать нечего", ModManagerGuard.DropPreviousCopies(manager, current) == 0 && mods.Count == 2);
+		Check("обычная загрузка: убирать нечего", ModManagerGuard.DropPreviousCopies(manager, current).Count == 0 && mods.Count == 2);
+		string lifecycle = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
 		Check("прошлый экземпляр убирается первым делом при загрузке мира",
-			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs")
-				.Contains("protected override void Initialize()\n\t{\n\t\tModManagerGuard.DropPreviousCopies(this);"));
+			lifecycle.Contains("protected override void Initialize()\n\t{\n\t\tRetirePreviousCopies();"));
+		string retire = lifecycle.Substring(lifecycle.IndexOf("private void RetirePreviousCopies()", StringComparison.Ordinal));
+		retire = retire.Substring(0, retire.IndexOf("\n\t}\n", StringComparison.Ordinal));
+		Check("вместе с ним сняты его патчи и обработчик выхода", retire.Contains("DropPreviousCopies(this)")
+			&& retire.Contains("Application.wantsToQuit -= ((ModEntry)copy).OnApplicationWantsToQuit")
+			&& retire.Contains("UnpatchAll(HarmonyId)"));
 	}
 
 	private sealed class OtherMod : Mod

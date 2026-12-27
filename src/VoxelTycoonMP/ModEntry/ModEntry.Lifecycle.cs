@@ -122,11 +122,27 @@ public partial class ModEntry
 		}
 	}
 
+	// Копия мода из прошлого мира, которую игра забыла разобрать: из списков игры она убрана, здесь
+	// снимается то, что пережило бы её, — патчи (повторная установка их удваивает) и обработчик выхода
+	private void RetirePreviousCopies()
+	{
+		var previous = ModManagerGuard.DropPreviousCopies(this);
+		if (previous.Count == 0)
+		{
+			return;
+		}
+		foreach (var copy in previous)
+		{
+			Application.wantsToQuit -= ((ModEntry)copy).OnApplicationWantsToQuit;
+		}
+		ShutdownStep(() => new Harmony(HarmonyId).UnpatchAll(HarmonyId));
+	}
+
 	// Вызывается на каждую загрузку мира: подписки, сброс состояния прошлого мира, патчи
 	// Harmony, затем привязка к сессии (клиент в игре / отложенное намерение хостить / соло).
 	protected override void Initialize()
 	{
-		ModManagerGuard.DropPreviousCopies(this);
+		RetirePreviousCopies();
 		// -= перед += : Initialize зовётся на каждую загрузку мира, повторная подписка
 		// без отписки дублировала запросы OutcomeQuery после N миров
 		PendingCommands.UnknownOutcomesPresent -= SendOutcomeQueryIfClient;
@@ -169,7 +185,7 @@ public partial class ModEntry
 		InstallRemovalCallbacks();
 		try
 		{
-			_harmony = new Harmony("voxeltycoonmp.poc");
+			_harmony = new Harmony(HarmonyId);
 		}
 		catch (Exception ex)
 		{
@@ -1097,7 +1113,7 @@ public partial class ModEntry
 		var harmony = _harmony;
 		if (harmony != null)
 		{
-			harmony.UnpatchAll("voxeltycoonmp.poc");
+			harmony.UnpatchAll(HarmonyId);
 		}
 	}
 

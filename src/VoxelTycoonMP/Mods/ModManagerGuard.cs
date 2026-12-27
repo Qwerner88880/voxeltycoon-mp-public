@@ -40,23 +40,25 @@ internal static class ModManagerGuard
 	/// списках: сейв читался дважды (второе чтение падало и стирало компании и номер мира), а запуск и
 	/// кадры шли обоим. Игра вносит новый экземпляр после его Initialize, поэтому всё, что здесь
 	/// найдено, — из прошлого мира. Deinitialize ему не звать: он остановил бы сеть текущего входа.</summary>
-	internal static void DropPreviousCopies(Mod current)
+	internal static List<Mod> DropPreviousCopies(Mod current)
 	{
 		try
 		{
-			int dropped = DropPreviousCopies(LazyManager<ModManager>.Current, current);
-			if (dropped > 0)
+			var dropped = DropPreviousCopies(LazyManager<ModManager>.Current, current);
+			if (dropped.Count > 0)
 			{
-				MpLog.Info($"MODMANAGER: убран экземпляр мода из прошлого мира ({dropped})");
+				MpLog.Info($"MODMANAGER: убран экземпляр мода из прошлого мира ({dropped.Count})");
 			}
+			return dropped;
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error($"ModManagerGuard.DropPreviousCopies failed: {ex.Message}");
+			return new List<Mod>();
 		}
 	}
 
-	internal static int DropPreviousCopies(ModManager manager, Mod current)
+	internal static List<Mod> DropPreviousCopies(ModManager manager, Mod current)
 	{
 		var mods = (List<Mod>)ModsField.GetValue(manager);
 		var packs = (Dictionary<Mod, PackId>)PackOfModField.GetValue(manager);
@@ -71,7 +73,7 @@ internal static class ModManagerGuard
 				list.Remove(mod);
 			}
 		}
-		return previous.Count;
+		return previous;
 	}
 
 	/// <summary>Сопрограмма живой сцены: ждёт первый кадр мода, не дождалась — оживляет менеджер.</summary>
