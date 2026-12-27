@@ -126,6 +126,7 @@ public partial class ModEntry
 	// Harmony, затем привязка к сессии (клиент в игре / отложенное намерение хостить / соло).
 	protected override void Initialize()
 	{
+		ModManagerGuard.DropPreviousCopies(this);
 		// -= перед += : Initialize зовётся на каждую загрузку мира, повторная подписка
 		// без отписки дублировала запросы OutcomeQuery после N миров
 		PendingCommands.UnknownOutcomesPresent -= SendOutcomeQueryIfClient;

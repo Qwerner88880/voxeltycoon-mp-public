@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using VoxelTycoon;
+using VoxelTycoon.AssetManagement;
 using VoxelTycoon.Modding;
 using VoxelTycoon.Tools.Remover.Handlers;
 using VoxelTycoonMP;
@@ -46,6 +47,7 @@ internal static class PlayerBugTests
 		CheckOwnEditsAreNotStale();
 		CheckRemovalWaitsForHost();
 		CheckModManagerRevival();
+		CheckPreviousCopyIsDropped();
 		CheckRetriesEndInRejection();
 		CheckAllowInUnsavedWorld();
 		CheckReconnectButtonDoesNotRepeatHello();
@@ -209,6 +211,44 @@ internal static class PlayerBugTests
 			bool runsOriginal = (bool)AccessTools.Method(patch, "Prefix").Invoke(null, arguments);
 			Check($"{handler.Name}: вне сетевой игры снос идёт обычным путём", runsOriginal);
 		}
+	}
+
+	// Мир загружен при менеджере из прошлого мира: сейв читали два экземпляра мода, второй — мимо данных
+	private static void CheckPreviousCopyIsDropped()
+	{
+		var manager = (ModManager)RuntimeHelpers.GetUninitializedObject(typeof(ModManager));
+		PackId pack = new LocalPackId("test");
+		var mods = new List<Mod>();
+		var packs = new Dictionary<Mod, PackId>();
+		var byPack = new LazyDictionary<PackId, List<Mod>>(_ => new List<Mod>());
+		typeof(ModManager).GetField("_mods", Any).SetValue(manager, mods);
+		typeof(ModManager).GetField("_modToPackId", Any).SetValue(manager, packs);
+		typeof(ModManager).GetField("_packIdToMods", Any).SetValue(manager, byPack);
+		var previous = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+		var current = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+		var other = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(OtherMod));
+		void Register(Mod mod)
+		{
+			mods.Add(mod);
+			packs.Add(mod, pack);
+			byPack[pack].Add(mod);
+		}
+		Register(previous);
+		Register(other);
+
+		int dropped = ModManagerGuard.DropPreviousCopies(manager, current);
+		Register(current);
+		Check("экземпляр мода из прошлого мира убран из всех списков игры", dropped == 1
+			&& mods.SequenceEqual(new[] { other, current }) && !packs.ContainsKey(previous)
+			&& manager.GetModsForPack(pack).Count == 2);
+		Check("обычная загрузка: убирать нечего", ModManagerGuard.DropPreviousCopies(manager, current) == 0 && mods.Count == 2);
+		Check("прошлый экземпляр убирается первым делом при загрузке мира",
+			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs")
+				.Contains("protected override void Initialize()\n\t{\n\t\tModManagerGuard.DropPreviousCopies(this);"));
+	}
+
+	private sealed class OtherMod : Mod
+	{
 	}
 
 	// После повторной загрузки мира игра держала менеджер модов без живого объекта: OnUpdate не приходил

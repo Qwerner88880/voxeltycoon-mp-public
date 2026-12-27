@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using VoxelTycoon;
+using VoxelTycoon.AssetManagement;
 using VoxelTycoon.Modding;
 using VoxelTycoonMP.Net;
 
@@ -21,7 +23,56 @@ internal static class ModManagerGuard
 	private static readonly FieldInfo BehaviourField = typeof(LazyManager<ModManager>)
 		.GetField("<Behaviour>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
 
-	internal static bool Bound => BehaviourField != null;
+	private static readonly FieldInfo ModsField = ListField("_mods");
+
+	private static readonly FieldInfo PackOfModField = ListField("_modToPackId");
+
+	private static readonly FieldInfo ModsOfPackField = ListField("_packIdToMods");
+
+	internal static bool Bound => BehaviourField != null && ModsField != null && PackOfModField != null && ModsOfPackField != null;
+
+	private static FieldInfo ListField(string name)
+	{
+		return typeof(ModManager).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+	}
+
+	/// <summary>Менеджер, осиротевший в прошлом мире, приходит в новый со старым экземпляром мода в
+	/// списках: сейв читался дважды (второе чтение падало и стирало компании и номер мира), а запуск и
+	/// кадры шли обоим. Игра вносит новый экземпляр после его Initialize, поэтому всё, что здесь
+	/// найдено, — из прошлого мира. Deinitialize ему не звать: он остановил бы сеть текущего входа.</summary>
+	internal static void DropPreviousCopies(Mod current)
+	{
+		try
+		{
+			int dropped = DropPreviousCopies(LazyManager<ModManager>.Current, current);
+			if (dropped > 0)
+			{
+				MpLog.Info($"MODMANAGER: убран экземпляр мода из прошлого мира ({dropped})");
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"ModManagerGuard.DropPreviousCopies failed: {ex.Message}");
+		}
+	}
+
+	internal static int DropPreviousCopies(ModManager manager, Mod current)
+	{
+		var mods = (List<Mod>)ModsField.GetValue(manager);
+		var packs = (Dictionary<Mod, PackId>)PackOfModField.GetValue(manager);
+		var byPack = (LazyDictionary<PackId, List<Mod>>)ModsOfPackField.GetValue(manager);
+		var previous = mods.FindAll(mod => mod != current && mod.GetType() == current.GetType());
+		foreach (var mod in previous)
+		{
+			mods.Remove(mod);
+			packs.Remove(mod);
+			foreach (var list in byPack.Values)
+			{
+				list.Remove(mod);
+			}
+		}
+		return previous.Count;
+	}
 
 	/// <summary>Сопрограмма живой сцены: ждёт первый кадр мода, не дождалась — оживляет менеджер.</summary>
 	internal static IEnumerator Watch(Func<bool> updatesSeen, Action revive)
