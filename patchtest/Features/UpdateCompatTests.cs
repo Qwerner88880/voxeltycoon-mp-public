@@ -112,13 +112,19 @@ internal static class UpdateCompatTests
 		Check("DrainWater захватывается патчем и применяется на хосте/клиенте",
 			Array.IndexOf(ModEntry.PatchClasses, typeof(WorldManager_DrainWater_Patch)) >= 0
 				&& terrain.Contains("world.DrainWater(new Xz(x, z), false)"));
-		Check("клиентские симуляции воды/лавы отключены (OnUpdate-патч зарегистрирован)",
-			Array.IndexOf(ModEntry.PatchClasses, typeof(WorldManager_ClientNoWaterSimulation_Patch)) >= 0
+		Check("клиентские симуляции воды/лавы отключены (патчи зарегистрированы)",
+			Array.IndexOf(ModEntry.PatchClasses, typeof(WaterFillSimulation_ClientSkip_Patch)) >= 0
+				&& Array.IndexOf(ModEntry.PatchClasses, typeof(LavaCoolingSimulation_ClientSkip_Patch)) >= 0
 				&& Source("src/VoxelTycoonMP/World/WaterSimulationSync.cs").Contains("net.IsActive && !net.IsHost"));
+		// OnUpdate задаёт шейдеру высоту лавы: без него низкая земля у гостя светится жёлтым
+		Check("клиент пропускает только расчёты, не весь WorldManager.OnUpdate",
+			!Source("src/VoxelTycoonMP.Patches/World/WaterSimulationPatches.cs").Contains("[HarmonyPatch(typeof(WorldManager), \"OnUpdate\")]"));
 		bool targetsResolved = false;
 		try
 		{
-			targetsResolved = typeof(WorldManager).GetMethod("OnUpdate", Any) != null
+			var game = typeof(WorldManager).Assembly;
+			targetsResolved = game.GetType("VoxelTycoon.WaterFillSimulation").GetMethod("Update", Any) != null
+				&& game.GetType("VoxelTycoon.LavaCoolingSimulation").GetMethod("Update", Any) != null
 				&& typeof(WorldManager).GetMethod("FillWater", Any, null, new[] { typeof(Xz), typeof(int) }, null) != null
 				&& typeof(WorldManager).GetMethod("MarkTunnelWaterDirty", Any, null, new[] { typeof(Xyz) }, null) != null
 				&& typeof(WorldManager).GetMethod("SolidifyLava", Any, null, new[] { typeof(Xyz) }, null) != null;
@@ -127,7 +133,7 @@ internal static class UpdateCompatTests
 		{
 			Console.WriteLine("  water targets exception: " + ex.GetBaseException().Message);
 		}
-		Check("OnUpdate-цель и auto-op патчи разрешаются на новой DLL", targetsResolved);
+		Check("цели отключения расчётов и auto-op патчи разрешаются на новой DLL", targetsResolved);
 
 		// RegionManager.CanUnlock: соседний регион; проверка ДО денег и клиентского интента.
 		string economy = Source("src/VoxelTycoonMP/Economy/EconomyIntents.cs");
