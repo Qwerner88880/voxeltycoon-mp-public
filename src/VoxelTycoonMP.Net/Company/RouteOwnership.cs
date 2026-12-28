@@ -76,6 +76,43 @@ public static class RouteOwnership
 		}
 	}
 
+	// Маршруты компаний, которых в реестре больше нет (слияние в общую игру), — главной:
+	// запись с номером исчезнувшей компании запрещала гостю править маршрут, который у всех общий
+	public static int InheritVanished()
+	{
+		// реестр компаний читается до своего лока, как в ContractRegistry.AnnulForVanishedCompanies
+		string mainGuid = CompanyRegistry.MainRecord?.Guid;
+		if (string.IsNullOrEmpty(mainGuid))
+		{
+			return 0;
+		}
+		var known = new HashSet<string>();
+		foreach (var company in CompanyRegistry.Companies)
+		{
+			known.Add(company.Guid);
+		}
+		var inherited = new List<int>();
+		lock (Gate)
+		{
+			foreach (var route in Owners)
+			{
+				if (!known.Contains(route.Value))
+				{
+					inherited.Add(route.Key);
+				}
+			}
+			foreach (int routeId in inherited)
+			{
+				Owners[routeId] = mainGuid;
+			}
+		}
+		if (inherited.Count > 0)
+		{
+			MpLog.Info($"ROUTE-OWN {inherited.Count} route(s) of vanished companies now belong to the main company");
+		}
+		return inherited.Count;
+	}
+
 	public static void Clear()
 	{
 		lock (Gate)

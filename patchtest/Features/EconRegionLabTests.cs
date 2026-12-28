@@ -114,7 +114,7 @@ internal static class EconRegionLabTests
         ((Action<object>)dm.CreateDelegate(typeof(Action<object>)))(value);
     }
 
-    private static void SetInstanceField(FieldInfo field, object target, object value)
+    internal static void SetInstanceField(FieldInfo field, object target, object value)
     {
         var dm = new DynamicMethod("EconRegionLabSetInstance", typeof(void), new[] { typeof(object), typeof(object) },
             typeof(EconRegionLabTests).Module, skipVisibility: true);
