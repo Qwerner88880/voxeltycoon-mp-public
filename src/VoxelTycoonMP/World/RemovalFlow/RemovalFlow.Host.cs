@@ -78,8 +78,9 @@ public static partial class RemovalFlow
 				MpOpContext.Reject(nestedDenied);
 				return;
 			}
-			string payloadJson = MpJson.Serialize(payload);
 			var actor = MpOpContext.ActorCompany();
+			var skipped = SkipForeignTargets(payload, actor);
+			string payloadJson = MpJson.Serialize(payload);
 			var targets = CollectTargetsFromPayload(payload);
 			// дорогая часть — проверка каждой цели (~5 мс): лимит и на то, что реально собралось. Несовпавшие
 			// куски пути становятся целями, и подделанный запрос иначе мог набрать их десятки тысяч
@@ -99,6 +100,7 @@ public static partial class RemovalFlow
 				return;
 			}
 			var report = OperationImpact.ValidateRemoval(targets, actor);
+			report.SkippedTargets.AddRange(skipped);
 			if (report.IsForbidden)
 			{
 				MpLog.Info($"REMOVAL-DENIED: {string.Join("; ", report.ForbiddenReasons.ToArray())}");
@@ -123,7 +125,7 @@ public static partial class RemovalFlow
 				if (applyResult == ApplyResult.Applied)
 				{
 					JournalPayloadForReplay(payloadJson);
-					SendPlan(net, peerKey, 0, null, autoApplied: true, kind, msg.RequestId);
+					SendPlan(net, peerKey, 0, report, autoApplied: true, kind, msg.RequestId);
 					return;
 				}
 				MpLog.Info($"REMOVAL-AUTO-APPLY result {applyResult}");
@@ -158,6 +160,23 @@ public static partial class RemovalFlow
 				MpLog.Dbg($"OnAnalysisRequest: outcome-unknown send failed: {exSilent.Message}");
 			}
 		}
+	}
+
+	// Одна чужая лаборатория в выделении отменяла снос всех остальных объектов гостя. Чужое по-прежнему
+	// не сносится, но теперь выпадает из запроса, а своё идёт дальше с теми же проверками
+	private static List<int> SkipForeignTargets(NetMessage payload, CompanyRecord actor)
+	{
+		if (payload.Type != MsgType.DemolishConfirmed || payload.Obstacles == null)
+		{
+			return new List<int>();
+		}
+		var skipped = ForeignTargets(BuildCapture.FindByRefs(payload.Obstacles), target => OwnershipPolicy.CanModify(actor, target));
+		if (skipped.Count > 0)
+		{
+			MpLog.Info($"REMOVAL-SKIP: {skipped.Count} of {payload.Obstacles.Length} target(s) belong to others");
+			DropTargets(payload, skipped);
+		}
+		return skipped;
 	}
 
 	private static bool RejectIfTooLarge(NetSession net, int peerKey, int requestId, byte kind, bool tooLarge, string what)

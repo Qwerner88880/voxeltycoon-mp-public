@@ -47,6 +47,7 @@ internal static class PlayerBugTests
 		CheckOwnEditsAreNotStale();
 		CheckRemovalWaitsForHost();
 		CheckFrequentRemovalIsRetried();
+		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
 		CheckPreviousCopyIsDropped();
 		CheckRetriesEndInRejection();
@@ -277,6 +278,37 @@ internal static class PlayerBugTests
 		Check("отказ хоста доходит до очереди сноса",
 			body.Contains("if (IsRemovalRequest(pending.Kind))") && body.Contains("RejectRemovalRequest(removalJson, removalReasonId)")
 			&& acks.Contains("RemovalFlow.OnRequestRejected(MpJson.Deserialize<NetMessage>(json), reasonId)"));
+	}
+
+	// Чужая лаборатория среди 17 выделенных объектов отменяла весь снос гостя
+	private static void CheckForeignTargetIsSkipped()
+	{
+		static BuildingRefDto[] Refs(params int[] xs) => xs.Select(x => new BuildingRefDto { X = x }).ToArray();
+		static string Xs(NetMessage payload) => string.Join(",", payload.Obstacles.Select(o => o.X));
+
+		// null — объекта в мире уже нет: хост и раньше пропускал такие молча
+		string[] found = { "own", "foreign", null, "own", "foreign" };
+		var skipped = RemovalFlow.ForeignTargets(found, owner => owner == "own");
+		Check("смешанный снос: пропускаются только чужие", skipped.SequenceEqual(new[] { 1, 4 }));
+		var payload = new NetMessage { Type = MsgType.DemolishConfirmed, Obstacles = Refs(10, 11, 12, 13, 14) };
+		RemovalFlow.DropTargets(payload, skipped);
+		Check("смешанный снос: своё остаётся в запросе", Xs(payload) == "10,12,13", Xs(payload));
+		Check("только чужое: пропускать нечего, хост отказывает как раньше",
+			RemovalFlow.ForeignTargets(new[] { "foreign", null }, owner => owner == "own").Count == 0);
+		Check("только своё: запрос не меняется", RemovalFlow.ForeignTargets(new[] { "own", "own" }, owner => owner == "own").Count == 0);
+
+		var report = new OperationImpact.RemovalReport();
+		report.SkippedTargets.AddRange(skipped);
+		Check("номера пропущенных доходят до гостя",
+			RemovalFlow.ParseReport(RemovalFlow.SerializeReport(report)).SkippedTargets.SequenceEqual(skipped));
+		Check("ответ старого хоста без номеров читается", RemovalFlow.ParseReport("{\"IsForbidden\":false}").SkippedTargets.Count == 0);
+
+		string host = Source("src/VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs");
+		int skip = host.IndexOf("var skipped = SkipForeignTargets(payload, actor);", StringComparison.Ordinal);
+		int stored = host.IndexOf("string payloadJson = MpJson.Serialize(payload);", StringComparison.Ordinal);
+		int validated = host.IndexOf("OperationImpact.ValidateRemoval(targets, actor)", StringComparison.Ordinal);
+		Check("чужое убрано до записи плана, а остаток проверяется целиком", skip > 0 && stored > skip && validated > stored);
+		Check("чужое определяет прежнее правило прав", host.Contains("target => OwnershipPolicy.CanModify(actor, target)"));
 	}
 
 	// Мир загружен при менеджере из прошлого мира: сейв читали два экземпляра мода, второй — мимо данных
