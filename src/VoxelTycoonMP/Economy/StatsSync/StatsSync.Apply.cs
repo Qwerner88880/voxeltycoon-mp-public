@@ -180,7 +180,7 @@ public static partial class StatsSync
 			demand.Satisfaction = dto.Satisfaction;
 			SetPrivateField(demand, "_count", dto.Count);
 			DiagCityApply(dto);
-			SetPrivateField(demand, "_price", dto.Price);
+			SetPrivateField(demand, "_price", HeadquartersPriceBonus.StoredPrice(demand, dto.Price));
 			if (dto.PriceDelta?.DoubleData != null)
 			{
 				object priceDeltaCounter = GetPrivateField(demand, "_priceDeltaCounter");

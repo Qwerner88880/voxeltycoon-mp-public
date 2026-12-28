@@ -382,6 +382,7 @@ public partial class ModEntry : Mod
 		typeof(Headquarters_OnBuiltOrRestored_Patch),
 		typeof(Headquarters_OnRemoved_Patch),
 		typeof(Headquarters_Update_Patch),
+		typeof(CityDemand_Price_Patch),
 		typeof(VehicleReplacementManager_SetMoneyThreshold_Patch),
 		typeof(VehicleReplacementManager_Create_Patch),
 		typeof(VehicleReplacementManager_IsPendingReplace_Patch),
