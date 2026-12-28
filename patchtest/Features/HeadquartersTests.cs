@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
+using VoxelTycoon.Cities;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
 
@@ -41,6 +42,7 @@ internal static class HeadquartersTests
 		CheckMergeMovesEverything();
 		CheckMergedRoutesAreShared();
 		CheckHqLevelIsResent();
+		CheckPriceBonusIsPersonal();
 		Console.WriteLine(_failed == 0 ? "HEADQUARTERS: ALL OK" : $"HEADQUARTERS: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
 	}
@@ -135,6 +137,44 @@ internal static class HeadquartersTests
 		finally
 		{
 			RouteOwnership.Clear();
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
+		}
+	}
+
+	private static void CheckPriceBonusIsPersonal()
+	{
+		var host = new Company { Id = 1 };
+		var guest = new Company { Id = 2 };
+		var hostHq = MakeHeadquarters(host, 1, 10);
+		var guestHq = MakeHeadquarters(guest, 5, 20);
+		var city = Raw<City>();
+		Put(city, typeof(City), "_headquarters", hostHq);
+		var demand = Raw<CityDemand>();
+		Put(demand, typeof(CityDemand), "<City>k__BackingField", city);
+		var buildings = new ImmutableList<Building>(new List<Building> { hostHq, guestHq });
+		bool Near(double left, double right) => Math.Abs(left - right) < 0.0001;
+		Check("HQ-бонус: у каждого по уровню своей, чужой без бонуса",
+			Near(HeadquartersPriceBonus.BestBonus(host, buildings), 1.1)
+			&& Near(HeadquartersPriceBonus.BestBonus(guest, buildings), 1.3)
+			&& Near(HeadquartersPriceBonus.BestBonus(new Company { Id = 3 }, buildings), 1.0)
+			&& Near(HeadquartersPriceBonus.BestBonus(null, buildings), 1.0));
+		try
+		{
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "separate");
+			Check("HQ-бонус: раздельный режим вынимает общий бонус города и возвращает его",
+				Near(HeadquartersPriceBonus.NeutralPrice(demand, 110.0), 100.0)
+				&& Near(HeadquartersPriceBonus.StoredPrice(demand, 100.0), 110.0));
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
+			Check("HQ-бонус: в общей игре цена не меняется",
+				HeadquartersPriceBonus.PriceFor(guest, demand, 110.0) == 110.0
+				&& HeadquartersPriceBonus.NeutralPrice(demand, 110.0) == 110.0);
+			Put(city, typeof(City), "_headquarters", null);
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "separate");
+			Check("HQ-бонус: в городе без штаб-квартиры цена не меняется",
+				HeadquartersPriceBonus.PriceFor(guest, demand, 110.0) == 110.0);
+		}
+		finally
+		{
 			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
 		}
 	}

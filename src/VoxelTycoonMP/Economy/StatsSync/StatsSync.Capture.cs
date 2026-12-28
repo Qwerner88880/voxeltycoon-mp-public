@@ -179,7 +179,8 @@ public static partial class StatsSync
 				Level = demand.Level,
 				Satisfaction = demand.Satisfaction,
 				IsOversupplied = demand.IsOversupplied,
-				Price = demand.Price,
+				// хранимая цена, а не demand.Price: та зависит от того, чья компания смотрит
+				Price = HeadquartersPriceBonus.NeutralPrice(demand, (double)GetPrivateField(demand, "_price")),
 				LevelIncreaseValue = demand.LevelIncreaseValue,
 				LevelDecreaseValue = demand.LevelDecreaseValue,
 				Delivered = ToCounterDto(deliveredCounter.Item1, null, deliveredCounter.Item2,
@@ -220,7 +221,7 @@ public static partial class StatsSync
 		// устаревшие day/index (аудит 068-F7)
 		return string.Join("/", demand.Supply.ToString(CultureInfo.InvariantCulture), demand.Demand.ToString(CultureInfo.InvariantCulture),
 			demand.Count.ToString(CultureInfo.InvariantCulture), demand.Capacity.ToString(CultureInfo.InvariantCulture),
-			demand.Level.ToString(CultureInfo.InvariantCulture), demand.Price.ToString("R", CultureInfo.InvariantCulture),
+			demand.Level.ToString(CultureInfo.InvariantCulture), ((double)GetPrivateField(demand, "_price")).ToString("R", CultureInfo.InvariantCulture),
 			demand.Satisfaction.ToString("R", CultureInfo.InvariantCulture), demand.IsOversupplied ? "1" : "0",
 			demand.LevelIncreaseValue.ToString(CultureInfo.InvariantCulture),
 			demand.LevelDecreaseValue.ToString(CultureInfo.InvariantCulture), deliveredCounter.Item2.ToString(CultureInfo.InvariantCulture),
