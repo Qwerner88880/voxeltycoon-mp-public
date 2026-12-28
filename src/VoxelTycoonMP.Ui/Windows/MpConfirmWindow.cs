@@ -106,6 +106,7 @@ internal static class MpConfirmDialogs
 		var window = MpConfirmWindow.Create(MpStrings.Get("mp_confirm_mode_title"), MpConfirmKind.ModeSwitch, 440f, onClosed);
 		MpConfirmWindow.AddBodyText(window, MpStrings.Get(toSeparate
 			? "mp_confirm_mode_to_separate_body" : "mp_confirm_mode_to_coop_body"));
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get("mp_confirm_mode_experimental"));
 		MpConfirmWindow.BeginFooter(window);
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_cancel"), MpConfirmButton.Default, null, 1f);
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_confirm_mode_btn"), MpConfirmButton.Green, onConfirm, 1.5f);

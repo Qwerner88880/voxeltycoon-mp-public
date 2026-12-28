@@ -43,6 +43,7 @@ internal static class HeadquartersTests
 		CheckMergedRoutesAreShared();
 		CheckHqLevelIsResent();
 		CheckPriceBonusIsPersonal();
+		SeparateOwnershipTests.Run((name, ok) => Check(name, ok));
 		Console.WriteLine(_failed == 0 ? "HEADQUARTERS: ALL OK" : $"HEADQUARTERS: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
 	}
