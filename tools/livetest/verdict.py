@@ -1345,6 +1345,35 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
 # Виды-шаги интерфейса: мир не меняют, судятся по LIVETEST-UI своей стороны (judge_ui_step)
 UI_KINDS = ("open_window", "chat", "read_chat", "players_window", "rights", "city_window",
             "history_demo", "history_show")
+# Банкротство: шаг обязан дать ok=1, а debt_state name=<вид> — увидеть ровно это (строка LIVETEST-DEBT)
+DEBT_KINDS = ("debt", "debt_month", "debt_choose", "debt_state", "debt_menu")
+DEBT_VIEWS = {
+    "clear": "forcedPause=False dialog=False loosing=False",
+    "dialog": "forcedPause=True dialog=True loosing=False",
+    "loosing": "forcedPause=True dialog=False loosing=True",
+    # гость, пока решает хост или уже закончил игру: пауза без окон
+    "paused": "forcedPause=True dialog=False loosing=False",
+}
+
+
+def judge_debt(step_id, step, side, lines, label, say, fail):
+    kind = step["kind"]
+    actions = side["actions"].get(step_id, [])
+    if not any(a.get("ok") == "1" for a in actions):
+        reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in actions})) or "строки нет"
+        fail("ПРОВАЛ (а): шаг id={} {}: {} не дал ok=1 ({})".format(step_id, kind, label, reasons))
+        return
+    if kind == "debt_state":
+        want = DEBT_VIEWS.get(step.get("name"))
+        seen = next((" ".join(re.findall(r"(?:forcedPause|dialog|loosing)=\w+", line)) for line in lines
+                     if "LIVETEST-DEBT id={} ".format(step_id) in line), None)
+        if want is None or seen != want:
+            fail("ПРОВАЛ (а): шаг id={} debt_state: {} видит «{}», а должен «{}»".format(
+                step_id, label, seen or "строки нет", want or "неизвестный вид name="))
+            return
+    say("  ok id={} {} {}: {}".format(step_id, kind, step.get("name") or "", label))
+
+
 # величины спроса, которые у гостя обязаны лежать внутри вилки двух чтений хоста;
 # count в вилку не входит — он судится точным равенством снимку STATS-CITY-CAP хоста
 CITY_FORK_KEYS = ("price", "supply", "demand")
@@ -2351,6 +2380,11 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         if (steps[step_id - 1]["kind"] if steps is not None and 1 <= step_id <= len(steps) else None) == "probe":
             probe_step = steps[step_id - 1]
             judge_probe(step_id, probe_step, side_by_role(host, guest, probe_step), host, side_label(probe_step), say, fail)
+            continue
+        if step_def is not None and step_def["kind"] in DEBT_KINDS:
+            by_guest = step_role.startswith("guest")
+            judge_debt(step_id, step_def, guest if by_guest else host, guest_lines if by_guest else host_lines,
+                       side_label(step_def), say, fail)
             continue
         # шаг интерфейса судится здесь, а не как доставка мира
         ui_kind = steps[step_id - 1]["kind"] if steps is not None and 1 <= step_id <= len(steps) else None
