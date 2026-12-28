@@ -50,6 +50,7 @@ public static class ReflectionSmoke
 		new Target("VoxelTycoon.Buildings.Mine", "_elapsedTime", MemberTypes.Field, "плавная полоска добычи у клиента"),
 		new Target("VoxelTycoon.Buildings.Mine", "Initialize", MemberTypes.Method, "доинициализация шахты, построенной по сети"),
 		new Target("VoxelTycoon.Buildings.Device", "_elapsedTime", MemberTypes.Field, "плавная полоска устройства у клиента"),
+		new Target("VoxelTycoon.Tracks.Vehicle", "CalcAcceleration", MemberTypes.Method, "мощность машин у клиента: дым, звук, окно машины"),
 		new Target("VoxelTycoon.Cities.City", "GetSatisfaction", MemberTypes.Method, "оценка роста города у клиента"),
 		new Target("VoxelTycoon.Cities.City", "InvalidateGrowIntervalDays", MemberTypes.Method, "срок роста города у клиента"),
 		new Target("VoxelTycoon.Cities.City", "InvalidateStatus", MemberTypes.Method, "статус города у клиента")
