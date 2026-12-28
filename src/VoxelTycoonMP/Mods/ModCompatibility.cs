@@ -34,6 +34,9 @@ internal static class ModCompatibility
 
 		public readonly List<string> Different = new();
 
+		// виды файлов самой игры (GameFiles), которые не такие, как у хоста
+		public List<string> GameFiles = new();
+
 		public string HostGame;
 
 		public string LocalGame;
@@ -44,7 +47,9 @@ internal static class ModCompatibility
 		// локальных паков): отчёт обязан быть не-Ok, иначе клиент входит без сверки
 		public string Failure;
 
-		public bool Ok => Failure == null && Missing.Count == 0 && Different.Count == 0 && !GameDiffers;
+		public bool OnlyGameFiles => GameFiles.Count > 0 && Failure == null && Missing.Count == 0 && Different.Count == 0;
+
+		public bool Ok => Failure == null && Missing.Count == 0 && Different.Count == 0 && GameFiles.Count == 0 && !GameDiffers;
 	}
 
 	private static readonly string GamePrefix = "game=";
@@ -98,7 +103,8 @@ internal static class ModCompatibility
 	}
 
 	/// <summary>Сверка манифеста хоста с тем, что установлено локально (ключ → запись).</summary>
-	public static Report Compare(string[] hostManifest, string localGame, IDictionary<string, Entry> localByKey)
+	public static Report Compare(string[] hostManifest, string localGame, IDictionary<string, Entry> localByKey,
+		IDictionary<string, string> localGameFiles = null)
 	{
 		var report = new Report { LocalGame = localGame };
 		if (!TryParse(hostManifest, out string hostGame, out var hostEntries))
@@ -108,8 +114,14 @@ internal static class ModCompatibility
 		report.HostGame = hostGame;
 		report.GameDiffers = !string.IsNullOrEmpty(hostGame) && !string.IsNullOrEmpty(localGame)
 			&& !string.Equals(hostGame, localGame, StringComparison.Ordinal);
+		var hostGameFiles = new Dictionary<string, string>(StringComparer.Ordinal);
 		foreach (var host in hostEntries)
 		{
+			if (host.Key.StartsWith(VoxelTycoonMP.GameFiles.KeyPrefix, StringComparison.Ordinal))
+			{
+				hostGameFiles[host.Key.Substring(VoxelTycoonMP.GameFiles.KeyPrefix.Length)] = host.Fingerprint;
+				continue;
+			}
 			string title = string.IsNullOrEmpty(host.Title) ? host.Key : host.Title;
 			if (!localByKey.TryGetValue(host.Key, out var local))
 			{
@@ -123,6 +135,11 @@ internal static class ModCompatibility
 			{
 				report.Different.Add(title);
 			}
+		}
+		// при разных версиях игры файлы отличаются и так — сказать надо про версию
+		if (!report.GameDiffers)
+		{
+			report.GameFiles = VoxelTycoonMP.GameFiles.Differences(hostGameFiles, localGameFiles);
 		}
 		return report;
 	}
@@ -150,14 +167,15 @@ internal static class ModCompatibility
 		}
 	}
 
-	private static string GameVersion()
+	internal static string GameVersion()
 	{
 		// без фолбэка: кэш заполняется на главном потоке (MainMenuEntry/Initialize),
 		// а отсюда нас зовут и из потока приёма сейва, где Application.version нельзя
 		return SharedState.Get<string>(SlotGameVersion) ?? "";
 	}
 
-	/// <summary>Манифест паков текущего мира хоста (без базовой игры и без самого мультиплеер-мода).
+	/// <summary>Манифест паков текущего мира хоста (без самого мультиплеер-мода; базовая игра —
+	/// отпечатками своих файлов, см. GameFiles).
 	/// Берём именно паки мира (EnabledPacksPerSaveHelper), а не все глобально включённые: игрок
 	/// может запустить мир без модов при включённых в лаунчере/подписках паках, и старый вариант
 	/// требовал от гостя моды, которых в мире нет. Намеренно без try/catch: исключение сборки
@@ -174,6 +192,10 @@ internal static class ModCompatibility
 			{
 				entries.Add(entry);
 			}
+		}
+		foreach (var file in GameFiles.Current() ?? new Dictionary<string, string>())
+		{
+			entries.Add(new Entry { Key = GameFiles.KeyPrefix + file.Key, Title = "", Fingerprint = file.Value });
 		}
 		entries.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
 		return Serialize(GameVersion(), entries);
@@ -200,7 +222,7 @@ internal static class ModCompatibility
 					installed[entry.Key] = entry;
 				}
 			}
-			report = Compare(hostManifest, GameVersion(), installed);
+			report = Compare(hostManifest, GameVersion(), installed, GameFiles.Current());
 		}
 		catch (Exception swallowed)
 		{
@@ -297,7 +319,7 @@ internal static class ModCompatibility
 		}
 	}
 
-	private static ulong Mix(ulong hash, string text)
+	internal static ulong Mix(ulong hash, string text)
 	{
 		unchecked
 		{

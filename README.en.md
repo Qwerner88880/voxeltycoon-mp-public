@@ -48,8 +48,8 @@ Screenshots come from a test run; player names and data in them are fictional.
 - For Steam play: Steam running and signed in.
 - For building from source: .NET SDK (C# 11, .NET Framework 4.8) and Python 3.
 
-**Game versions:** the main archive is `VoxelTycoonMP-universal-v210-v207.1-workshop.zip`:
-it picks **v210** (0.90, protocol 38) or **v207.1** (0.89, protocol 37) automatically.
+**Game versions:** the main archive is `VoxelTycoonMP-universal-v212-v207.1-workshop.zip`:
+it picks **v212** (0.90, protocol 39) or **v207.1** (0.89, protocol 37) automatically.
 Separate build archives remain available. Both peers must match on game and mod version;
 see [GAME_VERSION_SUPPORT.md](docs/GAME_VERSION_SUPPORT.md) and
 [UNIVERSAL_LOADER.md](docs/UNIVERSAL_LOADER.md).

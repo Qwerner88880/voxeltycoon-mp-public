@@ -52,6 +52,7 @@ public class MainMenuEntry : MainMenuMod
 		SharedState.Set("VTMP.MenuLoads", menuLoads);
 		MpLog.Info($"MENU-MOD init #{menuLoads} (game reloads the mod assembly on every menu build)");
 		ModCompatibility.CacheGameVersion();
+		GameFiles.Prepare();
 		NetCopyMarker.SweepStale();
 		// Роль/статус сессии живут в AppDomain-SharedState и переживают перезагрузку копии сборки:
 		// сброс — в преамбуле, ДО ранних выходов из Initialize (аборт по дублю паков ниже), иначе

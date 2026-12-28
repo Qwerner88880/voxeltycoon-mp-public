@@ -138,6 +138,8 @@ public static class MessageClassification
 			[MsgType.SaveRequest] = F(MsgDirection.ToHost, MsgClassFlags.PumpFlow | MsgClassFlags.ReplayBypass),
 			[MsgType.SaveChunk] = F(MsgDirection.ToClient, MsgClassFlags.PumpFlow | MsgClassFlags.ReplayBypass | MsgClassFlags.Bulk),
 			[MsgType.NoSaveAvailable] = F(MsgDirection.ToClient, MsgClassFlags.PumpFlow | MsgClassFlags.ReplayBypass),
+			// хост гостю до отправки мира: ждите ответа / очередь / готовлю мир
+			[MsgType.JoinStatus] = F(MsgDirection.ToClient, MsgClassFlags.PumpFlow | MsgClassFlags.ReplayBypass),
 			[MsgType.SaveMatched] = F(MsgDirection.ToClient, MsgClassFlags.PumpFlow | MsgClassFlags.ReplayBypass),
 			[MsgType.TransferStart] = F(MsgDirection.ToClient, MsgClassFlags.PumpFlow | MsgClassFlags.ReplayBypass),
 			// Both: хост уведомляет об обрыве доставки чанка (NotifyTransferAborted), клиент —

@@ -11,19 +11,25 @@ public partial class ModEntry
 {
 	private static float _nextActionDeniedToastAt;
 
+	/// <summary>Гость: хост не пустил из-за версий. Обе пары версий — в строке статуса и в окне;
+	/// зовут и поток pump (вход из меню), и главный поток (переподключение).</summary>
+	internal static void ShowVersionRefusal(NetMessage msg)
+	{
+		var own = SideVersions.Own;
+		var host = SideVersions.Of(msg);
+		SaveSync.NoteHostVersions(msg);
+		MultiplayerState.StatusText = SideVersions.RefusalText(own, host);
+		MpLog.Error($"Host rejected: version/build mismatch (host proto={msg.ProtocolVersion} build={msg.BuildId ?? "?"} "
+			+ $"game={msg.GameVersion ?? "?"}, ours {MpLog.Version}/{MpLog.BuildId}/{own.Game})");
+		MultiplayerState.RunOnMainThread(() => MpConfirmDialogs.ShowVersionMismatch(own, host));
+	}
+
 	// MsgType.VersionMismatch
 	private void HandleCase_VersionMismatch(NetMessage msg, int senderPeerKey)
 	{
 		// только от хоста (ToClient в таблице): иначе любой клиент одним сообщением
 		// делал хосту Net.Stop() — сессия закрывалась для всех
-		MultiplayerState.StatusText = MpStrings.Get("mp_version_mismatch_client",
-			MpLog.Version, MpLog.BuildId, msg.ProtocolVersion, msg.BuildId ?? "?");
-		MpConfirmDialogs.ShowVersionMismatch(
-			MpStrings.Get("mp_confirm_version_you"),
-			MpStrings.Get("mp_confirm_version_values", MpLog.BuildId, MpLog.Version),
-			MpStrings.Get("mp_confirm_version_host"),
-			MpStrings.Get("mp_confirm_version_values", msg.BuildId ?? "?", msg.ProtocolVersion));
-		MpLog.Error($"Host rejected: version/build mismatch (host proto={msg.ProtocolVersion} build={msg.BuildId ?? "?"})");
+		ShowVersionRefusal(msg);
 		try
 		{
 			Net.Stop();

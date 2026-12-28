@@ -126,6 +126,9 @@ internal sealed class HostRoomWindow : RichWindow
 		AddLanWarning();
 		AddLabel("mp_room_save_label");
 		BuildSaveRow();
+		AddWorldVersionWarning();
+		AddLabel("mp_room_versions");
+		BuildVersionsRow();
 		AddLabel("mp_room_players");
 		BuildPlayers(players);
 		BuildFooter();
@@ -181,7 +184,33 @@ internal sealed class HostRoomWindow : RichWindow
 
 	private void AddLanWarning()
 	{
-		var text = RefText(_body, MpStrings.Get("mp_room_lan_warning"), 12f,
+		AddWarning(MpStrings.Get("mp_room_lan_warning"));
+	}
+
+	private void AddWorldVersionWarning()
+	{
+		string current = ModCompatibility.GameVersion();
+		if (WorldVersion.FromOtherGame(current))
+		{
+			AddWarning(MpStrings.Get("mp_world_version_line", WorldVersion.OriginGame, current));
+		}
+	}
+
+	private void BuildVersionsRow()
+	{
+		var row = AddWhiteRow("RoomVersionsRow");
+		LayoutHelper.MakeLayoutGroup(row.transform, LayoutHelper.Orientation.Horizontal,
+			new RectOffset((int)RefPx(12f), (int)RefPx(12f), (int)RefPx(7f), (int)RefPx(7f)), 0f,
+			TextAnchor.MiddleLeft, LayoutHelper.ChildSizing.ChildControlsSize);
+		var own = SideVersions.Own;
+		var text = RefText(row.transform, own.Text(own), 13f, new Color32(0x30, 0x30, 0x30, 0xff), bold: true);
+		text.alignment = TextAnchor.MiddleLeft;
+		text.horizontalOverflow = HorizontalWrapMode.Overflow;
+	}
+
+	private void AddWarning(string warning)
+	{
+		var text = RefText(_body, warning, 12f,
 			new Color32(0xa8, 0x37, 0x2a, 0xff), bold: true);
 		text.alignment = TextAnchor.UpperLeft;
 		text.horizontalOverflow = HorizontalWrapMode.Wrap;

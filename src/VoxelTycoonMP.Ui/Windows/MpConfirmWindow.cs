@@ -18,6 +18,7 @@ internal enum MpConfirmKind
 	ModeSwitch,
 	LanWarning,
 	ShareLogsWarning,
+	WorldVersion,
 }
 
 internal enum MpConfirmButton
@@ -151,23 +152,37 @@ internal static class MpConfirmDialogs
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get(confirmKey), MpConfirmButton.Danger, onConfirm, 1.5f);
 	}
 
-	internal static void ShowVersionMismatch(string selfLabel, string selfValue, string otherLabel, string otherValue, Action onClosed = null)
+	internal static void ShowVersionMismatch(SideVersions own, SideVersions host)
 	{
-		var window = MpConfirmWindow.Create(MpStrings.Get("mp_confirm_version_title"), MpConfirmKind.VersionMismatch, 460f, onClosed);
-		MpConfirmWindow.AddBodyText(window, MpStrings.Get("mp_confirm_version_note"));
-		int selfVersion = ParseVersion(selfValue);
-		int otherVersion = ParseVersion(otherValue);
-		bool selfOlder = selfVersion >= 0 && otherVersion >= 0 && selfVersion < otherVersion;
-		bool otherOlder = selfVersion >= 0 && otherVersion >= 0 && selfVersion > otherVersion;
-		MpConfirmWindow.AddVersionRow(window, selfLabel, selfValue, selfOlder);
-		MpConfirmWindow.AddVersionRow(window, otherLabel, otherValue, otherOlder);
+		string ownLabel = MpStrings.Get("mp_confirm_version_you");
+		string hostLabel = MpStrings.Get("mp_confirm_version_host");
+		var window = MpConfirmWindow.Create(MpStrings.Get("mp_confirm_version_title"), MpConfirmKind.VersionMismatch, 520f, null);
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get(own.AdviceKey(host)));
+		MpConfirmWindow.AddVersionRow(window, hostLabel, host.Text(own), host.OlderThan(own));
+		MpConfirmWindow.AddVersionRow(window, ownLabel, own.Text(host), own.OlderThan(host));
 		MpConfirmWindow.AddBodyText(window, MpStrings.Get("mp_confirm_version_explanation"));
-		string details = $"{MpStrings.Get("mp_confirm_version_title")}: {selfLabel} {selfValue}; {otherLabel} {otherValue}";
+		string details = $"{MpStrings.Get("mp_confirm_version_title")}: {hostLabel} {host.Text(own)}; {ownLabel} {own.Text(host)}";
 		MpConfirmWindow.AddCopyLink(window, MpStrings.Get("mp_confirm_copy_details"), () =>
 		{
 			PlayersWindow.CopyToClipboard(details);
 			ModEntry.ShowNotification(MpStrings.Get("mp_copied"));
 		});
+		MpConfirmWindow.BeginFooter(window);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_confirm_ok_btn"), MpConfirmButton.Green, null, 1f);
+	}
+
+	/// <summary>Хосту: мир сохранён на другой версии игры, сейчас он впервые открыт на этой.</summary>
+	internal static void ShowWorldVersion(string savedGame, string currentGame)
+	{
+		var window = MpConfirmWindow.Create(MpStrings.Get("mp_world_version_title"), MpConfirmKind.WorldVersion, 480f, null);
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get("mp_world_version_body"));
+		var details = MpConfirmWindow.BeginDetails(window);
+		MpConfirmWindow.AddDetailRow(details, MpStrings.Get("mp_world_version_saved"), savedGame,
+			new Color32(0xa8, 0x37, 0x2a, 0xff));
+		MpConfirmWindow.AddDetailRow(details, MpStrings.Get("mp_world_version_now"), currentGame,
+			new Color32(0x33, 0x33, 0x33, 0xff));
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get(SideVersions.CompareNumbers(savedGame, currentGame) > 0
+			? "mp_world_version_advice_newer" : "mp_world_version_advice"));
 		MpConfirmWindow.BeginFooter(window);
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_confirm_ok_btn"), MpConfirmButton.Green, null, 1f);
 	}
@@ -210,26 +225,6 @@ internal static class MpConfirmDialogs
 			return -1;
 		}
 		return Math.Max(0, (int)(DateTime.UtcNow - saved.ToUniversalTime()).TotalMinutes);
-	}
-
-	private static int ParseVersion(string value)
-	{
-		if (string.IsNullOrEmpty(value))
-		{
-			return -1;
-		}
-		int start = value.IndexOfAny(new[] { 'v', 'V' });
-		if (start < 0)
-		{
-			return -1;
-		}
-		int end = start + 1;
-		while (end < value.Length && char.IsDigit(value[end]))
-		{
-			end++;
-		}
-		return end > start + 1 && int.TryParse(value.Substring(start + 1, end - start - 1), out int parsed)
-			? parsed : -1;
 	}
 }
 
@@ -325,7 +320,7 @@ internal sealed class MpConfirmWindow : Frame
 			MpConfirmKind.StopSharing => new Color32(0xe0, 0xa1, 0x00, 0xff),
 			MpConfirmKind.LeaveParty => new Color32(0xc0, 0x39, 0x2b, 0xff),
 			MpConfirmKind.SaveFailed => new Color32(0xc0, 0x39, 0x2b, 0xff),
-			MpConfirmKind.ModeSwitch => new Color32(0xe0, 0xa1, 0x00, 0xff),
+			MpConfirmKind.ModeSwitch or MpConfirmKind.WorldVersion => new Color32(0xe0, 0xa1, 0x00, 0xff),
 			MpConfirmKind.LanWarning or MpConfirmKind.ShareLogsWarning => new Color32(0xa8, 0x37, 0x2a, 0xff),
 			_ => new Color32(0x7c, 0x8a, 0x95, 0xff),
 		};
@@ -338,7 +333,7 @@ internal sealed class MpConfirmWindow : Frame
 			MpConfirmKind.StopSharing => "!",
 			MpConfirmKind.LeaveParty => "↪",
 			MpConfirmKind.SaveFailed => "!",
-			MpConfirmKind.ModeSwitch => "!",
+			MpConfirmKind.ModeSwitch or MpConfirmKind.WorldVersion => "!",
 			MpConfirmKind.LanWarning or MpConfirmKind.ShareLogsWarning => "!",
 			_ => "i",
 		};

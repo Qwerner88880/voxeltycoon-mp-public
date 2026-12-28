@@ -1,0 +1,13 @@
+# Повторный вход гостя: один процесс, 3 раза подряд входит к одному хосту.
+# Гость входит, выходит в меню (to_menu), копия меню стенда сама входит снова — жизни 1, 2, 3.
+# Хост всё это время остаётся в своём мире; его действия не нужны.
+# В Content перед запуском должна быть тестовая сборка этой ветки; -Build у стенда кладёт её туда сам.
+# Запуск (пример, fixture-livetest.sav — мир A):
+#   tools\livetest\LiveTest.ps1 -Scenario tools\livetest\scenarios\reenter3.txt ^
+#       -Save fixture-livetest.sav -Duration 150 -StartDelay 5 -JoinDelay 30
+# Критерии вердикта (е2): на каждую жизнь гостя ровно один ModEntry initialized,
+# нет EXT read failed, компании загружены, WORLD-CHECK: мир как у хоста и 0/441 отличий,
+# построек столько же, сколько у хоста. У хоста — одна жизнь и один ModEntry initialized.
+# Выход в меню после первого и второго входа; после третьего гость доживает до таймера сам.
+t=20 kind=to_menu role=guest life=1
+t=20 kind=to_menu role=guest life=2

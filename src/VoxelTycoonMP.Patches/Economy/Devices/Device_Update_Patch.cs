@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using HarmonyLib;
 using VoxelTycoon.Buildings;
 using VoxelTycoonMP.Net;
@@ -46,7 +45,7 @@ public static class Device_Update_Patch
 			}
 			if (!_elapsedResolved)
 			{
-				var field = typeof(Device).GetField("_elapsedTime", BindingFlags.Instance | BindingFlags.NonPublic);
+				var field = ProductionSync.DeviceElapsedTimeField;
 				_elapsedRef = field != null ? AccessTools.FieldRefAccess<Device, float>(field) : null;
 				_elapsedResolved = true;
 			}

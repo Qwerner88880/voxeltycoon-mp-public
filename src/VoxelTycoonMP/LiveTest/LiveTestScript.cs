@@ -10,6 +10,7 @@ using VoxelTycoon.Cities;
 using VoxelTycoon.Game.UI;
 using VoxelTycoon.Notifications;
 using VoxelTycoon.Researches;
+using VoxelTycoon.Serialization;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Rails;
 using VoxelTycoon.Tracks.Roads;
@@ -35,6 +36,10 @@ public sealed partial class LiveTestScript
 	private double _gameAtSeconds;
 
 	private int _nextIndex;
+
+	// Мир по ходу сценария переключён (выход в меню или загрузка другого сейва):
+	// остальные шаги этой жизни не выполняем, новый мир получит новый экземпляр драйвера.
+	private bool _worldSwitchRequested;
 
 	// Локальная компания для гостя: в separate-режиме у гостя своей компании нет вовсе
 	// (покупка и постройка от имени Company.Current тогда невозможны), а права прогона ему выданы.
@@ -307,6 +312,15 @@ public sealed partial class LiveTestScript
 					continue;
 				}
 				Run(action, elapsed);
+				if (_worldSwitchRequested)
+				{
+					break;
+				}
+			}
+			if (_worldSwitchRequested)
+			{
+				// мир уже сменён: снимки/сторожа этой жизни писать некуда
+				return;
 			}
 			FlushDeliverySnapshots(elapsed);
 			FlushUiReads(elapsed);
@@ -799,7 +813,20 @@ public sealed partial class LiveTestScript
 			{
 				return null;
 			}
-			if (!Assign(action, token.Substring(0, equals), token.Substring(equals + 1)))
+			string key = token.Substring(0, equals);
+			string value = token.Substring(equals + 1);
+			if (key == "save")
+			{
+				action.SaveName = value;
+				continue;
+			}
+			if (key == "auto")
+			{
+				// сейв, который после создания сироты загрузит сопрограмма следующего мира
+				action.AutoSave = value;
+				continue;
+			}
+			if (!Assign(action, key, value))
 			{
 				return null;
 			}
@@ -926,8 +953,66 @@ public sealed partial class LiveTestScript
 		return action.Guest ? action.Role == LiveTest.Role : LiveTest.IsHost;
 	}
 
+	// Переключение мира по ходу прогона: выход в меню (там копия меню стенда снова входит/хостит)
+	// или загрузка другого сейва прямо из мира (тем же путём, что «Загрузить игру» в меню паузы).
+	// Строка LIVETEST-ACTION остаётся в журнале стороны, вердикт судит её как шаг переключения.
+	private void RunWorldAction(ScriptAction action, float elapsed)
+	{
+		string role = action.Guest ? action.Role : "host";
+		if (action.Kind == "orphan_manager")
+		{
+			bool armed = OrphanManagerProbe.Arm(action.AutoSave);
+			MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind=orphan_manager role={role} "
+				+ $"target={action.AutoSave ?? "-"} ok={(armed ? 1 : 0)} reason={(armed ? "ok" : "arm_failed")}");
+			return;
+		}
+		if (action.Kind == "to_menu")
+		{
+			Snapshot(elapsed, action.Index.ToString());
+			MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind=to_menu role={role} target=menu ok=1 reason=ok");
+			_worldSwitchRequested = true;
+			Helper.GoToMainMenu();
+			return;
+		}
+		bool found = false;
+		ExtendedSaveMetadata metadata = null;
+		var saves = SaveManager.GetAllMetadata<ExtendedSaveMetadata>();
+		for (int i = 0; i < saves.Count; i++)
+		{
+			if (string.Equals(Path.GetFileName(saves[i].Filename), action.SaveName, StringComparison.OrdinalIgnoreCase))
+			{
+				metadata = saves[i];
+				found = true;
+				break;
+			}
+		}
+		if (!found || metadata == null)
+		{
+			MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind=load_save role={role} target={action.SaveName ?? "?"} ok=0 reason=save_not_found");
+			return;
+		}
+		EditSaveMetadataWindow.GetPacksForSave(metadata, out var packs, out var missingPacks);
+		if (missingPacks.Count > 0)
+		{
+			MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind=load_save role={role} target={action.SaveName} ok=0 reason=missing_packs");
+			return;
+		}
+		Snapshot(elapsed, action.Index.ToString());
+		MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind=load_save role={role} target={action.SaveName} ok=1 reason=ok");
+		_worldSwitchRequested = true;
+		LoadGameHelper.Load(metadata, packs);
+	}
+
 	private void Run(ScriptAction action, float elapsed)
 	{
+		if (action.Kind == "to_menu" || action.Kind == "load_save" || action.Kind == "orphan_manager")
+		{
+			if (RunsHere(action))
+			{
+				RunWorldAction(action, elapsed);
+			}
+			return;
+		}
 		if (action.Kind == "terrain_probe")
 		{
 			if (RunsHere(action))
@@ -3917,6 +4002,12 @@ internal sealed class ScriptAction
 	// Ожидаемый ответ пробы цели (probe): 1 — объект в мире стороны есть, 0 — его нет (продан,
 	// снесён — в том числе после повтора журнала перезапущенным хостом). Без expect= — 1
 	internal int Expect = 1;
+
+	// Имя сейва для шага load_save (без пути; ищется в папке сохранений игры)
+	internal string SaveName;
+
+	// Имя сейва для orphan_manager: его загрузит сопрограмма мира после сироты (сценарий Б)
+	internal string AutoSave;
 	// ожидаемый отказ шага гостя (expect_refusal=<причина>): право отобрано, действие обязано
 	// окончиться ok=0 ровно с этой причиной, без применения у хоста и с видимым уведомлением
 	internal string ExpectRefusal;

@@ -51,6 +51,8 @@ public partial class SaveSync
 		bool isExportOffer = msg.SaveIsExport && msg.Type == MsgType.HostSaveFileOffer;
 		if (!isExportOffer)
 		{
+			MultiplayerState.HostWorldCheck = msg.WorldCheck;
+			NoteHostVersions(msg);
 			var modReport = ModCompatibility.Check(msg.ModManifest);
 			if (!modReport.Ok)
 			{
@@ -86,22 +88,28 @@ public partial class SaveSync
 		_incomingHash = msg.SaveHash;
 		_incomingCompressed = msg.SaveCompressed;
 		_incomingWorldSeq = msg.WorldSeq;
-		// Кэш клиента отключён (MultiplayerState.ClientCacheEnabled = false): всегда полная
-		// передача — SaveRequest БЕЗ WorldSeq (с WorldSeq при точном совпадении seq хост
+		// Кэш клиента отключён (MultiplayerState.ClientCacheEnabled = false): мир всегда
+		// передаётся (целиком или недостающими кусками) — SaveRequest БЕЗ WorldSeq (с WorldSeq при точном совпадении seq хост
 		// ответил бы SaveMatched без передачи — см. SendFile)
+		string heldBlocks = isExportOffer ? null : TakeHeldBlocks(msg);
+		if (heldBlocks != null)
+		{
+			StatusMessages.Enqueue(MpStrings.Get("mp_sm_resume", _pieces.HeldPercent));
+		}
 		_net.SendToHost(MpJson.Serialize(new NetMessage
 		{
 			Type = MsgType.SaveRequest,
-			SaveFilename = msg.SaveFilename
+			SaveFilename = msg.SaveFilename,
+			HeldBlocks = heldBlocks
 		}));
 	}
 
-	/// <summary>Вход отклонён из-за модов: список в окне, соединение закрывается.</summary>
+	/// <summary>Вход отклонён из-за модов или файлов игры: список в окне, соединение закрывается.</summary>
 	private void RejectJoinForMods(ModCompatibility.Report report)
 	{
 		MpLog.Error($"MODS: вход отклонён: не хватает [{string.Join(", ", report.Missing)}], версии отличаются "
-			+ $"[{string.Join(", ", report.Different)}], игра хоста {report.HostGame ?? "?"} / у вас {report.LocalGame ?? "?"}");
-		MultiplayerState.StatusText = MpStrings.Get("mp_mods_status");
+			+ $"[{string.Join(", ", report.Different)}], файлы игры отличаются [{string.Join(", ", report.GameFiles)}], игра хоста {report.HostGame ?? "?"} / у вас {report.LocalGame ?? "?"}");
+		MultiplayerState.StatusText = MpStrings.Get(report.OnlyGameFiles ? "mp_files_status" : "mp_mods_status");
 		MultiplayerState.RunOnMainThread(() =>
 		{
 			ModCompatibility.ShowProblem(report);

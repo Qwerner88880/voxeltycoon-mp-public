@@ -25,9 +25,10 @@ public static class MpLog
 	//     через хост. Смешанные версии недопустимы: старый клиент не знает новых типов
 	// 38: TimeSync получил LightingHour/LightingHold — динамическое время суток
 	// обновления 25.12 синхронизируется от хоста; старый клиент поле не знает.
-	public const int Version = 38;
+	// 39: вход переделан — JoinStatus (хост держит гостя у двери и сообщает, что готовит мир)
+	public const int Version = 39;
 
-	public static readonly string ModVersion = "v210";
+	public static readonly string ModVersion = "v212";
 
 	public static readonly string BuildId = ComputeBuildId();
 

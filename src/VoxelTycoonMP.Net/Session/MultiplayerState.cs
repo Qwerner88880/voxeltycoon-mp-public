@@ -172,6 +172,43 @@ public static class MultiplayerState
 		return pending;
 	}
 
+	// Последнее известие хоста о входе, в секундах монотонных часов процесса: пишет поток pump,
+	// читает поток входа из другой копии сборки
+	private static readonly string KeyHostSignal = "VTMP.JoinHostSignalAt";
+
+	private static readonly string KeyHostSignals = "VTMP.JoinHostSignals";
+
+	/// <summary>Хост дал о себе знать (JoinStatus).</summary>
+	public static void NoteHostSignal()
+	{
+		SharedState.Set(KeyHostSignals, HostSignals + 1);
+		SharedState.Set(KeyHostSignal, MonotonicSeconds());
+	}
+
+	/// <summary>Запрос входа отправлен: ждать известия — с этой минуты. Само по себе не известие.</summary>
+	public static void RestartHostSignalAge()
+	{
+		SharedState.Set(KeyHostSignal, MonotonicSeconds());
+	}
+
+	/// <summary>Сколько известий о входе пришло за всё время (сравнивают изменение).</summary>
+	public static int HostSignals => SharedState.Get<int>(KeyHostSignals);
+
+	/// <summary>Сколько секунд от хоста нет известий о входе; без единого известия — бесконечность.</summary>
+	public static double HostSignalAge => SharedState.Raw(KeyHostSignal) is double at
+		? MonotonicSeconds() - at
+		: double.PositiveInfinity;
+
+	public static void ClearHostSignal()
+	{
+		SharedState.Set(KeyHostSignal, null);
+	}
+
+	internal static double MonotonicSeconds()
+	{
+		return System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+	}
+
 	public static string JoinAttemptId
 	{
 		get => SharedState.Get<string>("VTMP.JoinAttemptId");
@@ -262,6 +299,34 @@ public static class MultiplayerState
 	{
 		get => SharedState.Get<string>("VTMP.LastMpSaveHash");
 		set => SharedState.Set("VTMP.LastMpSaveHash", value);
+	}
+
+	// Версии хоста, как он их назвал при этом входе (SideVersions): игра и сборка мода
+	public static string HostGameVersion
+	{
+		get => SharedState.Get<string>("VTMP.HostGameVersion");
+		set => SharedState.Set("VTMP.HostGameVersion", value);
+	}
+
+	public static string HostBuildId
+	{
+		get => SharedState.Get<string>("VTMP.HostBuildId");
+		set => SharedState.Set("VTMP.HostBuildId", value);
+	}
+
+	// Снимок мира хоста из последнего оффера (WorldCheck) — его сверяет копия мода, созданная
+	// уже в загруженном мире
+	public static string HostWorldCheck
+	{
+		get => SharedState.Get<string>("VTMP.HostWorldCheck");
+		set => SharedState.Set("VTMP.HostWorldCheck", value);
+	}
+
+	// Мир уже скачивался заново, потому что загрузился не таким, как у хоста
+	public static bool WorldDownloadedAgain
+	{
+		get => SharedState.Get<bool>("VTMP.WorldDownloadedAgain");
+		set => SharedState.Set("VTMP.WorldDownloadedAgain", value);
 	}
 
 	public static string PendingNetSavePath

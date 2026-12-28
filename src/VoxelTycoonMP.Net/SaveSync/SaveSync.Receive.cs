@@ -82,6 +82,7 @@ public partial class SaveSync
 				}
 				_incomingChunkCount = msg.ChunkCount;
 				_incomingTransferId = msg.TransferId;
+				_incomingMissingOnly = msg.MissingOnly;
 				AdoptTransferHash(msg);
 				// повторная передача того же файла: без сброса chunk 0 фейлится
 				// на проверке порядка со старым индексом и рвёт join
@@ -133,7 +134,7 @@ public partial class SaveSync
 		{
 			MpLog.Swallowed("SaveSync.ResetIncomingTransfer: NetSession.CloseBulk", swallowed);
 		}
-		_incoming = null;
+		KeepPartial(Interlocked.Exchange(ref _incoming, null));
 		_incomingTransferId = 0;
 		_incomingChunkCount = 0;
 		_expectedChunkIndex = 0;
@@ -402,10 +403,16 @@ public partial class SaveSync
 			{
 				saveBytes = Gunzip(saveBytes);
 				MpLog.Info($"SaveSync: decompressed save to {saveBytes.Length}B");
+				if (_incomingMissingOnly)
+				{
+					saveBytes = AssembleWorld(saveBytes);
+					MpLog.Info($"BLOCKS: мир собран из кусков, {saveBytes.Length}B");
+				}
 			}
 			catch (Exception ex)
 			{
 				MpLog.Error($"SaveSync: decompression failed: {ex.Message}");
+				ForgetPieces();
 				MultiplayerState.StatusText = MpStrings.Get("mp_ss_decompress_fail");
 				MultiplayerState.Progress = -1;
 				return;
@@ -414,6 +421,7 @@ public partial class SaveSync
 		if (ComputeHash(saveBytes) != incomingHash)
 		{
 			MpLog.Error("SaveSync: received save is CORRUPT (hash mismatch), discarding");
+			ForgetPieces();
 			MultiplayerState.StatusText = MpStrings.Get("mp_ss_corrupt");
 			MultiplayerState.Progress = -1;
 			StatusMessages.Enqueue(MpStrings.Get("mp_sm_received_corrupt"));
@@ -421,6 +429,7 @@ public partial class SaveSync
 		}
 		MpLog.Info($"SaveSync: received save intact ({saveBytes.Length}B), saving and loading");
 		MultiplayerState.LastMpSaveHash = incomingHash;
+		RememberWorld(saveBytes);
 		if (!TryWriteNetworkCopy(incomingFilename, saveBytes, out string fileName))
 		{
 			return;

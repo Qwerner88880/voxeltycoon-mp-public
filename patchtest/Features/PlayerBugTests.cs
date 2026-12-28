@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using VoxelTycoon;
+using VoxelTycoon.AssetManagement;
+using VoxelTycoon.Modding;
+using VoxelTycoon.Tools.Remover.Handlers;
+using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
+
+namespace PatchTest;
+
+// Поломки из первых логов живых игроков (26.12.2026, v209, раздельные компании).
+internal static class PlayerBugTests
+{
+	private static int _failed;
+
+	private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static
+		| BindingFlags.Public | BindingFlags.NonPublic;
+
+	private static void Check(string name, bool ok, string detail = null)
+	{
+		Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (detail != null ? " :: " + detail : ""));
+		if (!ok) _failed++;
+	}
+
+	private static string Source(string relative)
+	{
+		string dir = AppContext.BaseDirectory;
+		while (dir != null && !File.Exists(Path.Combine(dir, "tools", "verify_all.cmd")))
+		{
+			dir = Directory.GetParent(dir)?.FullName;
+		}
+		return File.ReadAllText(Path.Combine(dir ?? ".", relative)).Replace("\r\n", "\n");
+	}
+
+	public static int Run()
+	{
+		_failed = 0;
+		Console.WriteLine("== PLAYER LOGS 2026-12-26 ==");
+		CheckHostSilenceAfterLoad();
+		CheckOwnEditsAreNotStale();
+		CheckRemovalWaitsForHost();
+		CheckModManagerRevival();
+		CheckPreviousCopyIsDropped();
+		CheckRetriesEndInRejection();
+		CheckAllowInUnsavedWorld();
+		CheckReconnectButtonDoesNotRepeatHello();
+		Console.WriteLine(_failed == 0 ? "PLAYER-BUGS: ALL OK" : $"PLAYER-BUGS: {_failed} FAILED");
+		return _failed == 0 ? 0 : 1;
+	}
+
+	// Мир грузился 39 с, хост молчал законно — гость сам рвал связь сразу после загрузки
+	private static void CheckHostSilenceAfterLoad()
+	{
+		var monitor = new PeerLivenessMonitor(timeoutSeconds: 30f);
+		monitor.Clear();
+		try
+		{
+			monitor.NoteConnected(0, 100f);
+			Check("загрузка 39 с: без сброса хост считается пропавшим", monitor.DeadPeers(139f)?.Contains(0) ?? false);
+			monitor.RestartSilence(0, 139f);
+			Check("после загрузки отсчёт тишины хоста начинается заново", monitor.DeadPeers(140f) == null);
+			Check("хост, молчащий и дальше, всё равно считается пропавшим", monitor.DeadPeers(170f)?.Contains(0) ?? false);
+			monitor.NoteGone(0);
+			monitor.RestartSilence(0, 171f);
+			Check("сброс не оживляет уже закрытое соединение", monitor.TrackedCount == 0);
+		}
+		finally
+		{
+			monitor.Clear();
+		}
+		string ready = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
+		int announce = ready.IndexOf("private void AnnounceClientReady()", StringComparison.Ordinal);
+		int restart = announce < 0 ? -1 : ready.IndexOf("NetSession.RestartHostSilence();", announce, StringComparison.Ordinal);
+		int sent = announce < 0 ? -1 : ready.IndexOf("Type = MsgType.ClientReady", announce, StringComparison.Ordinal);
+		Check("гость сбрасывает отсчёт, объявляя готовность", restart > announce && sent > restart);
+	}
+
+	// Хост в только что созданном мире жал «Разрешить» 5 раз подряд и получал whitelist_save_failed
+	private static void CheckAllowInUnsavedWorld()
+	{
+		const ulong guest = 76561197960265729;
+		MpMeta.ResetRulesToDefaults();
+		try
+		{
+			Check("новый мир закрыт для незнакомых", SessionWhitelist.Enabled && !SessionWhitelist.Contains(guest));
+			bool added = SessionWhitelist.Add(guest, "Гость", null, out string error);
+			Check("«Разрешить» в ещё не сохранённом мире впускает гостя",
+				added && error == null && SessionWhitelist.Contains(guest), error);
+			Check("убрать гостя там же тоже можно",
+				SessionWhitelist.Remove(guest, null, out _) && !SessionWhitelist.Contains(guest));
+			Check("переключатель допуска там же не откатывается",
+				SessionWhitelist.SetEnabled(false, null) && !SessionWhitelist.Enabled);
+			Check("неверный Steam-ID по-прежнему отклоняется",
+				!SessionWhitelist.Add(1, "x", null, out string bad) && bad == "whitelist_bad_id");
+		}
+		finally
+		{
+			MpMeta.ResetRulesToDefaults();
+		}
+		string marked = Source("src/VoxelTycoonMP.Net/Session/MpMeta.cs");
+		marked = marked.Substring(marked.IndexOf("public static void MarkSaved(", StringComparison.Ordinal));
+		int captured = marked.IndexOf("WhitelistData whitelist = CurrentWhitelist;", StringComparison.Ordinal);
+		int loaded = marked.IndexOf("LoadOrCreate(saveFilename)", StringComparison.Ordinal);
+		int stored = marked.IndexOf("meta.Whitelist = whitelist;", StringComparison.Ordinal);
+		Check("первый сейв мира уносит список из памяти в файл", captured >= 0 && captured < loaded && loaded < stored);
+	}
+
+	// Кнопка «Переподключиться» через 5–7 с после Hello: второй оффер посреди скачивания, мир выброшен
+	private static void CheckReconnectButtonDoesNotRepeatHello()
+	{
+		float now = 100f;
+		var next = typeof(ReconnectDriver).GetField("_reconnectNextAttemptAt", Any);
+		var driver = new ReconnectDriver { Clock = () => now };
+		driver.NoteHelloSent();
+		next.SetValue(driver, 115f);
+		now = 107f;
+		driver.RequestNow();
+		Check("хост ещё готовит мир: кнопка не шлёт второй запрос входа", (float)next.GetValue(driver) == 115f);
+		now = 116f;
+		driver.RequestNow();
+		Check("хост так и не ответил: кнопка начинает попытку сразу", (float)next.GetValue(driver) == 116f);
+		driver.NoteHelloSent();
+		next.SetValue(driver, 131f);
+		now = 118f;
+		driver.OnLinkLost(true, _ => { });
+		driver.RequestNow();
+		Check("связь оборвалась: кнопка начинает попытку сразу", (float)next.GetValue(driver) == 118f);
+	}
+
+	private static NetMessage Command(string nonce, long expected)
+	{
+		return new NetMessage
+		{
+			JoinNonce = nonce,
+			ExpectedKeys = new[] { "Z:17,6" },
+			ExpectedVersions = new[] { expected },
+		};
+	}
+
+	// Дорога гостя через четыре помехи — пять команд с одной версией зоны; хост принимал по одной за круг
+	private static void CheckOwnEditsAreNotStale()
+	{
+		var zone = new HashSet<string> { "Z:17,6" };
+		ObjectVersions.Clear();
+		try
+		{
+			for (int i = 0; i < 11; i++)
+			{
+				ObjectVersions.BumpAll(zone, "host");
+			}
+			int accepted = 0;
+			for (int op = 0; op < 17; op++)
+			{
+				if (CommandPipeline.FindVersionMismatch(zone, Command("guest", 11)) == null)
+				{
+					accepted++;
+					ObjectVersions.BumpAll(zone, "guest");
+				}
+			}
+			Check("дорога через 16 помех: хост принимает все 17 команд с первого раза", accepted == 17, accepted.ToString());
+			Check("чужая команда с той же старой версией — «нужно обновить»",
+				CommandPipeline.FindVersionMismatch(zone, Command("other", 11)) == "Z:17,6");
+			Check("версия старее своей цепочки правок — «нужно обновить»",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 10)) == "Z:17,6");
+			Check("версия из будущего — «нужно обновить»",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 99)) == "Z:17,6");
+			ObjectVersions.BumpAll(zone, "other");
+			Check("после чужой правки зоны прежняя версия гостя устарела",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 28)) == "Z:17,6");
+			ObjectVersions.BumpAll(zone, "guest");
+			Check("чужая правка внутри своей цепочки не теряется",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 28)) == "Z:17,6"
+				&& CommandPipeline.FindVersionMismatch(zone, Command("guest", 29)) == null);
+			ObjectVersions.BumpAll(zone);
+			Check("правка без автора обрывает цепочку",
+				CommandPipeline.FindVersionMismatch(zone, Command("guest", 29)) == "Z:17,6");
+		}
+		finally
+		{
+			ObjectVersions.Clear();
+		}
+		Check("обе точки применения называют автора правки",
+			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce)")
+			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs").Contains("BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce)"));
+	}
+
+	// Снос дороги гостем в раздельных компаниях: соседние куски перестраивал сам гость от чужого имени
+	private static void CheckRemovalWaitsForHost()
+	{
+		var pairs = new (Type Handler, Type Patch)[]
+		{
+			(typeof(RoadRemoverHandler), typeof(RoadRemoverHandler_TryRemoveImmediately_Patch)),
+			(typeof(RailRemoverHandler), typeof(RailRemoverHandler_TryRemoveImmediately_Patch)),
+			(typeof(ConveyorRemoverHandler), typeof(ConveyorRemoverHandler_TryRemoveImmediately_Patch)),
+		};
+		foreach (var (handler, patch) in pairs)
+		{
+			var target = handler.GetMethod("TryRemoveImmediately", Any | BindingFlags.DeclaredOnly);
+			Check($"{handler.Name}: свой обычный метод сноса (не общий generic-код)",
+				target != null && !target.IsGenericMethod && !handler.IsGenericType && !target.IsAbstract
+				&& target.GetParameters().Single().Name == "targets");
+			Check($"{handler.Name}: снос гостя передаётся хосту", Array.IndexOf(ModEntry.PatchClasses, patch) >= 0);
+			object[] arguments = { null, true };
+			bool runsOriginal = (bool)AccessTools.Method(patch, "Prefix").Invoke(null, arguments);
+			Check($"{handler.Name}: вне сетевой игры снос идёт обычным путём", runsOriginal);
+		}
+	}
+
+	// Мир загружен при менеджере из прошлого мира: сейв читали два экземпляра мода, второй — мимо данных
+	private static void CheckPreviousCopyIsDropped()
+	{
+		var manager = (ModManager)RuntimeHelpers.GetUninitializedObject(typeof(ModManager));
+		PackId pack = new LocalPackId("test");
+		var mods = new List<Mod>();
+		var packs = new Dictionary<Mod, PackId>();
+		var byPack = new LazyDictionary<PackId, List<Mod>>(_ => new List<Mod>());
+		typeof(ModManager).GetField("_mods", Any).SetValue(manager, mods);
+		typeof(ModManager).GetField("_modToPackId", Any).SetValue(manager, packs);
+		typeof(ModManager).GetField("_packIdToMods", Any).SetValue(manager, byPack);
+		var previous = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+		var current = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+		var other = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(OtherMod));
+		void Register(Mod mod)
+		{
+			mods.Add(mod);
+			packs.Add(mod, pack);
+			byPack[pack].Add(mod);
+		}
+		Register(previous);
+		Register(other);
+
+		var dropped = ModManagerGuard.DropPreviousCopies(manager, current);
+		Register(current);
+		Check("экземпляр мода из прошлого мира убран из всех списков игры", dropped.SequenceEqual(new[] { previous })
+			&& mods.SequenceEqual(new[] { other, current }) && !packs.ContainsKey(previous)
+			&& manager.GetModsForPack(pack).Count == 2);
+		var shell = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(VoxelTycoonMP.Loader.VersionedModEntry));
+		Register(shell);
+		Check("общий файл: оболочка из прошлого мира тоже убрана",
+			ModManagerGuard.DropPreviousCopies(manager, current).SequenceEqual(new[] { shell }) && !mods.Contains(shell));
+		string loader = Source("loader/VoxelTycoonMP.Loader/Loader.cs");
+		Check("имя оболочки в проверке совпадает с загрузчиком", loader.Contains("namespace VoxelTycoonMP.Loader;")
+			&& loader.Contains("public sealed class VersionedModEntry : Mod"));
+		Check("обычная загрузка: убирать нечего", ModManagerGuard.DropPreviousCopies(manager, current).Count == 0 && mods.Count == 2);
+		string lifecycle = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
+		Check("прошлый экземпляр убирается первым делом при загрузке мира",
+			lifecycle.Contains("protected override void Initialize()\n\t{\n\t\tRetirePreviousCopies();"));
+		string retire = lifecycle.Substring(lifecycle.IndexOf("private void RetirePreviousCopies()", StringComparison.Ordinal));
+		retire = retire.Substring(0, retire.IndexOf("\n\t}\n", StringComparison.Ordinal));
+		Check("вместе с ним сняты его патчи и обработчик выхода", retire.Contains("DropPreviousCopies(this)")
+			&& retire.Contains("Application.wantsToQuit -= _instance.OnApplicationWantsToQuit")
+			&& retire.Contains("UnpatchAll(HarmonyId)"));
+	}
+
+	private sealed class OtherMod : Mod
+	{
+	}
+
+	// После повторной загрузки мира игра держала менеджер модов без живого объекта: OnUpdate не приходил
+	private static void CheckModManagerRevival()
+	{
+		Check("поле объекта у менеджера модов найдено", ModManagerGuard.Bound);
+
+		var manager = (ModManager)RuntimeHelpers.GetUninitializedObject(typeof(ModManager));
+		var old = (UpdateBehaviour)RuntimeHelpers.GetUninitializedObject(typeof(UpdateBehaviour));
+		var fresh = (UpdateBehaviour)RuntimeHelpers.GetUninitializedObject(typeof(UpdateBehaviour));
+		int frames = 0;
+		int destroyed = 0;
+		old.OnUpdateAction = () => frames++;
+		old.OnDestroyAction = () => destroyed++;
+		var field = typeof(LazyManager<ModManager>).GetField("<Behaviour>k__BackingField", Any);
+		field.SetValue(manager, old);
+		bool revived = ModManagerGuard.Revive(manager, _ => fresh);
+		fresh.OnUpdateAction?.Invoke();
+		fresh.OnDestroyAction?.Invoke();
+		Check("новый объект получает кадры и выгрузку менеджера", revived && frames == 1 && destroyed == 1);
+		Check("прежний объект больше ничего не вызывает", old.OnUpdateAction == null && old.OnDestroyAction == null);
+		Check("менеджер ссылается на новый объект", ReferenceEquals(field.GetValue(manager), fresh));
+
+		int revivals = 0;
+		var healthy = ModManagerGuard.Watch(() => true, () => revivals++);
+		while (healthy.MoveNext())
+		{
+		}
+		Check("кадры идут — менеджер не трогаем", revivals == 0);
+		var silent = ModManagerGuard.Watch(() => false, () => revivals++);
+		int waited = 0;
+		while (silent.MoveNext())
+		{
+			waited++;
+		}
+		Check("кадров нет — оживляем один раз после ожидания", revivals == 1 && waited == ModManagerGuard.FramesToWait);
+		Check("проверка запускается на каждой загрузке мира",
+			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
+			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("_updatesSeen = true;"));
+	}
+
+	// Команда с кончившимися повторами оставалась «исход неизвестен», гость спрашивал хоста каждые 5 с
+	private static void CheckRetriesEndInRejection()
+	{
+		Check("повторы конечны: два ещё есть, после трёх — отказ",
+			!PendingCommands.RefreshExhausted(2) && PendingCommands.RefreshExhausted(3));
+		string pending = Source("src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs");
+		Check("кончившиеся повторы закрывают команду отказом с откатом",
+			pending.Contains("resultCode == NetSession.OpResultCodes.NeedsRefresh && RefreshExhausted(pending.Retries)"));
+	}
+}

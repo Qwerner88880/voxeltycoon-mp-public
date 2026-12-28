@@ -108,7 +108,41 @@ public partial class ModEntry
 
 	private static float _nextLogShareAt;
 
+	// Кадр мода приходил хотя бы раз после загрузки этого мира (см. ModManagerGuard)
+	private bool _updatesSeen;
+
+	private string _lastFrameError;
+
+	private float _lastFrameErrorAt;
+
 	protected override void OnUpdate()
+	{
+		_updatesSeen = true;
+		try
+		{
+			RunFrame();
+		}
+		catch (Exception ex)
+		{
+			// игра тоже только записала бы его, но в свой Player.log: в присланных логах мода сбой
+			// кадра был не виден вовсе
+			NoteFrameError(ex);
+		}
+	}
+
+	private void NoteFrameError(Exception error)
+	{
+		string text = $"{error.GetType().Name}: {error.Message}";
+		if (text == _lastFrameError && Time.unscaledTime - _lastFrameErrorAt < 60f)
+		{
+			return;
+		}
+		_lastFrameError = text;
+		_lastFrameErrorAt = Time.unscaledTime;
+		MpLog.Error($"OnUpdate: сбой кадра (повторы того же — раз в минуту): {error}");
+	}
+
+	private void RunFrame()
 	{
 		TickOutsideSession();
 		if (LiveTest.Active)
@@ -203,9 +237,10 @@ public partial class ModEntry
 		if (_liveTestScript == null && !string.IsNullOrEmpty(LiveTest.ScriptPath))
 		{
 			// Хост стартует сценарий сразу (он уже в мире), гость — только после готовности: до Ready
-			// его мир ещё не загружен и действия нашли бы пустой мир. Игровые часы обеих сторон
+			// его мир ещё не загружен и действия нашли бы пустой мир. Сейв,
+			// загруженный гостем посреди прогона, — одиночный мир: сценарий там идёт сразу. Игровые часы обеих сторон
 			// идут от старта мира, поэтому тайминги строк сценария на сторонах совпадают.
-			bool mayStart = LiveTest.IsHost || SessionController.State == SessionState.Ready;
+			bool mayStart = LiveTest.IsHost || SessionController.State == SessionState.Ready || (LiveTest.Life > 1 && SessionController.State == SessionState.Solo);
 			if (mayStart)
 			{
 				_liveTestScript = new LiveTestScript(LiveTest.ScriptPath);
@@ -404,6 +439,7 @@ public partial class ModEntry
 		// У мирового экземпляра SaveSync на клиенте pump остановлен (Stop при входе),
 		// поэтому таймаут копии тикаем здесь, на главном потоке, каждый кадр.
 		_saveSync?.TickCopyDelivery();
+		_saveSync?.TickDoor();
 		if (_saveSync != null)
 		{
 			while (_saveSync.StatusMessages.TryDequeue(out string queued))
@@ -1141,7 +1177,7 @@ public partial class ModEntry
 				// бампят заявленные ключи — иначе ExpectedKeys/needs-refresh для них
 				// были вакуумны. Свои NoteTouched остаются точнее и идут в тот же набор.
 				MpOpContext.NotePlannedTouchedAsActual();
-				ObjectVersions.BumpAll(MpOpContext.ActualTouched);
+				ObjectVersions.BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce);
 			}
 			if (applyResult == ApplyResult.Deferred)
 			{

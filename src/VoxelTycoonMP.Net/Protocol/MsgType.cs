@@ -129,5 +129,6 @@ public enum MsgType
 	LogShare = 121,
 	CompanySnapshot = 122,
 	RenameIntent = 123,
-	Renamed = 124
+	Renamed = 124,
+	JoinStatus = 125
 }

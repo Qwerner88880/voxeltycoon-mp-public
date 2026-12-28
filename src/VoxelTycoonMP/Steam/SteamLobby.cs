@@ -22,6 +22,8 @@ public static class SteamLobby
 
 	private static readonly string KeyHostBuild = "host_build";
 
+	private static readonly string KeyHostGame = "host_game";
+
 	private static readonly string KeyModId = "vtmp_mod";
 
 	private static readonly string ModIdValue = "voxeltycoonmp";
@@ -273,6 +275,10 @@ public static class SteamLobby
 			// сбой хеша → ключ не пишем вовсе: отсутствующий join_code не сматчится
 			// ни с одним фильтром поиска, а searchableByCode ниже скроет нерабочий код
 			bool joinCodeSet = joinCodeHash != null && SteamMatchmaking.SetLobbyData(lobby, KeyJoinCode, joinCodeHash);
+			if (!SteamMatchmaking.SetLobbyData(lobby, KeyHostGame, ModCompatibility.GameVersion()))
+			{
+				MpLog.Info("LOBBY: версия игры в данные лобби не записалась — гость увидит только версию мода");
+			}
 			if (!SteamMatchmaking.SetLobbyData(lobby, KeyHostBuild, MpLog.BuildId))
 			{
 				// без build-метки проверка версии на входе молча пропускается
@@ -614,7 +620,11 @@ public static class SteamLobby
 			}
 			if (!string.IsNullOrEmpty(lobbyData) && lobbyData != MpLog.BuildId)
 			{
-				SetClientStatus("mp_lobby_build_mismatch", lobbyData, MpLog.BuildId);
+				var own = SideVersions.Own;
+				var host = new SideVersions(SteamMatchmaking.GetLobbyData(lobby, KeyHostGame), lobbyData);
+				MultiplayerState.HostBuildId = host.Build;
+				MultiplayerState.HostGameVersion = host.Game;
+				SetClientStatus("mp_lobby_build_mismatch", host.Text(own), $"{own.Text(host)}. {MpStrings.Get(own.AdviceKey(host))}");
 				MpLog.Error($"LOBBY: build mismatch host={lobbyData} local={MpLog.BuildId}");
 				SteamMatchmaking.LeaveLobby(lobby);
 				InvalidateLobbyAttempt();

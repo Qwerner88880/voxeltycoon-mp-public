@@ -239,7 +239,7 @@ public partial class ModEntry
 			OpJournal.Append(worldSeq, cmd.Json, journalActor);
 			// тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
 			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
-			ObjectVersions.BumpAll(MpOpContext.ActualTouched);
+			ObjectVersions.BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce);
 			NetSession.EndOpBuffer(flush: true, worldSeq);
 		}
 		else
@@ -351,7 +351,7 @@ public partial class ModEntry
 			PendingCommands.MarkUnknownAndQuery(message.OpSeq);
 		}
 		// чужой nonce (экспирация клиентской отложки на хосте) или нечитаемый json:
-		// текст mp_me_no_save_timeout — про join-флоу и здесь нерелевантен;
+		// текст mp_host_silent_seconds — про join-флоу и здесь нерелевантен;
 		// достаточно лога «DEFERRED expired» выше
 			if (_deferredConfirmRefs.TryGetValue(json, out var confirmRefs) && confirmRefs != null)
 			{

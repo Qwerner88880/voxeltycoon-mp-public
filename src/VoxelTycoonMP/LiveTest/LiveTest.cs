@@ -179,6 +179,38 @@ public static class LiveTest
 		return true;
 	}
 
+	// Загрузка сейва по имени из папки сохранений тем же путём, что «Загрузить игру»:
+	// null — удалось, иначе причина отказа. Нужна и сценарию, и тестовой ловушке сироты.
+	internal static string LoadWorldByName(string filename)
+	{
+		string wanted = Path.GetFileName(filename ?? "");
+		if (string.IsNullOrEmpty(wanted))
+		{
+			return "save_missing";
+		}
+		List<ExtendedSaveMetadata> saves = SaveManager.GetAllMetadata<ExtendedSaveMetadata>();
+		ExtendedSaveMetadata found = null;
+		for (int i = 0; i < saves.Count; i++)
+		{
+			if (string.Equals(Path.GetFileName(saves[i].Filename), wanted, StringComparison.OrdinalIgnoreCase))
+			{
+				found = saves[i];
+				break;
+			}
+		}
+		if (found == null)
+		{
+			return "save_not_found";
+		}
+		EditSaveMetadataWindow.GetPacksForSave(found, out var packs, out var missingPacks);
+		if (missingPacks.Count > 0)
+		{
+			return "missing_packs";
+		}
+		LoadGameHelper.Load(found, packs);
+		return null;
+	}
+
 	private static string DescribePacks(List<ExtendedSaveMetadata.SaveMetadataPack> packs)
 	{
 		var parts = new List<string>();

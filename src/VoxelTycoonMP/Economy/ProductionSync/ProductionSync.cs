@@ -12,7 +12,7 @@ public partial class ProductionSync
 
 	private readonly Dictionary<string, int[]> _lastStorages = new();
 
-	private static readonly FieldInfo DeviceElapsedTimeField = typeof(Device).GetField("_elapsedTime",
+	internal static readonly FieldInfo DeviceElapsedTimeField = typeof(Device).GetField("_elapsedTime",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
 	private static readonly Dictionary<int, DeviceState> _lastDeviceStates = new();

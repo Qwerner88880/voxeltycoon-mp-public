@@ -63,6 +63,10 @@ public partial class SaveSync
 				}
 				// steady state: Inbox принадлежит главному потоку — pump его не трогает
 				TickCopyDelivery();
+				if (_net.IsHost)
+				{
+					SendDueJoinStatuses();
+				}
 				Thread.Sleep(50);
 				continue;
 			}
@@ -161,11 +165,7 @@ public partial class SaveSync
 		// только от хоста: иначе клиент мог остановить хосту сеть (как в диспетчере)
 		if (message.Type == MsgType.VersionMismatch && !_net.IsHost)
 		{
-			MultiplayerState.StatusText = MpStrings.Get("mp_version_mismatch_client", MpLog.Version, MpLog.BuildId,
-				message.ProtocolVersion, message.BuildId ?? "?");
-			MpLog.Error(
-				$"Host rejected: version/build mismatch (host proto={message.ProtocolVersion} build={message.BuildId ?? "?"}, ours "
-					+ $"{MpLog.Version}/{MpLog.BuildId})");
+			ModEntry.ShowVersionRefusal(message);
 			StopNetQuietly();
 			return false;
 		}
@@ -193,6 +193,7 @@ public partial class SaveSync
 			or MsgType.SaveChunk
 			or MsgType.NoSaveAvailable
 			or MsgType.SaveMatched
+			or MsgType.JoinStatus
 			or MsgType.TransferStart
 			or MsgType.TransferAbort;
 		if (message.Type != MsgType.Hello && !isSaveMessage)
@@ -341,7 +342,7 @@ public partial class SaveSync
 				HandleOffer(msg);
 				break;
 			case MsgType.SaveRequest:
-				SendFile(msg.SaveFilename, senderKey, msg.WorldSeq);
+				SendFile(msg.SaveFilename, senderKey, msg.WorldSeq, msg.HeldBlocks);
 				break;
 			case MsgType.TransferStart:
 				SteamSnsTransport.ConnectBulk(_net);
@@ -353,12 +354,20 @@ public partial class SaveSync
 			case MsgType.NoSaveAvailable:
 				MultiplayerState.StatusText = MpStrings.Get("mp_ss_host_no_save");
 				MultiplayerState.Progress = -1;
+				// вход из меню этим закончен; в открытом мире (Reconnecting) попытку повторит ReconnectDriver
+				if (SessionController.State == SessionState.Connecting)
+				{
+					StopNetQuietly();
+				}
 				break;
 			case MsgType.HostSaveResult:
 				HandleHostSaveResult(msg);
 				break;
 			case MsgType.SaveMatched:
 				HandleSaveMatched(msg);
+				break;
+			case MsgType.JoinStatus:
+				HandleJoinStatus(msg);
 				break;
 			case MsgType.HostSaveFileOffer:
 				if (!msg.SaveIsExport)
@@ -389,13 +398,16 @@ public partial class SaveSync
 		{
 			return;
 		}
-		if (msg.ProtocolVersion != MpLog.Version || msg.BuildId != MpLog.BuildId)
+		var guest = SideVersions.Of(msg);
+		var own = SideVersions.Own;
+		if (msg.ProtocolVersion != MpLog.Version || !own.Matches(guest))
 		{
-			StatusMessages.Enqueue(MpStrings.Get("mp_version_mismatch_host", msg.ProtocolVersion, MpLog.Version,
-				$"{MpLog.ModVersion} {msg.BuildId ?? "?"}/{MpLog.BuildId}"));
+			StatusMessages.Enqueue(MpStrings.Get("mp_version_mismatch_both",
+				string.IsNullOrEmpty(msg.PlayerName) ? "?" : msg.PlayerName,
+				guest.Text(own), own.Text(guest), MpStrings.Get(own.AdviceKey(guest))));
 			MpLog.Error(
 				$"Hello with mismatched version/build: proto {msg.ProtocolVersion}/{MpLog.Version} build "
-					+ $"{msg.BuildId ?? "?"}/{MpLog.BuildId}, disconnecting");
+					+ $"{msg.BuildId ?? "?"}/{MpLog.BuildId}, game {msg.GameVersion ?? "?"}/{own.Game}, disconnecting");
 			NetSession.SendVersionMismatchAndDisconnect(senderKey, msg);
 			return;
 		}
@@ -547,8 +559,8 @@ public partial class SaveSync
 	/// <summary>Лимит игроков и «по одному»: вход сопровождается сейвом мира в общий файл и границей операций
 	/// (_lastOfferWorldSeq, _offerManifest), общими на всех. Если второй гость заходил, пока первому ещё шёл мир,
 	/// сейв и граница перезаписывались — первый мог получить чужой файл/границу и разойтись с хостом.
-	/// Поэтому, пока кто-то ещё грузится, следующему отвечаем «хост принимает другого игрока».</summary>
-	private static bool CheckCapacity(int senderKey, string playerName, NetMessage hello)
+	/// Поэтому, пока кто-то ещё грузится, следующий ждёт очереди у двери.</summary>
+	private static Capacity CapacityOf(int senderKey, string playerName, NetMessage hello)
 	{
 		ulong joinerSteamId = SteamIdentityRegistry.SteamIdOf(senderKey);
 		string joinerGuid = hello?.PlayerIdentityGuid;
@@ -572,8 +584,7 @@ public partial class SaveSync
 		if (others + 1 >= MpSettings.MaxPlayers)
 		{
 			MpLog.Info($"JOIN-DENIED: peer {senderKey} ('{playerName ?? "?"}') — мир полон ({others + 1}/{MpSettings.MaxPlayers})");
-			NetSession.SendAdmissionDeniedAndDisconnect(senderKey, "lobby_full");
-			return false;
+			return Capacity.Full;
 		}
 		foreach (int loadingKey in HostPeerRegistry.LoadingPeerKeys())
 		{
@@ -585,14 +596,45 @@ public partial class SaveSync
 			bool blocking = loading != null
 				&& loading.RecoveringUntil == 0
 				&& (IsSendingTo(loadingKey) || (System.DateTime.UtcNow - loading.OpenedAtUtc).TotalMinutes < 15.0);
-			if (loadingKey != senderKey && blocking)
+			if (loadingKey == senderKey || !blocking)
 			{
-				MpLog.Info($"JOIN-DENIED: peer {senderKey} ('{playerName ?? "?"}') — хост ещё передаёт мир peer {loadingKey}");
-				NetSession.SendAdmissionDeniedAndDisconnect(senderKey, "host_busy_joining");
-				return false;
+				continue;
 			}
+			// тот же игрок вернулся новым соединением, а обрыв старого хост ещё не заметил: ждать
+			// самого себя незачем — старое соединение закрывается
+			if (IsSameVerifiedPlayer(loadingKey, senderKey, joinerGuid))
+			{
+				MpLog.Info($"JOIN-REPLACE: peer {senderKey} ('{playerName ?? "?"}') вернулся, прежнее соединение {loadingKey} закрывается");
+				NetSession.DisconnectPeer(loadingKey, "replaced by a new connection of the same player");
+				continue;
+			}
+			return Capacity.Busy;
 		}
-		return true;
+		return Capacity.Free;
+	}
+
+	private enum Capacity
+	{
+		Free,
+		Full,
+		Busy
+	}
+
+	// Закрыть чужое соединение по одной заявке из Hello нельзя: совпасть должна личность Steam, а у
+	// игроков без Steam — заявленная личность вместе с адресом
+	private static bool IsSameVerifiedPlayer(int oldPeerKey, int newPeerKey, string identityGuid)
+	{
+		ulong oldSteamId = SteamIdentityRegistry.SteamIdOf(oldPeerKey);
+		ulong newSteamId = SteamIdentityRegistry.SteamIdOf(newPeerKey);
+		if (oldSteamId != 0 || newSteamId != 0)
+		{
+			return oldSteamId == newSteamId;
+		}
+		string address = NetSession.PeerTcpAddressOf(newPeerKey);
+		return !string.IsNullOrEmpty(address)
+			&& string.Equals(address, NetSession.PeerTcpAddressOf(oldPeerKey), StringComparison.Ordinal)
+			&& !string.IsNullOrEmpty(identityGuid)
+			&& string.Equals(PlayerRegistry.IdentityGuidOfPeer(oldPeerKey), identityGuid, StringComparison.Ordinal);
 	}
 
 	private static bool IsSameIdentity(int peerKey, ulong steamId, string identityGuid)
@@ -625,6 +667,7 @@ public partial class SaveSync
 	// нет, оставляем broadcast, чтобы гость всё же узнал отказ.
 	private void SendNoSaveAvailable(int peerKey)
 	{
+		_door.Forget(peerKey);
 		string json = MpJson.Serialize(new NetMessage
 		{
 			Type = MsgType.NoSaveAvailable
@@ -654,26 +697,18 @@ public partial class SaveSync
 		// и назначения компании, а не после
 		if (!SessionWhitelist.CheckAdmission(senderKey, out var whitelistReason))
 		{
-			MpLog.Info($"WHITELIST-DENIED: peer {senderKey} ('{playerName ?? "?"}'): {whitelistReason}");
-			ulong deniedSteamId = SteamIdentityRegistry.SteamIdOf(senderKey);
-			NetSession.SendAdmissionDeniedAndDisconnect(senderKey, whitelistReason);
-			// хосту — запрос «разрешить?»: незнакомый игрок не должен просто упираться в закрытую дверь
-			if (deniedSteamId != 0)
-			{
-				string requesterName = playerName;
-				string requesterWatermark = hello?.ReleaseWatermark;
-				MultiplayerState.RunOnMainThread(() => ModEntry.ShowJoinRequest(deniedSteamId, requesterName, requesterWatermark));
-			}
-			else
-			{
-				// без Steam-ID диалога «разрешить?» не будет — пишем, чтобы было видно в логе
-				MpLog.Info($"JOIN-REQUEST не показан: у peer {senderKey} нет подтверждённого Steam-ID");
-			}
+			AskHostOrRefuse(senderKey, playerName, hello, whitelistReason);
 			return;
 		}
-		if (!CheckCapacity(senderKey, playerName, hello))
+		switch (CapacityOf(senderKey, playerName, hello))
 		{
-			return;
+			case Capacity.Full:
+				_door.Forget(senderKey);
+				NetSession.SendAdmissionDeniedAndDisconnect(senderKey, "lobby_full");
+				return;
+			case Capacity.Busy:
+				HoldAtDoor(senderKey, playerName, hello, JoinPhase.Queue, "host_busy_joining");
+				return;
 		}
 		// это конкретное соединение прошло допуск — быстрые пути (SendFile reconnect-инстант)
 		// сверяются с этой отметкой, а не гоняют CheckAdmission заново на каждое сообщение
@@ -684,8 +719,10 @@ public partial class SaveSync
 		// чужого Recovering-слота заявленным GUID).
 		if (!ModEntry.AdmitHostPeer(senderKey, hello))
 		{
+			_door.Forget(senderKey);
 			return;
 		}
+		NotePreparing(senderKey, hello);
 		_joiningPeerKey = senderKey;
 		MultiplayerState.JoiningPeerKey = senderKey;
 		// реальный nonce из Hello: по нему BeginApply(msg) восстанавливает контекст актора
@@ -713,6 +750,7 @@ public partial class SaveSync
 					TerrainSync.FlushBeforeSnapshot();
 					metadata = MpWorldSave.Save("Multiplayer");
 					_offerManifest = ModCompatibility.BuildManifest();
+					_offerWorldCheck = WorldCheck.Capture()?.Serialize();
 					// слот хоста остаётся полным; клиенту уходит отдельная санитизированная
 					// копия без сырых PlayerIdentityGuid (VT205-01). Не смогли её сделать —
 					// честно отказываем, а не отдаём полный слот хоста как раньше.
@@ -774,7 +812,7 @@ public partial class SaveSync
 			int capturedPeerKey = senderKey;
 			var offerThread = new Thread(() =>
 			{
-				OfferSave(captured, capturedPeerKey);
+				OfferSave(captured, capturedPeerKey, hello?.HasWorldPieces == true);
 			})
 			{
 				IsBackground = true,
@@ -787,7 +825,10 @@ public partial class SaveSync
 	// манифест модов мира на момент сейва (собирается на главном потоке)
 	private string[] _offerManifest;
 
-	private void OfferSave(ExtendedSaveMetadata metadata, int forPeerKey = 0)
+	// образцы земли и число построек на тот же момент
+	private string _offerWorldCheck;
+
+	private void OfferSave(ExtendedSaveMetadata metadata, int forPeerKey = 0, bool guestHasPieces = false)
 	{
 		// VT205-01: отдаём ТОЛЬКО санитизированную копию. Фолбэк на сам слот хоста
 		// (сырые PlayerIdentityGuid) убран: нет копии — честный отказ.
@@ -811,12 +852,17 @@ public partial class SaveSync
 		long compressedSize = 0;
 		long saveSize;
 		string saveHash;
+		string worldIndex = null;
 		try
 		{
 			byte[] saveBytes = File.ReadAllBytes(savePath);
 			saveSize = saveBytes.LongLength;
 			saveHash = ComputeHash(saveBytes);
 			compressedSize = GetOrBuildCheckpoint(savePath, saveBytes, saveHash).Packed.LongLength;
+			if (guestHasPieces)
+			{
+				worldIndex = BuildWorldIndex(saveBytes, saveHash);
+			}
 		}
 		catch (Exception ex)
 		{
@@ -844,9 +890,14 @@ public partial class SaveSync
 			SaveCompressed = true,
 			CompressedSize = compressedSize,
 			WorldSeq = _lastOfferWorldSeq,
-			ModManifest = _offerManifest
+			ModManifest = _offerManifest,
+			WorldIndex = worldIndex,
+			WorldCheck = _offerWorldCheck,
+			BuildId = MpLog.BuildId,
+			GameVersion = ModCompatibility.GameVersion()
 		});
 		int targetKey = forPeerKey != 0 ? forPeerKey : _joiningPeerKey;
+		_door.Forget(targetKey);
 		if (targetKey != 0 && _net.SendToPeer(targetKey, saveOfferJson))
 		{
 			MpLog.Info($"OfferSave: sent to joining peer {forPeerKey} only (B08)");

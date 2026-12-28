@@ -20,6 +20,9 @@ public class NetMessage
 
 	public string BuildId;
 
+	// задают: Hello, VersionMismatch, JoinStatus, SaveOffer
+	public string GameVersion;
+
 	public string WorldInstanceId;
 
 	public string JoinNonce;
@@ -133,6 +136,21 @@ public class NetMessage
 
 	// задают: HostSaveFileOffer, SaveOffer, TransferStart
 	public string SaveHash;
+
+	// задают: Hello; у гостя есть часть мира от прошлого скачивания
+	public bool HasWorldPieces;
+
+	// задают: SaveOffer; список кусков мира (WorldBlocks), только если гость сказал HasWorldPieces
+	public string WorldIndex;
+
+	// задают: SaveOffer; образцы земли и число построек хоста (WorldCheck) для сверки после загрузки
+	public string WorldCheck;
+
+	// задают: SaveRequest; какие куски из списка уже есть
+	public string HeldBlocks;
+
+	// задают: TransferStart; передаются только недостающие куски
+	public bool MissingOnly;
 
 	// задают: BuildingFleet, HostSaveFileOffer, SaveOffer
 	public bool SaveCompressed;

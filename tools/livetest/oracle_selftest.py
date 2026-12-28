@@ -760,6 +760,47 @@ def city_case(root, name, guest_pop=420, pop_text=None, guest_price=46.0, guest_
     return case
 
 
+def world_cycle_failures(second_life=()):
+    """Гость входит, выходит в меню и входит снова; second_life — лишние строки второй жизни."""
+    sys.path.insert(0, HERE)
+    import verdict
+    life = ["ModEntry initialized: local:multiplayer_poc", "COMPANY registry loaded: 2 company(ies), 1 binding(s)",
+            "WORLD-CHECK: мир как у хоста; земля: отличаются 0 из 441 точек (биом 0); построек 7, у хоста 7"]
+    lines = life + ["LIVETEST: world role=guest — started (life 1)"] + life + list(second_life) \
+        + ["LIVETEST: world role=guest — started (life 2)"]
+    failures = []
+    verdict.judge_world_cycles("guest", lines, [{"kind": "to_menu", "role": "guest", "life": 1}], "coop",
+                               lambda text: None, failures.append)
+    return failures
+
+
+def orphan_cycle_failures(auto=False, missed=False, double=False, revived=True):
+    """Хост: A -> сирота -> B (-> C). auto — вариант Б с автозагрузкой C; double — лишний
+    ModEntry initialized в C; missed — проверка сироты не прошла."""
+    sys.path.insert(0, HERE)
+    import verdict
+    common = ["ModEntry initialized: local:multiplayer_poc",
+              "COMPANY registry loaded: 2 company(ies), 1 binding(s)"]
+    mark = lambda life: "LIVETEST: world role=host — started (life {})".format(life)
+    if auto:
+        steps = [{"kind": "orphan_manager", "role": "host", "life": 1, "auto": "fixture-livetest.sav"},
+                 {"kind": "load_save", "role": "host", "life": 1}]
+    else:
+        steps = [{"kind": "orphan_manager", "role": "host", "life": 1},
+                 {"kind": "load_save", "role": "host", "life": 1},
+                 {"kind": "load_save", "role": "host", "life": 2}]
+    life1 = common + ["ORPHAN-ARMED auto=fixture-livetest.sav" if auto else "ORPHAN-ARMED"] + [mark(1)]
+    life2 = (["ORPHAN-MISSED"] if missed else ["ORPHAN-ACTIVE"]) + common \
+        + (["MODMANAGER: менеджер модов оживлён"] if revived and not auto else []) + [mark(2)]
+    life3 = common + (["ModEntry initialized: extra"] if double else []) + [mark(3)]
+    if auto and not missed:
+        life3 = ["MODMANAGER: убран экземпляр мода из прошлого мира (1)"] + life3
+    failures = []
+    verdict.judge_world_cycles("host", life1 + life2 + life3, steps, "hostonly",
+                               lambda text: None, failures.append)
+    return failures
+
+
 def main():
     root = tempfile.mkdtemp(prefix="oracle-selftest-")
     cases = []
@@ -2157,6 +2198,29 @@ def main():
     cases.append(("(а) вода у гостя затекла не туда", water_case("a-water-other", guest_hash="dddd1111"), (), 1, "wetHash: хост"))
 
     broken = 0
+    cycles = [("(е2) повторный вход без ошибок", (), ""),
+              ("(е2) мод запущен дважды за одну загрузку", ("ModEntry initialized: x",), "ModEntry initialized 2"),
+              ("(е2) данные мода из сейва не прочитаны", ("EXT read failed: x",), "EXT read failed")]
+    for title, extra_lines, needle in cycles:
+        failures = world_cycle_failures(extra_lines)
+        ok = len(failures) == 1 and needle in failures[0] if needle else not failures
+        broken += 0 if ok else 1
+        print("{}  {}".format("OK " if ok else "СЛОМ", title))
+    orphan_cases = [
+        ("(е3) сирота: A с оживлением, C без убранной копии", False, False, False, ""),
+        ("(е3) сирота: B, мир C до оживления убирает копию", True, False, False, ""),
+        ("(е3) сирота: ORPHAN-MISSED — провал", False, True, False, "ORPHAN-MISSED"),
+        ("(е3) сирота: двойной ModEntry initialized — провал", True, False, True, "ModEntry initialized 2"),
+    ]
+    not_revived = orphan_cycle_failures(revived=False)
+    ok = len(not_revived) == 1 and "оживлении" in not_revived[0]
+    broken += 0 if ok else 1
+    print("{}  (е3) сирота: менеджер не ожил — провал".format("OK " if ok else "СЛОМ"))
+    for title, auto, missed, double, needle in orphan_cases:
+        failures = orphan_cycle_failures(auto, missed, double)
+        ok = (any(needle in failure for failure in failures) if needle else not failures)
+        broken += 0 if ok else 1
+        print("{}  {}".format("OK " if ok else "СЛОМ", title))
     for title, directory, extra, want_code, needle in cases:
         code, text = run_verdict(directory, extra)
         ok = code == want_code and needle in text
@@ -2170,7 +2234,7 @@ def main():
                 print("    " + line.strip()[:200])
     shutil.rmtree(root, ignore_errors=True)
     print()
-    print("Проверок оракула: {}, провалено: {}".format(len(cases), broken))
+    print("Проверок оракула: {}, провалено: {}".format(len(cases) + len(cycles) + len(orphan_cases) + 1, broken))
     return 1 if broken else 0
 
 

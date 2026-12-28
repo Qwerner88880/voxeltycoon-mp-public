@@ -125,6 +125,13 @@ public partial class NetSession
 		return Liveness.IdleSeconds(peerKey, LivenessNow());
 	}
 
+	/// <summary>Гость догрузил мир: хост всё это время молчал законно (мир передан, ждёт ClientReady),
+	/// поэтому тишину хоста считаем с этого момента.</summary>
+	public static void RestartHostSilence()
+	{
+		Liveness.RestartSilence(0, LivenessNow());
+	}
+
 	private static void RaiseLinkLost(int generation)
 	{
 		lock (SharedState.Gate("VTMP.LinkLostGen.Gate"))

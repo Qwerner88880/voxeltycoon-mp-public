@@ -17,8 +17,15 @@
     <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" />
     <Reference Include="UnityEngine.PhysicsModule" HintPath="$(ManagedDir)\UnityEngine.PhysicsModule.dll" />
     <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" />
+    <Reference Include="K4os.Compression.LZ4" HintPath="$(ManagedDir)\K4os.Compression.LZ4.dll" />
+    <Reference Include="K4os.Compression.LZ4.Streams" HintPath="$(ManagedDir)\K4os.Compression.LZ4.Streams.dll" />
     <Reference Include="Newtonsoft.Json" HintPath="$(ManagedDir)\Newtonsoft.Json.dll" />
     <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(ManagedDir)\com.rlabrecque.steamworks.net.dll" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- не ссылкой: библиотеки игры собраны против разных её версий, загружает WorldBlocksTests -->
+    <None Include="$(ManagedDir)\K4os.Hash.xxHash.dll" Link="K4os.Hash.xxHash.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

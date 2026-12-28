@@ -41,6 +41,8 @@ public partial class ModEntry : Mod
 
 	private static SaveSync _saveSync;
 
+	private const string HarmonyId = "voxeltycoonmp.poc";
+
 	private Harmony _harmony;
 
 	private readonly ReconnectDriver _reconnect = new();
@@ -238,6 +240,9 @@ public partial class ModEntry : Mod
 		typeof(ConveyorCargoManager_Read_Patch),
 		typeof(BuildingManager_Read_Patch),
 		typeof(ObjectRemoverTool_OnUpdate_Patch),
+		typeof(RoadRemoverHandler_TryRemoveImmediately_Patch),
+		typeof(RailRemoverHandler_TryRemoveImmediately_Patch),
+		typeof(ConveyorRemoverHandler_TryRemoveImmediately_Patch),
 		typeof(VehicleSchedule_AddTask_Patch),
 		typeof(VehicleSchedule_RemoveTask_Patch),
 		typeof(VehicleSchedule_MoveTask_Patch),

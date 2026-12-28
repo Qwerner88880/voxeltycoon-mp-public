@@ -233,6 +233,7 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			Type = MsgType.Hello,
 			ProtocolVersion = MpLog.Version,
 			BuildId = MpLog.BuildId,
+			GameVersion = ModCompatibility.GameVersion(),
 			ClientSaveHash = GetLocalSaveHash(),
 			ReleaseWatermark = VoxelTycoonMP.Net.ReleaseWatermark.Value,
 			AssemblyHash = VoxelTycoonMP.AntiTamper.OwnHashHexForHello(),
@@ -241,8 +242,123 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			PlayerIdentityGuid = MpSettings.IdentityGuid,
 			PlayerName = MpSettings.DisplayName,
 			JoinNonce = MultiplayerState.ClientJoinNonce,
-			JoinAttemptId = attemptId
+			JoinAttemptId = attemptId,
+			HasWorldPieces = SaveSync.HoldsWorldPieces
 		};
+	}
+
+	private static void SendHello(NetSession net, string attemptId, int generation, string displayName)
+	{
+		MultiplayerState.RestartHostSignalAge();
+		net.SendToHost(MpJson.Serialize(BuildHello(attemptId)), generation);
+		if (!JoinAttemptChanged(attemptId, generation))
+		{
+			MultiplayerState.StatusText = MpStrings.Get("mp_me_connected_waiting", displayName);
+		}
+	}
+
+	// Попытка ведётся, пока мир не начал грузиться: хост может готовить его долго, а обрыв
+	// посреди скачивания — повод подключиться заново, а не оставлять окно с «нет движения»
+	private static void WatchJoin(NetSession net, string attemptId, int generation, string displayName, string reasonTag)
+	{
+		var watch = new JoinWatch(MultiplayerState.MonotonicSeconds());
+		while (true)
+		{
+			if (JoinAttemptChanged(attemptId, generation))
+			{
+				CloseEndedAttempt(attemptId, generation, net, reasonTag);
+				return;
+			}
+			switch (watch.Next(ReadJoinFacts(), MultiplayerState.MonotonicSeconds()))
+			{
+				case JoinWatch.Step.Done:
+					return;
+				case JoinWatch.Step.HostSilent:
+					MultiplayerState.StatusText = MpStrings.Get("mp_host_silent_seconds", displayName, (int)JoinWatch.HostSilenceSeconds);
+					MultiplayerState.Progress = -1;
+					FailTerminalJoin(attemptId, generation, net, $"{reasonTag} host silent");
+					return;
+				case JoinWatch.Step.GiveUp:
+					// причину, если её назвал приём мира, не затираем
+					if (!NetSession.HasPeer(0))
+					{
+						MultiplayerState.StatusText = MpStrings.Get("mp_join_link_lost", displayName);
+					}
+					MultiplayerState.Progress = -1;
+					FailTerminalJoin(attemptId, generation, net, $"{reasonTag} retries exhausted");
+					return;
+				case JoinWatch.Step.Reconnect:
+					MpLog.Info($"{reasonTag} join: попытка {watch.Attempts} подключиться заново "
+						+ $"(связь={(NetSession.HasPeer(0) ? "есть" : "нет")}, получено {MultiplayerState.ProgressBytes}B)");
+					Rejoin(net, attemptId, generation, displayName);
+					break;
+			}
+			Thread.Sleep(200);
+		}
+	}
+
+	private static JoinWatch.Facts ReadJoinFacts()
+	{
+		long total = MultiplayerState.TotalBytes;
+		long received = MultiplayerState.ProgressBytes;
+		var state = SessionController.State;
+		return new JoinWatch.Facts
+		{
+			State = state,
+			LinkUp = NetSession.HasPeer(0),
+			HostSignalAge = MultiplayerState.HostSignalAge,
+			HostSignals = MultiplayerState.HostSignals,
+			TransferSilence = Time.realtimeSinceStartup - MultiplayerState.LastProgressAt,
+			ReceivedBytes = received,
+			AllReceived = state == SessionState.ReceivingCheckpoint && total > 0 && received >= total,
+			TransferFailed = state == SessionState.ReceivingCheckpoint && MultiplayerState.Progress < 0
+		};
+	}
+
+	// Новое соединение и новый Hello той же попытки входа: окно и отмена остаются прежними. Приём
+	// прошлой передачи сбрасывает сам поток pump, когда придёт новый оффер
+	private static void Rejoin(NetSession net, string attemptId, int generation, string displayName)
+	{
+		if (NetSession.HasPeer(0))
+		{
+			NetSession.DisconnectPeer(0, "join retry");
+		}
+		SessionController.Transition(SessionRole.Client, SessionState.Connecting, "join retry");
+		MultiplayerState.Progress = 0;
+		MultiplayerState.StatusText = MpStrings.Get("mp_join_retrying", displayName);
+		bool connected = false;
+		// без Dispose: ответ транспорта может прийти и позже предела ожидания
+		var answered = new ManualResetEventSlim(false);
+		net.BeginReconnect(5000, ok =>
+		{
+			connected = ok;
+			answered.Set();
+		});
+		answered.Wait(15000);
+		if (!connected || JoinAttemptChanged(attemptId, generation))
+		{
+			return;
+		}
+		SteamIdentity.WaitForTicket(60000, () => JoinAttemptChanged(attemptId, generation));
+		if (JoinAttemptChanged(attemptId, generation))
+		{
+			return;
+		}
+		// хост узнаёт повтор Hello по nonce: новое соединение — новый вход
+		MultiplayerState.RegenerateClientJoinNonce();
+		SendHello(net, attemptId, generation, displayName);
+	}
+
+	// Хост отказал или сеть остановлена: роль гостя снимается вместе с сетью, иначе меню считало
+	// сессию живой. Отмену и новую попытку игрока не трогаем — они убирают за собой сами
+	private static void CloseEndedAttempt(string attemptId, int generation, NetSession net, string reasonTag)
+	{
+		if (MultiplayerState.JoinCancelled || MultiplayerState.JoinAttemptId != attemptId
+			|| SessionController.State is not (SessionState.Connecting or SessionState.ReceivingCheckpoint))
+		{
+			return;
+		}
+		FailTerminalJoin(attemptId, generation, net, $"{reasonTag} refused");
 	}
 
 	private static bool JoinAttemptChanged(string attemptId, int generation)
@@ -253,8 +369,8 @@ public static class MainMenuFrame_AddMenuItems_Patch
 	}
 
 	// Общий ствол фонового join-потока: stale-проверки, подключение (connect — транспортный шаг,
-	// SNS-коннект или StartClient), Steam-тикет, отправка Hello и 20-с ожидание сохранения с
-	// таймаут-обработкой. Различия путей — только теги логов и имя потока; до выделения это были
+	// SNS-коннект или StartClient), Steam-тикет, отправка Hello и сопровождение входа до загрузки
+	// мира (WatchJoin). Различия путей — только теги логов и имя потока; до выделения это были
 	// две построчные копии (JoinPeerViaSteam/JoinPeer), успевшие разойтись в деталях.
 	private static void RunJoinAttempt(NetSession net, string displayName, string logTag, string reasonTag, string threadName, Action<int> connect)
 	{
@@ -285,37 +401,8 @@ public static class MainMenuFrame_AddMenuItems_Patch
 						}
 						else
 						{
-							net.SendToHost(MpJson.Serialize(BuildHello(attemptId)), generation);
-							if (!MultiplayerState.JoinCancelled && !(MultiplayerState.JoinAttemptId != attemptId))
-							{
-								string waitingStatus = MultiplayerState.StatusText = MpStrings.Get("mp_me_connected_waiting", displayName);
-								float waitSeconds;
-								for (waitSeconds = 0f; waitSeconds < 20f; waitSeconds += 0.2f)
-								{
-									if (MultiplayerState.JoinCancelled)
-									{
-										break;
-									}
-									if (!(MultiplayerState.JoinAttemptId == attemptId))
-									{
-										break;
-									}
-									if (!(MultiplayerState.StatusText == waitingStatus))
-									{
-										break;
-									}
-									Thread.Sleep(200);
-								}
-								if (!MultiplayerState.JoinCancelled
-									&& !(MultiplayerState.JoinAttemptId != attemptId)
-									&& waitSeconds >= 20f
-									&& MultiplayerState.StatusText == waitingStatus)
-								{
-									MultiplayerState.StatusText = MpStrings.Get("mp_me_no_save_timeout", displayName);
-									MultiplayerState.Progress = -1;
-									FailTerminalJoin(attemptId, generation, net, $"{reasonTag} no save timeout");
-								}
-							}
+							SendHello(net, attemptId, generation, displayName);
+							WatchJoin(net, attemptId, generation, displayName, reasonTag);
 						}
 					}
 				}
@@ -426,6 +513,7 @@ public static class MainMenuFrame_AddMenuItems_Patch
 		MultiplayerState.JoinAttemptId = Guid.NewGuid().ToString("N").Substring(0, 8);
 		MultiplayerState.RegenerateClientJoinNonce();
 		MultiplayerState.JoinCancelled = false;
+		MultiplayerState.WorldDownloadedAgain = false;
 		MultiplayerState.ProgressBytes = 0;
 		MultiplayerState.TotalBytes = 0;
 		MultiplayerState.LastProgressAt = Time.realtimeSinceStartup;

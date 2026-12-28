@@ -1,0 +1,15 @@
+# Осиротевший ModManager, вариант А (оживление): мир A -> сирота -> мир B -> мир C.
+# A: взводим обёртку OnDestroyAction текущего ModManager и загружаем другой сейв (B).
+# B: Behaviour нового менеджера мёртв, кадров нет; ModManagerGuard через 30 кадров оживляет
+# менеджер. После оживления сценарий второй жизни загружает C (обычный переход).
+# Ожидание: ORPHAN-ACTIVE в B, «MODMANAGER: игра не вызывала кадры модов ... менеджер модов
+# оживлён», затем в C один ModEntry initialized и НЕТ строки «убран экземпляр мода из
+# прошлого мира» — Revive перенёс OnDestroyAction, и переход B->C разобрал менеджер штатно.
+# В Content должна быть тестовая сборка этой ветки (-Build у стенда кладёт её туда сам).
+# Запуск (один процесс, без гостя):
+#   tools\livetest\LiveTest.ps1 -HostOnly -Scenario tools\livetest\scenarios\orphan_revive.txt ^
+#       -Save fixture-livetest.sav -Duration 60 -StartDelay 5
+# fixture-separate.sav должен лежать в папке сохранений игры.
+t=15 kind=orphan_manager role=host life=1
+t=20 kind=load_save role=host life=1 save=fixture-separate.sav
+t=10 kind=load_save role=host life=2 save=fixture-livetest.sav

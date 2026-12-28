@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using HarmonyLib;
 using UnityEngine;
 using VoxelTycoon;
@@ -73,7 +74,7 @@ public partial class ModEntry
 			{
 				TimeSyncState.ApplyingFromNetwork = false;
 			}
-			MpLog.Info("LINK-LOST: мир поставлен на паузу до возвращения хоста");
+			MpLog.Info("LINK-LOST: мир поставлен на паузу до ответа хоста");
 		}
 		catch (Exception ex)
 		{
@@ -121,10 +122,27 @@ public partial class ModEntry
 		}
 	}
 
+	// Копия мода из прошлого мира, которую игра забыла разобрать: из списков игры она убрана, здесь
+	// снимается то, что пережило бы её, — патчи (повторная установка их удваивает) и обработчик выхода
+	private void RetirePreviousCopies()
+	{
+		if (ModManagerGuard.DropPreviousCopies(this).Count == 0)
+		{
+			return;
+		}
+		// в списках игры может стоять оболочка загрузчика, поэтому сам экземпляр берётся отсюда
+		if (_instance != null)
+		{
+			Application.wantsToQuit -= _instance.OnApplicationWantsToQuit;
+		}
+		ShutdownStep(() => new Harmony(HarmonyId).UnpatchAll(HarmonyId));
+	}
+
 	// Вызывается на каждую загрузку мира: подписки, сброс состояния прошлого мира, патчи
 	// Harmony, затем привязка к сессии (клиент в игре / отложенное намерение хостить / соло).
 	protected override void Initialize()
 	{
+		RetirePreviousCopies();
 		// -= перед += : Initialize зовётся на каждую загрузку мира, повторная подписка
 		// без отписки дублировала запросы OutcomeQuery после N миров
 		PendingCommands.UnknownOutcomesPresent -= SendOutcomeQueryIfClient;
@@ -167,7 +185,7 @@ public partial class ModEntry
 		InstallRemovalCallbacks();
 		try
 		{
-			_harmony = new Harmony("voxeltycoonmp.poc");
+			_harmony = new Harmony(HarmonyId);
 		}
 		catch (Exception ex)
 		{
@@ -284,6 +302,12 @@ public partial class ModEntry
 		}
 	}
 
+	// перед чтением сейва: после него игра уже не помнит, на какой версии он записан
+	protected override void OnGameStarting()
+	{
+		StartupStep("world version", WorldVersion.BeginWorld);
+	}
+
 	protected override void Read(StateBinaryReader reader)
 	{
 		WorldExtension.Read(reader);
@@ -308,6 +332,7 @@ public partial class ModEntry
 		_lastFrameAt = 0f;
 		MpLog.Info($"ModEntry initialized: {ActivePackLabel()}, build {MpLog.BuildId}");
 		ModCompatibility.CacheGameVersion();
+		GameFiles.Prepare();
 		// каждый шаг изолирован (зеркало ShutdownStep в Deinitialize): раньше один
 		// try/catch на всё тело позволял сбою середины (мета партии, MoneySync) молча
 		// пропустить SubscribeGameEvents/AnnounceClientReady — сессия жила
@@ -329,6 +354,8 @@ public partial class ModEntry
 		// от тихой деградации после обновлений Steam)
 		StartupStep("reflection smoke", () => ReflectionSmoke.Run());
 		StartupStep("map overlay start", MapOverlayController.OnWorldStarted);
+		StartupStep("update watch", WatchFirstUpdates);
+		StartupStep("world generation log", LogWorldGeneration);
 		StartupStep("crash journal replay", ReplayJournalAfterCrash);
 		if (_pendingIntentMode != null)
 		{
@@ -365,7 +392,7 @@ public partial class ModEntry
 		StartupStep("game events subscribe", SubscribeGameEvents);
 		if (Net != null && Net.IsActive && !Net.IsHost)
 		{
-			StartupStep("client ready announce", AnnounceClientReady);
+			StartupStep("client ready announce", AnnounceReadyInSameWorld);
 		}
 		if (Net != null && Net.IsActive && Net.IsHost)
 		{
@@ -379,6 +406,38 @@ public partial class ModEntry
 			}
 			StartupStep("zombie cleanup", CleanupZombieVehicles);
 		}
+	}
+
+	private void WatchFirstUpdates()
+	{
+		SceneController.Current.StartCoroutine(ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent));
+	}
+
+	// Игроки сообщали о разных биомах у хоста и гостя. Биом игра считает из настроек мира (они приходят
+	// в сейве) и файлов биомов на диске, а файлы базовой игры при входе не сверяются: разные файлы под
+	// одним номером версии дают разную землю. map — биомы сеткой вокруг старта: совпал у хоста и гостя —
+	// земля одна; разошёлся — виноватого видно в остальной строке
+	private static void LogWorldGeneration()
+	{
+		var settings = WorldSettings.Current;
+		var biomes = new List<string>();
+		foreach (var biome in Manager<BiomeManager>.Current.GenerationBiomes)
+		{
+			biomes.Add($"{Path.GetFileNameWithoutExtension(biome.AssetUri)}({biome.Temperature:0.##};{biome.Humidity:0.##};"
+				+ $"{biome.Probability:0.##};{biome.ClimateTag};{ColorUtility.ToHtmlStringRGB(biome.CoverColor)})");
+		}
+		const int step = 100;
+		const int radius = 10 * step;
+		var map = new StringBuilder();
+		for (int x = -radius; x <= radius; x += step)
+		{
+			for (int z = -radius; z <= radius; z += step)
+			{
+				map.Append(Manager<WorldManager>.Current.GetBiome(new Xz(x, z)).AssetUri).Append('|');
+			}
+		}
+		MpLog.Info($"WORLD-GEN: game {Application.version}/{Application.buildGUID} seed={settings.Seed} generator={settings.GeneratorId} "
+			+ $"region={settings.RegionSizeMultiplier:0.##} map={PositionBinary.Fnv1a(map.ToString()):x16} biomes={string.Join(", ", biomes)}");
 	}
 
 	// Зеркало ShutdownStep для старта мира: сбой одного шага не должен срывать
@@ -614,9 +673,68 @@ public partial class ModEntry
 		}
 	}
 
+	private void AnnounceReadyInSameWorld()
+	{
+		bool sameWorld = true;
+		StartupStep("world check", () => sameWorld = SameWorldAsHost());
+		if (sameWorld)
+		{
+			AnnounceClientReady();
+			RemindAboutWorldVersion();
+		}
+	}
+
+	// Клиент: мир загрузился таким же, как у хоста? Нет — играть в разных мирах нельзя: мир один раз
+	// скачивается заново целиком, а если и это не помогло — выход в меню с объяснением
+	private bool SameWorldAsHost()
+	{
+		var host = WorldCheck.Parse(MultiplayerState.HostWorldCheck);
+		var own = host == null ? null : WorldCheck.Capture();
+		if (own == null)
+		{
+			return true;
+		}
+		var difference = own.CompareWith(host);
+		if (!difference.Any)
+		{
+			MpLog.Info($"WORLD-CHECK: мир как у хоста; {difference.Details}");
+			MultiplayerState.WorldDownloadedAgain = false;
+			return true;
+		}
+		bool again = !MultiplayerState.WorldDownloadedAgain;
+		MpLog.Error($"WORLD-CHECK: мир НЕ как у хоста, {(again ? "скачиваю заново" : "второй раз подряд — выход в меню")}; {difference.Details}");
+		MultiplayerState.WorldDownloadedAgain = again;
+		// долгая загрузка мира — не молчание хоста (как в AnnounceClientReady)
+		NetSession.RestartHostSilence();
+		// после первого кадра: из OnGameStarted сцену менять рано
+		MultiplayerState.RunOnMainThread(() =>
+		{
+			if (again)
+			{
+				// как при потере хоста: мир, который сейчас заменят, стоит на паузе и команд не шлёт
+				PauseWorldForLostHost();
+				MultiplayerState.ClientFrozen = true;
+				_saveSync?.ForgetPieces();
+				NotifyStatic(MpStrings.Get("mp_world_reloading"));
+				// вход мог сам быть переподключением: Start при открытом окне ничего не делает
+				_reconnect.Stop();
+				_reconnect.Start();
+			}
+			else
+			{
+				MultiplayerState.ClientFrozen = false;
+				HandleHostDisconnected(difference.MessageKey);
+			}
+		});
+		return false;
+	}
+
 	// Клиент: мир загружен — сообщить хосту и перевести сессию в Ready.
 	private void AnnounceClientReady()
 	{
+		// большой мир грузится дольше 30 с; без этого первый же кадр принимал законное молчание хоста
+		// за обрыв: гость сам рвал связь и качал весь сейв второй раз
+		NetSession.RestartHostSilence();
 		Net.SendToHost(MpJson.Serialize(new NetMessage
 		{
 			Type = MsgType.ClientReady
@@ -995,7 +1113,7 @@ public partial class ModEntry
 		var harmony = _harmony;
 		if (harmony != null)
 		{
-			harmony.UnpatchAll("voxeltycoonmp.poc");
+			harmony.UnpatchAll(HarmonyId);
 		}
 	}
 
