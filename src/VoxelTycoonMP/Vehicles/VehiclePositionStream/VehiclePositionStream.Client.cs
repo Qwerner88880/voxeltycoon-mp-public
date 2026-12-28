@@ -617,6 +617,8 @@ public partial class VehiclePositionStream
 		}
 	}
 
+	private readonly ConditionalWeakTable<TrackUnit, VehicleEffort.Pace> _pace = new();
+
 	private void ApplyRender(Vehicle vehicle, TrackConnection conn, float pos, ClientSample a, ClientSample b)
 	{
 		try
@@ -689,6 +691,7 @@ public partial class VehiclePositionStream
 
 				float worldVelocity = b?.Velocity ?? a.Velocity;
 				VehicleSync.SetVelocityPublic(vehicle, worldVelocity);
+				VehicleEffort.Update(vehicle, _pace.GetOrCreateValue(vehicle));
 			}
 		}
 		catch (Exception ex)

@@ -54,6 +54,7 @@ internal static class Program
             ("--sync-audit", SyncAuditTests.Run),
             ("--positions", PositionStreamTests.Run),
             ("--latency", LatencyTests.Run),
+            ("--effort", VehicleEffortTests.Run),
             ("--dependency", DependencyRegistryTests.Run),
             ("--depquery", DependencyRecoveryTests.Run),
             ("--cargo", CargoReconciliationTests.Run),
