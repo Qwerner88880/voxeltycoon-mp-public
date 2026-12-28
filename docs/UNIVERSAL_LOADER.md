@@ -1,6 +1,6 @@
 # Универсальный мод-загрузчик (0.89 / 0.90)
 
-Один пакет `release/VoxelTycoonMP-universal-v210-v207.1-workshop.zip` сам
+Один пакет `release/VoxelTycoonMP-universal-v212-v207.1-workshop.zip` сам
 выбирает реализацию мода по версии игры. В пакете — **одна DLL** с вшитыми
 внутрь реализациями; рядом только локализация, `mod.json` и `preview.png`.
 
@@ -8,7 +8,7 @@
 
 `VoxelTycoonMP.dll` — загрузчик и контейнер двух реализаций (embedded resources):
 
-- `VoxelTycoonMP.game-0.90.bin` — защищённая реализация v210 (протокол 38);
+- `VoxelTycoonMP.game-0.90.bin` — защищённая реализация v212 (протокол 39);
 - `VoxelTycoonMP.game-0.89.bin` — защищённая реализация v207.1 (протокол 37).
 
 Игра сама загружает все `*.dll` пака и создаёт каждый неабстрактный наследник
@@ -16,7 +16,7 @@
 DLL. Оболочка (проект `loader/VoxelTycoonMP.Loader/`):
 
 1. Читает `Application.version` через общий для обеих версий API.
-2. Для `0.90…` берёт встроенный ресурс v210, для `0.89…` — v207.1. Для другой
+2. Для `0.90…` берёт встроенный ресурс v212, для `0.89…` — v207.1. Для другой
    версии пишет ошибку в `Player.log` и после загрузки главного меню показывает
    короткое сообщение `Dialog.ShowMessage` о неподдерживаемой версии.
 3. Загружает выбранные байты через `Assembly.Load(byte[])`.
@@ -51,7 +51,7 @@ DLL. Оболочка (проект `loader/VoxelTycoonMP.Loader/`):
 
 ```powershell
 dotnet build loader\VoxelTycoonMP.Loader\VoxelTycoonMP.Loader.csproj -c Release `
-  -p:MpImpl090Path=<protected v210 DLL> -p:MpImpl089Path=<protected v207.1 DLL>
+  -p:MpImpl090Path=<protected v212 DLL> -p:MpImpl089Path=<protected v207.1 DLL>
 ```
 
 Полученный `VoxelTycoonMP.Loader.dll` кладётся в архив как `VoxelTycoonMP.dll`
@@ -90,6 +90,6 @@ dotnet build loader\VoxelTycoonMP.Loader\VoxelTycoonMP.Loader.csproj -c Release 
   её нельзя удалять во время работы игры (сверка хэша перечитывает её). После
   выхода игры её можно удалить.
 - Между 0.89- и 0.90-игроками мультиплеер не работает: у них разные версии игры
-  и, соответственно, разные реализации/протоколы (v207.1/37 и v210/38).
+  и, соответственно, разные реализации/протоколы (v207.1/37 и v212/39).
 - При обновлении любой реализации нужно пересобрать её payload и заново
   встроить в загрузчик; SHA-256 — в [GAME_VERSION_SUPPORT.md](GAME_VERSION_SUPPORT.md).
