@@ -16,6 +16,7 @@ internal enum MpConfirmKind
 	SaveFailed,
 	VersionMismatch,
 	ModeSwitch,
+	HostBankrupt,
 	LanWarning,
 	ShareLogsWarning,
 	WorldVersion,
@@ -100,6 +101,18 @@ internal static class MpConfirmDialogs
 		{
 			MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_confirm_retry_btn"), MpConfirmButton.Green, onRetry, 1.5f);
 		}
+	}
+
+	/// <summary>Хосту: компания обанкротилась. Закрытие окна любым способом, кроме «Закончить»,
+	/// значит «продолжить с долгом».</summary>
+	internal static void ShowHostBankrupt(Action onFinish, Action onClosed)
+	{
+		var window = MpConfirmWindow.Create(MpStrings.Get("mp_bankrupt_title"), MpConfirmKind.HostBankrupt, 480f, null);
+		window.Closed += onClosed;
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get("mp_bankrupt_body"));
+		MpConfirmWindow.BeginFooter(window);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_bankrupt_finish_btn"), MpConfirmButton.Danger, onFinish, 1f);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_bankrupt_continue_btn"), MpConfirmButton.Green, null, 1.5f);
 	}
 
 	internal static void ShowModeSwitch(bool toSeparate, Action onConfirm, Action onClosed = null)
@@ -320,7 +333,7 @@ internal sealed class MpConfirmWindow : Frame
 		{
 			MpConfirmKind.StopSharing => new Color32(0xe0, 0xa1, 0x00, 0xff),
 			MpConfirmKind.LeaveParty => new Color32(0xc0, 0x39, 0x2b, 0xff),
-			MpConfirmKind.SaveFailed => new Color32(0xc0, 0x39, 0x2b, 0xff),
+			MpConfirmKind.SaveFailed or MpConfirmKind.HostBankrupt => new Color32(0xc0, 0x39, 0x2b, 0xff),
 			MpConfirmKind.ModeSwitch or MpConfirmKind.WorldVersion => new Color32(0xe0, 0xa1, 0x00, 0xff),
 			MpConfirmKind.LanWarning or MpConfirmKind.ShareLogsWarning => new Color32(0xa8, 0x37, 0x2a, 0xff),
 			_ => new Color32(0x7c, 0x8a, 0x95, 0xff),
@@ -333,7 +346,7 @@ internal sealed class MpConfirmWindow : Frame
 		{
 			MpConfirmKind.StopSharing => "!",
 			MpConfirmKind.LeaveParty => "↪",
-			MpConfirmKind.SaveFailed => "!",
+			MpConfirmKind.SaveFailed or MpConfirmKind.HostBankrupt => "!",
 			MpConfirmKind.ModeSwitch or MpConfirmKind.WorldVersion => "!",
 			MpConfirmKind.LanWarning or MpConfirmKind.ShareLogsWarning => "!",
 			_ => "i",

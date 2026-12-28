@@ -1,35 +1,25 @@
+using System;
 using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP.Patches;
 
-// Раздельный режим: компания гостя не банкротится, владелец только получает предупреждения.
-// На третий месяц долга игра помечала её банкротом: гостю ничего не показывала, но переставала
-// считать ей проценты по кредиту и месячный бюджет. У компании хоста всё как в игре.
+// Третий месяц долга: гость в раздельном режиме играет дальше, хост решает сам, закончить
+// игру или продолжать с долгом (см. DebtRules). В одиночной игре проигрыш прежний.
 [HarmonyPatch(typeof(Company), "UpdateBankruptcy")]
 public static class Company_UpdateBankruptcy_Patch
 {
-	private const int LastWarningMonth = 2;
-
-	private static void Prefix(Company __instance, ref int ____negativeMonths, ref float? ____negativeMoneyTime)
+	private static bool Prefix(Company __instance, ref int ____negativeMonths, ref float? ____negativeMoneyTime)
 	{
-		if (____negativeMonths < LastWarningMonth || !CompanyRegistry.IsSeparate)
+		try
 		{
-			return;
+			return DebtRules.BeforeBankruptcyCheck(__instance, ref ____negativeMonths, ref ____negativeMoneyTime);
 		}
-		var main = CompanyRegistry.GameCompany(CompanyRegistry.MainRecord);
-		if (main != null && !ReferenceEquals(main, __instance))
+		catch (Exception ex)
 		{
-			RepeatLastWarning(ref ____negativeMonths, ref ____negativeMoneyTime,
-				LazyManager<TimeManager>.Current.WorldTime, TimeManager.MonthsToGameSeconds(1));
+			MpLog.Error($"Company_UpdateBankruptcy_Patch: {ex}");
+			return true;
 		}
-	}
-
-	// Возвращает счёт на месяц назад: через месяц игра снова покажет последнее предупреждение
-	internal static void RepeatLastWarning(ref int negativeMonths, ref float? negativeMoneyTime, float now, float month)
-	{
-		negativeMonths = LastWarningMonth - 1;
-		negativeMoneyTime = now - month * negativeMonths;
 	}
 }

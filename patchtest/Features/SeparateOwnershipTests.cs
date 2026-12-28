@@ -58,32 +58,30 @@ internal static class SeparateOwnershipTests
 			own(guestDepot) && !own(hostDepot) && !narrowed(guestDepot));
 
 		CheckVehicleListsAreSubstituted(check);
-		CheckGuestIsOnlyWarned(check);
+		CheckLifeInDebt(check);
 	}
 
-	// Правило игры: счёт растёт, когда долг длится дольше (счёт + 1) месяцев; 3 — банкрот
-	private static void CheckGuestIsOnlyWarned(Action<string, bool> check)
+	// Правило игры: счёт растёт, когда долг длится дольше (счёт + 1) месяцев
+	private static void CheckLifeInDebt(Action<string, bool> check)
 	{
 		const float month = 100f;
-		int months = 0;
-		int lastWarnings = 0;
-		bool bankrupt = false;
+		int months = 2;
 		float? since = 0f;
-		for (float now = 0f; now <= 1000f; now += 1f)
+		check("долг: до конца третьего месяца ничего не происходит",
+			DebtRules.Advance(ref months, ref since, 300f, month) == DebtRules.Step.None && months == 2 && since == 0f);
+		check("долг: срок банкротства наступает один раз",
+			DebtRules.Advance(ref months, ref since, 301f, month) == DebtRules.Step.Bankruptcy
+			&& DebtRules.Advance(ref months, ref since, 302f, month) == DebtRules.Step.None);
+		int reminders = 0;
+		int bankruptcies = 0;
+		for (float now = 303f; now <= 1301f; now += 1f)
 		{
-			if (months >= 2)
-			{
-				Company_UpdateBankruptcy_Patch.RepeatLastWarning(ref months, ref since, now, month);
-			}
-			if (now - since > month * (months + 1))
-			{
-				months++;
-				lastWarnings += months == 2 ? 1 : 0;
-				bankrupt |= months >= 3;
-			}
+			var step = DebtRules.Advance(ref months, ref since, now, month);
+			reminders += step == DebtRules.Step.Reminder ? 1 : 0;
+			bankruptcies += step == DebtRules.Step.Bankruptcy ? 1 : 0;
 		}
-		check("банкротство: гость в долгах 10 месяцев не банкрот, предупреждение раз в месяц",
-			!bankrupt && lastWarnings >= 7 && lastWarnings <= 9);
+		check("долг: дальше только напоминание раз в месяц",
+			bankruptcies == 0 && months == DebtRules.LivesInDebt && reminders >= 9 && reminders <= 10);
 	}
 
 	private static void CheckVehicleListsAreSubstituted(Action<string, bool> check)
