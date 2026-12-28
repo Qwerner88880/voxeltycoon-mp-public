@@ -56,7 +56,7 @@ public static class MpJson
 			try
 			{
 				var owner = member.ReflectedType ?? member.DeclaringType;
-				// по сборке, а не по пространству имён: обфускатор переименовывает пространства имён
+				// по сборке, а не по пространству имён: свои типы лежат в нескольких пространствах имён
 				if (owner == null || owner.Assembly != typeof(MpJson).Assembly)
 				{
 					return property;

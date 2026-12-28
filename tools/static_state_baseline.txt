@@ -322,7 +322,6 @@ VoxelTycoonMP.Net.PositionBinary._dropLogs
 VoxelTycoonMP.Net.PositionBinary._droppedEntries
 VoxelTycoonMP.Net.RejectReasonCodes._byId
 VoxelTycoonMP.Net.RejectReasonCodes._ids
-VoxelTycoonMP.Net.ReleaseExpiry._blob
 VoxelTycoonMP.Net.ReleaseWatermark._blob
 VoxelTycoonMP.Net.RouteOwnership.Owners
 VoxelTycoonMP.Net.RouteOwnership._legacyWarned

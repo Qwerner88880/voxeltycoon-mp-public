@@ -1,7 +1,7 @@
 @echo off
 setlocal
 rem Live-test build: includes src\VoxelTycoonMP\LiveTest, which production excludes.
-rem Output stays outside dist\obfuscated / release_build, so production artifacts and the
+rem Output stays outside dist\release / release_build, so production artifacts and the
 rem release pipeline are not overwritten. The test DLL is copied into Content for the stand.
 cd /d "%~dp0..\..\src"
 dotnet build VoxelTycoonMP.csproj -c Release -p:MpLiveTest=true -p:MpSkipDeploy=true -p:IntermediateOutputPath=obj\livetest\ -p:OutDir=bin\LiveTest\ --nologo
