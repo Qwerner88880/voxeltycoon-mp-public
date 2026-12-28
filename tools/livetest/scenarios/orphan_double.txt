@@ -1,0 +1,13 @@
+# Осиротевший ModManager, вариант Б (двойная копия): мир A -> сирота -> мир B -> мир C
+# раньше 30 кадров, до оживления. В B у мода нет OnUpdate, поэтому сопрограмма живой сцены
+# сама пишет метку старта мира B (life=2) и примерно на 5-м кадре загружает C.
+# Ожидание: ORPHAN-ACTIVE в B; в C «MODMANAGER: убран экземпляр мода из прошлого мира (1)»
+# (в B остался экземпляр мода из жизни 2), на каждую загрузку один ModEntry initialized,
+# нет EXT read failed, компании загружены.
+# В Content должна быть тестовая сборка этой ветки (-Build у стенда кладёт её туда сам).
+# Запуск (один процесс, без гостя):
+#   tools\livetest\LiveTest.ps1 -HostOnly -Scenario tools\livetest\scenarios\orphan_double.txt ^
+#       -Save fixture-livetest.sav -Duration 60 -StartDelay 5
+# fixture-separate.sav должен лежать в папке сохранений игры; C — fixture-livetest.sav.
+t=15 kind=orphan_manager role=host life=1 auto=fixture-livetest.sav
+t=20 kind=load_save role=host life=1 save=fixture-separate.sav

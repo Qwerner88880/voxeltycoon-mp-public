@@ -107,6 +107,8 @@ ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy
                 "build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # Шаги переключения мира: не доставка действия хоста, а выход в меню / загрузка другого сейва.
 WORLD_CONTROL_KINDS = {"to_menu", "load_save"}
+# Тестовый взвод осиротевшего ModManager; с auto=... после сироты сопрограмма загружает ещё один мир.
+ORPHAN_KINDS = {"orphan_manager"}
 WORLD_CHECK_OK_RE = re.compile(
     r"WORLD-CHECK: мир как у хоста; земля: отличаются (\d+) из 441 точек.*?"
     r"построек (\d+), у хоста (\d+)")
@@ -514,6 +516,7 @@ def parse_scenario(path):
                           "role": head.get("role", "host"), "name": head.get("name", ""),
                           "from": head.get("from", ""), "id": len(steps) + 1,
                           "life": int(head.get("life", "1") or 1),
+                          "auto": head.get("auto", ""),
                           # expect= у пробы: 1 — цель в мире стороны есть, 0 — её там быть не должно;
                           # step= — номер действия хоста, чью цель читает проба (0 — цель по виду, from=)
                           "expect": int(head.get("expect", "1") or 1),
@@ -2157,9 +2160,12 @@ def judge_world_cycles(role, lines, steps, mode, say, fail):
     ModEntry initialized, нет EXT read failed, компании загружены; у гостя в сетевом мире —
     WORLD-CHECK без отличий. Локальный мир после load_save WORLD-CHECK не пишет."""
     is_guest = role.startswith("guest")
-    expected_actions = [step for step in (steps or [])
-                        if step.get("role", "host") == role and step["kind"] in WORLD_CONTROL_KINDS]
-    expected_lives = 1 + len(expected_actions)
+    own_steps = [step for step in (steps or []) if step.get("role", "host") == role]
+    expected_actions = [step for step in own_steps if step["kind"] in WORLD_CONTROL_KINDS]
+    orphan_steps = [step for step in own_steps if step["kind"] in ORPHAN_KINDS]
+    # orphan_manager сам мир не переключает, но с auto=... сопрограмма следующего мира
+    # загружает ещё один — это отдельная жизнь в журнале.
+    expected_lives = 1 + len(expected_actions) + sum(1 for step in orphan_steps if step.get("auto"))
     # Гость после load_save попадает в одиночный мир: следующая жизнь без хоста и без WORLD-CHECK.
     local_lives = {step.get("life", 1) + 1 for step in expected_actions
                    if is_guest and step["kind"] == "load_save"}
@@ -2212,6 +2218,33 @@ def judge_world_cycles(role, lines, steps, mode, say, fail):
         if len(set(joined_companies)) > 1:
             fail("ПРОВАЛ (е2): {}: в сетевых жизнях разное число компаний {} — компании не пережили повторный вход".format(
                 role, joined_companies))
+    if orphan_steps:
+        whole = "\n".join(lines)
+        if "ORPHAN-MISSED" in whole:
+            fail("ПРОВАЛ (е3): {}: ORPHAN-MISSED — сирота ModManager не подтверждена".format(role))
+        if whole.count("ORPHAN-ARMED") < len(orphan_steps):
+            fail("ПРОВАЛ (е3): {}: нет строки ORPHAN-ARMED (ловушка не взведена)".format(role))
+        active_count = whole.count("ORPHAN-ACTIVE")
+        if active_count < len(orphan_steps):
+            fail("ПРОВАЛ (е3): {}: нет ORPHAN-ACTIVE после проверки в новом мире".format(role))
+        for step in orphan_steps:
+            target_life = step.get("life", 1) + 1
+            target = next((text for life, text in ((life, "\n".join(segment))
+                                                   for life, segment in segments) if life == target_life), "")
+            if "ORPHAN-ACTIVE" not in target:
+                fail("ПРОВАЛ (е3): {}: ORPHAN-ACTIVE не записана в мире life={} (следующем после взвода)".format(
+                    role, target_life))
+        auto = any(step.get("auto") for step in orphan_steps)
+        if auto:
+            last_text = "\n".join(segments[-1][1]) if segments else ""
+            if "MODMANAGER: убран экземпляр мода из прошлого мира (1)" not in last_text:
+                fail("ПРОВАЛ (е3): {}: в мире после auto-загрузки нет строки "
+                     "«MODMANAGER: убран экземпляр мода из прошлого мира (1)»".format(role))
+        elif "менеджер модов оживлён" not in whole:
+            fail("ПРОВАЛ (е3): {}: нет строки об оживлении менеджера модов".format(role))
+        if not auto and "MODMANAGER: убран экземпляр мода из прошлого мира" in whole:
+            fail("ПРОВАЛ (е3): {}: в варианте с оживлением не должно быть строки "
+                 "«убран экземпляр мода из прошлого мира»".format(role))
     return expected_lives
 
 
@@ -2303,7 +2336,7 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         if step_role.startswith("guest") and step_role != guest_role:
             continue
         step_def = steps[step_id - 1] if steps is not None and 1 <= step_id <= len(steps) else None
-        if step_def is not None and step_def["kind"] in WORLD_CONTROL_KINDS:
+        if step_def is not None and (step_def["kind"] in WORLD_CONTROL_KINDS or step_def["kind"] in ORPHAN_KINDS):
             side = guest if step_role.startswith("guest") else host
             actions = side["actions"].get(step_id, [])
             ok_action = next((a for a in actions if a.get("ok") == "1"), None)
@@ -2656,7 +2689,7 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
     if guest_role == "guest" and mode != "hostonly" and any(step["kind"] == "build_crossing" for step in steps or []):
         judge_barriers(host_lines, guest_lines, say, fail)
 
-    if steps is not None and any(step["kind"] in WORLD_CONTROL_KINDS for step in steps):
+    if steps is not None and any(step["kind"] in WORLD_CONTROL_KINDS or step["kind"] in ORPHAN_KINDS for step in steps):
         say("-- (е2) загрузки мира в одном процессе: один ModEntry initialized на жизнь, "
             "нет EXT read failed, компании загружены, у гостя WORLD-CHECK без отличий")
         judge_world_cycles("host", host_lines, steps, mode, say, fail)
@@ -2854,7 +2887,7 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
     say("-- (г) нет молчания (строки обязаны быть)")
     silent = []
     world_control_only = bool(steps) and all(
-        step["kind"] in WORLD_CONTROL_KINDS or step["kind"] == "probe" for step in steps)
+        step["kind"] in WORLD_CONTROL_KINDS or step["kind"] in ORPHAN_KINDS or step["kind"] == "probe" for step in steps)
     if mode != "hostonly":
         beats = [s for s in guest["states"] if s["trigger"] == "beat"]
         if not guest["states"]:

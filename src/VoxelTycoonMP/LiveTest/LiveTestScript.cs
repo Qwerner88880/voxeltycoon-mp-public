@@ -820,6 +820,12 @@ public sealed partial class LiveTestScript
 				action.SaveName = value;
 				continue;
 			}
+			if (key == "auto")
+			{
+				// сейв, который после создания сироты загрузит сопрограмма следующего мира
+				action.AutoSave = value;
+				continue;
+			}
 			if (!Assign(action, key, value))
 			{
 				return null;
@@ -953,6 +959,13 @@ public sealed partial class LiveTestScript
 	private void RunWorldAction(ScriptAction action, float elapsed)
 	{
 		string role = action.Guest ? action.Role : "host";
+		if (action.Kind == "orphan_manager")
+		{
+			bool armed = OrphanManagerProbe.Arm(action.AutoSave);
+			MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind=orphan_manager role={role} "
+				+ $"target={action.AutoSave ?? "-"} ok={(armed ? 1 : 0)} reason={(armed ? "ok" : "arm_failed")}");
+			return;
+		}
 		if (action.Kind == "to_menu")
 		{
 			Snapshot(elapsed, action.Index.ToString());
@@ -992,7 +1005,7 @@ public sealed partial class LiveTestScript
 
 	private void Run(ScriptAction action, float elapsed)
 	{
-		if (action.Kind == "to_menu" || action.Kind == "load_save")
+		if (action.Kind == "to_menu" || action.Kind == "load_save" || action.Kind == "orphan_manager")
 		{
 			if (RunsHere(action))
 			{
@@ -3992,6 +4005,9 @@ internal sealed class ScriptAction
 
 	// Имя сейва для шага load_save (без пути; ищется в папке сохранений игры)
 	internal string SaveName;
+
+	// Имя сейва для orphan_manager: его загрузит сопрограмма мира после сироты (сценарий Б)
+	internal string AutoSave;
 	// ожидаемый отказ шага гостя (expect_refusal=<причина>): право отобрано, действие обязано
 	// окончиться ok=0 ровно с этой причиной, без применения у хоста и с видимым уведомлением
 	internal string ExpectRefusal;

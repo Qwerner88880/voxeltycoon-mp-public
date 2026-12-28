@@ -120,6 +120,9 @@ $savedByScenario = @{
   # многократные загрузки в одном процессе: малый мир, чтобы прогон был коротким
   'reenter3.txt'           = 'fixture-livetest.sav'
   'reloadworld.txt'        = 'fixture-livetest.sav'
+  # сирота ModManager: один хост, два разных сейва
+  'orphan_revive.txt'      = 'fixture-livetest.sav'
+  'orphan_double.txt'      = 'fixture-livetest.sav'
 }
 if (-not $PSBoundParameters.ContainsKey('Save') -and $Scenario -and $savedByScenario.ContainsKey((Split-Path -Leaf $Scenario))) {
   $Save = $savedByScenario[(Split-Path -Leaf $Scenario)]
