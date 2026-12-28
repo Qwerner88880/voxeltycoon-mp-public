@@ -111,7 +111,7 @@ internal static class EconRegionLabTests
         ((Action<object>)dm.CreateDelegate(typeof(Action<object>)))(value);
     }
 
-    private static void SetInstanceField(FieldInfo field, object target, object value)
+    internal static void SetInstanceField(FieldInfo field, object target, object value)
     {
         var dm = new DynamicMethod("EconRegionLabSetInstance", typeof(void), new[] { typeof(object), typeof(object) },
             typeof(EconRegionLabTests).Module, skipVisibility: true);
@@ -119,7 +119,8 @@ internal static class EconRegionLabTests
         il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Castclass, field.DeclaringType);
         il.Emit(OpCodes.Ldarg_1);
-        il.Emit(OpCodes.Castclass, field.FieldType);
+        if (field.FieldType.IsValueType) il.Emit(OpCodes.Unbox_Any, field.FieldType);
+        else il.Emit(OpCodes.Castclass, field.FieldType);
         il.Emit(OpCodes.Stfld, field);
         il.Emit(OpCodes.Ret);
         ((Action<object, object>)dm.CreateDelegate(typeof(Action<object, object>)))(target, value);

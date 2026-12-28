@@ -129,6 +129,7 @@ public static class ModeMigration
 				CompanyRegistry.LoadFrom(BuildPostMigrationCompanies(), BuildPostMigrationBindings(), toMode);
 				// контракты компаний, которых после смены режима нет, аннулируются без неустойки
 				ContractRegistry.AnnulForVanishedCompanies();
+				RouteOwnership.InheritVanished();
 			}
 			catch (Exception exActivation)
 			{
@@ -495,19 +496,15 @@ public static class ModeMigration
 		try
 		{
 			var companies = Manager<CompanyManager>.Current.GetAll();
-			Company mainCompany = null;
-			for (int i = 0; i < companies.Count; i++)
-			{
-				var record = CompanyRegistry.ByGameId(companies[i].Id);
-				if (record != null && record.IsMain)
-				{
-					mainCompany = companies[i];
-					break;
-				}
-			}
+			var mainCompany = CompanyRegistry.GameCompany(CompanyRegistry.MainRecord);
 			if (mainCompany == null)
 			{
 				return "main_company_not_found";
+			}
+			string strayError = AdoptStrayAssets(mainCompany);
+			if (strayError != null)
+			{
+				return strayError;
 			}
 			double totalMoney = mainCompany.Money;
 			var mergeGuids = new HashSet<string>(_current.MergeCompanyGuids);
@@ -553,6 +550,9 @@ public static class ModeMigration
 				// иначе репортим успех с несведённым балансом
 				return $"merge_addmoney_failed: {ex.Message}";
 			}
+			// у общей компании теперь несколько штаб-квартир: главной становится старшая по уровню
+			HeadquartersOwnership.Refresh();
+			MpLog.Info($"MIGRATION merge: уровень общей штаб-квартиры = {mainCompany.Headquarters?.Level ?? 0}");
 			string mergeResearchError = MergeResearch();
 			if (mergeResearchError != null)
 			{
@@ -661,7 +661,10 @@ public static class ModeMigration
 		int failures = 0;
 		try
 		{
-			var buildings = LazyManager<BuildingManager>.Current.GetAll(from);
+			// снимок, а не живой список: смена владельца убирает элемент из списка и ставит на
+			// его место последний — перебор по живому пропускал его, и часть имущества
+			// оставалась у прежней компании
+			var buildings = LazyManager<BuildingManager>.Current.GetAll(from).ToList();
 			for (int i = 0; i < buildings.Count; i++)
 			{
 				var building = buildings[i];
@@ -678,7 +681,7 @@ public static class ModeMigration
 					}
 				}
 			}
-			var trackUnits = LazyManager<TrackUnitManager>.Current.GetAll(from);
+			var trackUnits = LazyManager<TrackUnitManager>.Current.GetAll(from).ToList();
 			for (int i = 0; i < trackUnits.Count; i++)
 			{
 				var unit = trackUnits[i];
@@ -702,6 +705,36 @@ public static class ModeMigration
 			MpLog.Dbg($"TransferAllAssets: {ex.Message}");
 		}
 		return failures;
+	}
+
+	// Имущество компаний, которых в реестре уже нет, — главной. Оно осталось в мирах, которые
+	// до исправления TransferAllAssets перевели из раздельного режима в общий: записи слитых
+	// компаний убраны, а часть построек и машин всё ещё числится за ними. null = успех
+	private static string AdoptStrayAssets(Company mainCompany)
+	{
+		var companies = Manager<CompanyManager>.Current.GetAll();
+		for (int i = 0; i < companies.Count; i++)
+		{
+			var company = companies[i];
+			if (company == mainCompany || CompanyRegistry.ByGameId(company.Id) != null)
+			{
+				continue;
+			}
+			int strayCount = LazyManager<BuildingManager>.Current.GetAll(company).Count
+				+ LazyManager<TrackUnitManager>.Current.GetAll(company).Count;
+			if (strayCount == 0)
+			{
+				continue;
+			}
+			int failures = TransferAllAssets(company, mainCompany);
+			if (failures > 0)
+			{
+				return $"asset_transfer_failed: {failures} unit(s) of {company.Name}";
+			}
+			MpLog.Info($"MIGRATION: имущество компании без записи '{company.Name}' (id={company.Id}) передано главной: {strayCount}");
+		}
+		HeadquartersOwnership.Refresh();
+		return null;
 	}
 
 	private static string MergeResearch()
@@ -856,10 +889,37 @@ public static class ModeMigration
 		return null;
 	}
 
+	// Хост и соло, загрузка мира: исправляет миры, слитые в общую игру до этой проверки, —
+	// иначе часть построек, машин и маршрутов так и числилась бы за исчезнувшей компанией
+	internal static void RepairMergedWorldOnLoad()
+	{
+		var mainCompany = CompanyRegistry.GameCompany(CompanyRegistry.MainRecord);
+		if (CompanyRegistry.IsSeparate || mainCompany == null)
+		{
+			return;
+		}
+		string error = AdoptStrayAssets(mainCompany);
+		if (error != null)
+		{
+			MpLog.Error($"MIGRATION repair on load: {error}");
+		}
+		RouteOwnership.InheritVanished();
+	}
+
 	private static string SplitToSeparate()
 	{
 		try
 		{
+			var mainCompany = CompanyRegistry.GameCompany(CompanyRegistry.MainRecord);
+			if (mainCompany == null)
+			{
+				return "main_company_not_found";
+			}
+			string strayError = AdoptStrayAssets(mainCompany);
+			if (strayError != null)
+			{
+				return strayError;
+			}
 			CompanyResearch.SeedFromGlobalOnSeparation();
 			// как в UI-пути (MpSettingsWindow) и WorldExtension: без сидинга лицензий
 			// миграция в separate оставляла Licenses пустыми и AreaLicensed резал

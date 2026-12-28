@@ -352,6 +352,7 @@ public static class WorldExtension
 			if (ModEntry.Net == null || !ModEntry.Net.IsActive || ModEntry.Net.IsHost)
 			{
 				AnnulStaleContracts();
+				ModeMigration.RepairMergedWorldOnLoad();
 			}
 			try
 			{

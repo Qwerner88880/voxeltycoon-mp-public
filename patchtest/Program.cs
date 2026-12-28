@@ -80,6 +80,7 @@ internal static class Program
             ("--identity-privacy", IdentityPrivacyTests.Run),
             ("--hello-admission", HelloAdmissionTests.Run),
             ("--contracts", ContractTests.Run),
+            ("--headquarters", HeadquartersTests.Run),
             ("--research-migration", ResearchMigrationTests.Run),
             ("--econ-replay", EconReplayTests.Run),
             ("--econ-ui-lifecycle", EconUiLifecycleTests.Run),
