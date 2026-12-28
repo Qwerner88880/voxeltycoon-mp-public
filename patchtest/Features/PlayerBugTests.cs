@@ -46,6 +46,7 @@ internal static class PlayerBugTests
 		CheckHostSilenceAfterLoad();
 		CheckOwnEditsAreNotStale();
 		CheckRemovalWaitsForHost();
+		CheckFrequentRemovalIsRetried();
 		CheckModManagerRevival();
 		CheckPreviousCopyIsDropped();
 		CheckRetriesEndInRejection();
@@ -211,6 +212,71 @@ internal static class PlayerBugTests
 			bool runsOriginal = (bool)AccessTools.Method(patch, "Prefix").Invoke(null, arguments);
 			Check($"{handler.Name}: вне сетевой игры снос идёт обычным путём", runsOriginal);
 		}
+	}
+
+	// Два сноса быстрее 10 с: хост отказывал, а гость ждал план 150 с, и следующие сносы стояли
+	private static void CheckFrequentRemovalIsRetried()
+	{
+		var ops = (System.Collections.IDictionary)typeof(RemovalFlow).GetField("PendingOps", Any).GetValue(null);
+		var opType = typeof(RemovalFlow).GetNestedType("PendingOp", Any);
+		var stateField = opType.GetField("State", Any);
+		object Add(int requestId, string state, byte kind = RemovalPlanStore.KindDemolish)
+		{
+			object op = Activator.CreateInstance(opType, true);
+			opType.GetField("Kind", Any).SetValue(op, kind);
+			stateField.SetValue(op, Enum.Parse(stateField.FieldType, state));
+			ops[requestId] = op;
+			return op;
+		}
+		NetMessage Request(int requestId, MsgType type = MsgType.RemovalAnalysisRequest)
+		{
+			return new NetMessage { Type = type, RequestId = requestId };
+		}
+		ops.Clear();
+		try
+		{
+			object op = Add(1, "AwaitingAnalysis");
+			Check("частый снос: отказ хоста — повтор, а не тупик",
+				RemovalFlow.OnRequestRejected(Request(1), "removal_rate_limited") > 0 && stateField.GetValue(op).ToString() == "WaitingRetry");
+			Check("частый снос: повторный отказ ждущего запроса ничего не меняет",
+				RemovalFlow.OnRequestRejected(Request(1), "removal_rate_limited") == 0 && ops.Contains(1));
+			int retries = 1;
+			while (ops.Contains(1) && retries < 50)
+			{
+				stateField.SetValue(op, Enum.Parse(stateField.FieldType, "AwaitingAnalysis"));
+				if (RemovalFlow.OnRequestRejected(Request(1), "removal_rate_limited") > 0) retries++;
+			}
+			Check("частый снос: повторы конечны, очередь освобождается",
+				retries == RemovalFlow.MaxRequestRetries && !RemovalFlow.HasPendingOp);
+			long interval = (long)typeof(RemovalFlow).GetField("RetryInterval", Any).GetValue(null);
+			Check("частый снос: повторы перекрывают окно хоста в 10 с",
+				interval * RemovalFlow.MaxRequestRetries > 10 * System.Diagnostics.Stopwatch.Frequency);
+
+			Add(2, "AwaitingAnalysis");
+			Check("другой отказ сразу освобождает очередь сноса",
+				RemovalFlow.OnRequestRejected(Request(2), "no_rights_demolish") == 0 && !RemovalFlow.HasPendingOp);
+			op = Add(3, "AwaitingOutcome");
+			Check("частое подтверждение сноса тоже повторяется",
+				RemovalFlow.OnRequestRejected(Request(3, MsgType.RemovalConfirm), "removal_rate_limited") > 0
+				&& stateField.GetValue(op).ToString() == "WaitingRetry");
+			op = Add(4, "AwaitingDecision");
+			Check("открытое окно подтверждения поздний отказ не трогает",
+				RemovalFlow.OnRequestRejected(Request(4), "removal_rate_limited") == 0
+				&& stateField.GetValue(op).ToString() == "AwaitingDecision");
+		}
+		finally
+		{
+			ops.Clear();
+		}
+
+		// OnAck вне игры не исполнить (часы и строки Unity) — связь проверяется по исходнику
+		string acks = Source("src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs");
+		int onAck = acks.IndexOf("public static void OnAck(", StringComparison.Ordinal);
+		int next = acks.IndexOf("public static void OnConfirmed(", StringComparison.Ordinal);
+		string body = acks.Substring(onAck, next - onAck);
+		Check("отказ хоста доходит до очереди сноса",
+			body.Contains("if (IsRemovalRequest(pending.Kind))") && body.Contains("RejectRemovalRequest(removalJson, removalReasonId)")
+			&& acks.Contains("RemovalFlow.OnRequestRejected(MpJson.Deserialize<NetMessage>(json), reasonId)"));
 	}
 
 	// Мир загружен при менеджере из прошлого мира: сейв читали два экземпляра мода, второй — мимо данных

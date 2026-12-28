@@ -30,7 +30,9 @@ public static partial class RemovalFlow
 		AwaitingAnalysis,
 		AwaitingDecision,
 		AwaitingOutcome,
-		UnknownOutcome
+		UnknownOutcome,
+		// хост отказал «слишком часто» — тот же запрос уйдёт снова через RetryInterval
+		WaitingRetry
 	}
 
 	private class PendingOp
@@ -46,6 +48,8 @@ public static partial class RemovalFlow
 		public long Stamp;
 
 		public int Polls;
+
+		public int Retries;
 	}
 
 	private static bool _dialogOpen;

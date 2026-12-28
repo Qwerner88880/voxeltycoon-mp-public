@@ -302,6 +302,8 @@ public static class PendingCommands
 		bool raiseUnknownOutcomes = false;
 		string toastText = null;
 		string demolitionJson = null;
+		string removalJson = null;
+		string removalReasonId = null;
 		List<string> optimisticRejectJsons = null;
 		lock (_gate)
 		{
@@ -393,6 +395,11 @@ public static class PendingCommands
 					{
 						demolitionJson = pending.Json;
 					}
+					if (IsRemovalRequest(pending.Kind))
+					{
+						removalJson = pending.Json;
+						removalReasonId = RejectReasonCodes.IdOf(rejectReason) ?? string.Empty;
+					}
 					// прямой reject TrackBuildConfirmed: оптимистично построенное на клиенте
 					// никто не откатывал — высоты/мосты оставались локально навсегда
 					// (fleet убирал здания, рельеф — никогда)
@@ -415,6 +422,15 @@ public static class PendingCommands
 		if (clearBuildPreview)
 		{
 			ClearBuildPreviewSafely("OnAck");
+		}
+		if (!string.IsNullOrEmpty(removalJson))
+		{
+			int attempt = RejectRemovalRequest(removalJson, removalReasonId);
+			if (attempt > 0)
+			{
+				// запрос повторится сам — «действие отклонено» было бы неправдой
+				toastText = attempt == 1 ? MpStrings.Get("mp_removal_queued") : null;
+			}
 		}
 		if (toastText != null)
 		{
@@ -566,7 +582,7 @@ public static class PendingCommands
 			{
 				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
 			}
-			if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent)
+			if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent || IsRemovalRequest(pending.Kind))
 				&& !string.IsNullOrEmpty(pending.Json))
 			{
 				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
@@ -646,6 +662,24 @@ public static class PendingCommands
 		}
 	}
 
+	private static bool IsRemovalRequest(MsgType kind)
+	{
+		return kind is MsgType.RemovalAnalysisRequest or MsgType.RemovalConfirm;
+	}
+
+	private static int RejectRemovalRequest(string json, string reasonId)
+	{
+		try
+		{
+			return RemovalFlow.OnRequestRejected(MpJson.Deserialize<NetMessage>(json), reasonId);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"PendingCommands: rejected removal request: {ex.Message}");
+			return 0;
+		}
+	}
+
 	private static void RollbackRejectedTrack(string json, string where)
 	{
 		try
@@ -654,6 +688,11 @@ public static class PendingCommands
 			if (message != null && (message.Type == MsgType.RouteEditIntent || message.Type == MsgType.RouteUnlinkIntent))
 			{
 				RollbackRejectedRoute(message, where);
+				return;
+			}
+			if (message != null && IsRemovalRequest(message.Type))
+			{
+				RemovalFlow.OnRequestRejected(message, null);
 				return;
 			}
 			RemovalFlow.OnDirectTrackRejected(json);
