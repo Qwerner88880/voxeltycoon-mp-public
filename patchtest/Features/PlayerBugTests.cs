@@ -241,6 +241,13 @@ internal static class PlayerBugTests
 		Check("экземпляр мода из прошлого мира убран из всех списков игры", dropped.SequenceEqual(new[] { previous })
 			&& mods.SequenceEqual(new[] { other, current }) && !packs.ContainsKey(previous)
 			&& manager.GetModsForPack(pack).Count == 2);
+		var shell = (Mod)RuntimeHelpers.GetUninitializedObject(typeof(VoxelTycoonMP.Loader.VersionedModEntry));
+		Register(shell);
+		Check("общий файл: оболочка из прошлого мира тоже убрана",
+			ModManagerGuard.DropPreviousCopies(manager, current).SequenceEqual(new[] { shell }) && !mods.Contains(shell));
+		string loader = Source("loader/VoxelTycoonMP.Loader/Loader.cs");
+		Check("имя оболочки в проверке совпадает с загрузчиком", loader.Contains("namespace VoxelTycoonMP.Loader;")
+			&& loader.Contains("public sealed class VersionedModEntry : Mod"));
 		Check("обычная загрузка: убирать нечего", ModManagerGuard.DropPreviousCopies(manager, current).Count == 0 && mods.Count == 2);
 		string lifecycle = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
 		Check("прошлый экземпляр убирается первым делом при загрузке мира",
@@ -248,7 +255,7 @@ internal static class PlayerBugTests
 		string retire = lifecycle.Substring(lifecycle.IndexOf("private void RetirePreviousCopies()", StringComparison.Ordinal));
 		retire = retire.Substring(0, retire.IndexOf("\n\t}\n", StringComparison.Ordinal));
 		Check("вместе с ним сняты его патчи и обработчик выхода", retire.Contains("DropPreviousCopies(this)")
-			&& retire.Contains("Application.wantsToQuit -= ((ModEntry)copy).OnApplicationWantsToQuit")
+			&& retire.Contains("Application.wantsToQuit -= _instance.OnApplicationWantsToQuit")
 			&& retire.Contains("UnpatchAll(HarmonyId)"));
 	}
 

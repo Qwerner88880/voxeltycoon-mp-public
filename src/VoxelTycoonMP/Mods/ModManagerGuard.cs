@@ -20,6 +20,9 @@ internal static class ModManagerGuard
 	// мир столько кадров уже рисуется, а OnUpdate мода не пришёл ни разу
 	internal const int FramesToWait = 30;
 
+	// В общем файле для двух версий игры в списках стоит не ModEntry, а оболочка загрузчика
+	private const string ShellTypeName = "VoxelTycoonMP.Loader.VersionedModEntry";
+
 	private static readonly FieldInfo BehaviourField = typeof(LazyManager<ModManager>)
 		.GetField("<Behaviour>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -63,7 +66,8 @@ internal static class ModManagerGuard
 		var mods = (List<Mod>)ModsField.GetValue(manager);
 		var packs = (Dictionary<Mod, PackId>)PackOfModField.GetValue(manager);
 		var byPack = (LazyDictionary<PackId, List<Mod>>)ModsOfPackField.GetValue(manager);
-		var previous = mods.FindAll(mod => mod != current && mod.GetType() == current.GetType());
+		var previous = mods.FindAll(mod => mod != current
+			&& (mod.GetType() == current.GetType() || mod.GetType().FullName == ShellTypeName));
 		foreach (var mod in previous)
 		{
 			mods.Remove(mod);

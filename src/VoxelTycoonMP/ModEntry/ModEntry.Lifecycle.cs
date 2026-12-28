@@ -126,14 +126,14 @@ public partial class ModEntry
 	// снимается то, что пережило бы её, — патчи (повторная установка их удваивает) и обработчик выхода
 	private void RetirePreviousCopies()
 	{
-		var previous = ModManagerGuard.DropPreviousCopies(this);
-		if (previous.Count == 0)
+		if (ModManagerGuard.DropPreviousCopies(this).Count == 0)
 		{
 			return;
 		}
-		foreach (var copy in previous)
+		// в списках игры может стоять оболочка загрузчика, поэтому сам экземпляр берётся отсюда
+		if (_instance != null)
 		{
-			Application.wantsToQuit -= ((ModEntry)copy).OnApplicationWantsToQuit;
+			Application.wantsToQuit -= _instance.OnApplicationWantsToQuit;
 		}
 		ShutdownStep(() => new Harmony(HarmonyId).UnpatchAll(HarmonyId));
 	}
