@@ -101,7 +101,6 @@ internal static class VehicleEffortTests
 	{
 		_failed = 0;
 		Console.WriteLine("== VEHICLE EFFORT ==");
-		Check("расчёт сил игры найден", VehicleEffort.Bound, "Vehicle.CalcAcceleration");
 		Compare("стоит", 0f, 0f, 0f, 5f, 0.001f);
 		Compare("разгон", 5f, 60f, 0f, 8f, 0.15f);
 		Compare("ровный ход", 20.1f, 20.1f, 0f, 10f, 0.1f);

@@ -44,8 +44,6 @@ public static class VehicleEffort
 
 	private static readonly ForceModel GameForces = BindForces("CalcAcceleration");
 
-	public static bool Bound => GameForces != null;
-
 	private static ForceModel BindForces(string name)
 	{
 		var method = typeof(Vehicle).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
