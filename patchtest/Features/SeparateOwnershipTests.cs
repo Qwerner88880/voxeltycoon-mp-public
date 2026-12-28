@@ -58,6 +58,32 @@ internal static class SeparateOwnershipTests
 			own(guestDepot) && !own(hostDepot) && !narrowed(guestDepot));
 
 		CheckVehicleListsAreSubstituted(check);
+		CheckGuestIsOnlyWarned(check);
+	}
+
+	// Правило игры: счёт растёт, когда долг длится дольше (счёт + 1) месяцев; 3 — банкрот
+	private static void CheckGuestIsOnlyWarned(Action<string, bool> check)
+	{
+		const float month = 100f;
+		int months = 0;
+		int lastWarnings = 0;
+		bool bankrupt = false;
+		float? since = 0f;
+		for (float now = 0f; now <= 1000f; now += 1f)
+		{
+			if (months >= 2)
+			{
+				Company_UpdateBankruptcy_Patch.RepeatLastWarning(ref months, ref since, now, month);
+			}
+			if (now - since > month * (months + 1))
+			{
+				months++;
+				lastWarnings += months == 2 ? 1 : 0;
+				bankrupt |= months >= 3;
+			}
+		}
+		check("банкротство: гость в долгах 10 месяцев не банкрот, предупреждение раз в месяц",
+			!bankrupt && lastWarnings >= 7 && lastWarnings <= 9);
 	}
 
 	private static void CheckVehicleListsAreSubstituted(Action<string, bool> check)

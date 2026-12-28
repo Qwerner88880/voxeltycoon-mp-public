@@ -394,6 +394,7 @@ public partial class ModEntry : Mod
 		typeof(NotificationManager_Push_Owner_Patch),
 		typeof(VehicleMaintenanceManager_ExcessiveWear_Owner_Patch),
 		typeof(Company_ShowNotification_Owner_Patch),
+		typeof(Company_UpdateBankruptcy_Patch),
 		typeof(HeadquartersIndicator_InvalidateContent_Patch),
 		typeof(LabIndicator_InvalidateContent_Patch),
 		typeof(HeadquartersIndicator_WorldMap_Patch),
