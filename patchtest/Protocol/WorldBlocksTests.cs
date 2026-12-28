@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using VoxelTycoonMP;
+using VoxelTycoon.Serialization;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -31,6 +35,7 @@ internal static class WorldBlocksTests
 		CheckFormat(body);
 		CheckBadInput(body);
 		CheckTransfer(body);
+		CheckGuestCopy(body);
 		return _failed;
 	}
 
@@ -166,6 +171,138 @@ internal static class WorldBlocksTests
 		Set(guest, "_incomingMissingOnly", missingOnly);
 		Set(guest, "_incomingIsExport", export);
 		guest.ResetIncomingTransfer();
+	}
+
+	// Копия мира для гостя делается из файла хоста: второе сохранение удваивало замирание на входе
+	private static void CheckGuestCopy(byte[] body)
+	{
+		string folder = Path.Combine(Path.GetTempPath(), "vtmp_guestcopy_" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(folder);
+		var companies = new List<CompanyRecord>(CompanyRegistry.Companies);
+		var saved = new List<PlayerBinding>(CompanyRegistry.Bindings);
+		string mode = CompanyRegistry.Mode;
+		string worldId = MultiplayerState.WorldInstanceId;
+		Func<string> previousHook = NetCopyMarker.SavesDirectory;
+		string slot = Path.Combine(folder, "world.sav");
+		string copy = Path.Combine(folder, "copy.sav");
+		try
+		{
+			string alice = Guid.NewGuid().ToString("N");
+			string bob = Guid.NewGuid().ToString("N");
+			string company = Guid.NewGuid().ToString("N");
+			MultiplayerState.WorldInstanceId = Guid.NewGuid().ToString("N");
+			var bindings = new List<PlayerBinding>
+			{
+				new() { PlayerGuid = alice, CompanyGuid = company, LastDisplayName = "Алиса" },
+				new() { PlayerGuid = bob, CompanyGuid = company, LastDisplayName = "Боб" },
+			};
+			CompanyRegistry.LoadFrom(new List<CompanyRecord> { new() { Guid = company, CompanyId = 1, Name = "Alice Co", IsMain = true } },
+				bindings, "separate");
+			byte[] ours = ModSection();
+			byte[] other = System.Text.Encoding.UTF8.GetBytes("данные другого мода");
+			string json = MpJson.Serialize(CompanyRegistry.Bindings);
+			string[] identities = { alice, bob };
+			byte[] file = SaveWithMods(body, Array.Empty<byte>(), ours, other);
+			File.WriteAllBytes(slot, file);
+
+			Check("копия для гостя делается из файла хоста", GuestCopy.TryWrite(slot, copy, json, identities));
+			byte[] result = File.ReadAllBytes(copy);
+			int tail = file.Length - TailLength(Array.Empty<byte>(), ours, other);
+			Check("мир в копии тот же байт в байт", Same(result.AsSpan(0, tail).ToArray(), file.AsSpan(0, tail).ToArray()));
+			var sections = Sections(result, tail);
+			Check("разделы других модов не тронуты", sections.Count == 3 && sections[0].Length == 0 && Same(sections[2], other));
+			string text = System.Text.Encoding.UTF8.GetString(sections[1]);
+			Check("личностей игроков в копии нет", !text.Contains(alice) && !text.Contains(bob) && !text.Contains("Алиса"));
+			using (var reader = new StateBinaryReader(new MemoryStream(sections[1]), false))
+			{
+				WorldExtension.Read(reader);
+			}
+			Check("гость читает из копии мир и компании, привязок нет", WorldExtension.Pending.HasData
+				&& WorldExtension.Pending.WorldId == MultiplayerState.WorldInstanceId && WorldExtension.Pending.Companies.Count == 1
+				&& WorldExtension.Pending.Bindings.Count == 0 && WorldExtension.Pending.Mode == "separate");
+			Check("файл хоста не изменился", Same(File.ReadAllBytes(slot), file));
+
+			NetCopyMarker.SavesDirectory = () => folder;
+			string made = TransferCopies.Create(new ExtendedSaveMetadata { Filename = "world.sav", Name = "world" });
+			Check("вход гостя обходится без второго сохранения мира",
+				made != null && Same(File.ReadAllBytes(Path.Combine(folder, made)), result));
+			TransferCopies.Release(Path.Combine(folder, made ?? ""));
+
+			// всё непонятное — прежний путь, а не копия с личностями
+			Check("привязки не нашлись — отказ", !GuestCopy.TryWrite(slot, copy, "[{\"x\":1}]", identities));
+			File.WriteAllBytes(slot, SaveWithMods(body, ours, System.Text.Encoding.UTF8.GetBytes("чужое " + bob)));
+			Check("личность осталась в другом разделе — отказ", !GuestCopy.TryWrite(slot, copy, json, identities));
+			File.WriteAllBytes(slot, file.AsSpan(0, file.Length - 5).ToArray());
+			Check("оборванный файл — отказ", !GuestCopy.TryWrite(slot, copy, json, identities));
+			File.WriteAllBytes(slot, body);
+			Check("файл другого вида — отказ", !GuestCopy.TryWrite(slot, copy, json, identities));
+		}
+		finally
+		{
+			NetCopyMarker.SavesDirectory = previousHook;
+			WorldExtension.ResetPending();
+			CompanyRegistry.LoadFrom(companies, saved, mode);
+			MultiplayerState.WorldInstanceId = worldId;
+			Directory.Delete(folder, true);
+		}
+	}
+
+	private static byte[] ModSection()
+	{
+		var output = new MemoryStream();
+		using (var writer = new StateBinaryWriter(output, true))
+		{
+			WorldExtension.Write(writer);
+		}
+		return output.ToArray();
+	}
+
+	private static byte[] Lz4(byte[] content)
+	{
+		var output = new MemoryStream();
+		if (content.Length > 0)
+		{
+			using var lz4 = LZ4Stream.Encode(output, null, leaveOpen: true);
+			lz4.Write(content, 0, content.Length);
+		}
+		return output.ToArray();
+	}
+
+	private static int TailLength(params byte[][] mods) => mods.Sum(mod => 8 + Lz4(mod).Length);
+
+	// Хвост как у игры: на каждый мод длина и сжатый раздел; у мода без данных длина 0
+	private static byte[] SaveWithMods(byte[] body, params byte[][] mods)
+	{
+		var output = new MemoryStream();
+		output.WriteByte(4);
+		output.Write(BitConverter.GetBytes(3L), 0, 8);
+		output.Write(new byte[] { 1, 2, 3 }, 0, 3);
+		output.Write(Lz4(body));
+		foreach (byte[] mod in mods)
+		{
+			byte[] packed = Lz4(mod);
+			output.Write(BitConverter.GetBytes((long)packed.Length), 0, 8);
+			output.Write(packed);
+		}
+		return output.ToArray();
+	}
+
+	private static List<byte[]> Sections(byte[] file, int position)
+	{
+		var sections = new List<byte[]>();
+		while (position < file.Length)
+		{
+			int length = (int)BitConverter.ToInt64(file, position);
+			var content = new MemoryStream();
+			if (length > 0)
+			{
+				using var lz4 = LZ4Stream.Decode(new MemoryStream(file, position + 8, length), null, leaveOpen: false);
+				lz4.CopyTo(content);
+			}
+			sections.Add(content.ToArray());
+			position += 8 + length;
+		}
+		return sections;
 	}
 
 	private static object Call(object target, string method, params object[] args)
