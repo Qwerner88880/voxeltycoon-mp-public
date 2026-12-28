@@ -11,10 +11,6 @@
     <GameDir>$(MSBuildThisFileDirectory)..\..</GameDir>
     <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
     <DebugType>none</DebugType>
-    <!-- Срок действия сборки Мастерской (шаг 6.1 docs/RELEASE.md): в релизной
-         сборке пустой слот срока — истёкшая копия, поэтому срок вписывается всегда — год с момента
-         сборки; переопределяется -p:MpWorkshopExpiresOn=YYYY-MM-DD -->
-    <MpWorkshopExpiresOn>$([System.DateTime]::UtcNow.AddDays(365).ToString('yyyy-MM-dd'))</MpWorkshopExpiresOn>
   </PropertyGroup>
 
   <!-- Живой стенд (src\VoxelTycoonMP\LiveTest) в обычную/релизную сборку не входит: он нужен
@@ -70,14 +66,13 @@
        PackFetcher игры не грузит локальный пак вовсе. Тест-запуск — лаунчером
        tools/launch/MpLaunch.cmd со штатным флагом игры "no-remote-mods".
 
-       Защита кода (docs/RELEASE.md, шаг 6.1): то, что игра загружает и что кнопка
-       «Опубликовать» уносит в Мастерскую, — всегда РЕЛИЗНАЯ сборка (символ VTMP_RELEASE):
-       обфусцированная, с общим сроком действия MpWorkshopExpiresOn и anti-tamper хэшем.
-       В рабочей сборке (без символа) пустой слот anti-tamper означает «проверки нет»: обнуление
-       32 байт за магией выключало защиту, а такой хост допускал любого клиента — рабочая сборка
-       в Content больше не попадает. Она остаётся здесь, в src: читаемая — src/dist/VoxelTycoonMP.dll
-       и src/bin/Release (её читает patchtest), с символом — src/dist/release_build/.
-       Если любой шаг упадёт (обфускация, стемпы, проверки внутри workshop.ps1) — задача вернёт код
+       То, что игра загружает и что кнопка «Опубликовать» уносит в Мастерскую, — всегда РЕЛИЗНАЯ
+       сборка (символ VTMP_RELEASE) с вписанным хэшем файла (docs/RELEASE.md). Код открыт под MIT,
+       поэтому сборка не обфусцируется и срока действия не имеет. В рабочей сборке (без символа)
+       хэша нет и сверка не выполняется — в Content она не попадает и остаётся здесь, в src:
+       src/dist/VoxelTycoonMP.dll и src/bin/Release (её читает patchtest); с символом, до записи
+       хэша, — src/dist/release_build/, готовая — src/dist/release/.
+       Если любой шаг упадёт (запись хэша, проверки внутри workshop.ps1) — задача вернёт код
        ошибки, и сборка целиком считается проваленной: старая DLL в Content не подменяется наполовину. -->
   <Target Name="MpDeploy" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' And '$(MpSkipDeploy)' != 'true'">
     <MakeDir Directories="$(MSBuildThisFileDirectory)dist" Condition="!Exists('$(MSBuildThisFileDirectory)dist')" />
@@ -87,9 +82,9 @@
          (объектные файлы двух сборок не пересекаются), без деплоя: как в tools/release/release.ps1 -->
     <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Build" Properties="Configuration=$(Configuration);DefineConstants=TRACE%3BVTMP_RELEASE$(MpLiveTestDefine);OutDir=$(MSBuildThisFileDirectory)dist\release_build\;IntermediateOutputPath=obj\release_symbol\;MpSkipDeploy=true;MpLiveTest=$(MpLiveTest)" />
 
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\tools\release\workshop.ps1&quot; -Dll &quot;$(MSBuildThisFileDirectory)dist\release_build\VoxelTycoonMP.dll&quot; -OutDir &quot;$(MSBuildThisFileDirectory)dist\obfuscated&quot; -Managed &quot;$(ManagedDir)&quot; -ExpiresOn &quot;$(MpWorkshopExpiresOn)&quot;" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\tools\release\workshop.ps1&quot; -Dll &quot;$(MSBuildThisFileDirectory)dist\release_build\VoxelTycoonMP.dll&quot; -OutDir &quot;$(MSBuildThisFileDirectory)dist\release&quot;" />
 
-    <Copy SourceFiles="$(MSBuildThisFileDirectory)dist\obfuscated\VoxelTycoonMP.dll" DestinationFolder="$(GameDir)\Content\multiplayer_poc\" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)dist\release\VoxelTycoonMP.dll" DestinationFolder="$(GameDir)\Content\multiplayer_poc\" />
     <!-- mod.json в Content ведёт игра: при публикации она дописывает туда PublishedFileId.
          Затирать его копией из src нельзя (кнопка «Update» превращалась в «Publish»),
          поэтому кладём файл только если его там ещё нет. -->

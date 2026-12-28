@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-rem Fast iteration loop: build WITHOUT deploy/obfuscation, then patchtest suites
+rem Fast iteration loop: build WITHOUT deploy, then patchtest suites
 rem via direct dll exec (no dotnet-run startup per suite, no double release build).
 rem Usage: tools\fast.cmd [--json|--contracts|...]   (no args = --all)
 rem NOT a substitute for verify_all: locale gate (MpLocaleFiles) and deploy are

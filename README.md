@@ -96,8 +96,6 @@ tools\verify_all.cmd
 - `tools\fast.cmd` - быстрая сборка без деплоя и прогон `patchtest`.
 - `tools\verify_all.cmd` - Release-сборка, проверка локализации, все тесты `patchtest` и
   `protocoltest`, аудит. Обновляет `Content\multiplayer_poc` установленной игры.
-- Для `verify_all` нужен Obfuscar (ставится один раз):
-  `dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool --version 2.2.50`.
 - Живой стенд в `tools\livetest\` требует запущенного Steam и двух копий игры; в
   production-сборку он не входит.
 

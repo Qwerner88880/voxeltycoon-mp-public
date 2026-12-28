@@ -1,6 +1,6 @@
 ﻿<#
   Шаг 4 плана docs/RELEASE_PROTECTION_PLAN.md: вписывает метку получателя прямо в байты уже
-  обфусцированной DLL (без пересборки). Метка — VoxelTycoonMP.Net.ReleaseWatermark._blob:
+  готовой DLL (без пересборки). Метка — VoxelTycoonMP.Net.ReleaseWatermark._blob:
   8 байт магии "VTMPWM01" + 32 байта под UTF8-строку получателя (остаток — нули).
 
   Использование:

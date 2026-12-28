@@ -3,8 +3,8 @@
     A. tools\verify_all.cmd (сборка, patchtest, protocoltest, гейт аудита);
     B. dry-run релиза (release.ps1 -SkipTests) во временную папку — не трогает release\ в репозитории;
     C. содержимое архива (папка multiplayer_poc, DLL, mod.json, localization);
-    D. метка получателя, срок действия, anti-tamper на выпущенной DLL;
-    E. негативные сценарии: испорченный байт, просроченный срок, слишком длинная метка, dev-сборка.
+    D. метка получателя и хэш файла на выпущенной DLL;
+    E. негативные сценарии: испорченный байт, слишком длинная метка, dev-сборка.
 
   Ручная проверка в игре вдвоём — docs/TEST_PLAN.md (этот скрипт её не заменяет).
 
@@ -52,14 +52,13 @@ function Expect-Code0([string]$name, $r) {
   return ''
 }
 
-# Решение мода при пустых слотах anti-tamper и срока (обнуленных в памяти): отдельный процесс —
+# Решение мода при пустом слоте хэша (обнулённом в памяти): отдельный процесс —
 # две сборки с одним именем нельзя надёжно загрузить в один процесс
 function Probe-EmptySlots([string]$dll) {
   $r = Run-Script 'probe_empty_slots.ps1' @('-Dll', $dll)
   if ($r.Code -ne 0) { throw "probe_empty_slots: $($r.Text.Trim())" }
   $accepts = if ($r.Text -match 'Accepts=True') { $true } elseif ($r.Text -match 'Accepts=False') { $false } else { throw "нет ответа Accepts: $($r.Text.Trim())" }
-  $expired = if ($r.Text -match 'Expired=True') { $true } elseif ($r.Text -match 'Expired=False') { $false } else { throw "нет ответа Expired: $($r.Text.Trim())" }
-  return [pscustomobject]@{ Accepts = $accepts; Expired = $expired }
+  return [pscustomobject]@{ Accepts = $accepts }
 }
 
 function Flip-Byte([string]$src, [string]$dst) {
@@ -118,28 +117,16 @@ if (-not $zip) {
     $r.Text.Trim()
   }
 
-  Check 'D2 срок действия задан и действует' {
-    $r = Run-Script 'read_expiry.ps1' @('-Dll', $dll)
-    if ($r.Text -notmatch 'действует') { throw $r.Text.Trim() }
-    $r.Text.Trim()
-  }
-
   Check 'D3 anti-tamper: хэш совпадает с файлом' {
     Expect-Code0 'verify_antitamper' (Run-Script 'verify_antitamper.ps1' @('-Dll', $dll))
   }
 
-  Check 'D4 verify_obfuscation на выпущенной DLL' {
-    $dev = Join-Path $repoRoot 'src\bin\Release\VoxelTycoonMP.dll'
-    $map = Join-Path $outDir 'Mapping.txt'
-    Expect-Code0 'verify_obfuscation' (Run-Script 'verify_obfuscation.ps1' @('-Original', $dev, '-Obfuscated', $dll, '-Mapping', $map))
-  }
-
-  Check 'D5 выпущенная копия — релизная сборка: пустой слот anti-tamper не допускает клиентов, пустой срок считается истёкшим' {
+  Check 'D5 выпущенная копия — релизная сборка: пустой слот хэша не допускает клиентов' {
     $relBuild = Join-Path $repoRoot 'src\dist\release_build\VoxelTycoonMP.dll'
     if (-not (Test-Path $relBuild)) { throw 'нет отдельной релизной сборки: release.ps1 не собрал DLL с символом VTMP_RELEASE' }
     $probe = Probe-EmptySlots $relBuild
-    if ($probe.Accepts -or -not $probe.Expired) { throw "релизная сборка ведёт себя как рабочая: Accepts=$($probe.Accepts) Expired=$($probe.Expired)" }
-    'обнулённые в памяти слоты: клиенты не допускаются, копия считается просроченной'
+    if ($probe.Accepts) { throw "релизная сборка ведёт себя как рабочая: Accepts=$($probe.Accepts)" }
+    'обнулённый в памяти слот: клиенты не допускаются'
   }
 
   # ---------- E. негативные сценарии ----------
@@ -149,15 +136,6 @@ if (-not $zip) {
     $r = Run-Script 'verify_antitamper.ps1' @('-Dll', $bad)
     if ($r.Code -eq 0) { throw 'проверка пропустила испорченный файл' }
     "код $($r.Code), как и ожидалось"
-  }
-
-  $expiredDll = Join-Path $tmp 'expired.dll'
-  Check 'E2 просроченный срок -> read_expiry ОБЯЗАН сказать ИСТЁК' {
-    $r = Run-Script 'stamp_expiry.ps1' @('-Dll', $dll, '-ExpiresOn', '2020-01-01', '-Out', $expiredDll)
-    if ($r.Code -ne 0) { throw "stamp_expiry: $($r.Text.Trim())" }
-    $r2 = Run-Script 'read_expiry.ps1' @('-Dll', $expiredDll)
-    if ($r2.Text -notmatch 'ИСТЁК') { throw $r2.Text.Trim() }
-    $r2.Text.Trim()
   }
 
   Check 'E3 метка длиннее 32 байт -> stamp_watermark ОБЯЗАН отказать' {
@@ -176,10 +154,10 @@ Check 'E4 dev-сборка (src\bin\Release): anti-tamper не задан, пр�
   'dev без хэша — как и ожидалось'
 }
 
-Check 'E5 рабочая сборка (src\bin\Release): пустые слоты в памяти не блокируют — это не релиз' {
+Check 'E5 рабочая сборка (src\bin\Release): пустой слот в памяти не блокирует — это не релиз' {
   $dev = Join-Path $repoRoot 'src\bin\Release\VoxelTycoonMP.dll'
   $probe = Probe-EmptySlots $dev
-  if (-not $probe.Accepts -or $probe.Expired) { throw "рабочая сборка ведёт себя как релизная: Accepts=$($probe.Accepts) Expired=$($probe.Expired)" }
+  if (-not $probe.Accepts) { throw "рабочая сборка ведёт себя как релизная: Accepts=$($probe.Accepts)" }
   'рабочая сборка — как и прежде'
 }
 
