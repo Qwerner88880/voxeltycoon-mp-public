@@ -172,6 +172,21 @@ public class CitySync
 		CityGrowthSync.RetryPendingCityBindings();
 	}
 
+	/// <summary>Клиент: показатели, которые игра выводит из присланных хостом, считают её же методы.
+	/// Статус только растёт; уведомление о нём игра шлёт сама. Наличие методов сверяет ReflectionSmoke.</summary>
+	internal static void RefreshClientFigures(City city, ref float satisfaction)
+	{
+		satisfaction = (float)CallGame(city, "GetSatisfaction");
+		CallGame(city, "InvalidateGrowIntervalDays");
+		CallGame(city, "InvalidateStatus");
+	}
+
+	private static object CallGame(City city, string name)
+	{
+		var method = typeof(City).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+		return method != null ? method.Invoke(city, null) : throw new MissingMethodException(nameof(City), name);
+	}
+
 	private static void SetInt(City city, string name, int value)
 	{
 		var property = CachedProperty(name);

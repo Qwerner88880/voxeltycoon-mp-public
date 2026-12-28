@@ -21,6 +21,7 @@ public static class Mine_Update_Patch
 		}
 		TryClientInitialize(__instance);
 		SmoothProgress(__instance);
+		Lab_Update_Patch.RefreshConnectors(__instance);
 		return false;
 	}
 
