@@ -143,9 +143,9 @@ public static partial class TrackSync
 						+ $"— keeping current city binding ({currentCity})");
 			}
 		}
-		catch (Exception swallowed)
+		catch (Exception ex)
 		{
-			MpLog.Swallowed("TrackSync.ApplyCityRef", swallowed);
+			MpLog.Error($"TrackSync.ApplyCityRef: кусок @ {building.Position} не привязан к городу {cityRef - 1}: {ex.Message}");
 		}
 	}
 
