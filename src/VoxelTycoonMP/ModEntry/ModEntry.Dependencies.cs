@@ -351,7 +351,7 @@ public partial class ModEntry
 			PendingCommands.MarkUnknownAndQuery(message.OpSeq);
 		}
 		// чужой nonce (экспирация клиентской отложки на хосте) или нечитаемый json:
-		// текст mp_me_no_save_timeout — про join-флоу и здесь нерелевантен;
+		// текст mp_host_silent_seconds — про join-флоу и здесь нерелевантен;
 		// достаточно лога «DEFERRED expired» выше
 			if (_deferredConfirmRefs.TryGetValue(json, out var confirmRefs) && confirmRefs != null)
 			{

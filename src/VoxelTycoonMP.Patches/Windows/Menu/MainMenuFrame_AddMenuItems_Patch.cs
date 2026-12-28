@@ -274,7 +274,7 @@ public static class MainMenuFrame_AddMenuItems_Patch
 				case JoinWatch.Step.Done:
 					return;
 				case JoinWatch.Step.HostSilent:
-					MultiplayerState.StatusText = MpStrings.Get("mp_me_no_save_timeout", displayName, (int)JoinWatch.HostSilenceSeconds);
+					MultiplayerState.StatusText = MpStrings.Get("mp_host_silent_seconds", displayName, (int)JoinWatch.HostSilenceSeconds);
 					MultiplayerState.Progress = -1;
 					FailTerminalJoin(attemptId, generation, net, $"{reasonTag} host silent");
 					return;

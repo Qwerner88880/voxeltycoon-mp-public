@@ -402,7 +402,7 @@ public partial class SaveSync
 		var own = SideVersions.Own;
 		if (msg.ProtocolVersion != MpLog.Version || !own.Matches(guest))
 		{
-			StatusMessages.Enqueue(MpStrings.Get("mp_version_mismatch_host",
+			StatusMessages.Enqueue(MpStrings.Get("mp_version_mismatch_both",
 				string.IsNullOrEmpty(msg.PlayerName) ? "?" : msg.PlayerName,
 				guest.Text(own), own.Text(guest), MpStrings.Get(own.AdviceKey(guest))));
 			MpLog.Error(
