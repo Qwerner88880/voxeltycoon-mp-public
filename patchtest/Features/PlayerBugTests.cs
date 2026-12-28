@@ -60,6 +60,7 @@ internal static class PlayerBugTests
 		CheckMergedRoutesAreShared();
 		CheckHqLevelIsResent();
 		CheckPriceBonusIsPersonal();
+		SeparateOwnershipTests.Run((name, ok) => Check(name, ok));
 		Console.WriteLine(_failed == 0 ? "PLAYER-BUGS: ALL OK" : $"PLAYER-BUGS: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
 	}

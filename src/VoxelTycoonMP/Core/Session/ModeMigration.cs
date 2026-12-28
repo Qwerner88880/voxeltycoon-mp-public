@@ -704,7 +704,20 @@ public static class ModeMigration
 			failures++;
 			MpLog.Dbg($"TransferAllAssets: {ex.Message}");
 		}
+		RelabelBuildings();
 		return failures;
+	}
+
+	// подписи над зданиями носят название и цвет владельца, а он только что сменился
+	private static void RelabelBuildings()
+	{
+		foreach (var label in UnityEngine.Resources.FindObjectsOfTypeAll<LabelIndicator>())
+		{
+			if (label is HeadquartersIndicator || label is LabIndicator)
+			{
+				label.MarkContentDirty();
+			}
+		}
 	}
 
 	// Имущество компаний, которых в реестре уже нет, — главной. Оно осталось в мирах, которые

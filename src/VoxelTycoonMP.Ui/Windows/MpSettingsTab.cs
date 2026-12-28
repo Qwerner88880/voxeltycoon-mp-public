@@ -188,7 +188,7 @@ public static class MpSettingsTab
 				{
 					if ((index == 1) != CompanyRegistry.IsSeparate)
 					{
-						TogglePartyMode();
+						MpConfirmDialogs.ShowModeSwitch(index == 1, TogglePartyMode);
 					}
 				});
 			}

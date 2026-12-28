@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using UnityEngine;
 using VoxelTycoon;
+using VoxelTycoon.Notifications;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Rails;
 using VoxelTycoon.Tracks.Roads;
@@ -557,6 +558,10 @@ public partial class VehicleSync
 			// и режет коллайдеры юнитов. Клиент Wreck не вызывает, поэтому доделываем это
 			// здесь тем же приватным методом игры (false = не restoring-ветка).
 			ApplyClientWreckExtras(vehicle);
+			// уведомление игра шлёт из Vehicle.Wreck, а он на клиенте подавлен: о крушении
+			// машины гостя узнавал только хост. Чужие отсеет NotificationManager_Push_Owner_Patch
+			Manager<NotificationManager>.Current.PushCritical(S.NotificationVehicleWreckedTitle,
+				string.Format(S.NotificationVehicleWreckedMessage, vehicle.Name), new GoToVehicleNotificationAction(vehicle), null);
 		}
 		MpLog.Info($"VEHTRACE host wreck state applied: vehicle={vehicle.Id} wrecked={wrecked} units={units.Count}");
 	}
