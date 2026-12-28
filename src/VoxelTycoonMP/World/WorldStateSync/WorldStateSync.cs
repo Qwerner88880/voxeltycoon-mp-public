@@ -261,13 +261,18 @@ public static partial class WorldStateSync
 						changed = true;
 					}
 					var headquarters = company.Headquarters;
-					if (headquarters != null
-						&& (!_lastHqLevel.TryGetValue(company.Id, out var previousHqLevel) || previousHqLevel != headquarters.Level))
+					if (headquarters != null)
 					{
-						_lastHqLevel[company.Id] = headquarters.Level;
+						// уровни уходят с каждой посылкой, а не только при изменении: гость, у
+						// которого уровень не применился, догонит его со следующей. Сама посылка
+						// из-за неизменных уровней не создаётся
 						dto.HqLevels.Add(company.Id);
 						dto.HqLevels.Add(headquarters.Level);
-						changed = true;
+						if (!_lastHqLevel.TryGetValue(company.Id, out var previousHqLevel) || previousHqLevel != headquarters.Level)
+						{
+							_lastHqLevel[company.Id] = headquarters.Level;
+							changed = true;
+						}
 					}
 				}
 			}
