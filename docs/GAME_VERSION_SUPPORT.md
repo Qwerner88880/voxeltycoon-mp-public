@@ -27,9 +27,9 @@ embedded resources. При запуске оболочка смотрит `Appli
 SHA-256 на 29.12.2026:
 
 - `VoxelTycoonMP-universal-v213-v207.2-workshop.zip` —
-  `837CC6982F9EEEEA33621FDDAFCA531D9E5AE011F5332DD7786A95784F152CFF`
+  `7991F8DFB5730DB6726986479816E6DAC3BA8D5215669C056F0E54215416CB8D`
 - `VoxelTycoonMP.dll` внутри него —
-  `B8C1238408EEAA5DFD9F6EAE66C2874FB5EF2F918D5BBB9C5A7FFD7F37EFB173`
+  `E2F75D931FBBFAC503E5FCE51DED8CA6D33F603D69B065E7D7FAA941F1757726`
 
 Архив лежит в `release/` (каталог не версионируется). Внутри — **только**
 `VoxelTycoonMP.dll` (загрузчик с вшитыми реализациями), `localization/`,
