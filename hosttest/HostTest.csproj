@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Проверки без файлов игры: запускает GitHub (.github/workflows/hosted-static.yml).
+       Тесты общие с patchtest; из мода берутся только файлы, не зависящие от игры, Unity и Steam.
+       Полный набор — patchtest, ему нужна установленная игра. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>HostTest</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\patchtest\**\*.NoGame.cs" Exclude="..\patchtest\bin\**;..\patchtest\obj\**" />
+    <Compile Include="..\patchtest\Features\ModFieldTests.cs" />
+    <Compile Include="..\patchtest\Protocol\LanWarningTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\src\VoxelTycoonMP.Net\Dto\TrackRefDto.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Protocol\MessageClassification.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Protocol\MsgType.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Protocol\RejectReasonCodes.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Session\SessionState.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Wire\CargoBatchBinary.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Wire\PositionBinary.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Wire\PositionEntry.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Contracts\ContractMath.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Core\Session\JoinWatch.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Economy\LoanRules.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Mods\ModFieldCodec.cs" />
+  </ItemGroup>
+
+</Project>

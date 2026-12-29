@@ -103,6 +103,8 @@ tools\verify_all.cmd
 - `tools\fast.cmd` - быстрая сборка без деплоя и прогон `patchtest`.
 - `tools\verify_all.cmd` - Release-сборка, проверка локализации, все тесты `patchtest` и
   `protocoltest`, аудит. Обновляет `Content\multiplayer_poc` установленной игры.
+- `dotnet run --project hosttest -c Release` - часть тестов, которой не нужна игра. Её же GitHub
+  запускает для каждого PR. Такие тесты лежат в `patchtest` в файлах `*.NoGame.cs`.
 - Живой стенд в `tools\livetest\` требует запущенного Steam и двух копий игры; в
   production-сборку он не входит.
 
@@ -126,6 +128,7 @@ tools\verify_all.cmd
 | `src/VoxelTycoonMP.Patches/` | Harmony-патчи игры |
 | `src/VoxelTycoonMP.Ui/` | окна, HUD, карта, уведомления |
 | `patchtest/`, `protocoltest/` | автоматические проверки |
+| `hosttest/` | запуск тестов, которым не нужна игра |
 | `tools/` | сборка, локализация, аудит, живой стенд |
 | `PROTOCOL.md` | протокол и классификация сообщений |
 
