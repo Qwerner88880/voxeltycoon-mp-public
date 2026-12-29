@@ -1,0 +1,7 @@
+# Запасная копия партии: первое сохранение снимает её, стройка после неё в копию не попадает.
+# Хост выходит в меню и возвращается к копии кнопками окна: постройки там нет, мир раздаётся.
+# Запуск: LiveTest.ps1 -HostOnly -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\backup.txt -Duration 45 -StartDelay 5
+t=8 kind=host_save
+t=16 kind=build_factory
+t=24 kind=host_save
+t=32 kind=to_menu name=backup

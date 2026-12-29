@@ -166,7 +166,9 @@ public class NetworkHomeWindow : TabbedRichWindow
 		}
 		_lastPageSignature = signature;
 		bool showUpdate = MpUpdateChecker.IsNewerAvailable(out bool protocolMismatch);
-		Height = Constraint.Fixed(MpUi.Scaled(showUpdate ? (protocolMismatch ? 415f : 395f) : 340f));
+		bool showBackups = HasBackups();
+		// строка про запасные копии есть не всегда, под неё нужна своя высота
+		Height = Constraint.Fixed(MpUi.Scaled((showUpdate ? (protocolMismatch ? 415f : 395f) : 340f) + (showBackups ? 46f : 0f)));
 		MpLog.Dbg("UI rebuild NetworkHome");
 		for (int i = rowsRoot.childCount - 1; i >= 0; i--)
 		{
@@ -177,7 +179,7 @@ public class NetworkHomeWindow : TabbedRichWindow
 		{
 			AddUpdateNotice(rowsRoot);
 		}
-		AddStartSection(rowsRoot);
+		AddStartSection(rowsRoot, showBackups);
 		AddFoundSessions(rowsRoot);
 		AddRecentHosts(rowsRoot);
 		AddIdentityFooter(AddHomeCard(rowsRoot, "HomeProfile"));
@@ -260,7 +262,7 @@ public class NetworkHomeWindow : TabbedRichWindow
 	}
 
 	// Главное: создать мир или загрузить сейв (две кнопки в ряд), войти к другу по коду.
-	private void AddStartSection(Transform root)
+	private void AddStartSection(Transform root, bool showBackups)
 	{
 		var card = AddHomeCard(root, "HomeStart");
 		LayoutHelper.MakeLayoutGroup(card, LayoutHelper.Orientation.Vertical,
@@ -269,6 +271,11 @@ public class NetworkHomeWindow : TabbedRichWindow
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 		AddHomeActionRow(card, "mp_home_create", "mp_home_create_hint", HomeActionStyle.Accent, HostNewWorld);
 		AddHomeActionRow(card, "mp_home_load", "mp_home_load_hint", HomeActionStyle.Normal, LoadWorld);
+		if (showBackups)
+		{
+			AddHomeActionRow(card, "mp_backups_open", "mp_backups_open_hint", HomeActionStyle.Normal,
+				() => MpConfirmDialogs.ShowLanHostWarning(() => PartyBackupsWindow.Open()));
+		}
 		if (SteamSnsTransport.SteamAvailable)
 		{
 			AddHomeActionRow(card, "mp_connect_open", "mp_home_connect_hint", HomeActionStyle.Normal, GuestConnectWindow.Open);
@@ -284,6 +291,19 @@ public class NetworkHomeWindow : TabbedRichWindow
 				RebuildPage();
 			});
 			cancel.GetComponent<LayoutElement>().flexibleWidth = 1f;
+		}
+	}
+
+	private static bool HasBackups()
+	{
+		try
+		{
+			return PartyBackups.List(MpWorldSave.BackupsDirectory).Count > 0;
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"PARTY-BACKUP: the list is unavailable: {ex.Message}");
+			return false;
 		}
 	}
 

@@ -805,6 +805,20 @@ def host_switch_failures(second_file="mp_bbbbbbbb.sav", company=True):
     return failures
 
 
+def backup_failures(after=558, restored=True):
+    """Хост: копия, фабрика после неё, возврат к копии; after — построек в мире после возврата."""
+    sys.path.insert(0, HERE)
+    import verdict
+    lines = ["PARTY-BACKUP: a.sav -> 20260101-120000.sav",
+             "LIVETEST-ACTION t=16 id=2 kind=build_factory role=host target=building:1@1,1,1 ok=1 reason=ok",
+             "LIVETEST-STATE t=20 trigger=beat trackedBuildings=559"] \
+        + (["PARTY-BACKUP: restored a.sav of 2026-01-01 12:00:00Z as a_back20260101-120000.sav"] if restored else []) \
+        + ["LIVETEST-STATE t=10 trigger=beat trackedBuildings={}".format(after)]
+    failures = []
+    verdict.judge_backup_restore(lines, lambda text: None, failures.append)
+    return failures
+
+
 def orphan_cycle_failures(auto=False, missed=False, double=False, revived=True):
     """Хост: A -> сирота -> B (-> C). auto — вариант Б с автозагрузкой C; double — лишний
     ModEntry initialized в C; missed — проверка сироты не прошла."""
@@ -2249,6 +2263,14 @@ def main():
         ok = len(failures) == 1 and needle in failures[0] if needle else not failures
         broken += 0 if ok else 1
         print("{}  {}".format("OK " if ok else "СЛОМ", title))
+    for title, backup, needle in (
+            ("(е5) возврат к копии: построенного после неё нет", {}, None),
+            ("(е5) вернулся нынешний мир, а не копия — провал", {"after": 559}, "не мир из копии"),
+            ("(е5) копия не возвращена — провал", {"restored": False}, "не возвращена")):
+        failures = backup_failures(**backup)
+        ok = len(failures) == 1 and needle in failures[0] if needle else not failures
+        broken += 0 if ok else 1
+        print("{}  {}".format("OK " if ok else "СЛОМ", title))
     orphan_cases = [
         ("(е3) сирота: A с оживлением, C без убранной копии", False, False, False, ""),
         ("(е3) сирота: B, мир C до оживления убирает копию", True, False, False, ""),
@@ -2277,7 +2299,7 @@ def main():
                 print("    " + line.strip()[:200])
     shutil.rmtree(root, ignore_errors=True)
     print()
-    print("Проверок оракула: {}, провалено: {}".format(len(cases) + len(cycles) + len(orphan_cases) + 1, broken))
+    print("Проверок оракула: {}, провалено: {}".format(len(cases) + len(cycles) + len(orphan_cases) + 4, broken))
     return 1 if broken else 0
 
 

@@ -980,6 +980,8 @@ public sealed partial class LiveTestScript
 			{
 				LiveTest.UseSave(action.SaveName);
 			}
+			// name=backup — дальше мир откроют из запасной копии, кнопками её окна
+			LiveTest.RestoreBackupNext = action.Name == "backup";
 			Helper.GoToMainMenu();
 			return;
 		}

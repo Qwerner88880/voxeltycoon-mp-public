@@ -855,7 +855,7 @@ public partial class SaveSync
 		string worldIndex = null;
 		try
 		{
-			byte[] saveBytes = File.ReadAllBytes(savePath);
+			byte[] saveBytes = SaveFileGate.Read(() => File.ReadAllBytes(savePath));
 			saveSize = saveBytes.LongLength;
 			saveHash = ComputeHash(saveBytes);
 			compressedSize = GetOrBuildCheckpoint(savePath, saveBytes, saveHash).Packed.LongLength;

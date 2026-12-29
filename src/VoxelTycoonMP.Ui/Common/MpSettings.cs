@@ -116,6 +116,9 @@ public static class MpSettings
 		// (хост) анти-флуд путей: лимит скорости постройки рельс/дорог от клиентов
 		public bool HostTrackFloodGuard = true;
 
+		// (хост) запасные копии партии: PartyBackups
+		public bool PartyBackups = true;
+
 		// (хост) сколько игроков в мире всего, вместе с хостом. Бета проверена на двух; по умолчанию 4.
 		public int MaxPlayers = DefaultMaxPlayers;
 	}

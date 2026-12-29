@@ -232,7 +232,7 @@ public partial class SaveSync
 		try
 		{
 			Stopwatch readWatch = Stopwatch.StartNew();
-			byte[] saveBytes = File.ReadAllBytes(path);
+			byte[] saveBytes = SaveFileGate.Read(() => File.ReadAllBytes(path));
 			readWatch.Stop();
 			Stopwatch hashWatch = Stopwatch.StartNew();
 			string hash = ComputeHash(saveBytes);

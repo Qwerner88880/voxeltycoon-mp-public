@@ -20,6 +20,7 @@ internal enum MpConfirmKind
 	LanWarning,
 	ShareLogsWarning,
 	WorldVersion,
+	RestoreBackup,
 }
 
 internal enum MpConfirmButton
@@ -113,6 +114,17 @@ internal static class MpConfirmDialogs
 		MpConfirmWindow.BeginFooter(window);
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_bankrupt_finish_btn"), MpConfirmButton.Danger, onFinish, 1f);
 		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_bankrupt_continue_btn"), MpConfirmButton.Green, null, 1.5f);
+	}
+
+	internal static void ShowRestoreBackup(string party, string when, Action onRestore)
+	{
+		var window = MpConfirmWindow.Create(MpStrings.Get("mp_backups_confirm_title"), MpConfirmKind.RestoreBackup, 440f, null);
+		MpConfirmWindow.AddBodyText(window, MpStrings.Get("mp_backups_confirm_body"));
+		var details = MpConfirmWindow.BeginDetails(window);
+		MpConfirmWindow.AddDetailRow(details, party, when, new Color32(0x33, 0x33, 0x33, 0xff));
+		MpConfirmWindow.BeginFooter(window);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_cancel"), MpConfirmButton.Default, null, 1f);
+		MpConfirmWindow.AddFooterButton(window, MpStrings.Get("mp_backups_confirm_btn"), MpConfirmButton.Green, onRestore, 1.5f);
 	}
 
 	internal static void ShowModeSwitch(bool toSeparate, Action onConfirm, Action onClosed = null)

@@ -348,6 +348,7 @@ public class MpSettingsWindow : TabbedRichWindow
 				RebuildPersonal();
 			}, () => RebuildPersonal());
 		});
+		AddToggleRow(root, MpStrings.Get("mp_backups_toggle"), MpSettings.Data.PartyBackups, value => MpSettings.Data.PartyBackups = value);
 		AddToggleRow(root, MpStrings.Get("mp_interest_toggle"), MpSettings.Data.HostInterestMgmt, value => MpSettings.Data.HostInterestMgmt = value);
 		AddToggleRow(root, MpStrings.Get("mp_fleet_only_mine"), ForeignReadOnly.OnlyMine, value => ForeignReadOnly.OnlyMine = value);
 		float[] scales = { 0.8f, 1f, 1.3f };
