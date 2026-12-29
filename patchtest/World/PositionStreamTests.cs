@@ -313,6 +313,12 @@ internal static class PositionStreamTests
         Check("CU: at the rear end of the connection a zero hop leads backward", !VoxelTycoonMP.VehiclePositionStream.LeadsForward(0f, 0f));
         Check("BL: a 55 m train whose body path is 2.6 m shorter is still its body", VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(52.6f, 55.2f));
         Check("BL: a 15 m train keeps the 2.5 m slack", !VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(12f, 15f));
+        Check("BL: a shortcut across a loop does not push the train forward",
+            VoxelTycoonMP.VehiclePositionStream.LengthShift(18.2f, 55.2f) == 0f
+            && VoxelTycoonMP.VehiclePositionStream.LengthShift(8f, 14.9f) == 0f);
+        Check("BL: a train compressed on a curve is still centred",
+            VoxelTycoonMP.VehiclePositionStream.LengthShift(52f, 55.2f) is > 1.4f and < 1.7f
+            && VoxelTycoonMP.VehiclePositionStream.LengthShift(56f, 55.2f) == 0f);
         Check("BL: half a train is not its body", !VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(27f, 55f));
         Check("RS: no reversal without a flip or without a sample", !VoxelTycoonMP.VehiclePositionStream.ReversedBetween(beforeTurn, beforeTurn)
             && !VoxelTycoonMP.VehiclePositionStream.ReversedBetween(null, afterTurn));
