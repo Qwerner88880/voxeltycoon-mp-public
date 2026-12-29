@@ -20,12 +20,6 @@ public static class CompanyRegistry
 		public List<PlayerBinding> Bindings;
 	}
 
-	public static readonly List<CompanyRecord> Companies = new();
-
-	public static readonly List<PlayerBinding> Bindings = new();
-
-	public static string Mode = "coop";
-
 	private static MethodInfo _setMoneyMethod;
 
 	// публичные списки мутируются из сетевых хендлеров и читаются из мира: все методы
@@ -34,6 +28,27 @@ public static class CompanyRegistry
 	// Под Gate не вызываем чужие реестры (наука/регионы): у них свои локи, а
 	// CompanyRegions.SeedCompany сам читает MainRecord — вложение локов deadlock'ит
 	private static readonly object Gate = new();
+
+	private sealed class State
+	{
+		public readonly List<CompanyRecord> Companies = new();
+
+		public readonly List<PlayerBinding> Bindings = new();
+
+		public string Mode = "coop";
+	}
+
+	private static readonly PartyData<State> Party = new(Gate);
+
+	public static List<CompanyRecord> Companies => Party.Current.Companies;
+
+	public static List<PlayerBinding> Bindings => Party.Current.Bindings;
+
+	public static string Mode
+	{
+		get => Party.Current.Mode;
+		set => Party.Current.Mode = value;
+	}
 
 	public static bool IsSeparate => string.Equals(Mode, "separate", StringComparison.OrdinalIgnoreCase);
 
@@ -61,13 +76,7 @@ public static class CompanyRegistry
 
 	public static void Clear()
 	{
-		lock (Gate)
-		{
-			Companies.Clear();
-			Bindings.Clear();
-			Mode = "coop";
-			_setMoneyMethod = null;
-		}
+		Party.Reset();
 	}
 
 	public static void LoadFrom(List<CompanyRecord> companies, List<PlayerBinding> bindings, string mode)

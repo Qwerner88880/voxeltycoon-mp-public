@@ -10,11 +10,18 @@ public static class CompanyResearch
 {
 	private static readonly object Gate = new();
 
-	private static readonly Dictionary<string, HashSet<int>> Completed = new();
+	private sealed class State
+	{
+		public readonly Dictionary<string, HashSet<int>> Completed = new();
 
-	private static HashSet<int> _inheritanceBase;
+		public HashSet<int> InheritanceBase;
 
-	private static readonly Dictionary<string, Dictionary<int, int>> Progress = new();
+		public readonly Dictionary<string, Dictionary<int, int>> Progress = new();
+
+		public bool SeededForSeparate;
+	}
+
+	private static readonly PartyData<State> Party = new(Gate);
 
 	// Чтение ГЛОБАЛЬНОГО списка игры в момент перехода в separate: к этому времени Mode
 	// уже "separate", и патчи IsCompleted/IsUnlocked отвечали бы из ещё пустого набора
@@ -32,7 +39,7 @@ public static class CompanyResearch
 			lock (Gate)
 			{
 				// копия: мутабельная ссылка из-под лока позволяла менять базу извне без синхронизации
-				return _inheritanceBase == null ? null : new HashSet<int>(_inheritanceBase);
+				return Party.Current.InheritanceBase == null ? null : new HashSet<int>(Party.Current.InheritanceBase);
 			}
 		}
 	}
@@ -68,7 +75,7 @@ public static class CompanyResearch
 		}
 		lock (Gate)
 		{
-			return Completed.TryGetValue(companyGuid, out var completedIds) && completedIds.Contains(researchAssetId);
+			return Party.Current.Completed.TryGetValue(companyGuid, out var completedIds) && completedIds.Contains(researchAssetId);
 		}
 	}
 
@@ -80,10 +87,10 @@ public static class CompanyResearch
 		}
 		lock (Gate)
 		{
-			if (!Completed.TryGetValue(companyGuid, out var completedIds))
+			if (!Party.Current.Completed.TryGetValue(companyGuid, out var completedIds))
 			{
 				completedIds = new HashSet<int>();
-				Completed[companyGuid] = completedIds;
+				Party.Current.Completed[companyGuid] = completedIds;
 			}
 			completedIds.Add(researchAssetId);
 		}
@@ -97,28 +104,28 @@ public static class CompanyResearch
 		}
 		lock (Gate)
 		{
-			if (!Completed.TryGetValue(companyGuid, out var completedIds) || completedIds.Count <= 0)
+			if (!Party.Current.Completed.TryGetValue(companyGuid, out var completedIds) || completedIds.Count <= 0)
 			{
 				HashSet<int> baseIds;
 				Dictionary<int, int> baseProgress;
-				if (_inheritanceBase != null)
+				if (Party.Current.InheritanceBase != null)
 				{
 					// база уже зафиксирована split'ом — completed-темы берём из неё (=> Days),
 					// частичные — из ванильных CompletedDays (в separate они не растут)
-					baseIds = _inheritanceBase;
+					baseIds = Party.Current.InheritanceBase;
 					CaptureGlobalResearch(baseIds, out _, out baseProgress);
 				}
 				else
 				{
 					CaptureGlobalResearch(null, out baseIds, out baseProgress);
 				}
-				Completed[companyGuid] = new HashSet<int>(baseIds);
+				Party.Current.Completed[companyGuid] = new HashSet<int>(baseIds);
 				// досыпаем только отсутствующие записи: у компании мог уже накопиться
 				// собственный separate-прогресс (Completed пуст — условие выше), его не трогаем
-				if (!Progress.TryGetValue(companyGuid, out var daysByResearch))
+				if (!Party.Current.Progress.TryGetValue(companyGuid, out var daysByResearch))
 				{
 					daysByResearch = new Dictionary<int, int>();
-					Progress[companyGuid] = daysByResearch;
+					Party.Current.Progress[companyGuid] = daysByResearch;
 				}
 				foreach (var progressEntry in baseProgress)
 				{
@@ -149,8 +156,8 @@ public static class CompanyResearch
 		// после merge держат его только в __coop_main__ (ванильные дни = 0)
 		HashSet<int> coopCompletedIds = null;
 		Dictionary<int, int> coopProgressDays = null;
-		Completed.TryGetValue(CoopMainKey, out coopCompletedIds);
-		Progress.TryGetValue(CoopMainKey, out coopProgressDays);
+		Party.Current.Completed.TryGetValue(CoopMainKey, out coopCompletedIds);
+		Party.Current.Progress.TryGetValue(CoopMainKey, out coopProgressDays);
 		bool previous = _readingGlobal;
 		_readingGlobal = true;
 		try
@@ -224,7 +231,7 @@ public static class CompanyResearch
 		lock (Gate)
 		{
 			var snapshot = new Dictionary<string, List<int>>();
-			foreach (var companyResearch in Completed)
+			foreach (var companyResearch in Party.Current.Completed)
 			{
 				var researchIds = new List<int>(companyResearch.Value);
 				researchIds.Sort();
@@ -258,17 +265,17 @@ public static class CompanyResearch
 					progressCopy[companyProgress.Key] = new Dictionary<int, int>(companyProgress.Value ?? new Dictionary<int, int>());
 				}
 			}
-			Completed.Clear();
+			Party.Current.Completed.Clear();
 			foreach (var completedEntry in loaded)
 			{
-				Completed[completedEntry.Key] = completedEntry.Value;
+				Party.Current.Completed[completedEntry.Key] = completedEntry.Value;
 			}
-			Progress.Clear();
+			Party.Current.Progress.Clear();
 			foreach (var progressEntry in progressCopy)
 			{
-				Progress[progressEntry.Key] = progressEntry.Value;
+				Party.Current.Progress[progressEntry.Key] = progressEntry.Value;
 			}
-			_inheritanceBase = inheritanceBase;
+			Party.Current.InheritanceBase = inheritanceBase;
 		}
 	}
 
@@ -277,7 +284,7 @@ public static class CompanyResearch
 		lock (Gate)
 		{
 			var snapshot = new Dictionary<string, Dictionary<int, int>>();
-			foreach (var entry in Progress)
+			foreach (var entry in Party.Current.Progress)
 			{
 				snapshot[entry.Key] = new Dictionary<int, int>(entry.Value);
 			}
@@ -288,13 +295,11 @@ public static class CompanyResearch
 	// псевдо-ключ, под которым MergeResearch хранит объединённую науку в coop-эре
 	internal static readonly string CoopMainKey = "__coop_main__";
 
-	private static bool _seededForSeparate;
-
 	public static void SeedFromGlobalOnSeparation()
 	{
 		lock (Gate)
 		{
-			if (_seededForSeparate)
+			if (Party.Current.SeededForSeparate)
 			{
 				return;
 			}
@@ -302,10 +307,10 @@ public static class CompanyResearch
 			// оставалась только запись __coop_main__, и повторный сплит не сеял
 			// НИЧЕГО — вся наука пропадала в separate. Реальное
 			// персистентное состояние (загрузка сейва) по-прежнему не трогаем.
-			bool hasRealCompanyState = _inheritanceBase != null;
+			bool hasRealCompanyState = Party.Current.InheritanceBase != null;
 			if (!hasRealCompanyState)
 			{
-				foreach (string companyGuid in Completed.Keys)
+				foreach (string companyGuid in Party.Current.Completed.Keys)
 				{
 					if (!string.Equals(companyGuid, CoopMainKey, StringComparison.Ordinal))
 					{
@@ -319,17 +324,17 @@ public static class CompanyResearch
 				return;
 			}
 			CaptureGlobalResearch(null, out var completedIds, out var progressDays);
-			_inheritanceBase = completedIds;
+			Party.Current.InheritanceBase = completedIds;
 			foreach (var company in CompanyRegistry.Companies)
 			{
-				Completed[company.Guid] = new HashSet<int>(completedIds);
+				Party.Current.Completed[company.Guid] = new HashSet<int>(completedIds);
 				// завершённые => Days, частичные => ванильные CompletedDays: иначе
 				// после split завершённая тема снова «оставалась на Days дней» и
 				// лаборатория повторно списывала деньги/предметы, а частичный
 				// прогресс эры coop обнулялся
-				Progress[company.Guid] = new Dictionary<int, int>(progressDays);
+				Party.Current.Progress[company.Guid] = new Dictionary<int, int>(progressDays);
 			}
-			_seededForSeparate = true;
+			Party.Current.SeededForSeparate = true;
 			MpLog.Info(
 				$"RESEARCH separated: inheritance base seeded ({completedIds.Count} "
 					+ $"completed, {progressDays.Count} with progress) to {CompanyRegistry.Companies.Count} company(ies)");
@@ -342,8 +347,8 @@ public static class CompanyResearch
 	{
 		lock (Gate)
 		{
-			_seededForSeparate = false;
-			_inheritanceBase = null;
+			Party.Current.SeededForSeparate = false;
+			Party.Current.InheritanceBase = null;
 		}
 	}
 
@@ -355,10 +360,10 @@ public static class CompanyResearch
 		}
 		lock (Gate)
 		{
-			if (!Progress.TryGetValue(companyGuid, out var daysByResearch))
+			if (!Party.Current.Progress.TryGetValue(companyGuid, out var daysByResearch))
 			{
 				daysByResearch = new Dictionary<int, int>();
-				Progress[companyGuid] = daysByResearch;
+				Party.Current.Progress[companyGuid] = daysByResearch;
 			}
 			daysByResearch.TryGetValue(researchAssetId, out var days);
 			daysByResearch[researchAssetId] = days + 1;
@@ -373,7 +378,7 @@ public static class CompanyResearch
 		}
 		lock (Gate)
 		{
-			if (Progress.TryGetValue(companyGuid, out var daysByResearch) && daysByResearch.TryGetValue(researchAssetId, out var days))
+			if (Party.Current.Progress.TryGetValue(companyGuid, out var daysByResearch) && daysByResearch.TryGetValue(researchAssetId, out var days))
 			{
 				return days;
 			}
@@ -392,10 +397,10 @@ public static class CompanyResearch
 		}
 		lock (Gate)
 		{
-			if (!Progress.TryGetValue(companyGuid, out var daysByResearch))
+			if (!Party.Current.Progress.TryGetValue(companyGuid, out var daysByResearch))
 			{
 				daysByResearch = new Dictionary<int, int>();
-				Progress[companyGuid] = daysByResearch;
+				Party.Current.Progress[companyGuid] = daysByResearch;
 			}
 			daysByResearch.TryGetValue(researchAssetId, out var current);
 			if (days > current)
@@ -407,14 +412,6 @@ public static class CompanyResearch
 
 	public static void Clear()
 	{
-		lock (Gate)
-		{
-			Completed.Clear();
-			Progress.Clear();
-			_inheritanceBase = null;
-			// флаг переживал Clear (Deinitialize на каждой выгрузке мира):
-			// повторное включение separate в процессе игры не засеивало науку — пусто у ВСЕХ
-			_seededForSeparate = false;
-		}
+		Party.Reset();
 	}
 }

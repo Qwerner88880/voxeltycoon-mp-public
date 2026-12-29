@@ -1,6 +1,6 @@
 # Изоляция сессий: инвентаризация статического состояния (T-13)
 
-Сгенерировано из `tools/static_state_baseline.txt` (актуально **797 имён**, **142 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`; E-03 добавляет метаданные экономической операции `MpOpContext._journalOpTimeDays` и `_journalOpPrice`, сбрасываемые в `EndOp`).
+Сгенерировано из `tools/static_state_baseline.txt` (актуально **769 имён**, **139 типов**; в исходной постановке указано 825. В v205 добавлены VT205-01/02 поля `CompanyClient.<MyIdentityGuid>`, `TransferPrivacy.<Active>`, `SteamAuth.BeginOverride`, а также replay-поля `MpOpContext._replayHostLocal` и `_trustedActorCompanyGuid`; E-03 добавляет метаданные экономической операции `MpOpContext._journalOpTimeDays` и `_journalOpPrice`, сбрасываемые в `EndOp`).
 
 Колонки: **Тип / поля baseline** → **область жизни** → **где сбрасывается** → **что остаётся намеренно**.
 Полный список полей каждого типа приведён в приложении; ни одно имя baseline не потеряно. Для process/UI/patch-инфраструктуры сброс не требуется: это не состояние мира/сессии (кэши, пулы спрайтов, ссылки на патчи, счётчики логов и диагностика), либо сброс уже входит в перечисленный lifecycle-метод.
@@ -22,6 +22,16 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 Переведены: `MpWorldSave`, `AuthorshipRegistry`, `OwnershipPolicy`, `ReplacementPolicy`,
 `RemovalPlanStore`, `SteamIdentityRegistry`, `WorldExtension.Pending`.
 
+### Данные партии: `PartyData<T>`
+
+Компании, наука, лицензии, маршруты, места месторождений, контракты и журнал списаний гость получает от хоста
+ещё в меню, до загрузки мира, поэтому на старте мира их чистить нельзя. Они забываются, когда мир закрыт:
+`ModEntry.ClearRegistries` зовёт `WorldData.CloseParty()`. Если игра не разобрала прошлую копию мода, то же
+делает `RetirePreviousCopies` (кроме гостя: у него там уже данные нового хоста).
+
+Переведены: `CompanyRegistry`, `CompanyResearch`, `CompanyRegions`, `RouteOwnership`, `EconomyRouter`,
+`DepositClaims`, `ContractRegistry`, `ContractSync`.
+
 ## World-lifecycle сбросы (новая жизнь/новый мир, не обязательно `ResetStaticSessionState`)
 
 | Тип (все поля — в приложении) | Где сбрасывается | Что остаётся намеренно |
@@ -36,16 +46,8 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | Тип (все поля — в приложении) | Где сбрасывается | Что остаётся намеренно |
 |---|---|---|
 | `VoxelTycoonMP.AuthorshipSync` | `ClearRegistries/LeaveSession` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.ContractRegistry` | `ClearRegistries` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.ContractSync` | `ClearRegistries` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.DepositClaims` | `ClearRegistries` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.Net.CompanyRegions` | `ClearRegistries` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.Net.CompanyRegistry` | `ClearRegistries` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.Net.CompanyResearch` | `ClearRegistries` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.Net.EconomyRouter` | `ClearRegistries` | не мирская статика; см. приложение |
 | `VoxelTycoonMP.Net.HostPeerRegistry` | `ResetStaticSessionState → HostPeerRegistry.Clear; также ClearRegistries` | не мирская статика; см. приложение |
 | `VoxelTycoonMP.Net.PlayerRegistry` | `ResetStaticSessionState → PlayerRegistry.Clear; также ClearRegistries/LeaveSession` | не мирская статика; см. приложение |
-| `VoxelTycoonMP.Net.RouteOwnership` | `ClearRegistries` | не мирская статика; см. приложение |
 | `VoxelTycoonMP.Ui.ContractBadges` | `ClearRegistries` | не мирская статика; см. приложение |
 
 ## Намеренно процессные / настройки / мета / константы
@@ -61,7 +63,7 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.Ui.MpSettings` | `MpSettings (намеренно: настройки игрока)` | да; переживает сессию/мир по дизайну |
 | `VoxelTycoonMP.Ui.MpStrings` | `локализация процесса` | да; переживает сессию/мир по дизайну |
 
-## Приложение: все 797 полей baseline по типам
+## Приложение: все 769 полей baseline по типам
 
 | Тип | Поля baseline (полный список) | Область жизни | Где сбрасывается | Намеренно остаётся |
 |---|---|---|---|---|
@@ -77,12 +79,11 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.CitySync` | `PropertyCache` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.CompanyClient` | `<MyCompanyGuid>k__BackingField`, `<MyIdentityGuid>k__BackingField`, `<Snapshot>k__BackingField`, `_pending` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
 | `VoxelTycoonMP.CompanyResearchSync` | `_dirty` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
-| `VoxelTycoonMP.ContractRegistry` | `NowProvider`, `StockProvider`, `_all`, `_banUntil`, `_cityClaims`, `_dayGain`, `_deliverers`, `_deliveryVisitAt`, `_dirty`, `_firstRight`, `_lastTickDay`, `_nextId`, `_unitVisit` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
-| `VoxelTycoonMP.ContractSync` | `_nextFlushAt`, `_seenActive`, `_seenGeneration`, `_seenInitialized` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
+| `VoxelTycoonMP.ContractRegistry` | `NowProvider`, `StockProvider` | процесс | не сбрасывается: кэш, счётчик или подмена для тестов; данные партии — в `PartyData` | да |
+| `VoxelTycoonMP.ContractSync` | `_nextFlushAt` | процесс | не сбрасывается: кэш, счётчик или подмена для тестов; данные партии — в `PartyData` | да |
 | `VoxelTycoonMP.ConveyorSync` | `ParkedClock`, `SuppressRestore` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.CounterSyncHelper` | `_currentDayFieldDouble`, `_currentDayFieldFloat`, `_currentDayFieldInt`, `_currentIndexFieldDouble`, `_currentIndexFieldFloat`, `_currentIndexFieldInt`, `_doubleDataField`, `_doubleLifetimeProp`, `_floatDataField`, `_floatLifetimeProp`, `_intDataField`, `_intLifetimeProp`, `_missingLogged`, `_periodCurrentField`, `_periodIndexField`, `_periodLifetimeProp`, `_periodPreviousField`, `_readDoubleFailedLogged`, `_readFloatFailedLogged`, `_readIntFailedLogged`, `_readPeriodFailedLogged` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.DemolitionSync` | `SuppressSend`, `_appliedDemolishOps`, `_appliedDemolishOpsOrder`, `_demolishOpCounter` | сессия/мир | ResetStaticSessionState → ResetSessionState | нет (сброшено) |
-| `VoxelTycoonMP.DepositClaims` | `_last`, `_purchases` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
 | `VoxelTycoonMP.EconomyIntents` | `Applying` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.FreeEndHeal` | `_answerCounter`, `_lastRequestAt` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.HostRequestThrottle` | `Clock`, `_buckets`, `_lastAt`, `_lastLogAt` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
@@ -97,10 +98,9 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.MpOpContext` | `ActorNonce`, `ActorPeerKey`, `ActorPlayerId`, `ApplyDeferred`, `AssignedWorldSeq`, `CurrentOpSeq`, `DeferDepConnections`, `DeferDepKinds`, `DeferMissingRefs`, `DeferReason`, `PartialApply`, `PartialReason`, `RejectReason`, `RejectedThisOp`, `_actualTouched`, `_journalOpPrice`, `_journalOpTimeDays`, `_plannedTouched`, `_plannedTouchedArmed`, `_replayHostLocal`, `_trustedActorCompanyGuid` | сессия/мир | ResetStaticSessionState → EndOp | нет (сброшено) |
 | `VoxelTycoonMP.MpTaint` | `Active`, `Locked`, `_loadAttempted` | жизнь мира/сессии | MpTaint.OnWorldStarted | нет (lifecycle сбрасывает) |
 | `VoxelTycoonMP.MutationJournal` | `_entries`, `_incomplete`, `_incompleteReason`, `_open` | сессия/мир | ResetStaticSessionState → Reset | нет (сброшено) |
-| `VoxelTycoonMP.Net.CompanyRegions` | `Licenses` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
-| `VoxelTycoonMP.Net.CompanyRegistry` | `Bindings`, `Companies`, `Mode`, `_setMoneyMethod` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
-| `VoxelTycoonMP.Net.CompanyResearch` | `Completed`, `Progress`, `_inheritanceBase`, `_readingGlobal`, `_seededForSeparate` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
-| `VoxelTycoonMP.Net.EconomyRouter` | `Recent`, `RecentIds`, `_nextAllocatedId`, `_nextEventId` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
+| `VoxelTycoonMP.Net.CompanyRegistry` | `_setMoneyMethod` | процесс | не сбрасывается: кэш, счётчик или подмена для тестов; данные партии — в `PartyData` | да |
+| `VoxelTycoonMP.Net.CompanyResearch` | `_readingGlobal` | процесс | не сбрасывается: кэш, счётчик или подмена для тестов; данные партии — в `PartyData` | да |
+| `VoxelTycoonMP.Net.EconomyRouter` | `_nextAllocatedId` | процесс | не сбрасывается: кэш, счётчик или подмена для тестов; данные партии — в `PartyData` | да |
 | `VoxelTycoonMP.Net.FrameCompression` | `_compressStream`, `_decompressBuffer`, `_decompressScratch`, `_rawBytes`, `_rawTotal`, `_wireBytes`, `_wireTotal` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.Net.HostPeerRegistry` | `IntentionalPeerKeys`, `Peers` | сессия/реестры партии | ClearRegistries/ForgetClosedSessionPeers (+ ResetStaticSessionState после T-13) | нет (реестры очищаются lifecycle) |
 | `VoxelTycoonMP.Net.MessageClassification` | `Table` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
@@ -114,13 +114,12 @@ T-13 добавляет в тот же шаг явные сбросы `PlayerReg
 | `VoxelTycoonMP.Net.PositionBinary` | `_dropLogs`, `_droppedEntries` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.Net.RejectReasonCodes` | `_byId`, `_ids` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.Net.ReleaseWatermark` | `_blob` | процесс/пользовательские данные/константа | не сбрасывается (см. выше) | да |
-| `VoxelTycoonMP.Net.RouteOwnership` | `Owners`, `_legacyWarned` | сессия/реестры партии | ClearRegistries | нет (реестры очищаются lifecycle) |
 | `VoxelTycoonMP.Net.SaveSync` | `LoadingNetSave`, `_instance`, `_lastCheckpoint`, `_nextSendTransferId`, `_pumpGenerationSlot` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.Net.TransferCopies` | `_byFilename`, `_counter`, `_created`, `_transferRefs` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.Net.TransferPrivacy` | `<Active>k__BackingField` | сессия/мир | ResetStaticSessionState → Reset (плюс try/finally вокруг сейва) | нет (сброшено) |
 | `VoxelTycoonMP.ObjectVersions` | `_clientCache`, `_versions` | жизнь мира/сессии | ClientApply(null,null) (ResetStateForNewWorld) | нет (lifecycle сбрасывает) |
 | `VoxelTycoonMP.OperationImpact` | `_unitPathField` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
-| `VoxelTycoonMP.Net.WorldData` | `All` | процесс | не сбрасывается: список самих хранилищ, данные мира — внутри них | да — список хранилищ |
+| `VoxelTycoonMP.Net.WorldData` | `OfParty`, `OfWorld` | процесс | не сбрасывается: список самих хранилищ, данные мира — внутри них | да — список хранилищ |
 | `VoxelTycoonMP.OperationStreams` | `_byNonce`, `_nextPlayerId`, `_peerStream`, `_worldSeq` | жизнь мира/сессии | OperationStreams.OnWorldStarted (+ ResetStaticSessionState после T-13) | нет (lifecycle сбрасывает) |
 | `VoxelTycoonMP.OpJournal` | `_committed`, `_flushSignal`, `_flushedThroughSeq`, `_journalPath`, `_pendingTruncateSeq`, `_retainedChars`, `_running`, `_writer`, `_writerGeneration` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |
 | `VoxelTycoonMP.Patches.BuilderTool_BuildGhost_Patch` | `_neighborSnapshotBefore` | процесс/UI/патч-инфраструктура или диагностический кэш | не требуется: не состояние мира/сессии (кэш/лог/патч/ресурс Unity) | да — process-wide, намеренно |

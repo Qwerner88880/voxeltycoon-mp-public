@@ -8,23 +8,38 @@ namespace VoxelTycoonMP.Net;
 // старт мира заменяет все такие объекты новыми — перечислять их нигде не нужно.
 public abstract class WorldData
 {
-	private static readonly List<WorldData> All = new();
+	private static readonly List<WorldData> OfWorld = new();
 
-	private protected WorldData()
+	private static readonly List<WorldData> OfParty = new();
+
+	private protected WorldData(bool ofParty)
 	{
-		lock (All)
+		var scope = ofParty ? OfParty : OfWorld;
+		lock (scope)
 		{
-			All.Add(this);
+			scope.Add(this);
 		}
 	}
 
 	/// <summary>Начинается новый мир: данные прошлого забыты. Звать до чтения сейва.</summary>
 	public static void StartNewWorld()
 	{
+		ResetAll(OfWorld);
+	}
+
+	/// <summary>Мир закрыт: данные партии (PartyData) забыты. На старте мира их чистить нельзя —
+	/// гость получает компании от хоста ещё до загрузки мира.</summary>
+	public static void CloseParty()
+	{
+		ResetAll(OfParty);
+	}
+
+	private static void ResetAll(List<WorldData> scope)
+	{
 		WorldData[] all;
-		lock (All)
+		lock (scope)
 		{
-			all = All.ToArray();
+			all = scope.ToArray();
 		}
 		// вне лока: Reset берёт замок типа, а под ним может создаваться новый WorldData
 		foreach (var data in all)
@@ -39,7 +54,7 @@ public abstract class WorldData
 
 /// <summary>Поля одного типа, живущие вместе с миром: <c>private static readonly WorldData&lt;State&gt;
 /// World = new();</c>. T — вложенный класс с этими полями; значения по умолчанию — в нём же.</summary>
-public sealed class WorldData<T> : WorldData where T : class, new()
+public class WorldData<T> : WorldData where T : class, new()
 {
 	private readonly object _gate;
 
@@ -47,18 +62,31 @@ public sealed class WorldData<T> : WorldData where T : class, new()
 
 	/// <summary>gate — замок, под которым тип читает и пишет свои поля: подмена не случится посреди
 	/// его работы. Поле замка объявлять выше.</summary>
-	public WorldData(object gate = null)
+	public WorldData(object gate = null) : this(false, gate)
+	{
+	}
+
+	private protected WorldData(bool ofParty, object gate) : base(ofParty)
 	{
 		_gate = gate ?? new object();
 	}
 
 	public T Current => _current;
 
-	public override void Reset()
+	public sealed override void Reset()
 	{
 		lock (_gate)
 		{
 			_current = new T();
 		}
+	}
+}
+
+/// <summary>То же для данных партии — компаний, контрактов, лицензий: они приходят от хоста и до
+/// загрузки мира, поэтому забываются не на старте мира, а когда он закрыт.</summary>
+public sealed class PartyData<T> : WorldData<T> where T : class, new()
+{
+	public PartyData(object gate = null) : base(true, gate)
+	{
 	}
 }

@@ -8,9 +8,14 @@ public static class RouteOwnership
 {
 	private static readonly object Gate = new();
 
-	private static readonly Dictionary<int, string> Owners = new();
+	private sealed class State
+	{
+		public readonly Dictionary<int, string> Owners = new();
 
-	private static bool _legacyWarned;
+		public bool LegacyWarned;
+	}
+
+	private static readonly PartyData<State> Party = new(Gate);
 
 	public static void Set(int routeId, string companyGuid, string why)
 	{
@@ -26,7 +31,7 @@ public static class RouteOwnership
 		}
 		lock (Gate)
 		{
-			Owners[routeId] = companyGuid;
+			Party.Current.Owners[routeId] = companyGuid;
 		}
 		MpLog.Dbg($"ROUTE-OWN set route={routeId} company={CompanyShort(companyGuid)} ({why})");
 	}
@@ -35,7 +40,7 @@ public static class RouteOwnership
 	{
 		lock (Gate)
 		{
-			return Owners.TryGetValue(routeId, out string owner) ? owner : null;
+			return Party.Current.Owners.TryGetValue(routeId, out string owner) ? owner : null;
 		}
 	}
 
@@ -58,8 +63,8 @@ public static class RouteOwnership
 		bool warn;
 		lock (Gate)
 		{
-			warn = !_legacyWarned;
-			_legacyWarned = true;
+			warn = !Party.Current.LegacyWarned;
+			Party.Current.LegacyWarned = true;
 		}
 		if (warn)
 		{
@@ -72,7 +77,7 @@ public static class RouteOwnership
 	{
 		lock (Gate)
 		{
-			Owners.Remove(routeId);
+			Party.Current.Owners.Remove(routeId);
 		}
 	}
 
@@ -94,7 +99,7 @@ public static class RouteOwnership
 		var inherited = new List<int>();
 		lock (Gate)
 		{
-			foreach (var route in Owners)
+			foreach (var route in Party.Current.Owners)
 			{
 				if (!known.Contains(route.Value))
 				{
@@ -103,7 +108,7 @@ public static class RouteOwnership
 			}
 			foreach (int routeId in inherited)
 			{
-				Owners[routeId] = mainGuid;
+				Party.Current.Owners[routeId] = mainGuid;
 			}
 		}
 		if (inherited.Count > 0)
@@ -115,18 +120,14 @@ public static class RouteOwnership
 
 	public static void Clear()
 	{
-		lock (Gate)
-		{
-			Owners.Clear();
-			_legacyWarned = false;
-		}
+		Party.Reset();
 	}
 
 	public static List<KeyValuePair<int, string>> Snapshot()
 	{
 		lock (Gate)
 		{
-			return new List<KeyValuePair<int, string>>(Owners);
+			return new List<KeyValuePair<int, string>>(Party.Current.Owners);
 		}
 	}
 
@@ -146,12 +147,12 @@ public static class RouteOwnership
 					loaded[owner.Key] = owner.Value;
 				}
 			}
-			Owners.Clear();
+			Party.Current.Owners.Clear();
 			foreach (var loadedEntry in loaded)
 			{
-				Owners[loadedEntry.Key] = loadedEntry.Value;
+				Party.Current.Owners[loadedEntry.Key] = loadedEntry.Value;
 			}
-			_legacyWarned = false;
+			Party.Current.LegacyWarned = false;
 		}
 	}
 

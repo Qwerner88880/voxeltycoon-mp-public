@@ -291,11 +291,11 @@ internal static class EconUiLifecycleTests
             Check("одиночные контракты: TickSoloContracts вызывает TickHost (удовлетворённость снизилась)",
                 contract.Satisfaction < 50f, contract.Satisfaction.ToString());
 
-            FieldInfo seenField = typeof(ContractSync).GetField("_seenActive", StaticPrivate);
-            FieldInfo initField = typeof(ContractSync).GetField("_seenInitialized", StaticPrivate);
-            var seen = seenField?.GetValue(null) as Dictionary<int, bool>;
+            object party = typeof(ContractSync).GetField("Party", StaticPrivate)?.GetValue(null);
+            object state = party?.GetType().GetProperty("Current")?.GetValue(party);
+            var seen = state?.GetType().GetField("SeenActive")?.GetValue(state) as Dictionary<int, bool>;
             Check("одиночные контракты: TickSoloContracts вызывает NotifyChanges (снимок запомнен для тостов)",
-                initField != null && seen != null && (bool)initField.GetValue(null)
+                seen != null && (bool)state.GetType().GetField("SeenInitialized").GetValue(state)
                 && seen.TryGetValue(1, out bool wasActive) && wasActive);
         }
         finally
