@@ -700,6 +700,9 @@ public partial class ConveyorSync
 		// (ConveyorCargoManager_Despawn_Patch → OnLocalDespawn): перечисление живого
 		// словаря падало InvalidOperationException и вылетало в Deinitialize, минуя
 		// Net.Stop() и UnpatchAll. Идём по снимку значений (паттерн HandleReset).
+		// Мир уже разбирается, и часть грузов игра удалила сама: одна строка на всех, а не на каждый
+		int gone = 0;
+		string lastError = null;
 		foreach (var clientCargo in _clientCargoes.Values.ToArray())
 		{
 			try
@@ -708,8 +711,13 @@ public partial class ConveyorSync
 			}
 			catch (Exception exDespawn)
 			{
-				MpLog.Dbg($"ClearClient despawn failed: {exDespawn.Message}");
+				gone++;
+				lastError = exDespawn.Message;
 			}
+		}
+		if (gone > 0)
+		{
+			MpLog.Dbg($"ClearClient: {gone} cargo(s) were already gone ({lastError})");
 		}
 		_clientCargoes.Clear();
 		_clientSeqIdOf.Clear();

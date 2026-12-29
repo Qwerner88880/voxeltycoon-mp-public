@@ -173,10 +173,9 @@ public static class MpDiagnostics
 				{
 					problems.Add($"мир сверяется с хостом (зон: {WorldSyncStats.DifferingZones})");
 				}
-				string stateCheck = StateHeal.LastCheckText;
-				if (!string.IsNullOrEmpty(stateCheck))
+				if (StateHeal.MismatchLasts)
 				{
-					problems.Add($"состояние мода расходится: {stateCheck}");
+					problems.Add($"состояние мода расходится: {StateHeal.LastCheckText}");
 				}
 				if (TerrainTrim.LastVerifySummary != null && TerrainTrim.LastVerifySummary.StartsWith("НЕ СОВПАЛ", StringComparison.Ordinal))
 				{
