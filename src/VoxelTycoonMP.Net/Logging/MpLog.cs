@@ -312,38 +312,25 @@ public static class MpLog
 	internal static string RedactSharedText(string text)
 	{
 		if (string.IsNullOrEmpty(text)) return text;
+		// Путь тянется до кавычки или конца строки: где он кончается, по пробелу не понять, и хвост
+		// с именем папки уходил бы наружу. Апостроф внутри имени (O'Brien) пути не обрывает.
 		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"\\\\\?\\(?:[A-Za-z]:[\\/][^\s""']*|\\\\[^\s""']*)", "<PATH>",
-			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-		// VT205-21: путь с пробелами в имени пользователя («C:\Users\First Last\…»)
-		// и «%USERPROFILE%\…». Раньше сегмент после Users обрывался на первом пробеле и
-		// хвост пути уходил в общий лог; здесь путь тянется до кавычки/конца строки.
-		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"[A-Za-z]:[\\/]Users[\\/][^\\/\r\n""']+(?:[\\/][^\r\n""']*)?", "<PATH>",
-			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"%USERPROFILE%[\\/][^\r\n""']*", "<PATH>",
-			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"(?:\\\\\?\\)?\\\\[^\\\s]+\\[^\s""']*", "<PATH>",
-			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"(?<![\w])[A-Za-z]:[\\/][^\s""']*", "<PATH>",
-			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"/home/[^/\s]+(?:/[^\s""']*)?", "<PATH>");
-		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"/(?:Users|home)/[^/\r\n""']+(?:/[^\r\n""']*)?", "<PATH>",
+			@"(?:[A-Za-z]:[\\/]Users[\\/]|(?:\\\\\?\\)?(?<!\w)[A-Za-z]:[\\/]|\\\\[^\\\s]+\\|%USERPROFILE%[\\/]|/(?:Users|home)/)"
+				+ @"(?:[^\r\n""']|'(?=\w))*", "<PATH>",
 			System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 		// who=s<SteamID>/who=i<IP>: цифры идут вплотную к букве-префиксу, поэтому старые
 		// \b-границы не срабатывали и INBOUND-DROP-строки уходили в общий лог как есть.
 		text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<![0-9])[0-9]{17,}(?![0-9])", "<ID>");
+		// IPv6, в скобках и без: сокращённый («::») или от шести групп. Меньше групп — это время 12:45:17
 		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"\[[0-9A-Fa-f:.]+\](?::\d{1,5})?", "<IP>");
+			@"(?:\[|(?<=who=i)|(?<![\w:]))"
+				+ @"(?:(?=[0-9A-Fa-f:]*::)(?=:*[0-9A-Fa-f])[0-9A-Fa-f:]+|(?:[0-9A-Fa-f]{1,4}:){5,}[0-9A-Fa-f]{1,4})"
+				+ @"(?:(?:\.\d{1,3}){3})?(?:%\w+)?(?:\](?::\d{1,5})?)?", "<IP>");
 		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"\b(?:[0-9A-Fa-f]{1,4}:){2,}[0-9A-Fa-f]{1,4}\b", "<IP>");
-		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![0-9])", "<IP>");
+			// с нуля начинается не адрес, а версия игры: 0.90.0.1
+			@"(?<![0-9.])(?!0\.)(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![0-9])", "<IP>");
+		// номер устройства и имя компьютера, которые игра пишет в свой лог
+		text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<=\b(?:deviceUniqueIdentifier|deviceName):[ \t]*)[^ \t\r\n][^\r\n]*", "<ID>");
 		// GUID: и 32 hex без дефисов, и каноническая 8-4-4-4-12 форма.
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"(?<![0-9A-Fa-f])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])", "<GUID>");

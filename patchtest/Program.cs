@@ -98,6 +98,7 @@ internal static class Program
             ("--hostjournal", HostLocalJournalTests.Run),
             ("--outbox-security", OutboxSecurityTests.Run),
             ("--loan", LoanTests.Run),
+            ("--log-privacy", LogPrivacyTests.Run),
         };
     }
 
