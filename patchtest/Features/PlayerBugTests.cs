@@ -18,28 +18,11 @@ using VoxelTycoonMP.Patches;
 namespace PatchTest;
 
 // Поломки из первых логов живых игроков (26.12.2026, v209, раздельные компании).
-internal static class PlayerBugTests
+internal static partial class PlayerBugTests
 {
-	private static int _failed;
 
 	private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static
 		| BindingFlags.Public | BindingFlags.NonPublic;
-
-	private static void Check(string name, bool ok, string detail = null)
-	{
-		Console.WriteLine((ok ? "PASS " : "FAIL ") + name + (detail != null ? " :: " + detail : ""));
-		if (!ok) _failed++;
-	}
-
-	private static string Source(string relative)
-	{
-		string dir = AppContext.BaseDirectory;
-		while (dir != null && !File.Exists(Path.Combine(dir, "tools", "verify_all.cmd")))
-		{
-			dir = Directory.GetParent(dir)?.FullName;
-		}
-		return File.ReadAllText(Path.Combine(dir ?? ".", relative)).Replace("\r\n", "\n");
-	}
 
 	public static int Run()
 	{
@@ -195,14 +178,6 @@ internal static class PlayerBugTests
 		{
 			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
 		}
-	}
-
-	private static void CheckHqLevelIsResent()
-	{
-		string state = Source("src/VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs");
-		int add = state.IndexOf("dto.HqLevels.Add(headquarters.Level);", StringComparison.Ordinal);
-		int dedupe = state.IndexOf("_lastHqLevel.TryGetValue(", StringComparison.Ordinal);
-		Check("HQ: уровень уходит с каждой посылкой, до проверки «не изменился»", add > 0 && dedupe > add);
 	}
 
 	// Мир грузился 39 с, хост молчал законно — гость сам рвал связь сразу после загрузки

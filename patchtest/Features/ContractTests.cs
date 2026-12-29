@@ -7,9 +7,8 @@ using VoxelTycoonMP.Net;
 namespace PatchTest;
 
 // Удовлетворённость контрактов (ContractRegistry без игры: время и склад подменяются).
-internal static class ContractTests
+internal static partial class ContractTests
 {
-    private static int _failed;
 
     private const string Supplier = "sup";
 
@@ -63,20 +62,6 @@ internal static class ContractTests
     private static bool Near(float value, float expected)
     {
         return Math.Abs(value - expected) < 0.001f;
-    }
-
-    private static void Rules()
-    {
-        // Контракты: заполненность, обычный ритм, порог сбоя графика
-        Check("contract fill: full/half/empty factors",
-            ContractMath.FillFactor(1f) == 1f && ContractMath.FillFactor(0.75f) == 1f
-            && ContractMath.FillFactor(0.5f) == 0.5f && ContractMath.FillFactor(0.1f) == 0.25f);
-        Check("contract typical interval: median of visits",
-            System.Math.Abs(ContractMath.TypicalInterval(new System.Collections.Generic.List<double> { 0, 2, 4, 6, 8 }) - 2.0) < 1e-9);
-        Check("contract typical interval: too few visits is unknown",
-            ContractMath.TypicalInterval(new System.Collections.Generic.List<double> { 0, 2, 4 }) == 0.0);
-        Check("contract schedule threshold: twice the interval, at least a day",
-            ContractMath.ScheduleFailureThreshold(2.0) == 4.0 && ContractMath.ScheduleFailureThreshold(0.2) == 1.0);
     }
 
     private static void Delivery()
@@ -323,11 +308,5 @@ internal static class ContractTests
         Check("visit fill: Clear() resets the cache — fresh world computes fill anew",
             Near(freshWorld, 0.2f));
         ContractRegistry.ResetForTest();
-    }
-
-    private static void Check(string name, bool passed)
-    {
-        Console.WriteLine((passed ? "PASS " : "FAIL ") + name);
-        if (!passed) _failed++;
     }
 }
