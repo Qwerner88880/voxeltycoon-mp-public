@@ -6,6 +6,7 @@ using VoxelTycoon.Buildings;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Conveyors;
 using VoxelTycoon.Tracks.Rails;
+using VoxelTycoon.Tracks.Roads;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Patches;
 
@@ -22,7 +23,15 @@ public static class MiscIntents
 			// шло в Explode как есть (переполнение int>46340 = чужие компании одним
 			// зарядом; гигантский радиус = выбор всей карты)
 			int radius = Math.Max(1, Math.Min(48, (int)msg.BuildPrice));
-			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
+			var center = new Xyz(msg.X, msg.Y, msg.Z);
+			bool netActive = ModEntry.Net != null && ModEntry.Net.IsActive;
+			bool hostLive = netActive && ModEntry.Net.IsHost;
+			bool clientLive = netActive && !ModEntry.Net.IsHost;
+			// 0.90.0.1: TNT инструмента платный и сначала сносит дополнительные дороги
+			// переездов. ResearchId=1 — маркер именно инструмента; прямые взрывы
+			// (DangerousDecoration/Vehicle) остаются бесплатными и без доп. дорог.
+			bool paidTool = msg.ResearchId == 1;
+			if (hostLive)
 			{
 				var actor = MpOpContext.ActorCompany();
 				if (CompanyRegistry.IsSeparate && actor == null)
@@ -31,11 +40,52 @@ public static class MiscIntents
 					MpOpContext.Reject("no_company_assignment");
 					return;
 				}
+				TntPlan plan = null;
+				if (paidTool)
+				{
+					plan = TntPlan.Compute(center, radius);
+					if (!TntPriceMatches(msg.Money, plan.Price))
+					{
+						MpLog.Info($"TNT-DENIED: price mismatch client={msg.Money:F2} host={plan.Price:F2}");
+						MpOpContext.Reject("apply_error");
+						return;
+					}
+					var clientRoads = TntPlan.ResolveRoads(msg.Obstacles);
+					if (!TntRoadsMatch(clientRoads, plan.AdditionalRoads))
+					{
+						MpLog.Info("TNT-DENIED: crossing roads mismatch");
+						MpOpContext.Reject("apply_error");
+						return;
+					}
+				}
 				if (ForeignObjectNearTnt(msg, actor))
 				{
 					MpLog.Info("OWNERSHIP-DENIED tnt: foreign object in blast radius");
 					MpOpContext.Reject("no_rights_other_company");
 					return;
+				}
+				if (plan != null && AnyForeignRoad(plan.AdditionalRoads, actor))
+				{
+					MpLog.Info("OWNERSHIP-DENIED tnt: foreign crossing road in plan");
+					MpOpContext.Reject("no_rights_other_company");
+					return;
+				}
+				if (plan != null && plan.Price > 0.0)
+				{
+					var payer = CompanyRegistry.GameCompany(actor) ?? Company.Current;
+					if (payer == null || !payer.HasEnoughMoney(plan.Price))
+					{
+						MpOpContext.Reject("not_enough_money");
+						return;
+					}
+					MutationJournal.NoteMoney(plan.Price, payer.Id, (byte)BudgetItem.Buildings);
+					payer.AddMoney(0.0 - plan.Price, BudgetItem.Buildings, false);
+				}
+				if (plan != null)
+				{
+					RemoveRoads(plan.AdditionalRoads);
+					msg.Money = plan.Price;
+					msg.Obstacles = TntPlan.RefsOf(plan.AdditionalRoads);
 				}
 				ExplodeTntAt(msg.X, msg.Y, msg.Z, radius);
 				// летопись: флаг Applying выше глушит и TNT_Explode_Patch.Postfix —
@@ -66,6 +116,28 @@ public static class MiscIntents
 				ModEntry.Net.Broadcast(MpJson.Serialize(msg));
 				return;
 			}
+			if (clientLive)
+			{
+				if (paidTool)
+				{
+					RemoveRoads(TntPlan.ResolveRoads(msg.Obstacles));
+				}
+				ExplodeTntAt(msg.X, msg.Y, msg.Z, radius);
+				return;
+			}
+			// Краш-реплей (и solo-путь, если сюда попал): для новых записей инструмента
+			// TNT цена/дороги уже в заголовке (хост проверил их до broadcast/журнала).
+			if (paidTool)
+			{
+				var payer = CompanyRegistry.GameCompany(MpOpContext.ActorCompany()) ?? Company.Current;
+				double price = double.IsNaN(msg.Money) || double.IsInfinity(msg.Money) ? 0.0 : Math.Max(0.0, msg.Money);
+				if (payer != null && price > 0.0)
+				{
+					MutationJournal.NoteMoney(price, payer.Id, (byte)BudgetItem.Buildings);
+					payer.AddMoney(0.0 - price, BudgetItem.Buildings, false);
+				}
+				RemoveRoads(TntPlan.ResolveRoads(msg.Obstacles));
+			}
 			ExplodeTntAt(msg.X, msg.Y, msg.Z, radius);
 		}
 		catch (Exception ex)
@@ -77,7 +149,60 @@ public static class MiscIntents
 		}
 	}
 
-	private static void ExplodeTntAt(int x, int y, int z, int radius)
+	private static bool TntPriceMatches(double clientPrice, double hostPrice)
+	{
+		return !double.IsNaN(clientPrice) && !double.IsInfinity(clientPrice)
+			&& Math.Abs(clientPrice - hostPrice) <= 0.005;
+	}
+
+	private static bool TntRoadsMatch(List<Road> client, List<Road> host)
+	{
+		if (client == null || host == null || client.Count != host.Count)
+		{
+			return false;
+		}
+		for (int i = 0; i < host.Count; i++)
+		{
+			if (!client.Contains(host[i]))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static bool AnyForeignRoad(List<Road> roads, CompanyRecord actor)
+	{
+		if (roads == null)
+		{
+			return false;
+		}
+		for (int i = 0; i < roads.Count; i++)
+		{
+			if (roads[i] != null && !OwnershipPolicy.CanModify(actor, roads[i]))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	internal static void RemoveRoads(List<Road> roads)
+	{
+		if (roads == null)
+		{
+			return;
+		}
+		for (int i = 0; i < roads.Count; i++)
+		{
+			if (roads[i] != null)
+			{
+				roads[i].Remove();
+			}
+		}
+	}
+
+	internal static void ExplodeTntAt(int x, int y, int z, int radius)
 	{
 		MutationJournal.NoteUncovered("tnt explosion; not invertible");
 		TNT_Explode_Patch.Applying = true;

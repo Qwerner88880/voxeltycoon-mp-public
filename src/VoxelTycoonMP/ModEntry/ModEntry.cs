@@ -297,6 +297,7 @@ public partial class ModEntry : Mod
 		typeof(ConveyorFlipperTool_FlipAll_Patch),
 		typeof(FlattenTool_OnUpdate_Patch),
 		typeof(TNT_Explode_Patch),
+		typeof(TNTTool_Detonate_Patch),
 		typeof(TNT_EjectaDeposit_Patch),
 		typeof(Mine_Update_Patch),
 		typeof(Lab_Update_Patch),
@@ -330,7 +331,7 @@ public partial class ModEntry : Mod
 		typeof(SettingsWindow_OnClose_Patch),
 		typeof(SettingsWindow_ReloadGame_Patch),
 		typeof(MainMenuLoadedPackTracker_Patch),
-		typeof(InGameMenuPopup_AddItems_Patch),
+		typeof(InGameMenuFrame_InitializeFrame_Patch),
 		// MainMenuFrame_Update_Patch — логика меню-сессии: игровой Harmony не живёт в сцене
 		// меню (032-F1), обновление пункта реконнекта зовётся из MainMenuEntry.OnUpdate
 		typeof(UIManager_SetTool_Patch),

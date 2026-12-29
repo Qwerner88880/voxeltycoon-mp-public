@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using HarmonyLib;
 using UnityEngine;
@@ -20,16 +19,6 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(MainMenuFrame), "AddMenuItems")]
 public static class MainMenuFrame_AddMenuItems_Patch
 {
-	private static MethodInfo ResolveAddMenuItem(params Type[] argumentTypes)
-	{
-		return AccessTools.Method(typeof(MainMenuFrame), "AddMenuItem", argumentTypes, null);
-	}
-
-	private static readonly MethodInfo AddMenuItemMethod = ResolveAddMenuItem(typeof(string), typeof(Action));
-
-	private static readonly MethodInfo AddMenuItemWithSubMethod =
-		ResolveAddMenuItem(typeof(string), typeof(string), typeof(Action));
-
 	private static MainMenuItem _reconnectItem;
 
 	internal static MainMenuItem ReconnectMenuItem => _reconnectItem;
@@ -43,21 +32,20 @@ public static class MainMenuFrame_AddMenuItems_Patch
 		return null;
 	}
 
-	private static void Postfix(MainMenuFrame __instance)
+	private static void Postfix(MainMenuFrame __instance, Transform items)
 	{
 		ModEntry.ResumeMenuBuilt();
 		try
 		{
-			Action action = ShowNetworkScreen;
-			object newMenuItem = AddMenuItemMethod.Invoke(__instance, new object[]
+			if (items == null)
 			{
-				MpStrings.Get("mp_title"),
-				action
-			});
-			var menuItemBehaviour = newMenuItem as MonoBehaviour;
-			if (menuItemBehaviour != null)
+				MpLog.Error("MainMenuFrame.AddMenuItems: контейнер items не передан — пункты мультиплеера недоступны");
+				return;
+			}
+			var menuItem = MainMenuItem.Create(items, MpStrings.Get("mp_title"), ShowNetworkScreen);
+			if (menuItem != null)
 			{
-				menuItemBehaviour.transform.SetSiblingIndex(menuItemBehaviour.transform.GetSiblingIndex() - 1);
+				menuItem.transform.SetSiblingIndex(menuItem.transform.GetSiblingIndex() - 1);
 			}
 		}
 		catch (Exception ex)
@@ -80,15 +68,11 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			{
 				if (File.Exists(Path.Combine(SaveManager.SavesDirectory, resumeSlot)))
 				{
-					object hostMenuItemResult = (AddMenuItemWithSubMethod ?? AddMenuItemMethod).Invoke(__instance, new object[]
-					{
-						MpStrings.Get("mp_resume_title"),
-						MpStrings.Get("mp_resume_world"),
-						new Action(() => MpConfirmDialogs.ShowLanHostWarning(ModEntry.ResumeParty))
-					});
-					var hostMenuItem = hostMenuItemResult as MainMenuItem;
+					var hostMenuItem = MainMenuItem.Create(items, MpStrings.Get("mp_resume_title"),
+						() => MpConfirmDialogs.ShowLanHostWarning(ModEntry.ResumeParty));
 					if (hostMenuItem != null)
 					{
+						hostMenuItem.SecondaryText = MpStrings.Get("mp_resume_world");
 						hostMenuItem.transform.SetSiblingIndex(0);
 						// resume-пункт — НЕ реконнект-пункт: раньше он присваивался _reconnectItem
 						// с ранним return, и при открытом окне реконнекта Update-патч прятал resume
@@ -105,26 +89,21 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			string reconnectMenuHost = MultiplayerState.ReconnectMenuHost;
 			if (!string.IsNullOrEmpty(reconnectMenuHost) && Time.realtimeSinceStartup < MultiplayerState.ReconnectMenuUntil)
 			{
-				object reconnectMenuItemResult = (AddMenuItemWithSubMethod ?? AddMenuItemMethod).Invoke(__instance, new object[]
+				var reconnectMenuItem = MainMenuItem.Create(items, MpStrings.Get("mp_reconnect_now"), () =>
 				{
-					MpStrings.Get("mp_reconnect_now"),
-					MpStrings.Get("mp_reconnect_sub", reconnectMenuHost, 0),
-					() =>
+					string reconnectHost = MultiplayerState.ReconnectMenuHost;
+					if (!string.IsNullOrEmpty(reconnectHost))
 					{
-						string reconnectHost = MultiplayerState.ReconnectMenuHost;
-						if (!string.IsNullOrEmpty(reconnectHost))
+						MpConfirmDialogs.ShowLanJoinWarning(() =>
 						{
-							MpConfirmDialogs.ShowLanJoinWarning(() =>
-							{
-								MultiplayerState.ReconnectMenuUntil = 0f;
-								JoinByAddress(reconnectHost);
-							});
-						}
+							MultiplayerState.ReconnectMenuUntil = 0f;
+							JoinByAddress(reconnectHost);
+						});
 					}
 				});
-				var reconnectMenuItem = reconnectMenuItemResult as MainMenuItem;
 				if (reconnectMenuItem != null)
 				{
+					reconnectMenuItem.SecondaryText = MpStrings.Get("mp_reconnect_sub", reconnectMenuHost, 0);
 					reconnectMenuItem.transform.SetSiblingIndex(0);
 					_reconnectItem = reconnectMenuItem;
 				}

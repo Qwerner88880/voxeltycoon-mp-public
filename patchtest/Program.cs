@@ -98,6 +98,7 @@ internal static class Program
             ("--outbox-security", OutboxSecurityTests.Run),
             ("--loan", LoanTests.Run),
             ("--update-compat", UpdateCompatTests.Run),
+            ("--update-compat-0901", UpdateCompat0901Tests.Run),
             ("--player-bugs", PlayerBugTests.Run),
             ("--join", JoinFlowTests.Run),
             ("--blocks", WorldBlocksTests.Run),

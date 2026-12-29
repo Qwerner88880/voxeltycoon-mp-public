@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 using VoxelTycoon;
+using VoxelTycoon.Tracks.Roads;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP.Patches;
@@ -78,8 +80,27 @@ public static class TNT_Explode_Patch
 			return;
 		}
 		radius = ClampRadius(radius);
-		// журнал — всегда на хосте (solo-краш раньше терял взрывы);
-		// broadcast/летопись — только с аудиторией
+		PublishHostEvent(center, radius, 0.0, null, false);
+	}
+
+	// 0.90.0.1: хост-локальный TNT-инструмент уже списал цену в ToolHelper.Execute и
+	// снесёт дополнительные дороги переездов в TNTTool.Detonate — мы заменяем Detonate,
+	// поэтому снимаем дороги и публикуем/журналируем тот же план с ценой и ссылками.
+	internal static void HostLocalTnt(Xyz center, int radius, double price, List<Road> roads)
+	{
+		var refs = TntPlan.RefsOf(roads);
+		MiscIntents.RemoveRoads(roads);
+		MiscIntents.ExplodeTntAt(center.X, center.Y, center.Z, radius);
+		PublishHostEvent(center, radius, price, refs, true);
+	}
+
+	private static void PublishHostEvent(Xyz center, int radius, double price, BuildingRefDto[] roadRefs, bool paidTool)
+	{
+		var net = ModEntry.Net;
+		if (net == null || !net.IsActive || !net.IsHost)
+		{
+			return;
+		}
 		try
 		{
 			var message = new NetMessage
@@ -88,7 +109,10 @@ public static class TNT_Explode_Patch
 				X = center.X,
 				Y = center.Y,
 				Z = center.Z,
-				BuildPrice = radius
+				BuildPrice = radius,
+				Money = price,
+				ResearchId = paidTool ? 1 : 0,
+				Obstacles = roadRefs
 			};
 			// ЖУРНАЛ ХОСТ-ЛОКАЛЬНОГО ДЕЙСТВИЯ:
 			// как у FlipAll — иначе взрывы самого хоста не переживали краш-реплей.
@@ -119,10 +143,10 @@ public static class TNT_Explode_Patch
 				net.Broadcast(json);
 			}
 		}
-			catch (Exception ex)
-			{
-				MpLog.Error($"TNT broadcast failed: {ex.Message}");
-			}
+		catch (Exception ex)
+		{
+			MpLog.Error($"TNT broadcast failed: {ex.Message}");
+		}
 	}
 
 	// Потолок радиуса — тот же, что в применяющей ветке для гостей и краш-реплея
