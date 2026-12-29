@@ -1,0 +1,10 @@
+# Хост ставит паузу и сохраняет мир, пока гость в игре и машины едут: у гостя они стоят вместе
+# с хостом и не прыгают после снятия паузы (вердикт — «скачки машин»).
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\pause_save.txt -Duration 90
+# Часы хоста: гость входит примерно на 60-й секунде.
+t=85 kind=host_pause name=on
+t=95 kind=host_pause name=off
+t=110 kind=host_save
+t=122 kind=host_pause name=on
+t=124 kind=host_save
+t=130 kind=host_pause name=off

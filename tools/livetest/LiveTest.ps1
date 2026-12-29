@@ -397,7 +397,7 @@ function Get-RoleIdentity([string]$role) {
 function Find-HostCheckpoint {
   $found = $null
   foreach ($log in @(Get-ChildItem (Join-Path $run 'host') -Filter 'mp-*.log' -File | Sort-Object LastWriteTime)) {
-    foreach ($hit in (Select-String -Path $log.FullName -Pattern 'WORLDSAVE (minted new slot:|slot from load origin:) (mp_\w+\.sav)' -Encoding UTF8)) {
+    foreach ($hit in (Select-String -Path $log.FullName -Pattern 'WORLDSAVE (minted new slot:|slot from load origin:) ((?:mp_\w+|vtmp-livetest)\.sav)' -Encoding UTF8)) {
       $found = $hit.Matches[0].Groups[2].Value
     }
   }

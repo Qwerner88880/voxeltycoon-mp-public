@@ -15,6 +15,7 @@ using VoxelTycoon.Tracks.Roads;
 using VoxelTycoon.UI;
 using VoxelTycoon.UI.Windows;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
@@ -23,6 +24,10 @@ namespace VoxelTycoonMP;
 //   tnt_tool  name=<радиус>|crossing|refuse  взрыв тем же путём, что щелчок игрока
 //   tool_state    деньги компаний, рельеф и число построек вокруг точки поиска
 //   game_menu     name=show|hide  меню паузы и его пункты
+//   host_pause  name=on|off — пауза хоста при играющем госте
+//   host_save  хост сохраняет мир
+//   grant  хост добавляет денег компании гостя
+//   report  нажать «Собрать отчёт» в окне настроек мода; архив ложится в папку логов стороны
 //   settings_tab  name=show|hide  последняя вкладка окна настроек
 public sealed partial class LiveTestScript
 {
@@ -34,7 +39,8 @@ public sealed partial class LiveTestScript
 
 	private static bool IsToolKind(string kind)
 	{
-		return kind == "tnt_tool" || kind == "tool_state" || kind == "game_menu" || kind == "settings_tab";
+		return kind == "tnt_tool" || kind == "tool_state" || kind == "game_menu" || kind == "settings_tab" || kind == "report" || kind == "grant"
+			|| kind == "host_pause" || kind == "host_save";
 	}
 
 	private bool RunToolAction(ScriptAction action, out string reason)
@@ -49,6 +55,15 @@ public sealed partial class LiveTestScript
 				return ShowGameMenu(action.Name == "show", out reason);
 			case "settings_tab":
 				return ShowSettingsTab(action.Name == "show", out reason);
+			case "host_pause":
+				return PauseGame(action.Name == "on", out reason);
+			case "host_save":
+				reason = MpWorldSave.Save("Multiplayer") == null ? "save_failed" : "ok";
+				return reason == "ok";
+			case "grant":
+				return GrantToGuest(out reason);
+			case "report":
+				return PressReportButton(out reason);
 		}
 		LogToolState(action.Index);
 		return true;
@@ -232,6 +247,51 @@ public sealed partial class LiveTestScript
 			line += $" [{item.Text}{(item.SecondaryText != null ? "/" + item.SecondaryText : "")} {item.GetComponent<VerticalLayoutGroup>()?.childAlignment}]";
 		}
 		MpLog.Info($"LIVETEST-MENU which={which} role={LiveTest.Role} items={line}");
+	}
+
+	private static float _scaleBeforePause;
+
+	// Кнопка паузы игры: масштаб времени 0 и обратно прежний
+	private static bool PauseGame(bool on, out string reason)
+	{
+		var time = LazyManager<TimeManager>.Current;
+		if (on)
+		{
+			_scaleBeforePause = time.TimeScale;
+		}
+		time.TimeScale = on ? 0f : _scaleBeforePause;
+		reason = time.Paused == on ? "ok" : "pause_not_applied";
+		return time.Paused == on;
+	}
+
+	// Хост пополняет компанию гостя: иначе лицензия и стройка в одном сценарии ей не по карману
+	private static bool GrantToGuest(out string reason)
+	{
+		Company other = null;
+		var companies = Manager<CompanyManager>.Current.GetAll();
+		for (int i = 0; i < companies.Count; i++)
+		{
+			other = companies[i] != Company.Current ? companies[i] : other;
+		}
+		reason = !LiveTest.IsHost ? "grant_host_only" : other == null ? "company_not_found" : "ok";
+		if (reason == "ok")
+		{
+			other.AddMoney(2000000.0, BudgetItem.Other);
+		}
+		return reason == "ok";
+	}
+
+	// Настоящая кнопка окна: шаг видит и то, что она вообще построена
+	internal static bool PressReportButton(out string reason)
+	{
+		MpSettingsWindow.Open();
+		var window = UIManager.Current.FindWindow<MpSettingsWindow>();
+		string label = MpStrings.Get("mp_report_build");
+		var button = window == null ? null : Array.Find(window.GetComponentsInChildren<Button>(true),
+			candidate => Array.Exists(candidate.GetComponentsInChildren<Text>(true), text => text.text == label));
+		reason = window == null ? "window_missing" : button == null ? "button_missing" : "ok";
+		button?.onClick.Invoke();
+		return button != null;
 	}
 
 	private static bool ShowSettingsTab(bool show, out string reason)

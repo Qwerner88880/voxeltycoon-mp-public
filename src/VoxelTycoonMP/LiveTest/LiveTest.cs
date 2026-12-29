@@ -154,6 +154,12 @@ public static class LiveTest
 	// игры о недостающих модах на невидимом столе некому ответить)
 	internal static bool LoadTestSave()
 	{
+		// кнопка отчёта есть и в меню: сценарий с шагом report жмёт её и здесь, до загрузки мира
+		if (!string.IsNullOrEmpty(ScriptPath) && File.ReadAllText(ScriptPath).Contains("kind=report"))
+		{
+			bool pressed = LiveTestScript.PressReportButton(out string reason);
+			MpLog.Info($"LIVETEST: menu report button pressed={(pressed ? 1 : 0)} reason={reason}");
+		}
 		var menu = UnityEngine.Object.FindFirstObjectByType<VoxelTycoon.MainMenu.UI.MainMenuFrame>();
 		if (menu != null)
 		{
