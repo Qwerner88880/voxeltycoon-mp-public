@@ -356,7 +356,7 @@ public partial class ProductionSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"ProductionSync.CapturePortAssignments failed: {ex.Message}");
+			MpLog.WorldFault("ProductionSync.CapturePortAssignments", ex);
 		}
 	}
 

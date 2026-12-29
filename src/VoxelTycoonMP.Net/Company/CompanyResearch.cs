@@ -187,13 +187,13 @@ public static class CompanyResearch
 				}
 				catch (Exception exNet)
 				{
-					MpLog.Dbg($"CompanyResearch.CaptureGlobalResearch failed (#2): {exNet.Message}");
+					MpLog.WorldFault("CompanyResearch.CaptureGlobalResearch: research", exNet);
 				}
 			}
 		}
 		catch (Exception exNet)
 		{
-			MpLog.Dbg($"CompanyResearch.CaptureGlobalResearch failed: {exNet.Message}");
+			MpLog.WorldFault("CompanyResearch.CaptureGlobalResearch", exNet);
 		}
 		finally
 		{

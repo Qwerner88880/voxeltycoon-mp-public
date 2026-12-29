@@ -1024,7 +1024,7 @@ public partial class ModEntry
 		}
 		catch (Exception replacementError)
 		{
-			MpLog.Dbg($"SendPostReadyState replacement policies failed: {replacementError.Message}");
+			MpLog.WorldFault("ModEntry.SendReplacementPolicies", replacementError);
 		}
 	}
 

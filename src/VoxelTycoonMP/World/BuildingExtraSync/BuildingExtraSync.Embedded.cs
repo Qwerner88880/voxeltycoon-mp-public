@@ -84,7 +84,7 @@ public static partial class BuildingExtraSync
 			}
 			catch (Exception ex)
 			{
-				MpLog.Dbg($"BuildingExtraSync.CaptureEmbeddedTracks failed: {ex.Message}");
+				MpLog.WorldFault("BuildingExtraSync.CaptureEmbeddedTracks", ex);
 			}
 			segments.Add(segment);
 		}

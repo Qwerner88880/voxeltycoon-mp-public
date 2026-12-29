@@ -179,7 +179,7 @@ public partial class ConveyorSync
 				catch (Exception ex)
 				{
 					// клиент: один despawn из батча; перепись конвейера сойдётся
-					MpLog.Swallowed("ConveyorSync.HandleCargoBatch: despawn", ex);
+					MpLog.WorldFault("ConveyorSync.HandleCargoBatch: despawn", ex);
 				}
 			}
 		}
@@ -212,7 +212,7 @@ public partial class ConveyorSync
 				catch (Exception exItem)
 				{
 					// клиент: один spawn из батча; перепись конвейера досчитает
-					MpLog.Swallowed("ConveyorSync.HandleCargoBatch: spawn", exItem);
+					MpLog.WorldFault("ConveyorSync.HandleCargoBatch: spawn", exItem);
 				}
 			}
 			else
@@ -336,7 +336,7 @@ public partial class ConveyorSync
 				catch (Exception ex)
 				{
 					// клиент: снос одного груза при сбросе; сброс продолжается, перепись досчитает
-					MpLog.Swallowed("ConveyorSync.HandleReset: despawn", ex);
+					MpLog.WorldFault("ConveyorSync.HandleReset: despawn", ex);
 				}
 			}
 		}
@@ -441,7 +441,7 @@ public partial class ConveyorSync
 			catch (Exception ex)
 			{
 				// клиент: спавн груза отложен в парк — ресинк конвейеров разрулит
-				MpLog.Swallowed("ConveyorSync.TryApplySpawn", ex);
+				MpLog.WorldFault("ConveyorSync.TryApplySpawn", ex);
 			}
 			_parkedAt[msg.CargoSeqId] = Time.unscaledTime;
 			// массовая парка при джойне — норма (батчи груза обгоняют применение

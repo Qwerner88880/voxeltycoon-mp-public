@@ -86,7 +86,7 @@ public static partial class WorldStateSync
 			}
 			catch (Exception swallowed)
 			{
-				MpLog.Swallowed("WorldStateSync.ApplyDeposits", swallowed);
+				MpLog.WorldFault("WorldStateSync.ApplyDeposits", swallowed);
 				failedCount++;
 			}
 		}
@@ -146,7 +146,7 @@ public static partial class WorldStateSync
 			}
 			catch (Exception swallowed)
 			{
-				MpLog.Swallowed("WorldStateSync.ApplyCompanyValues", swallowed);
+				MpLog.WorldFault("WorldStateSync.ApplyCompanyValues", swallowed);
 				failedCount++;
 			}
 		}
@@ -214,7 +214,7 @@ public static partial class WorldStateSync
 			}
 			catch (Exception swallowed)
 			{
-				MpLog.Swallowed("WorldStateSync.ApplyCityFunds", swallowed);
+				MpLog.WorldFault("WorldStateSync.ApplyCityFunds", swallowed);
 				cityFailed = true;
 			}
 			if (cityFailed)
@@ -254,7 +254,7 @@ public static partial class WorldStateSync
 			}
 			catch (Exception swallowed)
 			{
-				MpLog.Swallowed("WorldStateSync.ApplyUnits near FindUnit", swallowed);
+				MpLog.WorldFault("WorldStateSync.ApplyUnits near FindUnit", swallowed);
 				failedCount++;
 			}
 		}
@@ -308,7 +308,7 @@ public static partial class WorldStateSync
 		{
 			// клиент: желаемые связи складов; ConvergeLinks повторяется при регистрации
 			// узла (OnNodeRegistered) и с каждой посылкой хоста (Apply)
-			MpLog.Swallowed("WorldStateSync.ApplyLinks", ex);
+			MpLog.WorldFault("WorldStateSync.ApplyLinks", ex);
 		}
 	}
 
@@ -448,7 +448,7 @@ public static partial class WorldStateSync
 				// клиент: одна связь из набора; ключ не отмечается применённым и останется
 				// в диффе ConvergeLinks — ретрай при регистрации узла (OnNodeRegistered)
 				// и с каждой посылкой хоста (Apply)
-				MpLog.Swallowed("WorldStateSync.ApplyLinkSetTracked", ex);
+				MpLog.WorldFault("WorldStateSync.ApplyLinkSetTracked", ex);
 			}
 		}
 	}

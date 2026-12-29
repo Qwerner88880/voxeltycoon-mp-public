@@ -159,7 +159,7 @@ public class RouteSync
 				}
 				catch (Exception ex)
 				{
-					MpLog.Dbg($"RouteSync.CaptureTask failed: {ex.Message}");
+					MpLog.WorldFault("RouteSync.CaptureTask: platforms", ex);
 				}
 				var taskDto = new RouteTaskDto
 				{
@@ -325,7 +325,7 @@ public class RouteSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"RouteSync.SendRouteDebounced failed: {ex.Message}");
+			MpLog.WorldFault("RouteSync.SendRouteDebounced", ex);
 		}
 	}
 
@@ -745,7 +745,7 @@ public class RouteSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Swallowed("RouteSync.ApplyRouteCore: id/color set", ex);
+			MpLog.WorldFault("RouteSync.ApplyRouteCore: id/color set", ex);
 		}
 	}
 
@@ -851,7 +851,7 @@ public class RouteSync
 				}
 				catch (Exception ex)
 				{
-					MpLog.Dbg($"RouteSync.ApplyRouteCore: VehicleRoute.Unset failed (#2): {ex.Message}");
+					MpLog.WorldFault("RouteSync.ApplyRouteCore: VehicleRoute.Unset", ex);
 				}
 			}
 		}
@@ -913,7 +913,7 @@ public class RouteSync
 		catch (Exception exOrder)
 		{
 			// клиент: порядок машин на маршруте; следующий снимок маршрутов перепривяжет
-			MpLog.Swallowed("RouteSync.RebuildVehicleOrder", exOrder);
+			MpLog.WorldFault("RouteSync.RebuildVehicleOrder", exOrder);
 		}
 	}
 
@@ -963,7 +963,7 @@ public class RouteSync
 		catch (Exception ex)
 		{
 			// клиент: раздача расписания участникам; следующий снимок маршрутов перепривяжет
-			MpLog.Swallowed("RouteSync.RedistributeScheduleToMembers", ex);
+			MpLog.WorldFault("RouteSync.RedistributeScheduleToMembers", ex);
 		}
 	}
 
@@ -1188,7 +1188,7 @@ public class RouteSync
 		catch (Exception swallowed)
 		{
 			// подзадача не разобрана — возвращаем null и пропускаем её; снимок расписания доедет следующим ресинком
-			MpLog.Swallowed("RouteSync.BuildSubTask", swallowed);
+			MpLog.WorldFault("RouteSync.BuildSubTask", swallowed);
 			return null;
 		}
 	}
@@ -1225,7 +1225,7 @@ public class RouteSync
 				catch (Exception ex)
 				{
 					// клиент: машина осталась привязанной — Remove пропустится (Error выше), следующий снимок маршрутов разрулит
-					MpLog.Swallowed("RouteSync.RemoveRouteClean: detach vehicle", ex);
+					MpLog.WorldFault("RouteSync.RemoveRouteClean: detach vehicle", ex);
 				}
 			}
 			if (route.Vehicles.Count > 0)

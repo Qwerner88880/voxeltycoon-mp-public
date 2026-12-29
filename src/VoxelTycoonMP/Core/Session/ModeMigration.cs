@@ -1086,7 +1086,7 @@ public static class ModeMigration
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"ModeMigration.Rollback failed: {ex.Message}");
+			MpLog.WorldFault("ModeMigration.Rollback", ex);
 			ForcePauseForBrokenWorld();
 		}
 	}

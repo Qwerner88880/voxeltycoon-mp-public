@@ -504,7 +504,7 @@ public partial class ModEntry
 			catch (Exception restoreFlattenError)
 			{
 				// откат выравнивания после сбоя постройки не удался: операция уже отвергается наружным catch, остаток рельефа останется у хоста
-				MpLog.Swallowed("ModEntry.TryApplyRemoteBuild: RestoreFlatten", restoreFlattenError);
+				MpLog.WorldFault("ModEntry.TryApplyRemoteBuild: RestoreFlatten", restoreFlattenError);
 			}
 			try
 			{

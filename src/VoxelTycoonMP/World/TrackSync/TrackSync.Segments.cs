@@ -757,7 +757,7 @@ public static partial class TrackSync
 		catch (Exception swallowed)
 		{
 			// снос несовпадающего сегмента не удался: перестройку пропускаем, дубликат не строим — следующий снимок перепроверит
-			MpLog.Swallowed("TrackSync.RemoveMismatchedSegment", swallowed);
+			MpLog.WorldFault("TrackSync.RemoveMismatchedSegment", swallowed);
 			return false;
 		}
 		if (!BuildCapture.IsRemovalComplete(existing))

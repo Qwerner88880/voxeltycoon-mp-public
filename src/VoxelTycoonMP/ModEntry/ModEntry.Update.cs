@@ -838,7 +838,7 @@ public partial class ModEntry
 		}
 		catch (Exception swallowed)
 		{
-			MpLog.Swallowed("ModEntry.TryDecodeInboxMessage: MpJson.Deserialize", swallowed);
+			MpLog.WorldFault("ModEntry.TryDecodeInboxMessage: MpJson.Deserialize", swallowed);
 			return false;
 		}
 		if (!Net.IsHost)

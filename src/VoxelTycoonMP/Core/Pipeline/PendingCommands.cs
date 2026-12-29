@@ -644,7 +644,7 @@ public static class PendingCommands
 		}
 		catch (Exception exDemol)
 		{
-			MpLog.Dbg($"DemolishConfirmed reject rollback{where}: {exDemol.Message}");
+			MpLog.WorldFault("PendingCommands.RollbackRejectedDemolition", exDemol);
 		}
 	}
 
@@ -699,7 +699,7 @@ public static class PendingCommands
 		}
 		catch (Exception exTrack)
 		{
-			MpLog.Dbg($"PendingCommands.cs track-reject rollback{where}: {exTrack.Message}");
+			MpLog.WorldFault("PendingCommands.RollbackRejectedTrack", exTrack);
 		}
 	}
 

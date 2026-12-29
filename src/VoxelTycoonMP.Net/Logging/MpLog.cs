@@ -510,23 +510,63 @@ public static class MpLog
 		new();
 
 	/// <summary>Исключение, которое код сознательно глотает (запасной путь есть, продолжать можно).
-	/// В лог попадает ПЕРВЫЙ случай на каждое место за сессию — чтобы проглоченная ошибка была
-	/// видна при разборе, но место, падающее каждый кадр, не заливало лог. Счётчики — в
+	/// В лог попадают первый случай на каждое место и дальше 10-й, 100-й, 1000-й… — видно, разовый
+	/// это сбой или постоянный, а место, падающее каждый кадр, лог не заливает. Счётчики — в
 	/// <see cref="SwallowedSummary"/>.</summary>
 	public static void Swallowed(string where, Exception ex)
 	{
+		NoteSwallowed(where, ex, worldFault: false);
+	}
+
+	/// <summary>Проглоченное исключение, после которого миры хоста и гостя могли разойтись: изменение
+	/// не применено, не отправлено или не откатилось. Продолжаем так же, как после
+	/// <see cref="Swallowed"/>, но пишем ERROR: строка видна в консоли, в «Скопировать сведения» и в
+	/// общем логе обеих сторон. Повторы прорежены так же; стек первого случая — в файле лога.</summary>
+	public static void WorldFault(string where, Exception ex)
+	{
+		NoteSwallowed(where, ex, worldFault: true);
+	}
+
+	private static void NoteSwallowed(string where, Exception ex, bool worldFault)
+	{
 		try
 		{
-			if (_swallowedCounts.AddOrUpdate(where, 1, (_, seen) => seen + 1) == 1)
+			int seen = _swallowedCounts.AddOrUpdate(where, 1, (_, count) => count + 1);
+			if (!IsReportedRepeat(seen))
 			{
-				string what = ex != null ? $"{ex.GetType().Name}: {ex.Message}" : "?";
-				Dbg($"SWALLOWED {where}: {what} (повторы этого места в лог не пишутся)");
+				return;
+			}
+			if (!worldFault)
+			{
+				Dbg(FaultLine("SWALLOWED", where, ex, seen));
+				return;
+			}
+			Error(FaultLine("WORLD-FAULT", where, ex, seen));
+			if (seen == 1 && ex?.StackTrace != null)
+			{
+				Dbg($"WORLD-FAULT stack {where}: {ex.StackTrace}");
 			}
 		}
 		catch
 		{
 			// молча: учёт проглоченных исключений сам не должен ничего ронять
 		}
+	}
+
+	private static string FaultLine(string tag, string where, Exception ex, int seen)
+	{
+		string what = ex != null ? $"{ex.GetType().Name}: {ex.Message}" : "?";
+		return seen == 1 ? $"{tag} {where}: {what}" : $"{tag} {where}: {what} (уже {seen} раз)";
+	}
+
+	// 1, 10, 100, 1000…
+	internal static bool IsReportedRepeat(int seen)
+	{
+		while (seen >= 10 && seen % 10 == 0)
+		{
+			seen /= 10;
+		}
+		return seen == 1;
 	}
 
 	/// <summary>Места, где исключения глотались больше одного раза: "место xN; …" (для диагностики).</summary>

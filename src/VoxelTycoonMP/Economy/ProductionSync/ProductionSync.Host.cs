@@ -749,7 +749,7 @@ public partial class ProductionSync
 					}
 					catch (Exception ex)
 					{
-						MpLog.Dbg($"ProductionSync.SendVehicleSnapshot failed: {ex.Message}");
+						MpLog.WorldFault("ProductionSync.SendVehicleSnapshot", ex);
 					}
 					// routed-грузы обязаны ехать и в точечном ресинке машины: запись без Cargoes
 					// заставляла клиентский fallback ApplyItemStorageContents сносить восстановленные

@@ -123,7 +123,7 @@ public static class ResearchSync
 					catch (Exception ex)
 					{
 						// клиент: завершение исследования; CompanyResearchSync и следующий снимок доначислят
-						MpLog.Swallowed("ResearchSync.ApplyResearchCompleted", ex);
+						MpLog.WorldFault("ResearchSync.ApplyResearchCompleted", ex);
 					}
 				}
 				if (!string.IsNullOrEmpty(msg.CompanyGuid))

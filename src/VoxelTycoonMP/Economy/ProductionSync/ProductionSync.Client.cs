@@ -308,7 +308,7 @@ public partial class ProductionSync
 			catch (Exception swallowed)
 			{
 				// клиент: автоснос склада юнита при пустой записи; следующий снимок переприменит
-				MpLog.Swallowed("ProductionSync.ApplyUnitStorageChange", swallowed);
+				MpLog.WorldFault("ProductionSync.ApplyUnitStorageChange", swallowed);
 				return true;
 			}
 		}

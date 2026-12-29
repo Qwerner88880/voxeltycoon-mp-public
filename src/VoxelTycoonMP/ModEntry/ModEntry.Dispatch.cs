@@ -247,7 +247,7 @@ public partial class ModEntry
 		}
 		catch (Exception swallowed)
 		{
-			MpLog.Swallowed("ModEntry.BufferJoinGateCommand", swallowed);
+			MpLog.WorldFault("ModEntry.BufferJoinGateCommand", swallowed);
 			return false;
 		}
 	}

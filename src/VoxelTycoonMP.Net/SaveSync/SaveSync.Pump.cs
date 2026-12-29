@@ -35,7 +35,7 @@ public partial class SaveSync
 		}
 		catch (Exception exNet)
 		{
-			MpLog.Dbg($"SaveSync.FlushParked failed: {exNet.Message}");
+			MpLog.WorldFault("SaveSync.FlushParked", exNet);
 		}
 	}
 
