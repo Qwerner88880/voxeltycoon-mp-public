@@ -91,6 +91,7 @@ public sealed class VersionedModEntry : Mod
 {
 	private Action _initialize;
 	private Action _onUpdate;
+	private Action _onGameStarting;
 	private Action _onGameStarted;
 	private Action _deinitialize;
 	private Action<StateBinaryReader> _read;
@@ -107,6 +108,7 @@ public sealed class VersionedModEntry : Mod
 			}
 			_initialize = Implementation.Bind<Action>(impl, "Initialize");
 			_onUpdate = Implementation.Bind<Action>(impl, "OnUpdate");
+			_onGameStarting = Implementation.Bind<Action>(impl, "OnGameStarting");
 			_onGameStarted = Implementation.Bind<Action>(impl, "OnGameStarted");
 			_deinitialize = Implementation.Bind<Action>(impl, "Deinitialize");
 			_read = Implementation.Bind<Action<StateBinaryReader>>(impl, "Read");
@@ -128,6 +130,18 @@ public sealed class VersionedModEntry : Mod
 		catch (Exception ex)
 		{
 			Implementation.Report("world OnUpdate", ex);
+		}
+	}
+
+	protected override void OnGameStarting()
+	{
+		try
+		{
+			_onGameStarting?.Invoke();
+		}
+		catch (Exception ex)
+		{
+			Implementation.Report("world OnGameStarting", ex);
 		}
 	}
 
@@ -167,6 +181,7 @@ public sealed class VersionedModEntry : Mod
 		{
 			_initialize = null;
 			_onUpdate = null;
+			_onGameStarting = null;
 			_onGameStarted = null;
 			_deinitialize = null;
 			_read = null;
