@@ -34,6 +34,8 @@ internal static class SessionResetTests
             CheckResetStepIsolation();
             CheckActualResetClearsRepresentativeState();
             CheckWorldIdentitySplit();
+            CheckNewWorldForgetsPreviousOne();
+            CheckNextHostGetsCleanClientState();
             CheckSessionInventoryDoc();
             return _failed == 0 ? 0 : 1;
         }
@@ -270,6 +272,40 @@ internal static class SessionResetTests
         Check("T-13: session inventory has " + names + " baseline names", names > 0);
         Check("T-13: session inventory doc covers all baseline static fields", missing == 0);
         Check("T-13: inventory doc states actual baseline count", doc.Contains(names + " имён"));
+    }
+
+    // Мир из сейва без данных мода: Read не вызывается, поэтому забыть прошлый мир обязан сам старт
+    private static void CheckNewWorldForgetsPreviousOne()
+    {
+        FieldInfo slot = typeof(MpWorldSave).GetField("_slotFilename", BindingFlags.NonPublic | BindingFlags.Static);
+        MethodInfo start = typeof(ModEntry).GetMethod("ResetStateForNewWorld", BindingFlags.NonPublic | BindingFlags.Instance);
+        Check("WORLD: slot field and world start found", slot != null && start != null);
+        if (slot == null || start == null) return;
+        slot.SetValue(null, "previous-world.sav");
+        AuthorshipRegistry.RecordVehicle(990001, "previous-author");
+        try
+        {
+            start.Invoke(System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ModEntry)), null);
+        }
+        catch (TargetInvocationException)
+        {
+            // дальше по шагам нужны объекты игры — здесь проверяются первые два
+        }
+        Check("WORLD: a new world does not inherit the save slot", MpWorldSave.CurrentSlotFilename == null);
+        Check("WORLD: a new world does not inherit authorship",
+            AuthorshipRegistry.Count == 0 && AuthorshipRegistry.TakeDirtyDelta().Count == 0);
+        MpWorldSave.Reset();
+        AuthorshipRegistry.Reset();
+    }
+
+    private static void CheckNextHostGetsCleanClientState()
+    {
+        MultiplayerState.ClientWorldInstanceId = "previous-host-world";
+        MultiplayerState.ClientWorldSeq = 4321;
+        MethodInfo reset = typeof(ModEntry).GetMethod("ResetStaticSessionState", BindingFlags.NonPublic | BindingFlags.Static);
+        reset.Invoke(null, new object[] { false });
+        Check("RESET: commands to the next host carry no previous world id", MultiplayerState.ClientWorldInstanceId == null);
+        Check("RESET: world counter of the previous host cleared", MultiplayerState.ClientWorldSeq == 0);
     }
 
     private static void CheckWorldIdentitySplit()
