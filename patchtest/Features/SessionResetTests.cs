@@ -236,6 +236,15 @@ internal static partial class SessionResetTests
         StartWorld(start);
         Check("WORLD: first join keeps the assigned company",
             CompanyClient.MyCompanyGuid == "guest-co" && CompanyRegistry.IsSeparate && CompanyRegistry.ByGuid("guest-co") != null);
+        // переподключение из мира: назначение пришло ещё в старый мир, хост второй раз его не пришлёт
+        CompanyClient.OnWorldReady();
+        AssignGuestCompany();
+        CloseWorld(false);
+        StartWorld(start);
+        CompanyClient.OnWorldReady();
+        Check("WORLD: rejoining from inside a world keeps the assigned company",
+            CompanyClient.MyCompanyGuid == "guest-co" && CompanyClient.MyIdentityGuid == "guest-id"
+            && CompanyRegistry.IsSeparate && CompanyRegistry.ByGuid("guest-co") != null);
         CompanyClient.Reset();
         CompanyRegistry.Clear();
     }

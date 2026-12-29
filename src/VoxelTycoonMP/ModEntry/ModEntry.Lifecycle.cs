@@ -1196,12 +1196,16 @@ public partial class ModEntry
 		// новом мире получали рассылки раз в секунду («SendToPeerKey: unknown peer 5», более тысячи строк)
 		PlayerRegistry.Clear();
 		HostPeerRegistry.Clear();
-		CompanyClient.Reset();
 		WorldData.CloseParty();
 		ContractBadges.Clear();
 		if (endSession)
 		{
+			CompanyClient.Reset();
 			SessionController.ResetToSolo("game closed");
+		}
+		else
+		{
+			CompanyClient.KeepForNextWorld();
 		}
 	}
 
