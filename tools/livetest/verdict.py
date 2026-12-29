@@ -2184,6 +2184,24 @@ def world_segments(lines, role):
     return segments
 
 
+def judge_save_files(role, lines, say, fail):
+    """Один файл сохранения — один мир: мир, записанный в файл другого, затирает прошлую партию."""
+    world = None
+    owners = {}
+    for line in lines:
+        match = re.search(r"EXT read: schema=\d+ world=(\w+)|fresh WorldId kept: (\w+)", line)
+        if match:
+            world = match.group(1) or match.group(2)
+        match = re.search(r"HostSave: world saved on client request: (\S+)", line)
+        if match and world:
+            owners.setdefault(match.group(1), []).append(world)
+    for name, worlds in sorted(owners.items()):
+        if len(set(worlds)) > 1:
+            fail("ПРОВАЛ (е4): {}: в файл {} записаны разные миры: {}".format(role, name, ", ".join(sorted(set(worlds)))))
+        else:
+            say("  {}: файл {} — мир {}, записей {}".format(role, name, worlds[0], len(worlds)))
+
+
 def judge_world_cycles(role, lines, steps, mode, say, fail):
     """Критерии многократных загрузок в одном процессе: на каждую жизнь ровно один
     ModEntry initialized, нет EXT read failed, компании загружены; у гостя в сетевом мире —
@@ -2214,6 +2232,9 @@ def judge_world_cycles(role, lines, steps, mode, say, fail):
         if ext_failed:
             fail("ПРОВАЛ (е2): {}: EXT read failed — {}".format(label, ext_failed))
         company_lines = COMPANY_LOADED_RE.findall(text)
+        # сейв без данных мода: компании не читаются, а заводятся заново
+        if not company_lines and "no extension data" in text and "COMPANY main registered" in text:
+            company_lines = ["1"]
         companies = max((int(value) for value in company_lines), default=0)
         if not company_lines:
             fail("ПРОВАЛ (е2): {}: нет строки COMPANY registry loaded".format(label))
@@ -2247,6 +2268,7 @@ def judge_world_cycles(role, lines, steps, mode, say, fail):
         if len(set(joined_companies)) > 1:
             fail("ПРОВАЛ (е2): {}: в сетевых жизнях разное число компаний {} — компании не пережили повторный вход".format(
                 role, joined_companies))
+    judge_save_files(role, lines, say, fail)
     if orphan_steps:
         whole = "\n".join(lines)
         if "ORPHAN-MISSED" in whole:
