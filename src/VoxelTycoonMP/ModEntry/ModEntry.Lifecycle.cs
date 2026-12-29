@@ -1074,7 +1074,6 @@ public partial class ModEntry
 		PlayerRegistry.Clear();
 		HostPeerRegistry.Clear();
 		CompanyRegistry.Clear();
-		CompanyClient.Reset();
 		EconomyRouter.Clear();
 		CompanyResearch.Clear();
 		CompanyRegions.Clear();
@@ -1090,7 +1089,12 @@ public partial class ModEntry
 		ContractBadges.Clear();
 		if (endSession)
 		{
+			CompanyClient.Reset();
 			SessionController.ResetToSolo("game closed");
+		}
+		else
+		{
+			CompanyClient.KeepForNextWorld();
 		}
 	}
 

@@ -35,6 +35,7 @@ internal static class SessionResetTests
             CheckActualResetClearsRepresentativeState();
             CheckWorldIdentitySplit();
             CheckNewWorldForgetsPreviousOne();
+            CheckRejoiningGuestKeepsCompany();
             CheckNextHostGetsCleanClientState();
             CheckSessionInventoryDoc();
             return _failed == 0 ? 0 : 1;
@@ -296,6 +297,46 @@ internal static class SessionResetTests
             AuthorshipRegistry.Count == 0 && AuthorshipRegistry.TakeDirtyDelta().Count == 0);
         MpWorldSave.Reset();
         AuthorshipRegistry.Reset();
+    }
+
+    // Переподключение из мира: назначение пришло ещё в старый мир, хост второй раз его не пришлёт
+    private static void CheckRejoiningGuestKeepsCompany()
+    {
+        MethodInfo close = typeof(ModEntry).GetMethod("ClearRegistries", BindingFlags.NonPublic | BindingFlags.Static);
+        Check("WORLD: world close hook found", close != null);
+        if (close == null) return;
+        try
+        {
+            CompanyClient.ApplyAssignment(new NetMessage
+            {
+                Type = MsgType.CompanyAssignment,
+                PlayerIdentityGuid = "guest-id",
+                AssignedCompanyGuid = "guest-co",
+                CompaniesJson = MpJson.Serialize(new CompanyRegistry.Snapshot
+                {
+                    Mode = "separate",
+                    Companies = new List<CompanyRecord>
+                    {
+                        new() { Guid = "host-co", CompanyId = 1, Name = "Host", IsMain = true },
+                        new() { Guid = "guest-co", CompanyId = 2, Name = "Guest" }
+                    },
+                    Bindings = new List<PlayerBinding>()
+                })
+            });
+            // старый мир уже открыт: назначение применено, ждать нечего
+            CompanyClient.OnWorldReady();
+            close.Invoke(null, new object[] { false });
+            Check("WORLD: the closing world still drops its company list", CompanyRegistry.Companies.Count == 0);
+            CompanyClient.OnWorldReady();
+            Check("WORLD: rejoining from inside a world keeps the assigned company",
+                CompanyClient.MyCompanyGuid == "guest-co" && CompanyClient.MyIdentityGuid == "guest-id"
+                && CompanyRegistry.IsSeparate && CompanyRegistry.ByGuid("guest-co") != null);
+        }
+        finally
+        {
+            CompanyClient.Reset();
+            CompanyRegistry.Clear();
+        }
     }
 
     private static void CheckNextHostGetsCleanClientState()
