@@ -330,7 +330,10 @@ public static class MpLog
 				+ @"(?:(?=[0-9A-Fa-f:]*::)(?=:*[0-9A-Fa-f])[0-9A-Fa-f:]+|(?:[0-9A-Fa-f]{1,4}:){5,}[0-9A-Fa-f]{1,4})"
 				+ @"(?:(?:\.\d{1,3}){3})?(?:%\w+)?(?:\](?::\d{1,5})?)?", "<IP>");
 		text = System.Text.RegularExpressions.Regex.Replace(text,
-			@"(?<![0-9.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![0-9])", "<IP>");
+			// с нуля начинается не адрес, а версия игры: 0.90.0.1
+			@"(?<![0-9.])(?!0\.)(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![0-9])", "<IP>");
+		// номер устройства и имя компьютера, которые игра пишет в свой лог
+		text = System.Text.RegularExpressions.Regex.Replace(text, @"(?<=\b(?:deviceUniqueIdentifier|deviceName):[ \t]*)[^ \t\r\n][^\r\n]*", "<ID>");
 		// GUID: и 32 hex без дефисов, и каноническая 8-4-4-4-12 форма.
 		text = System.Text.RegularExpressions.Regex.Replace(text,
 			@"(?<![0-9A-Fa-f])[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])", "<GUID>");

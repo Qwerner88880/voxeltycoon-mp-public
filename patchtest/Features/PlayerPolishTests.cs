@@ -85,8 +85,13 @@ internal static class PlayerPolishTests
         }
         Check("REDACT: address right after who=i",
             MpLog.RedactSharedText("peer who=ife80::1c2d:3e4f") == "peer who=i<IP>");
+        Check("REDACT: device id from the game log",
+            MpLog.RedactSharedText("deviceUniqueIdentifier: 819e9edc036e18b8742f38c3b9d901b58aba6856") == "deviceUniqueIdentifier: <ID>");
+        Check("REDACT: computer name from the game log",
+            MpLog.RedactSharedText("deviceName: DESKTOP-H1 PC\ndeviceType: Desktop") == "deviceName: <ID>\ndeviceType: Desktop");
         string[] plain = {
-            "12:45:17.694  World ready", "[12:45:17] World ready", "Foo::Bar zone (3,-4) ratio 1:2", "http://example.com/a b"
+            "12:45:17.694  World ready", "[12:45:17] World ready", "Foo::Bar zone (3,-4) ratio 1:2", "http://example.com/a b",
+            "Build version: 0.90.0.1", "Игра: 0.89.10.2 (Unity 6000.0.85f2)"
         };
         foreach (string line in plain)
         {
