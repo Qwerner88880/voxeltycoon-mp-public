@@ -61,13 +61,13 @@ public static class MiscIntents
 				if (ForeignObjectNearTnt(msg, actor))
 				{
 					MpLog.Info("OWNERSHIP-DENIED tnt: foreign object in blast radius");
-					MpOpContext.Reject("no_rights_other_company");
+					MpOpContext.Reject(OwnershipPolicy.DenyReasonForGroup());
 					return;
 				}
 				if (plan != null && AnyForeignRoad(plan.AdditionalRoads, actor))
 				{
 					MpLog.Info("OWNERSHIP-DENIED tnt: foreign crossing road in plan");
-					MpOpContext.Reject("no_rights_other_company");
+					MpOpContext.Reject(OwnershipPolicy.DenyReasonForGroup());
 					return;
 				}
 				if (plan != null && plan.Price > 0.0)

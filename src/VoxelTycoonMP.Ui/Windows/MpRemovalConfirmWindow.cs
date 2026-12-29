@@ -109,7 +109,7 @@ internal sealed class MpRemovalConfirmWindow : RichWindow
 			AddSubject(heading.transform);
 		}
 		string reasons = _view.ForbiddenReasons != null && _view.ForbiddenReasons.Count > 0
-			? string.Join("; ", _view.ForbiddenReasons)
+			? string.Join("; ", _view.ForbiddenReasons.ConvertAll(MpStrings.Reason))
 			: MpStrings.Get("mp_removal_unknown_reason");
 		AddTextBlock(_body, MpStrings.Get("mp_removal_rejected", reasons), 14f, new Color32(0x33, 0x33, 0x33, 0xff));
 		AddFooterSingle(MpStrings.Get("mp_removal_ok"), new Color32(0x6b, 0x6b, 0x6b, 0xff), RemovalConfirmDialog.Hide);

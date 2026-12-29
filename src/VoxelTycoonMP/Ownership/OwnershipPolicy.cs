@@ -375,7 +375,7 @@ public static class OwnershipPolicy
 		var state = Resolve(building, out var ownership);
 		MpLog.Info(
 			$"OWNERSHIP-DENIED {what} [{state}]: belongs to '{ownership?.Name ?? "<none>"}', actor '{actor?.Name ?? "<unresolved>"}'");
-		MpOpContext.Reject(ReasonForState(state, actor));
+		MpOpContext.Reject(ReasonForState(state, actor, DenyReason(actor, building)));
 		return false;
 	}
 
@@ -388,11 +388,34 @@ public static class OwnershipPolicy
 		var state = Resolve(unit, out var ownership);
 		MpLog.Info(
 			$"OWNERSHIP-DENIED {what} [{state}]: belongs to '{ownership?.Name ?? "<none>"}', actor '{actor?.Name ?? "<unresolved>"}'");
-		MpOpContext.Reject(ReasonForState(state, actor));
+		MpOpContext.Reject(ReasonForState(state, actor, DenyReason(actor, unit)));
 		return false;
 	}
 
-	private static string ReasonForState(OwnershipState state, CompanyRecord actor)
+	/// <summary>Почему CanModify отказал: по личному авторству компания своя, и ответ «принадлежит
+	/// другой компании» обманывал — дерево или городскую дорогу не строил никто из игроков.</summary>
+	public static string DenyReason(CompanyRecord actor, Building building)
+	{
+		return Permissions.PersonalAuthorshipOnly && !IsPersonalModifyAllowed(actor, building)
+			? "not_your_build"
+			: "no_rights_other_company";
+	}
+
+	public static string DenyReason(CompanyRecord actor, TrackUnit unit)
+	{
+		return Permissions.PersonalAuthorshipOnly && !IsPersonalModifyAllowed(actor, unit)
+			? "not_your_build"
+			: "no_rights_other_company";
+	}
+
+	/// <summary>То же для группы объектов (взрыв, пара складов): в общей компании чужой компании нет,
+	/// значит отказало личное авторство.</summary>
+	public static string DenyReasonForGroup()
+	{
+		return Permissions.PersonalAuthorshipOnly && !CompanyRegistry.IsSeparate ? "not_your_build" : "no_rights_other_company";
+	}
+
+	private static string ReasonForState(OwnershipState state, CompanyRecord actor, string denied)
 	{
 		switch (state)
 		{
@@ -404,11 +427,11 @@ public static class OwnershipPolicy
 			case OwnershipState.Owner:
 				if (actor != null)
 				{
-					return "no_rights_other_company";
+					return denied;
 				}
 				return "no_company_assignment";
 			default:
-				return "no_rights_other_company";
+				return denied;
 		}
 	}
 

@@ -341,7 +341,7 @@ public static class RouteEditSync
 			if (!OwnershipPolicy.CanModify(actor, firstVehicle))
 			{
 				MpLog.Info($"OWNERSHIP-DENIED route edit: vehicle {firstVehicle.Id} is foreign to actor '{actor?.Name ?? "<unresolved>"}'");
-				MpOpContext.Reject(actor == null ? "no_company_assignment" : "no_rights_other_company");
+				MpOpContext.Reject(actor == null ? "no_company_assignment" : OwnershipPolicy.DenyReason(actor, firstVehicle));
 				return ApplyResult.Rejected;
 			}
 			// companyRecord может быть null: CanModify(null, building) корректно отклонит
@@ -401,7 +401,7 @@ public static class RouteEditSync
 				MpLog.Info(
 					$"OWNERSHIP-DENIED route edit: station/depot {dto.Tasks[i].Building.X},{dto.Tasks[i].Building.Z} is foreign to "
 						+ $"actor '{companyRecord?.Name ?? "<unresolved>"}'");
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReason(companyRecord, building));
 				return false;
 			}
 			catch (Exception ex)

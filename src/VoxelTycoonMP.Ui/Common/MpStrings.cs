@@ -275,6 +275,10 @@ public static class MpStrings
 		["mp_apply_fail_resync"] = "Сбой применения изменений — синхронизируюсь с хостом…",
 		["mp_removal_queued"] = "Снос в очереди: хост выполнит его через несколько секунд",
 		["mp_removal_skipped"] = "Чужие объекты пропущены: {0}. Сносится только ваше.",
+		["mp_removal_skipped_personal"] = "Не снесено: {0}. Хост включил «Личное авторство»: сносить можно только то, что построили вы.",
+		["mp_reason_not_your_build"] = "Хост включил «Личное авторство»: менять можно только то, что построили вы",
+		["mp_reason_depot_has_vehicles"] = "В депо стоят машины — сначала выведите их",
+		["mp_reason_removal_too_large"] = "Слишком много объектов за один снос — сносите частями",
 		["mp_removal_too_many"] = "Слишком большой снос за раз (больше {0} объектов) — не выполнен. Сносите частями.",
 		["mp_action_stale"] = "мир изменился с момента команды (кто-то действовал раньше) — повторите действие",
 		["mp_action_no_rights"] = "Нет прав",
@@ -605,7 +609,7 @@ public static class MpStrings
 		["mp_diag_protocol"] = "Протокол",
 		["mp_diag_mod"] = "Мод",
 		["mp_diag_help_label"] = "Что-то сломалось?",
-		["mp_diag_help_text"] = "Скопируйте сведения и пришлите вместе с логами - там версии, режим и последние ошибки.",
+		["mp_diag_help_text"] = "Нажмите «Собрать отчёт» и пришлите получившийся файл: в нём сведения и последние логи. Пути к папкам, IP-адреса и номера из него убраны, имена игроков остаются. Сам мод ничего не отправляет.",
 		["mp_update_label"] = "Обновления",
 		["mp_update_latest"] = "Последняя на GitHub",
 		["mp_update_checking"] = "Проверяем…",
@@ -783,6 +787,9 @@ public static class MpStrings
 		["mp_ok"] = "ОК",
 		["mp_copy"] = "Копировать",
 		["mp_copy_info"] = "Скопировать сведения",
+		["mp_report_build"] = "Собрать отчёт",
+		["mp_report_ready"] = "Отчёт готов: {0}. Отправьте этот файл автору мода.",
+		["mp_report_failed"] = "Не удалось собрать отчёт: {0}",
 		["mp_diagnostics"] = "Диагностика",
 		["mp_protocol"] = "Протокол",
 		["mp_no_link"] = "нет связи"
@@ -1052,6 +1059,10 @@ public static class MpStrings
 		["mp_apply_fail_resync"] = "Failed to apply changes — resynchronizing with the host…",
 		["mp_removal_queued"] = "Demolition queued: the host will do it in a few seconds",
 		["mp_removal_skipped"] = "Objects of others skipped: {0}. Only yours are demolished.",
+		["mp_removal_skipped_personal"] = "Not demolished: {0}. The host turned on Personal authorship: you can only demolish what you built.",
+		["mp_reason_not_your_build"] = "The host turned on Personal authorship: you can only change what you built",
+		["mp_reason_depot_has_vehicles"] = "The depot has vehicles in it - move them out first",
+		["mp_reason_removal_too_large"] = "Too many objects in one removal - demolish in parts",
 		["mp_removal_too_many"] = "Demolition too large for one go (more than {0} objects) — not done. Demolish in parts.",
 		["mp_action_stale"] = "the world changed since the command (someone acted earlier) — retry the action",
 		["mp_action_no_rights"] = "No permission",
@@ -1382,7 +1393,7 @@ public static class MpStrings
 		["mp_diag_protocol"] = "Protocol",
 		["mp_diag_mod"] = "Mod",
 		["mp_diag_help_label"] = "Something broke?",
-		["mp_diag_help_text"] = "Copy the info and send it with the logs - it has versions, mode and the last errors.",
+		["mp_diag_help_text"] = "Press \"Create report\" and send the resulting file: it has the info and the latest logs. Folder paths, IP addresses and IDs are removed, player names stay. The mod sends nothing by itself.",
 		["mp_update_label"] = "Updates",
 		["mp_update_latest"] = "Latest on GitHub",
 		["mp_update_checking"] = "Checking…",
@@ -1560,6 +1571,9 @@ public static class MpStrings
 		["mp_ok"] = "OK",
 		["mp_copy"] = "Copy",
 		["mp_copy_info"] = "Copy info",
+		["mp_report_build"] = "Create report",
+		["mp_report_ready"] = "Report is ready: {0}. Send this file to the mod author.",
+		["mp_report_failed"] = "Could not create the report: {0}",
 		["mp_diagnostics"] = "Diagnostics",
 		["mp_protocol"] = "Protocol",
 		["mp_no_link"] = "no link"
@@ -1700,7 +1714,10 @@ public static class MpStrings
 		["unresolved_owners"] = "mp_reason_mig_unresolved_owners",
 		["removal_rate_limited"] = "mp_reason_removal_rate_limited",
 		["rename_too_long"] = "mp_reason_rename_too_long",
-		["reason_too_long"] = "mp_reason_reason_too_long"
+		["reason_too_long"] = "mp_reason_reason_too_long",
+		["not_your_build"] = "mp_reason_not_your_build",
+		["depot_has_vehicles"] = "mp_reason_depot_has_vehicles",
+		["removal_too_large"] = "mp_reason_removal_too_large"
 	};
 
 	private static string Language

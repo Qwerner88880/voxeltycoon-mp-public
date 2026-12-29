@@ -158,7 +158,7 @@ public static partial class BuildingExtraSync
 			{
 				MpLog.Info(
 					$"OWNERSHIP-DENIED build extra {what}: track @ {reference.X},{reference.Z} actor '{(ctx.Actor != null ? ctx.Actor.Name : "<unresolved>")}'");
-				problem = ctx.Actor == null ? "no_company_assignment" : "no_rights_other_company";
+				problem = ctx.Actor == null ? "no_company_assignment" : OwnershipPolicy.DenyReason(ctx.Actor, existingTrack);
 				return false;
 			}
 			return true;

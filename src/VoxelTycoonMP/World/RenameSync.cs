@@ -104,7 +104,7 @@ internal static class RenameSync
 		}
 		if (!ModEntry.ReplayingJournal && !OwnershipPolicy.CanModify(MpOpContext.ActorCompany(), building))
 		{
-			MpOpContext.Reject("no_rights_other_company");
+			MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), building));
 			return;
 		}
 		string name = CleanName(msg.RenameName);

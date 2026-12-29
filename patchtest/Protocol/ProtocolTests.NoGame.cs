@@ -69,7 +69,8 @@ internal static partial class ProtocolTests
         "region_locked",
         "removal_rate_limited",
         "rename_too_long",
-        "reason_too_long"
+        "reason_too_long",
+        "not_your_build"
     };
 
     // Эталон сверяется через публичный кодек (IdOf/CodeOf), а не чтением исходника: застолблено

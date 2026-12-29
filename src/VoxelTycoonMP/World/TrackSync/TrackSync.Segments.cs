@@ -729,7 +729,7 @@ public static partial class TrackSync
 			{
 				MpLog.Info(
 					$"OWNERSHIP-DENIED track mismatch replace: asset={existing.AssetId} @ {existing.Position} is not owned by the actor");
-				MpOpContext.Reject(actorRecord != null ? "no_rights_other_company" : "no_company_assignment");
+				MpOpContext.Reject(actorRecord != null ? OwnershipPolicy.DenyReason(actorRecord, existing) : "no_company_assignment");
 				return false;
 			}
 		}

@@ -41,7 +41,7 @@ public static class EconomyIntents
 				if (!OwnershipPolicy.CanModify(actor, vehicle))
 				{
 					MpLog.Info($"OWNERSHIP-DENIED unlink: vehicle {vehicle.Id} is foreign to actor '{actor?.Name ?? "<unresolved>"}'");
-					MpOpContext.Reject(actor == null ? "no_company_assignment" : "no_rights_other_company");
+					MpOpContext.Reject(actor == null ? "no_company_assignment" : OwnershipPolicy.DenyReason(actor, vehicle));
 					return;
 				}
 			}
@@ -118,7 +118,7 @@ public static class EconomyIntents
 				if (!byAuthorship || !byCompany)
 				{
 					MpLog.Info($"OWNERSHIP-DENIED lab research: '{owner?.Name ?? "?"}' lab, actor '{actor?.Name ?? "?"}'");
-					MpOpContext.Reject("no_rights_other_company");
+					MpOpContext.Reject(OwnershipPolicy.DenyReason(actor, lab));
 					return;
 				}
 			}
