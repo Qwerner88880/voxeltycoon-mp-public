@@ -209,6 +209,11 @@ public partial class ModEntry
 
 	private void ResetStateForNewWorld()
 	{
+		// Сборка мода одна на весь процесс, поэтому слот и авторство прошлого мира доживают до нового.
+		// Read, который назначает слот, игра зовёт только для сейва с данными мода: без сброса мир из
+		// обычного сейва записывался бы в файл прошлой партии
+		MpWorldSave.Reset();
+		AuthorshipRegistry.Reset();
 		ObjectVersions.ClientApply(null, null);
 		MultiplayerState.WorldInstanceId = Guid.NewGuid().ToString("N");
 		WorldExtension.ResetPending();

@@ -126,6 +126,10 @@ public static class MultiplayerState
 		SharedState.Set("VTMP.SessionId", null);
 		SharedState.Set("VTMP.MyPlayerId", null);
 		SharedState.Set("VTMP.ClientJoinNonce", null);
+		// мир прошлого хоста: команды до первого TimeSync уходили бы новому хосту с чужим
+		// идентификатором, и он отклонял бы их как «команда из чужого мира»
+		ClientWorldInstanceId = null;
+		ClientWorldSeq = 0;
 		ResetClientOpSeq();
 	}
 

@@ -18,6 +18,15 @@ public static class PingSync
 
 	public static int RttMs { get; private set; }
 
+	/// <summary>Конец сессии: пинг и неотвеченные замеры прошлого хоста новому не принадлежат.</summary>
+	public static void Reset()
+	{
+		RttMs = 0;
+		_lastSend = 0f;
+		_pendingPings.Clear();
+		_hostProbeSentAt.Clear();
+	}
+
 	public static void UpdateClient(NetSession net)
 	{
 		if (net == null || !net.IsActive || net.IsHost || !net.IsConnected || Time.unscaledTime - _lastSend < 2f)
