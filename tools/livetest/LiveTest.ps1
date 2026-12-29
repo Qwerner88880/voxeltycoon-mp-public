@@ -83,6 +83,8 @@ param(
   # Файл сценария действий «игрока»: прокидывается обеим копиям игры как script=<файл>
   # и копируется в папку прогона как scenario.txt, чтобы verdict.py сверял доставку по нему
   [string]$Scenario = 'tools\livetest\scenarios\late5.txt',
+  # второй мир прогона: копируется в vtmp-livetest-b.sav, на него ссылаются шаги save= сценария
+  [string]$SecondSave = '',
   [switch]$Gate,
   [switch]$HostOnly,
   [switch]$NewGame,
@@ -123,6 +125,8 @@ $savedByScenario = @{
   # сирота ModManager: один хост, два разных сейва
   'orphan_revive.txt'      = 'fixture-livetest.sav'
   'orphan_double.txt'      = 'fixture-livetest.sav'
+  # партия с данными мода; второй мир (-SecondSave) — сейв без них
+  'hostswitch.txt'         = 'fixture-livetest.sav'
 }
 if (-not $PSBoundParameters.ContainsKey('Save') -and $Scenario -and $savedByScenario.ContainsKey((Split-Path -Leaf $Scenario))) {
   $Save = $savedByScenario[(Split-Path -Leaf $Scenario)]
@@ -298,6 +302,7 @@ foreach ($part in ($roleNames + @('shots', 'dumps'))) { New-Item -ItemType Direc
 Set-Content -Path (Join-Path $run 'mode.txt') -Value $(if ($NewGame) { 'newgame' } elseif ($HostOnly) { 'hostonly' } elseif ($Guests -gt 1) { "party$Guests" } else { 'pair' }) -Encoding ASCII
 $savesBefore = @(Get-ChildItem $saves -File | ForEach-Object { $_.Name })
 Copy-Item $sourcePath (Join-Path $saves $testSave) -Force
+if ($SecondSave) { Copy-Item (Join-Path $saves $SecondSave) (Join-Path $saves 'vtmp-livetest-b.sav') -Force }
 Remove-Item (Join-Path $saves 'vtmp-livetest.opsjournal') -ErrorAction SilentlyContinue
 Write-Host "Прогон: $run"
 

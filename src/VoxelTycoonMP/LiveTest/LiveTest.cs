@@ -39,7 +39,7 @@ public static class LiveTest
 
 	internal static string RunDirectory => Text("run");
 
-	internal static string Save => Text("save");
+	internal static string Save => Text("switchedSave") ?? Text("save");
 
 	internal static string JoinAddress => Text("join");
 
@@ -76,6 +76,12 @@ public static class LiveTest
 	// запуск мира этим процессом: гость, переподключившийся к перезапущенному хосту, грузит мир
 	// заново и обязан не повторять шаги первой жизни
 	internal static int Life => ((int)Number("life") >= 1 ? (int)Number("life") : 1) + Math.Max(0, WorldStarts - 1);
+
+	// отдельный ключ: меню заново разбирает командную строку и вернуло бы сейв прогона
+	internal static void UseSave(string filename)
+	{
+		SharedState.Set(Prefix + "switchedSave", filename);
+	}
 
 	private const string WorldStartsKey = Prefix + "worldStarts";
 

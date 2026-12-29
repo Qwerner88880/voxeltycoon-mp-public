@@ -1,0 +1,9 @@
+# Хост меняет миры без перезапуска игры: партия A -> меню -> хостинг сейва B без данных мода -> меню -> A.
+# Мод хранит имя файла партии между мирами: B обязан записаться в новый файл mp_*.sav, а не в файл A.
+# Ожидание в журнале хоста: в жизни 2 «WORLDSAVE minted new slot: mp_...», в жизни 3 «EXT read» показывает
+# тот же world=, что и в жизни 1.
+# Запуск (один процесс, без гостя):
+#   tools\livetest\LiveTest.ps1 -HostOnly -Scenario tools\livetest\scenarios\hostswitch.txt ^
+#       -SecondSave imkizygiv45.cloud.sav -Duration 45 -StartDelay 5
+t=25 kind=to_menu role=host life=1 save=vtmp-livetest-b.sav
+t=25 kind=to_menu role=host life=2 save=vtmp-livetest.sav
