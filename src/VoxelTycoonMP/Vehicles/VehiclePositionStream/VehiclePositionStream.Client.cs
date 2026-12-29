@@ -634,8 +634,8 @@ public partial class VehiclePositionStream
 		{
 			return;
 		}
-		float delta = vehicle.Length - a.Tail.ChainTotal;
-		if (delta <= 0f)
+		float shift = LengthShift(a.Tail.ChainTotal, vehicle.Length);
+		if (shift <= 0f)
 		{
 			return;
 		}
@@ -644,7 +644,6 @@ public partial class VehiclePositionStream
 		{
 			dir = TransformDirectionSign(vehicle, conn);
 		}
-		float shift = 5f * (float)Math.Tanh(delta / 10f);
 		if (AdvanceAlong(conn, pos, shift, dir, out var shiftedConn, out float shiftedPos))
 		{
 			conn = shiftedConn;
