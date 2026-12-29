@@ -209,15 +209,11 @@ public partial class ModEntry
 
 	private void ResetStateForNewWorld()
 	{
-		// Сборка мода одна на весь процесс, поэтому слот и авторство прошлого мира доживают до нового.
-		// Read, который назначает слот, игра зовёт только для сейва с данными мода: без сброса мир из
-		// обычного сейва записывался бы в файл прошлой партии
-		MpWorldSave.Reset();
-		AuthorshipRegistry.Reset();
+		// Раньше Read: его игра зовёт только для сейва с данными мода, и мир из обычного сейва иначе
+		// записывался бы в файл прошлой партии
+		WorldData.StartNewWorld();
 		ObjectVersions.ClientApply(null, null);
 		MultiplayerState.WorldInstanceId = Guid.NewGuid().ToString("N");
-		WorldExtension.ResetPending();
-		RemovalPlanStore.Clear();
 		BuildingRegistry.Initialize();
 		BuildingRegistry.Rebuild();
 		_lastVehicleRouteIds.Clear();
@@ -230,7 +226,6 @@ public partial class ModEntry
 		_fleetTotalChunks = 0;
 		_fleetLastChunkAt = -999f;
 		_resyncKeyNextAt.Clear();
-		SteamIdentityRegistry.Clear();
 		RemovalFlow.ResetClient();
 		RemovalConfirmDialog.Reset();
 		OperationStreams.OnWorldStarted();

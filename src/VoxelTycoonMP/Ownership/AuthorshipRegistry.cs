@@ -24,11 +24,16 @@ public static class AuthorshipRegistry
 
 	private static readonly object _gate = new();
 
-	private static Dictionary<string, AuthorRecord> _byKey = new();
+	private sealed class State
+	{
+		public Dictionary<string, AuthorRecord> ByKey = new();
 
-	// ключи, изменённые с последней рассылки клиентам (AuthorshipSync): рассылаем дельту,
-	// а не весь реестр после каждой постройки
-	private static readonly HashSet<string> _dirty = new();
+		// ключи, изменённые с последней рассылки клиентам (AuthorshipSync): рассылаем дельту,
+		// а не весь реестр после каждой постройки
+		public readonly HashSet<string> Dirty = new();
+	}
+
+	private static readonly WorldData<State> World = new(_gate);
 
 	public static readonly string PublicAuthor = "";
 
@@ -38,7 +43,7 @@ public static class AuthorshipRegistry
 		{
 			lock (_gate)
 			{
-				return _byKey.Count;
+				return World.Current.ByKey.Count;
 			}
 		}
 	}
@@ -83,13 +88,13 @@ public static class AuthorshipRegistry
 			}
 			lock (_gate)
 			{
-				_byKey[VehicleKeyPrefix + vehicleId] = new AuthorRecord
+				World.Current.ByKey[VehicleKeyPrefix + vehicleId] = new AuthorRecord
 				{
 					ObjectKey = VehicleKeyPrefix + vehicleId,
 					AuthorGuid = authorGuid,
 					AtUtcTicks = DateTime.UtcNow.Ticks
 				};
-				_dirty.Add(VehicleKeyPrefix + vehicleId);
+				World.Current.Dirty.Add(VehicleKeyPrefix + vehicleId);
 			}
 		}
 		catch (Exception ex)
@@ -109,8 +114,8 @@ public static class AuthorshipRegistry
 		{
 			lock (_gate)
 			{
-				_byKey.Remove(VehicleKeyPrefix + vehicleId);
-				_dirty.Add(VehicleKeyPrefix + vehicleId);
+				World.Current.ByKey.Remove(VehicleKeyPrefix + vehicleId);
+				World.Current.Dirty.Add(VehicleKeyPrefix + vehicleId);
 			}
 		}
 		catch (Exception ex)
@@ -123,7 +128,7 @@ public static class AuthorshipRegistry
 	{
 		lock (_gate)
 		{
-			return _byKey.TryGetValue(key, out var record) ? record.AuthorGuid : null;
+			return World.Current.ByKey.TryGetValue(key, out var record) ? record.AuthorGuid : null;
 		}
 	}
 
@@ -142,13 +147,13 @@ public static class AuthorshipRegistry
 			lock (_gate)
 			{
 				// пустой автор (null или "") = общий объект (PublicAuthor и есть "")
-				_byKey[key] = new AuthorRecord
+				World.Current.ByKey[key] = new AuthorRecord
 				{
 					ObjectKey = key,
 					AuthorGuid = authorGuid ?? PublicAuthor,
 					AtUtcTicks = DateTime.UtcNow.Ticks
 				};
-				_dirty.Add(key);
+				World.Current.Dirty.Add(key);
 			}
 		}
 		catch (Exception ex)
@@ -170,9 +175,9 @@ public static class AuthorshipRegistry
 			{
 				lock (_gate)
 				{
-					if (_byKey.Remove(key))
+					if (World.Current.ByKey.Remove(key))
 					{
-						_dirty.Add(key);
+						World.Current.Dirty.Add(key);
 					}
 				}
 			}
@@ -190,13 +195,13 @@ public static class AuthorshipRegistry
 		var delta = new List<AuthorRecord>();
 		lock (_gate)
 		{
-			foreach (string key in _dirty)
+			foreach (string key in World.Current.Dirty)
 			{
-				delta.Add(_byKey.TryGetValue(key, out var record)
+				delta.Add(World.Current.ByKey.TryGetValue(key, out var record)
 					? new AuthorRecord { ObjectKey = key, AuthorGuid = record.AuthorGuid, AtUtcTicks = record.AtUtcTicks }
 					: new AuthorRecord { ObjectKey = key, AuthorGuid = null });
 			}
-			_dirty.Clear();
+			World.Current.Dirty.Clear();
 		}
 		return delta;
 	}
@@ -209,7 +214,7 @@ public static class AuthorshipRegistry
 		{
 			if (full)
 			{
-				_byKey = new Dictionary<string, AuthorRecord>();
+				World.Current.ByKey = new Dictionary<string, AuthorRecord>();
 			}
 			if (records == null)
 			{
@@ -223,11 +228,11 @@ public static class AuthorshipRegistry
 				}
 				if (record.AuthorGuid == null)
 				{
-					_byKey.Remove(record.ObjectKey);
+					World.Current.ByKey.Remove(record.ObjectKey);
 				}
 				else
 				{
-					_byKey[record.ObjectKey] = new AuthorRecord
+					World.Current.ByKey[record.ObjectKey] = new AuthorRecord
 					{
 						ObjectKey = record.ObjectKey,
 						AuthorGuid = record.AuthorGuid,
@@ -243,7 +248,7 @@ public static class AuthorshipRegistry
 		var authorRecords = new List<AuthorRecord>();
 		lock (_gate)
 		{
-			foreach (var pair in _byKey)
+			foreach (var pair in World.Current.ByKey)
 			{
 				authorRecords.Add(new AuthorRecord
 				{
@@ -260,7 +265,7 @@ public static class AuthorshipRegistry
 	{
 		lock (_gate)
 		{
-			_byKey = new Dictionary<string, AuthorRecord>();
+			World.Current.ByKey = new Dictionary<string, AuthorRecord>();
 			if (records == null)
 			{
 				return;
@@ -273,7 +278,7 @@ public static class AuthorshipRegistry
 				{
 					continue;
 				}
-				_byKey[record.ObjectKey] = new AuthorRecord
+				World.Current.ByKey[record.ObjectKey] = new AuthorRecord
 				{
 					ObjectKey = record.ObjectKey,
 					AuthorGuid = record.AuthorGuid,
@@ -287,9 +292,8 @@ public static class AuthorshipRegistry
 	{
 		lock (_gate)
 		{
-			_byKey.Clear();
-			// неотправленная дельта прошлой сессии тоже не нужна (у клиента её вообще никто не забирает)
-			_dirty.Clear();
+			// вместе с неотправленной дельтой: у клиента её вообще никто не забирает
+			World.Reset();
 		}
 	}
 

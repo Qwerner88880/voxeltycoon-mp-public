@@ -36,6 +36,7 @@ Ubuntu + .NET 9, сборка `tools/local_names`, `tools/modernize`, `tools/wra
 - Новый тип сообщения: строка в `MessageClassification`, обработчик с комментарием `// MsgType.X`,
   разбор в `ModEntry.Handlers.cs`. При изменении полей `NetMessage` поднимается версия протокола
   и обновляется `PROTOCOL.md`.
+- Данные, которые принадлежат одному миру, — в `WorldData<T>`: старт мира очищает их сам.
 - Состояние сессии — через `SharedState` и сброс в `ModEntry.ResetStaticSessionState`; не
   добавляйте новые `static`-поля без необходимости (это проверяет `patchtest --statics`).
 - Не оставляйте пустых `catch`: используйте `MpLog.Swallowed`, `MpLog.Dbg` по делу или

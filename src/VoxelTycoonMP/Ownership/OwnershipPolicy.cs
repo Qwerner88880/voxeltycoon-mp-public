@@ -13,9 +13,14 @@ public static class OwnershipPolicy
 {
 	private const float AwaitingDataTimeoutSeconds = 10f;
 
-	private static readonly Dictionary<int, float> _awaitingSince = new();
+	private sealed class State
+	{
+		public readonly Dictionary<int, float> AwaitingSince = new();
 
-	private static readonly HashSet<int> _damaged = new();
+		public readonly HashSet<int> Damaged = new();
+	}
+
+	private static readonly WorldData<State> World = new();
 
 	public static OwnershipState Resolve(Building building, out CompanyRecord owner)
 	{
@@ -27,7 +32,7 @@ public static class OwnershipPolicy
 				return OwnershipState.DataUnavailable;
 			}
 			int instanceId = building.GetInstanceID();
-			if (_damaged.Contains(instanceId))
+			if (World.Current.Damaged.Contains(instanceId))
 			{
 				return OwnershipState.Damaged;
 			}
@@ -41,12 +46,12 @@ public static class OwnershipPolicy
 			{
 				// владелец найден — ожидание закончено; без чистки протухшая запись
 				// держала бы HasUnresolvedOwners=true уже разрешённым объектом
-				_awaitingSince.Remove(instanceId);
+				World.Current.AwaitingSince.Remove(instanceId);
 				return OwnershipState.Owner;
 			}
-			if (!_awaitingSince.TryGetValue(instanceId, out var since))
+			if (!World.Current.AwaitingSince.TryGetValue(instanceId, out var since))
 			{
-				_awaitingSince[instanceId] = Time.unscaledTime;
+				World.Current.AwaitingSince[instanceId] = Time.unscaledTime;
 				return OwnershipState.AwaitingData;
 			}
 			if (Time.unscaledTime - since < AwaitingDataTimeoutSeconds)
@@ -72,7 +77,7 @@ public static class OwnershipPolicy
 				return OwnershipState.DataUnavailable;
 			}
 			int instanceId = unit.GetInstanceID();
-			if (_damaged.Contains(instanceId))
+			if (World.Current.Damaged.Contains(instanceId))
 			{
 				return OwnershipState.Damaged;
 			}
@@ -84,12 +89,12 @@ public static class OwnershipPolicy
 			owner = CompanyRegistry.ByGameId(company.Id);
 			if (owner != null)
 			{
-				_awaitingSince.Remove(instanceId);
+				World.Current.AwaitingSince.Remove(instanceId);
 				return OwnershipState.Owner;
 			}
-			if (!_awaitingSince.TryGetValue(instanceId, out var since))
+			if (!World.Current.AwaitingSince.TryGetValue(instanceId, out var since))
 			{
-				_awaitingSince[instanceId] = Time.unscaledTime;
+				World.Current.AwaitingSince[instanceId] = Time.unscaledTime;
 				return OwnershipState.AwaitingData;
 			}
 			if (Time.unscaledTime - since < AwaitingDataTimeoutSeconds)
@@ -114,8 +119,8 @@ public static class OwnershipPolicy
 		{
 			if (building != null)
 			{
-				_damaged.Add(building.GetInstanceID());
-				_awaitingSince.Remove(building.GetInstanceID());
+				World.Current.Damaged.Add(building.GetInstanceID());
+				World.Current.AwaitingSince.Remove(building.GetInstanceID());
 				MpLog.Error($"OWNERSHIP-DAMAGED: {building.AssetId}@{building.Position.X},{building.Position.Z} — {reason}");
 			}
 		}
@@ -131,7 +136,7 @@ public static class OwnershipPolicy
 		{
 			if (building != null)
 			{
-				_awaitingSince.Remove(building.GetInstanceID());
+				World.Current.AwaitingSince.Remove(building.GetInstanceID());
 			}
 		}
 		catch (Exception ex)
@@ -142,8 +147,7 @@ public static class OwnershipPolicy
 
 	public static void ResetAll()
 	{
-		_awaitingSince.Clear();
-		_damaged.Clear();
+		World.Reset();
 	}
 
 	/// <summary>Снос здания: его Awaiting/Damaged-состояние больше не нужно —
@@ -153,8 +157,8 @@ public static class OwnershipPolicy
 		if (building != null)
 		{
 			int instanceId = building.GetInstanceID();
-			_awaitingSince.Remove(instanceId);
-			_damaged.Remove(instanceId);
+			World.Current.AwaitingSince.Remove(instanceId);
+			World.Current.Damaged.Remove(instanceId);
 		}
 	}
 
@@ -439,7 +443,7 @@ public static class OwnershipPolicy
 	{
 		try
 		{
-			return _damaged.Count > 0;
+			return World.Current.Damaged.Count > 0;
 		}
 		catch (Exception swallowed)
 		{
@@ -458,7 +462,7 @@ public static class OwnershipPolicy
 			// ModeMigration кнопкой unresolved_owners
 			float now = Time.unscaledTime;
 			List<int> expired = null;
-			foreach (var pair in _awaitingSince)
+			foreach (var pair in World.Current.AwaitingSince)
 			{
 				if (now - pair.Value > AwaitingDataTimeoutSeconds + 5f)
 				{
@@ -470,10 +474,10 @@ public static class OwnershipPolicy
 			{
 				for (int i = 0; i < expired.Count; i++)
 				{
-					_awaitingSince.Remove(expired[i]);
+					World.Current.AwaitingSince.Remove(expired[i]);
 				}
 			}
-			return _awaitingSince.Count > 0;
+			return World.Current.AwaitingSince.Count > 0;
 		}
 		catch (Exception swallowed)
 		{

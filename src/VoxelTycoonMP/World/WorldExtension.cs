@@ -11,55 +11,47 @@ namespace VoxelTycoonMP;
 // Данные мода внутри сейва игры: id мира, компании, исследования, лицензии, авторство.
 public static class WorldExtension
 {
-	public static class Pending
+	// прочитано из сейва и ждёт старта мира (ApplyOnGameStarted)
+	public sealed class PendingData
 	{
-		public static bool HasData;
+		public bool HasData;
 
-		public static string WorldId;
+		public string WorldId;
 
-		public static long CheckpointId;
+		public long CheckpointId;
 
-		public static long BaseWorldSeq;
+		public long BaseWorldSeq;
 
-		public static string Mode;
+		public string Mode;
 
-		public static List<CompanyRecord> Companies;
+		public List<CompanyRecord> Companies;
 
-		public static List<PlayerBinding> Bindings;
+		public List<PlayerBinding> Bindings;
 
-		public static List<KeyValuePair<int, string>> Routes;
+		public List<KeyValuePair<int, string>> Routes;
 
-		public static string ResearchJson;
+		public string ResearchJson;
 
-		public static string ResearchProgressJson;
+		public string ResearchProgressJson;
 
-		public static string ResearchBaseJson;
+		public string ResearchBaseJson;
 
-		public static string RegionsJson;
+		public string RegionsJson;
 
-		public static string DepositSlotsJson;
+		public string DepositSlotsJson;
 
-		public static string ContractsJson;
+		public string ContractsJson;
 	}
+
+	private static readonly WorldData<PendingData> World = new();
+
+	public static PendingData Pending => World.Current;
 
 	private const int SchemaVersion = 6;
 
 	public static void ResetPending()
 	{
-		Pending.HasData = false;
-		Pending.WorldId = null;
-		Pending.CheckpointId = 0;
-		Pending.BaseWorldSeq = 0;
-		Pending.Mode = null;
-		Pending.Companies = null;
-		Pending.Bindings = null;
-		Pending.Routes = null;
-		Pending.ResearchJson = null;
-		Pending.ResearchProgressJson = null;
-		Pending.ResearchBaseJson = null;
-		Pending.RegionsJson = null;
-		Pending.DepositSlotsJson = null;
-		Pending.ContractsJson = null;
+		World.Reset();
 	}
 
 	public static void Write(StateBinaryWriter writer)
@@ -125,9 +117,6 @@ public static class WorldExtension
 	public static void Read(StateBinaryReader reader)
 	{
 		MpWorldSave.CaptureLoadOrigin();
-		// сброс через общий метод: раньше 14 полей дублировались здесь вручную,
-		// и при добавлении поля его легко было забыть — данные прошлого мира
-		// протекали в staging нового
 		ResetPending();
 		try
 		{
