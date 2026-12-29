@@ -581,6 +581,21 @@ def storage_case(root, name, found=1, last_found=1, guest_item=-211991194, guest
     return case
 
 
+def host_local_case(root, name, done=True):
+    """Базовая пара + пятое действие, которое есть только у хоста (пауза): отклик гостя не нужен."""
+    case = os.path.join(root, name)
+    build_run(case, copy_of(HOST_STATE), copy_of(GUEST_STATE))
+    host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+    replace_in(host_log, "actions=4 role=host", "actions=5 role=host")
+    replace_in(os.path.join(case, "guest", "mp-20261201-010000-2.log"), "actions=4 role=guest", "actions=5 role=guest")
+    write(os.path.join(case, "scenario.txt"),
+          ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] +
+          ["t=115 kind=host_pause role=host name=on"])
+    append_to(host_log, ["15:01:30.000 LIVETEST-ACTION t=115 id=5 kind=host_pause role=host target=on ok={} reason={}"
+                         .format(1 if done else 0, "ok" if done else "no_session")])
+    return case
+
+
 def guest_line_case(root, name, kind="build_road", applied="after", tails=(1, 1), applied_as=None):
     """Базовая пара + пятое действие: линия пути, построенная гостем (build_road / build_rail role=guest).
 
@@ -882,6 +897,10 @@ def main():
             replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "OP op=17 SignalSyncMsg APPLIED", line)
             cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
 
+    cases.append(("(а) пауза хоста: отклик гостя не нужен",
+                  host_local_case(root, "a-host-local"), (), 0, "ok id=5 host_pause"))
+    cases.append(("(а) пауза хоста не сработала",
+                  host_local_case(root, "a-host-local-fail", done=False), (), 1, "хост дал ok=0"))
     for label, kwargs, code, needle in (
             ("хост изменил содержимое, гость читает то же", {}, 0, "ok id=5 storage_set"),
             ("у гостя другое количество", {"found": 0, "last_found": 0, "guest_count": 5}, 1,
