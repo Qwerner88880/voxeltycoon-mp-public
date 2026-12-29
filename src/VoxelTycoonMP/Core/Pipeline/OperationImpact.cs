@@ -49,6 +49,9 @@ public static class OperationImpact
 
 		public readonly List<string> VersionKeys = new();
 
+		// номера целей запроса, которые не сносятся: они чужие (RemovalFlow.SkipForeignTargets)
+		public readonly List<int> SkippedTargets = new();
+
 		public bool HasConsequences
 		{
 			get

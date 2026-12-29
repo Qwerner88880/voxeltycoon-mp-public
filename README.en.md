@@ -48,8 +48,8 @@ Screenshots come from a test run; player names and data in them are fictional.
 - For Steam play: Steam running and signed in.
 - For building from source: .NET SDK (C# 11, .NET Framework 4.8) and Python 3.
 
-**Game versions:** the main archive is `VoxelTycoonMP-universal-v212-v207.1-workshop.zip`:
-it picks **v212** (0.90, protocol 39) or **v207.1** (0.89, protocol 37) automatically.
+**Game versions:** the main archive is `VoxelTycoonMP-universal-v213-v207.2-workshop.zip`:
+it picks **v213** (0.90, protocol 39) or **v207.2** (0.89, protocol 37) automatically.
 Separate build archives remain available. Both peers must match on game and mod version;
 see [GAME_VERSION_SUPPORT.md](docs/GAME_VERSION_SUPPORT.md) and
 [UNIVERSAL_LOADER.md](docs/UNIVERSAL_LOADER.md).
@@ -103,8 +103,6 @@ tools\verify_all.cmd
 - `tools\fast.cmd` - quick build without deploying, followed by `patchtest`.
 - `tools\verify_all.cmd` - Release build, localization checks, all `patchtest` and `protocoltest`
   suites, and the audit. It updates `Content\multiplayer_poc` of the installed game.
-- `verify_all` needs Obfuscar (install once):
-  `dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool --version 2.2.50`.
 - The live harness in `tools\livetest\` needs running Steam and two copies of the game; it is not
   part of the production build.
 

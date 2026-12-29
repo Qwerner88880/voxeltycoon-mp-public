@@ -39,11 +39,28 @@ public static class Vehicle_OnUpdate_Patch
 	private static readonly Action<Vehicle, float> RunningTimeSetter = typeof(Vehicle).GetProperty(nameof(Vehicle.RunningTime))
 		?.GetSetMethod(nonPublic: true)?.CreateDelegate(typeof(Action<Vehicle, float>)) as Action<Vehicle, float>;
 
-	private static bool Prefix(Vehicle __instance)
+	private static readonly Action<Vehicle, float> PowerSetter = SetterOf(nameof(Vehicle.Power01));
+
+	private static readonly Action<Vehicle, float> BrakeSetter = SetterOf(nameof(Vehicle.Brake01));
+
+	private static Action<Vehicle, float> SetterOf(string property)
+	{
+		return typeof(Vehicle).GetProperty(property)?.GetSetMethod(nonPublic: true)
+			?.CreateDelegate(typeof(Action<Vehicle, float>)) as Action<Vehicle, float>;
+	}
+
+	private static bool Prefix(Vehicle __instance, float ____rawPower01, float ____instantPower01,
+		float ____rawBrake01, float ____instantBrake01)
 	{
 		var net = ModEntry.Net;
 		if (net != null && net.IsActive && !net.IsHost)
 		{
+			if (__instance.IsAttached)
+			{
+				// как в Vehicle.OnUpdate; сами величины считает VehicleEffort по потоку позиций
+				PowerSetter?.Invoke(__instance, Mathf.Lerp(____rawPower01, ____instantPower01, Time.smoothDeltaTime));
+				BrakeSetter?.Invoke(__instance, Mathf.Lerp(____rawBrake01, ____instantBrake01, Time.smoothDeltaTime));
+			}
 			UpdateClientVisuals(__instance);
 			return false;
 		}
@@ -53,9 +70,8 @@ public static class Vehicle_OnUpdate_Patch
 	// Клиентская часть тика Vehicle.OnUpdate (Vehicle.cs:727-767) без
 	// хост-авторитетных кусков: юниты (анимация колёс по WorldVelocity из потока
 	// позиций, звук, дым, наработка юнита), наработка машины, индикатор и
-	// уведомления. Износ не расходится с хостом: аргумент AddWear на клиенте
-	// всегда 0 (Power01 не покидает хост — Move не выполняется), а WearTime
-	// приезжает снапшотами ProductionSync. Задачи/депо/переворот/деньги не
+	// уведомления. Износ между снимками клиент копит по той же мощности, что и
+	// игра, а WearTime приезжает от хоста снапшотами ProductionSync и поправляет его. Задачи/депо/переворот/деньги не
 	// трогаем: их присылают TaskStateSync, VehicleDepotMembership, Flipped
 	// в позициях и MoneySync.
 	private static void UpdateClientVisuals(Vehicle vehicle)

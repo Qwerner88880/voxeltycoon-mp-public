@@ -7,6 +7,8 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.AssetManagement;
+using VoxelTycoon.Buildings;
+using VoxelTycoon.Cities;
 using VoxelTycoon.Modding;
 using VoxelTycoon.Tools.Remover.Handlers;
 using VoxelTycoonMP;
@@ -46,13 +48,161 @@ internal static class PlayerBugTests
 		CheckHostSilenceAfterLoad();
 		CheckOwnEditsAreNotStale();
 		CheckRemovalWaitsForHost();
+		CheckFrequentRemovalIsRetried();
+		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
 		CheckPreviousCopyIsDropped();
 		CheckRetriesEndInRejection();
 		CheckAllowInUnsavedWorld();
 		CheckReconnectButtonDoesNotRepeatHello();
+		CheckHeadquartersPerCompany();
+		CheckMergeMovesEverything();
+		CheckMergedRoutesAreShared();
+		CheckHqLevelIsResent();
+		CheckPriceBonusIsPersonal();
+		SeparateOwnershipTests.Run((name, ok) => Check(name, ok));
 		Console.WriteLine(_failed == 0 ? "PLAYER-BUGS: ALL OK" : $"PLAYER-BUGS: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
+	}
+
+	private static T Raw<T>() where T : class
+	{
+		return (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+	}
+
+	private static void Put(object target, Type type, string field, object value)
+	{
+		// не FieldInfo.SetValue: он будит статический конструктор Building, а тому нужен Unity
+		EconRegionLabTests.SetInstanceField(type.GetField(field, Any)
+			?? throw new MissingFieldException(type.Name, field), target, value);
+	}
+
+	private static Headquarters MakeHeadquarters(Company company, int level, int x)
+	{
+		var headquarters = Raw<Headquarters>();
+		Put(headquarters, typeof(Building), "_company", company);
+		Put(headquarters, typeof(Headquarters), "_level", level);
+		Put(headquarters, typeof(Building), "<Position>k__BackingField", new Xyz(x, 0, 0));
+		Put(headquarters, typeof(Building), "<IsBuilt>k__BackingField", true);
+		return headquarters;
+	}
+
+	// Игра писала любую штаб-квартиру текущей компании: у гостя её не было, хост улучшал чужую
+	private static void CheckHeadquartersPerCompany()
+	{
+		var host = new Company { Id = 1 };
+		var guest = new Company { Id = 2 };
+		var hostHq = MakeHeadquarters(host, 2, 10);
+		var guestHq = MakeHeadquarters(guest, 5, 20);
+		var all = new List<Headquarters> { hostHq, guestHq };
+		Check("HQ: у каждой компании своя штаб-квартира",
+			ReferenceEquals(HeadquartersOwnership.MainOf(host, all), hostHq)
+			&& ReferenceEquals(HeadquartersOwnership.MainOf(guest, all), guestHq));
+		Check("HQ: у компании без штаб-квартиры её нет",
+			HeadquartersOwnership.MainOf(new Company { Id = 3 }, all) is null);
+		Put(guestHq, typeof(Building), "_company", host);
+		all.Reverse();
+		Check("HQ: после слияния главная — старшая по уровню",
+			ReferenceEquals(HeadquartersOwnership.MainOf(host, all), guestHq)
+			&& HeadquartersOwnership.MainOf(guest, all) is null);
+		Put(guestHq, typeof(Headquarters), "_level", 2);
+		var first = HeadquartersOwnership.MainOf(host, all);
+		all.Reverse();
+		Check("HQ: равные уровни — выбор не зависит от порядка списка",
+			ReferenceEquals(first, hostHq) && ReferenceEquals(HeadquartersOwnership.MainOf(host, all), hostHq));
+	}
+
+	// Смена владельца убирает элемент из живого списка: перебор по нему пропускал половину
+	private static void CheckMergeMovesEverything()
+	{
+		var live = new UniqueList<int>();
+		for (int i = 0; i < 10; i++)
+		{
+			live.Add(i);
+		}
+		var view = live.ToImmutableUniqueList();
+		int moved = 0;
+		for (int i = 0; i < view.Count; i++)
+		{
+			live.QuickRemove(view[i]);
+			moved++;
+		}
+		Check("слияние: перебор живого списка игры теряет половину (почему нужен снимок)", moved == 5);
+		string migration = Source("src/VoxelTycoonMP/Core/Session/ModeMigration.cs");
+		Check("слияние: постройки и машины переносятся по снимку",
+			migration.Contains("LazyManager<BuildingManager>.Current.GetAll(from).ToList();")
+			&& migration.Contains("LazyManager<TrackUnitManager>.Current.GetAll(from).ToList();"));
+	}
+
+	// После слияния маршрут гостя числился за исчезнувшей компанией, и править его никто не мог
+	private static void CheckMergedRoutesAreShared()
+	{
+		try
+		{
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>
+			{
+				new CompanyRecord { Guid = "main", CompanyId = 1, Name = "Main", IsMain = true }
+			}, new List<PlayerBinding>(), "coop");
+			RouteOwnership.LoadFrom(new List<KeyValuePair<int, string>>
+			{
+				new KeyValuePair<int, string>(7, "gone"),
+				new KeyValuePair<int, string>(8, "main")
+			});
+			int inherited = RouteOwnership.InheritVanished();
+			Check("слияние: маршруты исчезнувшей компании переходят главной",
+				inherited == 1 && RouteOwnership.OwnerOf(7) == "main" && RouteOwnership.OwnerOf(8) == "main");
+		}
+		finally
+		{
+			RouteOwnership.Clear();
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
+		}
+	}
+
+	private static void CheckPriceBonusIsPersonal()
+	{
+		var host = new Company { Id = 1 };
+		var guest = new Company { Id = 2 };
+		var hostHq = MakeHeadquarters(host, 1, 10);
+		var guestHq = MakeHeadquarters(guest, 5, 20);
+		var city = Raw<City>();
+		Put(city, typeof(City), "_headquarters", hostHq);
+		var demand = Raw<CityDemand>();
+		Put(demand, typeof(CityDemand), "<City>k__BackingField", city);
+		var buildings = new ImmutableList<Building>(new List<Building> { hostHq, guestHq });
+		bool Near(double left, double right) => Math.Abs(left - right) < 0.0001;
+		Check("HQ-бонус: у каждого по уровню своей, чужой без бонуса",
+			Near(HeadquartersPriceBonus.BestBonus(host, buildings), 1.1)
+			&& Near(HeadquartersPriceBonus.BestBonus(guest, buildings), 1.3)
+			&& Near(HeadquartersPriceBonus.BestBonus(new Company { Id = 3 }, buildings), 1.0)
+			&& Near(HeadquartersPriceBonus.BestBonus(null, buildings), 1.0));
+		try
+		{
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "separate");
+			Check("HQ-бонус: раздельный режим вынимает общий бонус города и возвращает его",
+				Near(HeadquartersPriceBonus.NeutralPrice(demand, 110.0), 100.0)
+				&& Near(HeadquartersPriceBonus.StoredPrice(demand, 100.0), 110.0));
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
+			Check("HQ-бонус: в общей игре цена не меняется",
+				HeadquartersPriceBonus.PriceFor(guest, demand, 110.0) == 110.0
+				&& HeadquartersPriceBonus.NeutralPrice(demand, 110.0) == 110.0);
+			Put(city, typeof(City), "_headquarters", null);
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "separate");
+			Check("HQ-бонус: в городе без штаб-квартиры цена не меняется",
+				HeadquartersPriceBonus.PriceFor(guest, demand, 110.0) == 110.0);
+		}
+		finally
+		{
+			CompanyRegistry.LoadFrom(new List<CompanyRecord>(), new List<PlayerBinding>(), "coop");
+		}
+	}
+
+	private static void CheckHqLevelIsResent()
+	{
+		string state = Source("src/VoxelTycoonMP/World/WorldStateSync/WorldStateSync.cs");
+		int add = state.IndexOf("dto.HqLevels.Add(headquarters.Level);", StringComparison.Ordinal);
+		int dedupe = state.IndexOf("_lastHqLevel.TryGetValue(", StringComparison.Ordinal);
+		Check("HQ: уровень уходит с каждой посылкой, до проверки «не изменился»", add > 0 && dedupe > add);
 	}
 
 	// Мир грузился 39 с, хост молчал законно — гость сам рвал связь сразу после загрузки
@@ -211,6 +361,102 @@ internal static class PlayerBugTests
 			bool runsOriginal = (bool)AccessTools.Method(patch, "Prefix").Invoke(null, arguments);
 			Check($"{handler.Name}: вне сетевой игры снос идёт обычным путём", runsOriginal);
 		}
+	}
+
+	// Два сноса быстрее 10 с: хост отказывал, а гость ждал план 150 с, и следующие сносы стояли
+	private static void CheckFrequentRemovalIsRetried()
+	{
+		var ops = (System.Collections.IDictionary)typeof(RemovalFlow).GetField("PendingOps", Any).GetValue(null);
+		var opType = typeof(RemovalFlow).GetNestedType("PendingOp", Any);
+		var stateField = opType.GetField("State", Any);
+		object Add(int requestId, string state, byte kind = RemovalPlanStore.KindDemolish)
+		{
+			object op = Activator.CreateInstance(opType, true);
+			opType.GetField("Kind", Any).SetValue(op, kind);
+			stateField.SetValue(op, Enum.Parse(stateField.FieldType, state));
+			ops[requestId] = op;
+			return op;
+		}
+		NetMessage Request(int requestId, MsgType type = MsgType.RemovalAnalysisRequest)
+		{
+			return new NetMessage { Type = type, RequestId = requestId };
+		}
+		ops.Clear();
+		try
+		{
+			object op = Add(1, "AwaitingAnalysis");
+			Check("частый снос: отказ хоста — повтор, а не тупик",
+				RemovalFlow.OnRequestRejected(Request(1), "removal_rate_limited") > 0 && stateField.GetValue(op).ToString() == "WaitingRetry");
+			Check("частый снос: повторный отказ ждущего запроса ничего не меняет",
+				RemovalFlow.OnRequestRejected(Request(1), "removal_rate_limited") == 0 && ops.Contains(1));
+			int retries = 1;
+			while (ops.Contains(1) && retries < 50)
+			{
+				stateField.SetValue(op, Enum.Parse(stateField.FieldType, "AwaitingAnalysis"));
+				if (RemovalFlow.OnRequestRejected(Request(1), "removal_rate_limited") > 0) retries++;
+			}
+			Check("частый снос: повторы конечны, очередь освобождается",
+				retries == RemovalFlow.MaxRequestRetries && !RemovalFlow.HasPendingOp);
+			long interval = (long)typeof(RemovalFlow).GetField("RetryInterval", Any).GetValue(null);
+			Check("частый снос: повторы перекрывают окно хоста в 10 с",
+				interval * RemovalFlow.MaxRequestRetries > 10 * System.Diagnostics.Stopwatch.Frequency);
+
+			Add(2, "AwaitingAnalysis");
+			Check("другой отказ сразу освобождает очередь сноса",
+				RemovalFlow.OnRequestRejected(Request(2), "no_rights_demolish") == 0 && !RemovalFlow.HasPendingOp);
+			op = Add(3, "AwaitingOutcome");
+			Check("частое подтверждение сноса тоже повторяется",
+				RemovalFlow.OnRequestRejected(Request(3, MsgType.RemovalConfirm), "removal_rate_limited") > 0
+				&& stateField.GetValue(op).ToString() == "WaitingRetry");
+			op = Add(4, "AwaitingDecision");
+			Check("открытое окно подтверждения поздний отказ не трогает",
+				RemovalFlow.OnRequestRejected(Request(4), "removal_rate_limited") == 0
+				&& stateField.GetValue(op).ToString() == "AwaitingDecision");
+		}
+		finally
+		{
+			ops.Clear();
+		}
+
+		// OnAck вне игры не исполнить (часы и строки Unity) — связь проверяется по исходнику
+		string acks = Source("src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs");
+		int onAck = acks.IndexOf("public static void OnAck(", StringComparison.Ordinal);
+		int next = acks.IndexOf("public static void OnConfirmed(", StringComparison.Ordinal);
+		string body = acks.Substring(onAck, next - onAck);
+		Check("отказ хоста доходит до очереди сноса",
+			body.Contains("if (IsRemovalRequest(pending.Kind))") && body.Contains("RejectRemovalRequest(removalJson, removalReasonId)")
+			&& acks.Contains("RemovalFlow.OnRequestRejected(MpJson.Deserialize<NetMessage>(json), reasonId)"));
+	}
+
+	// Чужая лаборатория среди 17 выделенных объектов отменяла весь снос гостя
+	private static void CheckForeignTargetIsSkipped()
+	{
+		static BuildingRefDto[] Refs(params int[] xs) => xs.Select(x => new BuildingRefDto { X = x }).ToArray();
+		static string Xs(NetMessage payload) => string.Join(",", payload.Obstacles.Select(o => o.X));
+
+		// null — объекта в мире уже нет: хост и раньше пропускал такие молча
+		string[] found = { "own", "foreign", null, "own", "foreign" };
+		var skipped = RemovalFlow.ForeignTargets(found, owner => owner == "own");
+		Check("смешанный снос: пропускаются только чужие", skipped.SequenceEqual(new[] { 1, 4 }));
+		var payload = new NetMessage { Type = MsgType.DemolishConfirmed, Obstacles = Refs(10, 11, 12, 13, 14) };
+		RemovalFlow.DropTargets(payload, skipped);
+		Check("смешанный снос: своё остаётся в запросе", Xs(payload) == "10,12,13", Xs(payload));
+		Check("только чужое: пропускать нечего, хост отказывает как раньше",
+			RemovalFlow.ForeignTargets(new[] { "foreign", null }, owner => owner == "own").Count == 0);
+		Check("только своё: запрос не меняется", RemovalFlow.ForeignTargets(new[] { "own", "own" }, owner => owner == "own").Count == 0);
+
+		var report = new OperationImpact.RemovalReport();
+		report.SkippedTargets.AddRange(skipped);
+		Check("номера пропущенных доходят до гостя",
+			RemovalFlow.ParseReport(RemovalFlow.SerializeReport(report)).SkippedTargets.SequenceEqual(skipped));
+		Check("ответ старого хоста без номеров читается", RemovalFlow.ParseReport("{\"IsForbidden\":false}").SkippedTargets.Count == 0);
+
+		string host = Source("src/VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Host.cs");
+		int skip = host.IndexOf("var skipped = SkipForeignTargets(payload, actor);", StringComparison.Ordinal);
+		int stored = host.IndexOf("string payloadJson = MpJson.Serialize(payload);", StringComparison.Ordinal);
+		int validated = host.IndexOf("OperationImpact.ValidateRemoval(targets, actor)", StringComparison.Ordinal);
+		Check("чужое убрано до записи плана, а остаток проверяется целиком", skip > 0 && stored > skip && validated > stored);
+		Check("чужое определяет прежнее правило прав", host.Contains("target => OwnershipPolicy.CanModify(actor, target)"));
 	}
 
 	// Мир загружен при менеджере из прошлого мира: сейв читали два экземпляра мода, второй — мимо данных

@@ -7,7 +7,7 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(CityWindow), "OnShow")]
 public static class CityWindow_StatsRequest_Patch
 {
-	private static void Postfix(object __instance)
+	private static void Postfix(CityWindow __instance)
 	{
 		StatsWindowRequestHooks.OnCityWindow(__instance);
 	}

@@ -476,9 +476,9 @@ public static partial class BuildingExtraSync
 				MpLog.Info($"BuildingExtraSync.ApplyCityRef: города {cityRef - 1} нет — кусок остаётся без привязки");
 			}
 		}
-		catch (Exception swallowed)
+		catch (Exception ex)
 		{
-			MpLog.Swallowed("BuildingExtraSync.ApplyCityRef", swallowed);
+			MpLog.Error($"BuildingExtraSync.ApplyCityRef: кусок @ {building.Position} не привязан к городу {cityRef - 1}: {ex.Message}");
 		}
 	}
 }

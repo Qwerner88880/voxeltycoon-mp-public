@@ -1,6 +1,7 @@
 using HarmonyLib;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Cities;
+using VoxelTycoon.Game.UI;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP.Patches;
@@ -23,23 +24,9 @@ public static class StatsWindowRequestHooks
 		}
 	}
 
-	private static City CityOf(object window)
+	public static void OnCityWindow(CityWindow window)
 	{
-		try
-		{
-			object cityObject = AccessTools.Property(window.GetType(), "City")?.GetValue(window, null);
-			return cityObject as City;
-		}
-		catch (System.Exception swallowed)
-		{
-			MpLog.Swallowed("StatsWindowRequestHooks.CityOf", swallowed);
-			return null;
-		}
-	}
-
-	public static void OnCityWindow(object window)
-	{
-		var city = CityOf(window);
+		var city = window != null ? window.City : null;
 		if (city != null)
 		{
 			StatsSync.Request(StatsRequestScope.City, city.Id);

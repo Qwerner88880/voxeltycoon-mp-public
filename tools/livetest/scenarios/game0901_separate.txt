@@ -1,0 +1,22 @@
+# Платный TNT в раздельных компаниях: деньги гостя списывает хост, отказ возвращает их, цена и
+# рельеф у обеих сторон одинаковы. Судятся по строкам LIVETEST-TNTTOOL / TOOLSTATE.
+# Часы гостя G примерно равны H - 50.
+# Запуск: LiveTest.ps1 -Build -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\game0901_separate.txt -Duration 240
+t=2 kind=switch_mode name=separate
+t=30 kind=tool_state role=guest
+t=34 kind=tnt_tool name=5 role=guest
+t=44 kind=tool_state role=guest
+t=48 kind=tnt_tool name=12 role=guest
+t=58 kind=tool_state role=guest
+t=62 kind=tnt_tool name=refuse role=guest
+t=72 kind=tool_state role=guest
+t=20 kind=tool_state role=host
+t=80 kind=tool_state role=host
+t=122 kind=tool_state role=host
+t=130 kind=tnt_tool name=5 role=host
+t=140 kind=tnt_tool name=12 role=host
+t=150 kind=tnt_tool name=60 role=host
+t=160 kind=tool_state role=host
+t=110 kind=tool_state role=guest
+t=225 kind=tool_state role=host
+t=175 kind=tool_state role=guest

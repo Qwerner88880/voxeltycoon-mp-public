@@ -75,7 +75,7 @@ internal readonly struct SideVersions
 	/// <summary>Строка гостю: хост не пустил из-за версий.</summary>
 	internal static string RefusalText(SideVersions own, SideVersions host)
 	{
-		return MpStrings.Get("mp_version_mismatch_client", host.Text(own), own.Text(host), MpStrings.Get(own.AdviceKey(host)));
+		return MpStrings.Get("mp_version_mismatch_details", host.Text(own), own.Text(host), MpStrings.Get(own.AdviceKey(host)));
 	}
 
 	/// <summary>Сравниваются числа по порядку, а не буквы: девятая сборка старше десятой.</summary>

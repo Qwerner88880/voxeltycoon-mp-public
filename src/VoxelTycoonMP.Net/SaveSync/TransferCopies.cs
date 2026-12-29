@@ -80,14 +80,15 @@ internal static class TransferCopies
 				destination.Dispose();
 				lock (_gate) _created.Add(new KeyValuePair<string, DateTime>(candidate, DateTime.UtcNow));
 				NetCopyMarker.Add(candidate);
-				// VT205-01: не File.Copy слота (в нём сырые PlayerIdentityGuid), а второй
+				// VT205-01: не File.Copy слота (в нём сырые PlayerIdentityGuid). Копия делается из
+				// только что записанного файла без привязок (GuestCopy); не вышло — вторым
 				// SaveManager.Save под TransferPrivacy: мир тот же, bindings пустые, постфикс
 				// сохранения не считает копию точкой журнала/LastVerifiedSave.
 				if (writer != null)
 				{
 					writer(slot, candidate);
 				}
-				else
+				else if (!TryCopyFromSlot(Path.Combine(directory, slot.Filename), path))
 				{
 					using (TransferPrivacy.Begin())
 					{
@@ -115,6 +116,35 @@ internal static class TransferCopies
 			MpLog.Error($"TRANSFER-COPY failed, отдаётся полный слот: {ex.Message}");
 			return null;
 		}
+	}
+
+	private static bool TryCopyFromSlot(string slotPath, string copyPath)
+	{
+		try
+		{
+			// обе вызывающие стороны только что записали слот в этом же кадре — привязки в файле те же
+			var bindings = CompanyRegistry.Bindings;
+			var identities = new List<string>(bindings.Count);
+			foreach (var binding in bindings)
+			{
+				if (!string.IsNullOrEmpty(binding?.PlayerGuid))
+				{
+					identities.Add(binding.PlayerGuid);
+				}
+			}
+			// привязка без личности (в норме её не бывает) — не гадаем, пусть мир запишется заново
+			if (identities.Count == bindings.Count
+				&& GuestCopy.TryWrite(slotPath, copyPath, MpJson.Serialize(bindings), identities))
+			{
+				return true;
+			}
+			MpLog.Info("TRANSFER-SNAPSHOT: the slot file cannot be reused — saving the world once more");
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"TRANSFER-SNAPSHOT: copy from the slot failed, saving the world once more: {ex.Message}");
+		}
+		return false;
 	}
 
 	/// <summary>Путь урезанной копии для слота; null — копии нет, отдавать сам слот.</summary>

@@ -39,8 +39,6 @@ public static partial class BuildingExtraSync
 	private static readonly MethodInfo DepotGetTrackMethod = typeof(VehicleDepotBuilderTool).GetMethod("GetTrack",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
-	private static readonly PropertyInfo CityProperty = typeof(Building).GetProperty("City");
-
 	private static readonly PropertyInfo PlatformsProperty = typeof(VehicleStation).GetProperty("Platforms");
 
 	// Непустая коллекция fieldName («_tracksToBuild»/«_tracksToRemove») дорожного или рельсового
@@ -566,11 +564,8 @@ public static partial class BuildingExtraSync
 	{
 		try
 		{
-			var cityProperty = CityProperty;
-			if (cityProperty != null && cityProperty.CanWrite)
-			{
-				cityProperty.SetValue(building, city, null);
-			}
+			// Building.City — публичное свойство с публичным setter'ом (0.90.0.1).
+			building.City = city;
 		}
 		catch (Exception ex)
 		{

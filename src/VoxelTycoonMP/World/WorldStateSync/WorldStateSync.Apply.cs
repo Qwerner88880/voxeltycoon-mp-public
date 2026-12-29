@@ -40,7 +40,16 @@ public static partial class WorldStateSync
 					ApplyCompanyValues(worldState.Companies);
 					ApplyCityFunds(worldState.Cities);
 					ApplyUnits(worldState.Services);
-					ApplyLinks(worldState.DisabledLinks);
+					if (worldState.DisabledLinks != null)
+					{
+						ApplyLinks(worldState.DisabledLinks);
+					}
+					else
+					{
+						// набор не менялся, но часть связей могла не примениться (склада ещё не было,
+						// сбой игры) — догоняем с каждой посылкой; расхождений нет — выход сразу
+						ConvergeLinks();
+					}
 				}
 				catch (Exception applyError)
 				{
@@ -104,10 +113,8 @@ public static partial class WorldStateSync
 			}
 			catch (Exception ex)
 			{
-				// клиент: уровень штаб-квартиры; хостовый дедуп (_lastHqLevel) неизменившийся
-				// уровень не пришлёт — ретрай только при изменении уровня у хоста
-				// или полном ресинке (OnClientReady/реДжойн сбрасывают дедуп-кэши)
-				MpLog.Swallowed("WorldStateSync.ApplyHqLevels", ex);
+				// уровень придёт снова со следующей посылкой хоста
+				MpLog.Error($"WorldStateSync: уровень штаб-квартиры компании {levels[i]} не применён: {ex.Message}");
 			}
 		}
 	}
@@ -299,8 +306,8 @@ public static partial class WorldStateSync
 		}
 		catch (Exception ex)
 		{
-			// клиент: желаемые связи складов; повторный ретрай — только регистрация
-			// узла (OnNodeRegistered) или изменение набора у хоста; тика нет
+			// клиент: желаемые связи складов; ConvergeLinks повторяется при регистрации
+			// узла (OnNodeRegistered) и с каждой посылкой хоста (Apply)
 			MpLog.Swallowed("WorldStateSync.ApplyLinks", ex);
 		}
 	}
@@ -440,7 +447,7 @@ public static partial class WorldStateSync
 			{
 				// клиент: одна связь из набора; ключ не отмечается применённым и останется
 				// в диффе ConvergeLinks — ретрай при регистрации узла (OnNodeRegistered)
-				// или изменении набора у хоста; дедуп (_lastLinksHash) тот же набор не пришлёт
+				// и с каждой посылкой хоста (Apply)
 				MpLog.Swallowed("WorldStateSync.ApplyLinkSetTracked", ex);
 			}
 		}

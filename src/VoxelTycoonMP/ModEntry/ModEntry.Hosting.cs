@@ -47,21 +47,9 @@ public partial class ModEntry
 
 	private static float _nextLivenessCheckAt;
 
-	// шаг 5 защиты: срок действия релизной копии (tools/release/stamp_expiry.ps1); пустой слот = без срока
-	private static bool RefuseIfReleaseExpired()
-	{
-		if (!ReleaseExpiry.IsExpired)
-		{
-			return false;
-		}
-		MpLog.Error($"Release expired ({ReleaseExpiry.ExpiresOnUtc:yyyy-MM-dd} UTC) — multiplayer refuses to start");
-		NotifyStatic(MpStrings.Get("mp_release_expired"));
-		return true;
-	}
-
-	// anti-tamper: хэш своего файла не совпал с ожидаемым (tools/release/stamp_antitamper.ps1) —
-	// кто-то изменил DLL после релиза (например, вырезал одну из этих же проверок патчем байт)
-	private static bool RefuseIfTampered()
+	// общий гейт всех точек входа в мультиплеер (хост/клиент/реконнект): хэш своего файла не совпал
+	// с вписанным при сборке (tools/release/stamp_antitamper.ps1) — файл повреждён или изменён
+	internal static bool RefuseIfReleaseBlocked()
 	{
 		if (!AntiTamper.IsTampered)
 		{
@@ -70,12 +58,6 @@ public partial class ModEntry
 		MpLog.Error("Release file hash mismatch (anti-tamper) — multiplayer refuses to start");
 		NotifyStatic(MpStrings.Get("mp_release_tampered"));
 		return true;
-	}
-
-	// общий гейт всех точек входа в мультиплеер (хост/клиент/реконнект)
-	internal static bool RefuseIfReleaseBlocked()
-	{
-		return RefuseIfReleaseExpired() || RefuseIfTampered();
 	}
 
 	public static void BeginHosting(string reason)

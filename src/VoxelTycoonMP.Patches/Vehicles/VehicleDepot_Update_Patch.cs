@@ -9,6 +9,10 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(VehicleDepot), "Update")]
 public static class VehicleDepot_Update_Patch
 {
+	private static readonly Action<VehicleDepot, bool> VehiclesPendingSetter = typeof(VehicleDepot)
+		.GetProperty(nameof(VehicleDepot.VehiclesPending))?.GetSetMethod(nonPublic: true)
+		?.CreateDelegate(typeof(Action<VehicleDepot, bool>)) as Action<VehicleDepot, bool>;
+
 	private static bool Prefix(VehicleDepot __instance)
 	{
 		var net = ModEntry.Net;
@@ -18,6 +22,7 @@ public static class VehicleDepot_Update_Patch
 		}
 		if (!net.IsHost)
 		{
+			VehiclesPendingSetter?.Invoke(__instance, AnyPending(__instance));
 			return false;
 		}
 		try
@@ -43,5 +48,19 @@ public static class VehicleDepot_Update_Patch
 			return false;
 		}
 		return true;
+	}
+
+	// Кнопка «Выпустить все» в окне депо показывает этот признак; у клиента она всегда была выключена.
+	private static bool AnyPending(VehicleDepot depot)
+	{
+		var vehicles = depot.GetAllVehicles();
+		for (int i = 0; i < vehicles.Count; i++)
+		{
+			if (vehicles[i].PendingReleaseFromDepot)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 }

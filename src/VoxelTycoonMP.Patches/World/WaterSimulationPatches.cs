@@ -4,12 +4,22 @@ using VoxelTycoonMP;
 
 namespace VoxelTycoonMP.Patches;
 
-// Фоновые симуляции нового обновления идут в каждом процессе. Клиент их не запускает:
-// WorldManager.OnUpdate — их единственный владелец (оба Update вызываются только отсюда).
-// Результаты придут от хоста через TerrainSync (WaterFill/TunnelFlood/LavaSolidify).
-// Клиент жертвует только косметическими Shader.SetGlobalFloat/Counters этого OnUpdate.
-[HarmonyPatch(typeof(WorldManager), "OnUpdate")]
-public static class WorldManager_ClientNoWaterSimulation_Patch
+// Фоновые расчёты воды и лавы идут в каждом процессе. Клиент их не запускает: результаты
+// придут от хоста через TerrainSync (WaterFill/TunnelFlood/LavaSolidify).
+// Отключаются только сами расчёты, а не весь WorldManager.OnUpdate: он же каждый кадр передаёт
+// шейдеру высоту лавы. Без неё лава для шейдера «стоит» на нуле, и низкая земля у гостя
+// светится жёлтым. Классы игры internal, поэтому цель названа строкой.
+[HarmonyPatch("VoxelTycoon.WaterFillSimulation", "Update", MethodType.Normal)]
+public static class WaterFillSimulation_ClientSkip_Patch
+{
+	private static bool Prefix()
+	{
+		return !WaterSimulationSync.SkipClientSimulation();
+	}
+}
+
+[HarmonyPatch("VoxelTycoon.LavaCoolingSimulation", "Update", MethodType.Normal)]
+public static class LavaCoolingSimulation_ClientSkip_Patch
 {
 	private static bool Prefix()
 	{

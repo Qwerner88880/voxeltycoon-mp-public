@@ -324,6 +324,10 @@ public sealed partial class LiveTestScript
 			}
 			FlushDeliverySnapshots(elapsed);
 			FlushUiReads(elapsed);
+			if (ScenarioHas("tool_state"))
+			{
+				WatchVehiclesAndCities();
+			}
 			if (_watchesCrossings)
 			{
 				TickCrossings(elapsed);
@@ -1800,7 +1804,7 @@ public sealed partial class LiveTestScript
 	private static bool IsUiKind(string kind)
 	{
 		return kind == "open_window" || kind == "chat" || kind == "read_chat" || kind == "players_window"
-			|| kind == "rights" || kind == "city_window" || kind == "history_demo" || kind == "history_show";
+			|| kind == "rights" || kind == "city_window" || kind == "history_demo" || kind == "history_show" || IsDebtKind(kind) || IsToolKind(kind);
 	}
 
 	// Чтение отложено: бейджи обновляются раз в секунду (Refresh презентеров), лента чата — по
@@ -1841,6 +1845,9 @@ public sealed partial class LiveTestScript
 				break;
 			case "history_show":
 				ok = OpenHistoryWindow(action, true, out reason);
+				break;
+			default:
+				ok = IsToolKind(action.Kind) ? RunToolAction(action, out reason) : RunDebt(action, out reason);
 				break;
 		}
 		MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind={action.Kind} role={(action.Guest ? "guest" : "host")} "

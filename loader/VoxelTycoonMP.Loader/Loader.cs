@@ -200,7 +200,7 @@ internal static class Implementation
 		{
 			return null;
 		}
-		// Релизная реализация обфусцирована: имена MainMenuEntry/ModEntry в ней заменены.
+		// Имена entry-классов загрузчику не известны: реализация 0.89 до v207.1 обфусцирована.
 		// Ищем единственный неабстрактный класс-наследник базового типа игры.
 		Type found = null;
 		foreach (Type type in assembly.GetTypes())

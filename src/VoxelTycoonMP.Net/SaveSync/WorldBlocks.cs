@@ -136,6 +136,12 @@ internal sealed class WorldBlocks
 			: new WorldBlocks(bytes, headLength, bodyLength, blocks.ToArray(), held: true);
 	}
 
+	internal static int HeadLengthOf(byte[] file)
+	{
+		using var input = new MemoryStream(file, false);
+		return ReadHeadLength(input);
+	}
+
 	// Версия (число переменной длины), длина метаданных (8 байт) и сами метаданные
 	private static int ReadHeadLength(Stream input)
 	{

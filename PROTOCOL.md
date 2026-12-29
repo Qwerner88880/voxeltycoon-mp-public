@@ -143,7 +143,7 @@
 | RegionUnlockIntent | 37 | World | cmd | RegionLicense | CompanyGuid, CompanyId, RegionId |
 | SignalSyncMsg | 31 | World | cmd | Tracks | SignalAssetId, SignalConnection, SignalRemoved |
 | StorageItemIntent | 76 | World | cmd | Buildings | AssetId, CargoItemId, Refitable, Rotation, X, Y, Z |
-| TNTIntent | 41 | World | cmd | Demolish | BuildPrice, X, Y, Z |
+| TNTIntent | 41 | World | cmd | Demolish | BuildPrice, Money, Obstacles, ResearchId, X, Y, Z |
 | TerrainEditIntent | 38 | World | cmd | Terrain | BuildPrice, CompanyId, FlattenTargets, WorldSeq |
 | TrackBuildConfirmed | 11 | World | cmd | Tracks | Bridges, BuildPrice, CompanyId, FlattenTargets, OperationId, ParentLinks, RemovedSegments, TrackKind, TrackSegments |
 | TransferAbort | 103 | Control | bypass pump |  | TransferId |

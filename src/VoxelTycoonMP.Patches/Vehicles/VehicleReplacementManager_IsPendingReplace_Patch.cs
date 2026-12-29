@@ -19,6 +19,11 @@ public static class VehicleReplacementManager_IsPendingReplace_Patch
 			{
 				return;
 			}
+			if (!MaintenanceOwnership.RecipeAppliesTo(vehicle))
+			{
+				__result = false;
+				return;
+			}
 			var target = vehicle;
 			if (target == null || !ReplacementPolicy.WearToggledOf(target))
 			{

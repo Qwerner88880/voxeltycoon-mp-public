@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using VoxelTycoon;
+using VoxelTycoon.Cities;
 using VoxelTycoon.Tracks;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
@@ -39,12 +40,40 @@ internal static class UpdateCompatTests
 		return File.ReadAllText(Path.Combine(dir ?? ".", relative)).Replace("\r\n", "\n");
 	}
 
+	// Клиент пропускает работу хоста, но не показатели, которые игра считает в том же методе
+	private static void CheckClientKeepsPresentation()
+	{
+		float satisfaction = 0f;
+		string detail;
+		var city = (City)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(City));
+		try
+		{
+			typeof(City).GetProperty("Type", Any).SetValue(city, CityType.Mixed);
+			typeof(City).GetProperty("DemandSatisfaction", Any).SetValue(city, 0.3f);
+			typeof(City).GetProperty("PassengerSatisfaction", Any).SetValue(city, 0.9f);
+			CitySync.RefreshClientFigures(city, ref satisfaction);
+			detail = "done";
+		}
+		catch (Exception ex)
+		{
+			// оценка — чистый расчёт; срок роста и статус без игры упираются в Unity
+			detail = ex.GetBaseException().GetType().Name;
+		}
+		Check("показатели города клиент считает кодом игры", Math.Abs(satisfaction - 0.8f) < 0.001f
+			&& detail != nameof(MissingMethodException), satisfaction + " / " + detail);
+		Check("клиент обновляет статус города, депо и вид входов лабораторий и шахт",
+			Source("src/VoxelTycoonMP.Patches/Economy/Cities/City_OnUpdate_Patch.cs").Contains("CitySync.RefreshClientFigures(")
+				&& Source("src/VoxelTycoonMP.Patches/Vehicles/VehicleDepot_Update_Patch.cs").Contains("AnyPending(__instance)")
+				&& Source("src/VoxelTycoonMP.Patches/Economy/Research/Lab_Update_Patch.cs").Contains("RefreshConnectors(__instance)")
+				&& Source("src/VoxelTycoonMP.Patches/Economy/Mines/Mine_Update_Patch.cs").Contains("RefreshConnectors(__instance)"));
+	}
+
 	public static int Run()
 	{
 		_failed = 0;
 		Console.WriteLine("== UPDATE 2026-12-25: compatibility ==");
 		Check("протокол поднят до 39", MpLog.Version == 39, MpLog.Version.ToString());
-		Check("версия мода v212", MpLog.ModVersion == "v212", MpLog.ModVersion);
+		Check("версия мода v213", MpLog.ModVersion == "v213", MpLog.ModVersion);
 
 		// MapSchematic: _heights теперь Dictionary<Xz, ColumnHeights>, Surface — short.
 		var heightsField = typeof(WorldManager).GetField("_heights", Any);
@@ -112,13 +141,19 @@ internal static class UpdateCompatTests
 		Check("DrainWater захватывается патчем и применяется на хосте/клиенте",
 			Array.IndexOf(ModEntry.PatchClasses, typeof(WorldManager_DrainWater_Patch)) >= 0
 				&& terrain.Contains("world.DrainWater(new Xz(x, z), false)"));
-		Check("клиентские симуляции воды/лавы отключены (OnUpdate-патч зарегистрирован)",
-			Array.IndexOf(ModEntry.PatchClasses, typeof(WorldManager_ClientNoWaterSimulation_Patch)) >= 0
+		Check("клиентские симуляции воды/лавы отключены (патчи зарегистрированы)",
+			Array.IndexOf(ModEntry.PatchClasses, typeof(WaterFillSimulation_ClientSkip_Patch)) >= 0
+				&& Array.IndexOf(ModEntry.PatchClasses, typeof(LavaCoolingSimulation_ClientSkip_Patch)) >= 0
 				&& Source("src/VoxelTycoonMP/World/WaterSimulationSync.cs").Contains("net.IsActive && !net.IsHost"));
+		// OnUpdate задаёт шейдеру высоту лавы: без него низкая земля у гостя светится жёлтым
+		Check("клиент пропускает только расчёты, не весь WorldManager.OnUpdate",
+			!Source("src/VoxelTycoonMP.Patches/World/WaterSimulationPatches.cs").Contains("[HarmonyPatch(typeof(WorldManager), \"OnUpdate\")]"));
 		bool targetsResolved = false;
 		try
 		{
-			targetsResolved = typeof(WorldManager).GetMethod("OnUpdate", Any) != null
+			var game = typeof(WorldManager).Assembly;
+			targetsResolved = game.GetType("VoxelTycoon.WaterFillSimulation").GetMethod("Update", Any) != null
+				&& game.GetType("VoxelTycoon.LavaCoolingSimulation").GetMethod("Update", Any) != null
 				&& typeof(WorldManager).GetMethod("FillWater", Any, null, new[] { typeof(Xz), typeof(int) }, null) != null
 				&& typeof(WorldManager).GetMethod("MarkTunnelWaterDirty", Any, null, new[] { typeof(Xyz) }, null) != null
 				&& typeof(WorldManager).GetMethod("SolidifyLava", Any, null, new[] { typeof(Xyz) }, null) != null;
@@ -127,7 +162,9 @@ internal static class UpdateCompatTests
 		{
 			Console.WriteLine("  water targets exception: " + ex.GetBaseException().Message);
 		}
-		Check("OnUpdate-цель и auto-op патчи разрешаются на новой DLL", targetsResolved);
+		Check("цели отключения расчётов и auto-op патчи разрешаются на новой DLL", targetsResolved);
+
+		CheckClientKeepsPresentation();
 
 		// RegionManager.CanUnlock: соседний регион; проверка ДО денег и клиентского интента.
 		string economy = Source("src/VoxelTycoonMP/Economy/EconomyIntents.cs");

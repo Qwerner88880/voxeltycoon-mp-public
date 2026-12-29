@@ -1,0 +1,11 @@
+# Банкротство в общем режиме: окно хоста, продолжить, напоминание через месяц, закончить игру.
+# Запуск: LiveTest.ps1 -HostOnly -Scenario tools\livetest\scenarios\bankruptcy_coop.txt -Save fixture-livetest.sav -Duration 70 -Shot 5
+t=10 kind=debt name=host
+t=14 kind=debt_state name=dialog
+t=18 kind=debt_choose name=continue
+t=22 kind=debt_state name=clear
+t=26 kind=debt_month name=host
+t=30 kind=debt_state name=clear
+t=36 kind=debt name=host
+t=40 kind=debt_choose name=finish
+t=44 kind=debt_state name=loosing

@@ -50,8 +50,8 @@
 - Для игры через Steam - запущенный Steam с выполненным входом.
 - Для сборки из исходников: .NET SDK (C# 11, .NET Framework 4.8) и Python 3.
 
-**Версии игры:** основной архив — `VoxelTycoonMP-universal-v212-v207.1-workshop.zip`: он
-сам выбирает **v212** (0.90, протокол 39) или **v207.1** (0.89, протокол 37). Отдельные
+**Версии игры:** основной архив — `VoxelTycoonMP-universal-v213-v207.2-workshop.zip`: он
+сам выбирает **v213** (0.90, протокол 39) или **v207.2** (0.89, протокол 37). Отдельные
 архивы этих версий тоже остаются. Обе стороны должны совпадать по версии игры и мода;
 подробности — в [GAME_VERSION_SUPPORT.md](docs/GAME_VERSION_SUPPORT.md) и
 [UNIVERSAL_LOADER.md](docs/UNIVERSAL_LOADER.md).
@@ -103,8 +103,6 @@ tools\verify_all.cmd
 - `tools\fast.cmd` - быстрая сборка без деплоя и прогон `patchtest`.
 - `tools\verify_all.cmd` - Release-сборка, проверка локализации, все тесты `patchtest` и
   `protocoltest`, аудит. Обновляет `Content\multiplayer_poc` установленной игры.
-- Для `verify_all` нужен Obfuscar (ставится один раз):
-  `dotnet tool install --tool-path tools\release\.tool Obfuscar.GlobalTool --version 2.2.50`.
 - Живой стенд в `tools\livetest\` требует запущенного Steam и двух копий игры; в
   production-сборку он не входит.
 

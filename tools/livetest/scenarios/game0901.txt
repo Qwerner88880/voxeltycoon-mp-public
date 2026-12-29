@@ -1,0 +1,29 @@
+# 0.90.0.1: платный инструмент TNT, дороги переездов, меню паузы и вкладка настроек; самописец
+# мощности машин и состояния городов. Судятся по строкам LIVETEST-TNTTOOL / TOOLSTATE / EFFORT.
+# Часы гостя G примерно равны H - 50.
+# Запуск: LiveTest.ps1 -Build -Scenario tools\livetest\scenarios\game0901.txt -Duration 300
+t=8 kind=game_menu name=show role=host
+t=16 kind=game_menu name=hide role=host
+t=18 kind=settings_tab name=show role=host
+t=26 kind=settings_tab name=hide role=host
+t=20 kind=game_menu name=show role=guest
+t=27 kind=game_menu name=hide role=guest
+t=30 kind=settings_tab name=show role=guest
+t=37 kind=settings_tab name=hide role=guest
+t=95 kind=tool_state role=host
+t=100 kind=tnt_tool name=5 role=host
+t=115 kind=tnt_tool name=12 role=host
+t=130 kind=tnt_tool name=60 role=host
+t=145 kind=tool_state role=host
+t=95 kind=tool_state role=guest
+t=100 kind=tnt_tool name=5 role=guest
+t=112 kind=tnt_tool name=12 role=guest
+t=124 kind=tnt_tool name=refuse role=guest
+t=136 kind=tool_state role=guest
+t=186 kind=tool_state role=host
+t=80 kind=build_crossing role=host
+t=60 kind=build_crossing role=guest
+t=195 kind=tnt_tool name=crossing role=host
+t=155 kind=tnt_tool name=crossing role=guest
+t=175 kind=tool_state role=guest
+t=225 kind=tool_state role=host

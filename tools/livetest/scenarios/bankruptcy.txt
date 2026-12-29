@@ -1,0 +1,29 @@
+# Банкротство в раздельном режиме: предупреждение гостю, выбор хоста (продолжить, закрыть окно, закончить).
+# Часы гостя G ≈ H − 50. Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\bankruptcy.txt -Save fixture-livetest.sav -Duration 130 -Shot 5
+t=2 kind=switch_mode name=separate
+# компания гостя: он только предупреждён, хосту ничего
+t=85 kind=debt name=guest
+t=45 kind=debt name=guest role=guest
+t=47 kind=debt_state name=clear role=guest
+t=95 kind=debt_state name=clear
+# компания хоста: окно и пауза у обоих; у гостя окна нет
+t=100 kind=debt name=host
+t=55 kind=debt name=host role=guest
+t=104 kind=debt_state name=dialog
+t=58 kind=debt_state name=paused role=guest
+t=112 kind=debt_choose name=continue
+t=116 kind=debt_state name=clear
+t=74 kind=debt_state name=clear role=guest
+# ещё месяц: только напоминание
+t=120 kind=debt_month name=host
+t=124 kind=debt_state name=clear
+# снова третий месяц, окно закрыто без выбора
+t=128 kind=debt name=host
+t=132 kind=debt_choose name=close
+t=134 kind=debt_state name=clear
+# закончить игру
+t=140 kind=debt name=host
+t=144 kind=debt_choose name=finish
+t=148 kind=debt_state name=loosing
+t=108 kind=debt_state name=paused role=guest
+t=158 kind=debt_menu

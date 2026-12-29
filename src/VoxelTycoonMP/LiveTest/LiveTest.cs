@@ -148,6 +148,12 @@ public static class LiveTest
 	// игры о недостающих модах на невидимом столе некому ответить)
 	internal static bool LoadTestSave()
 	{
+		var menu = UnityEngine.Object.FindFirstObjectByType<VoxelTycoon.MainMenu.UI.MainMenuFrame>();
+		if (menu != null)
+		{
+			LiveTestScript.LogMenuItems("main", menu);
+			ScreenCapture.CaptureScreenshot(Path.Combine(RunDirectory, "shots", "host-mainmenu.png"));
+		}
 		string wanted = Path.GetFileName(Save);
 		List<ExtendedSaveMetadata> saves = SaveManager.GetAllMetadata<ExtendedSaveMetadata>();
 		ExtendedSaveMetadata found = null;
