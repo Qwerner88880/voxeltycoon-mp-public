@@ -237,6 +237,10 @@ public static class CityGrowthSync
 			DemolitionSync.SuppressSend = true;
 			try
 			{
+				if (building is not Plant && building is not Pole)
+				{
+					LevelGround(new Xyz(msg.X, msg.Y, msg.Z), building.Size);
+				}
 				building.Build(new Xyz(msg.X, msg.Y, msg.Z), null);
 			}
 			finally
@@ -261,6 +265,32 @@ public static class CityGrowthSync
 			{
 				MpLog.Error($"ApplyCityBuilding rollback failed: {rollbackError.Message}");
 			}
+		}
+	}
+
+	// Город перед стройкой ровняет под ней землю (CityRoadSpawner, CityBuildingSpawner), а постройка
+	// приходит гостю без рельефа: клетки не на той высоте оставались у него прежними. Место, где игра
+	// ровнять не дала бы (под клеткой стоит другая постройка), не трогаем
+	private static void LevelGround(Xyz position, Xyz size)
+	{
+		if (LiveTest.Active)
+		{
+			MpLog.Info($"CITY-LEVEL: @{position.X},{position.Y},{position.Z} size={size.X}x{size.Z}");
+		}
+		if (!FlattenHelper.CanFlatten(position, size))
+		{
+			MpLog.Dbg($"CityGrowth: землю под постройкой @{position.X},{position.Y},{position.Z} не выровнять — место занято");
+			return;
+		}
+		bool suppressSend = DemolitionSync.SuppressSend;
+		DemolitionSync.SuppressSend = true;
+		try
+		{
+			FlattenHelper.Flatten(position, size);
+		}
+		finally
+		{
+			DemolitionSync.SuppressSend = suppressSend;
 		}
 	}
 
@@ -345,6 +375,10 @@ public static class CityGrowthSync
 				TrackKind = TrackKind.Road,
 				TrackSegments = new TrackSegmentDto[] { msg.CityTrack }
 			};
+			// размер зависит от вида куска (перекрёсток 3x3), по одному номеру ассета его не узнать
+			var asset = LazyManager<RoadManager>.Current.GetAsset(msg.CityTrack.AssetId,
+				(BuildingRotation)msg.CityTrack.Rotation, (RoadType)msg.CityTrack.TrackType, msg.CityTrack.WithEmbankment);
+			LevelGround(new Xyz(msg.CityTrack.X, msg.CityTrack.Y, msg.CityTrack.Z), asset.Size);
 			TrackSync.Apply(trackMessage, null);
 			if (msg.CityId != 0)
 			{
