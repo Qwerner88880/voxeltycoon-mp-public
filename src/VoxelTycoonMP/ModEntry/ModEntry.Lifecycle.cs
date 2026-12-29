@@ -225,12 +225,6 @@ public partial class ModEntry
 		_saveRequestAt.Clear();
 		_saveRequestQueue.Clear();
 		_saveDialogFreshCopy.Clear();
-		_buildingRemovalAttempts.Clear();
-		_fleetChunkAccumulator = null;
-		_fleetExpectedChunk = 0;
-		_fleetTotalChunks = 0;
-		_fleetLastChunkAt = -999f;
-		_resyncKeyNextAt.Clear();
 		RemovalFlow.ResetClient();
 		RemovalConfirmDialog.Reset();
 		OperationStreams.OnWorldStarted();
@@ -1056,11 +1050,11 @@ public partial class ModEntry
 		}
 		try
 		{
-			ResetFleetResyncState();
+			ResetWorldSync();
 		}
 		catch (Exception swallowed)
 		{
-			MpLog.Swallowed("ModEntry.Deinitialize: ResetFleetResyncState", swallowed);
+			MpLog.Swallowed("ModEntry.Deinitialize: ResetWorldSync", swallowed);
 		}
 		try
 		{

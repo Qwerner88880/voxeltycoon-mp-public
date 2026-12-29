@@ -141,9 +141,9 @@ public partial class ModEntry
 	// MsgType.BuildingFleet
 	private void HandleCase_BuildingFleet(NetMessage msg, int senderPeerKey)
 	{
-		HandleBuildingFleet(msg);
+		WorldSyncClient.OnFleet(msg);
 		// прогресс ресинка закрывает только полная форма (BuildingRefs != null — тот же
-		// дискриминатор, что в HandleBuildingFleet): heartbeat без списка (BuildWorldBeat,
+		// дискриминатор, что в WorldSyncClient.OnFleet): heartbeat без списка (WorldSyncHost,
 		// keepalive ≤15 c) не содержит ни одного здания и раньше закрывал _resyncGotBuildings
 		// впустую — перепосылка BuildingResyncRequest прекращалась до получения флота
 		if (msg.BuildingRefs != null)
@@ -164,7 +164,7 @@ public partial class ModEntry
 				{
 					Array.Resize(ref msg.BuildingRefs, 4096);
 				}
-				HandleBuildingResync(msg, senderPeerKey);
+				WorldSyncHost.AnswerResync(msg, senderPeerKey);
 			}
 			else
 			{
@@ -174,9 +174,21 @@ public partial class ModEntry
 				{
 					return;
 				}
-				StreamBuildingFleetChunks(senderPeerKey, msg.ChunkIndex);
+				WorldSyncHost.StreamFleet(senderPeerKey, msg.ChunkIndex);
 			}
 		}
+	}
+
+	// MsgType.BuildingZonesRequest
+	private void HandleCase_BuildingZonesRequest(NetMessage msg, int senderPeerKey)
+	{
+		WorldSyncHost.AnswerZonesRequest(msg, senderPeerKey);
+	}
+
+	// MsgType.BuildingZones
+	private void HandleCase_BuildingZones(NetMessage msg, int senderPeerKey)
+	{
+		WorldSyncClient.OnZones(msg, senderPeerKey);
 	}
 
 	// MsgType.TrackBuildConfirmed

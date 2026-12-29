@@ -104,4 +104,16 @@ public partial class ModEntry
 		}
 		return MpUi.Sanitize(text, maxLength);
 	}
+
+	private void AppendPlayerAttempts(NetMessage roster)
+	{
+		var attempts = _cursorSync.ConfirmedAttemptsSnapshot();
+		int[] playerIds = roster.PlayerIds;
+		roster.PlayerAttempts = new string[playerIds?.Length ?? 0];
+		for (int i = 0; i < roster.PlayerAttempts.Length; i++)
+		{
+			int playerId = playerIds[i];
+			roster.PlayerAttempts[i] = (playerId != 0 && attempts.TryGetValue(playerId, out var attemptId)) ? attemptId : null;
+		}
+	}
 }

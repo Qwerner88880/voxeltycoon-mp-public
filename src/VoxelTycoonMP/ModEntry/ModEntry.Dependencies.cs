@@ -371,7 +371,7 @@ public partial class ModEntry
 				{
 					if (confirmRefs[i] != null)
 					{
-						RequestBuildingResync(confirmRefs[i], $"defer expired ({source})");
+						BuildingResyncRequests.Request(confirmRefs[i], $"defer expired ({source})");
 					}
 				}
 			}

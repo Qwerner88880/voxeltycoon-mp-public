@@ -87,9 +87,9 @@ public partial class ModEntry : Mod
 
 	private static float _hostPumpMaxMs;
 
-	private static HashSet<string> _resyncPendingRefs;
+	internal static HashSet<string> _resyncPendingRefs;
 
-	private static readonly HashSet<int> _unrestorableAssets = new();
+	internal static readonly HashSet<int> _unrestorableAssets = new();
 
 	private static readonly List<string> _lostResyncObjects = new();
 
@@ -97,7 +97,7 @@ public partial class ModEntry : Mod
 
 	private static readonly HashSet<int> _saveDialogOpenFor = new();
 
-	private static int _resyncRequestSeq;
+	internal static int _resyncRequestSeq;
 
 	private static readonly List<DeferredCommand> _deferredCommands = new();
 
@@ -116,7 +116,7 @@ public partial class ModEntry : Mod
 
 	private const long DeferredCommandPeerByteLimit = 4L * 1024 * 1024;
 
-	private static readonly List<string> _deferredConfirmations = new();
+	internal static readonly List<string> _deferredConfirmations = new();
 
 	private static readonly Dictionary<string, string> _deferredConfirmWorldIds = new();
 
@@ -142,23 +142,6 @@ public partial class ModEntry : Mod
 	private const int DeferredSliceMaxOps = 8;
 
 	private const float DeferredSliceBudgetSeconds = 0.004f;
-
-	private static HashSet<string> _fleetChunkAccumulator;
-
-	private static int _fleetExpectedChunk;
-
-	private static int _fleetTotalChunks;
-
-	private static float _fleetLastChunkAt = -999f;
-
-	private static readonly Dictionary<string, float> _resyncKeyNextAt = new();
-
-	private const int ResyncBatchMaxKeys = 16;
-
-	// пауза, за которую копятся ключи ресинка перед отправкой одним запросом
-	private const float ResyncBatchFlushSeconds = 0.5f;
-
-	private static readonly Dictionary<string, int> _buildingRemovalAttempts = new();
 
 	private readonly RemoteBuild _remoteBuild = new();
 

@@ -282,7 +282,7 @@ public static partial class BuildingExtraSync
 						MpLog.Error(
 							$"RemovedEmbeddedTracks: снос {refs[i].AssetId}@{refs[i].X},{refs[i].Y},{refs[i].Z} неполный "
 								+ $"(built={found[i].IsBuilt} destroyed={found[i].IsDestroyed})");
-						ModEntry.RequestBuildingResync(refs[i], "embedded removal incomplete");
+						BuildingResyncRequests.Request(refs[i], "embedded removal incomplete");
 					}
 				}
 			}
@@ -291,7 +291,7 @@ public static partial class BuildingExtraSync
 				// снос не удался: строить поверх нельзя — запросим ресинк здания
 				MpLog.Error(
 					$"RemovedEmbeddedTracks: снос {refs[i].AssetId}@{refs[i].X},{refs[i].Y},{refs[i].Z} failed: {exRemove.Message}");
-				ModEntry.RequestBuildingResync(refs[i], "embedded removal failed");
+				BuildingResyncRequests.Request(refs[i], "embedded removal failed");
 			}
 		}
 	}

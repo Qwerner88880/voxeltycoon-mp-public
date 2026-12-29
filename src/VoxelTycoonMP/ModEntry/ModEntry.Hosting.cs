@@ -970,7 +970,7 @@ public partial class ModEntry
 		ModStateSync.SendFull(peerKey);
 		ModFieldSync.SendFull(peerKey);
 		SendReplacementPolicies(peerKey);
-		SendWorldBeatTo(peerKey);
+		WorldSyncHost.SendBeatTo(peerKey);
 		SendChronicleSnapshot(peerKey);
 		SendLiveTestHistory(peerKey);
 	}

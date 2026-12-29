@@ -173,7 +173,7 @@ public static class MpDiagnostics
 				{
 					problems.Add($"мир сверяется с хостом (зон: {WorldSyncStats.DifferingZones})");
 				}
-				string stateCheck = ModEntry.LastStateCheckText;
+				string stateCheck = StateHeal.LastCheckText;
 				if (!string.IsNullOrEmpty(stateCheck))
 				{
 					problems.Add($"состояние мода расходится: {stateCheck}");
@@ -201,7 +201,7 @@ public static class MpDiagnostics
 					+ $"исправлено={WorldSyncStats.Recoveries}");
 				sb.AppendLine($"Pump: parkOverflow={NetSession.ParkOverflowCount}, "
 					+ $"parkBudgetDropped={NetSession.ParkBudgetDropCount}, parkHandoff={NetSession.ParkHandoffCount}");
-				string stateText = ModEntry.LastStateCheckText;
+				string stateText = StateHeal.LastCheckText;
 				sb.AppendLine($"Состояние мода: {(stateText == null ? "ещё не сверялось" : (stateText.Length == 0 ? "совпадает с хостом" : stateText))}");
 				sb.AppendLine($"Рельеф (сверка при входе): {TerrainTrim.LastVerifySummary ?? "не сверялся"}");
 			}

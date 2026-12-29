@@ -149,7 +149,7 @@ public static partial class TrackSync
 				stillMissing++;
 				if (stillMissing <= 5)
 				{
-					ModEntry.RequestBuildingResync(RefOfSegment(missing[s]), "track verify");
+					BuildingResyncRequests.Request(RefOfSegment(missing[s]), "track verify");
 				}
 			}
 			MpLog.Info($"TRACK-VERIFY: {missing.Count} of {msg.TrackSegments.Length} segment(s) were absent/wrong after apply, "

@@ -169,7 +169,7 @@ public partial class ModEntry
 				{
 					if (TryResolveRecoveryResyncRef(key, out var reference) && reference != null)
 					{
-						RequestBuildingResync(reference, "dependency query: exists at host");
+						BuildingResyncRequests.Request(reference, "dependency query: exists at host");
 					}
 				}, OnDependencyTerminal, MpLog.Info);
 			var waitingKeys = _dependencyRegistry?.RecoveryRemainingKeys();
