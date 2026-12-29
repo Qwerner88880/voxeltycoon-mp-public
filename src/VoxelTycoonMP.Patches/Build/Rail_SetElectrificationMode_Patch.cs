@@ -154,9 +154,9 @@ public static class Rail_SetElectrificationMode_Patch
 			}
 			else
 			{
-				for (int offset = 0; offset < refs.Length; offset += ModEntry.MaxRailRefsPerIntent)
+				for (int offset = 0; offset < refs.Length; offset += CommandPayloadLimits.MaxRailRefsPerIntent)
 				{
-					int take = Math.Min(ModEntry.MaxRailRefsPerIntent, refs.Length - offset);
+					int take = Math.Min(CommandPayloadLimits.MaxRailRefsPerIntent, refs.Length - offset);
 					var chunk = new BuildingRefDto[take];
 					Array.Copy(refs, offset, chunk, 0, take);
 					net.SendToHost(MpJson.Serialize(new NetMessage

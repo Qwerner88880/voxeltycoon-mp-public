@@ -613,9 +613,9 @@ internal static class InputFuzzTests
         Check("LIMITS: Rename raw cap rejects with rename_too_long",
             rename.Contains("MaxRawNameLength") && rename.Contains("MpOpContext.Reject(\"rename_too_long\")"));
         Check("LIMITS: client terrain/rail commands are chunked under server caps",
-            terrain.Contains("ModEntry.MaxTerrainFlattenInts")
+            terrain.Contains("CommandPayloadLimits.MaxTerrainFlattenInts")
             && terrain.Contains("for (int offset = 0; offset < total")
-            && rail.Contains("ModEntry.MaxRailRefsPerIntent")
+            && rail.Contains("CommandPayloadLimits.MaxRailRefsPerIntent")
             && rail.Contains("for (int offset = 0; offset < refs.Length"));
     }
 

@@ -253,7 +253,7 @@ public static class CityGrowthSync
 		{
 			MpLog.Error($"ApplyCityBuilding failed: {ex.Message}");
 			// исключение после Instantiate оставляло осиротевшее полупостроенное здание
-			// на клиенте навсегда (образец отката — buildingToRollback в BuildApply)
+			// на клиенте навсегда (образец отката — buildingToRollback в RemoteBuild)
 			try
 			{
 				if (building != null && !building.IsDestroyed)

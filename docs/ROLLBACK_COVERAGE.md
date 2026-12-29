@@ -59,8 +59,8 @@
 | `VoxelTycoonMP/Economy/EconomyIntents.cs:361` | `ApplyExtraLicense` | `NoteMoney` | `region.Price, company.Id, 0` | KindRefundMoney в ту же статью бюджета; код-прочитано |
 | `VoxelTycoonMP/Economy/EconomyIntents.cs:427` | `ChargeRegionPrice` | `NoteMoney` | `region.Price, payer.Id, 0` | KindRefundMoney в ту же статью бюджета; код-прочитано |
 | `VoxelTycoonMP/Economy/EconomyIntents.cs:524` | `ApplyDepositSlotFor` | `NoteMoney` | `price, company.Id, 0` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:570` | `TryApplyRemoteBuild` | `NoteBuiltBuilding` | `new BuildingRefDto { AssetId = msg.AssetId, X = msg.X, Y = msg.Y, Z = msg.Z, Rotation = msg.Rotation }, msg.Extra?.EmbeddedTracks` | KindRemoveBuilding (каскад/встройки); код-прочитано |
-| `VoxelTycoonMP/ModEntry/ModEntry.BuildApply.cs:1336` | `ChargeHostForRemoteBuild` | `NoteMoney` | `chargeAmount, company.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
+| `VoxelTycoonMP/World/RemoteBuild.cs:233` | `ConfigurePlaceAndBuildCore` | `NoteBuiltBuilding` | `new BuildingRefDto { AssetId = msg.AssetId, X = msg.X, Y = msg.Y, Z = msg.Z, Rotation = msg.Rotation }, msg.Extra?.EmbeddedTracks` | KindRemoveBuilding (каскад/встройки); код-прочитано |
+| `VoxelTycoonMP/World/RemoteBuild.cs:948` | `ChargeHostForRemoteBuild` | `NoteMoney` | `chargeAmount, company.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
 | `VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:151` | `HandleVehicleTowIntent` | `NoteMoney` | `towPrice, chargedCompany.Id, (byte)BudgetItem.Vehicles` | KindRefundMoney в ту же статью бюджета; код-прочитано |
 | `VoxelTycoonMP/ModEntry/ModEntry.Intents.cs:159` | `HandleVehicleTowIntent` | `NoteUncovered` | `"vehicle tow; state not invertible"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
 | `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:160` | `TryPurchaseVehicleForClient` | `NoteMoney` | `price, buyerCompany.Id, (byte)BudgetItem.Vehicles` | KindRefundMoney в ту же статью бюджета; код-прочитано |

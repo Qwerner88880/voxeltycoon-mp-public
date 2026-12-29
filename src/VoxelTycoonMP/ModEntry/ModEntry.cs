@@ -160,11 +160,7 @@ public partial class ModEntry : Mod
 
 	private static readonly Dictionary<string, int> _buildingRemovalAttempts = new();
 
-	private int[] _lastBuildFlattenUndo;
-
-	private double _lastBuildHostPrice;
-
-	private double _lastBuildObstacleCost;
+	private readonly RemoteBuild _remoteBuild = new();
 
 	private static readonly Dictionary<int, List<string>> _joinGateBuffer = new();
 

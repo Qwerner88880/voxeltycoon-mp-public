@@ -551,7 +551,7 @@ public static partial class TrackSync
 				ApplyCityRef(built, segment.CityRef);
 				built.Company = company;
 				// Конвейерные коннекторы сюда не попадают: TryPlaceTrack даёт только Track-
-				// подклассы (коннектор — Building), его привязка к складу — ModEntry.BuildApply
+				// подклассы (коннектор — Building), его привязка к складу — RemoteBuild
 				built.Build(position, null);
 				pendingBuild = null;
 				MutationJournal.NoteBuiltTrack(BuildCapture.RefOf(built));

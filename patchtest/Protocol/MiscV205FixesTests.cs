@@ -122,7 +122,7 @@ internal static class MiscV205FixesTests
         string root = FindRoot();
         string validation = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "BuildingExtraSync",
             "BuildingExtraSync.ExtraValidation.cs"));
-        string buildApply = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.BuildApply.cs"));
+        string buildApply = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "RemoteBuild.cs"));
         Check("VT205-15: Extra refs ownership-checked via OwnershipPolicy.CanModify",
             validation.Contains("OwnershipPolicy.CanModify(ctx.Actor, existingTrack)"));
         Check("VT205-15: parented (embedded) track refs are rejected",
@@ -233,7 +233,7 @@ internal static class MiscV205FixesTests
             && sanitized == "ab cd ef");
 
         string root = FindRoot();
-        string buildApply = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.BuildApply.cs"));
+        string buildApply = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "RemoteBuild.cs"));
         string validation = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "BuildingExtraSync",
             "BuildingExtraSync.ExtraValidation.cs"));
         string routeEdit = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "Routes", "RouteEditSync.cs"));

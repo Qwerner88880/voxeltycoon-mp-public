@@ -92,13 +92,13 @@ internal static class DeferredGateTests
                 new NetMessage
                 {
                     Type = MsgType.RailElectrificationIntent,
-                    RailRefs = new BuildingRefDto[ModEntry.MaxRailRefsPerIntent + 1]
+                    RailRefs = new BuildingRefDto[CommandPayloadLimits.MaxRailRefsPerIntent + 1]
                 }, HostPeerPhase.Ready);
             RunCase(list, lastRetryField, acks, "track arrays over sum", PeerKey, Nonce,
                 new NetMessage
                 {
                     Type = MsgType.TrackBuildConfirmed,
-                    TrackSegments = new TrackSegmentDto[ModEntry.MaxTrackPayloadArraySum + 1]
+                    TrackSegments = new TrackSegmentDto[CommandPayloadLimits.MaxTrackPayloadArraySum + 1]
                 }, HostPeerPhase.Ready);
             RunCase(list, lastRetryField, acks, "peer not Ready (WaitingReady)", PeerKey, Nonce,
                 new NetMessage

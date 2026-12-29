@@ -361,7 +361,7 @@ public static class MpOpContext
 		DeferDepConnections = connectionIndexes;
 	}
 
-	/// <summary>Синоним Reject с пути применения: у применителей (BuildApply/Intents/
+	/// <summary>Синоним Reject с пути применения: у применителей (RemoteBuild/Intents/
 	/// TerrainSync и др.) исторически закрепилось второе имя той же операции.
 	/// Делегирует Reject — поведение задаётся одним телом, копии не расходятся.</summary>
 	public static void RejectApply(string reason)

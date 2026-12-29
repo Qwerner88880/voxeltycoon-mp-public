@@ -343,7 +343,7 @@ public static partial class BuildingExtraSync
 					// OnBuiltOrRestored молча подставит SpawnConnection.InnerConnection
 					// (VehicleDepot.GetFallbackDespawnConnection), и поезда двух миров будут
 					// исчезать в разных местах. Обрыв spawn роллбечит вызывающий
-					// (BuildApply.cs:243-251), despawn он не проверяет — диагностируем здесь,
+					// (RemoteBuild.ConfigurePlaceAndBuildCore), despawn он не проверяет — диагностируем здесь,
 					// по месту, где ещё известно, ЧТО затирается (голый ResolveConnection
 					// ошибку пишет, но не называет ни депо, ни последствие)
 					MpLog.Error(

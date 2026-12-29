@@ -20,6 +20,18 @@ public partial class ModEntry
 
 	private static long _deferredStatExpired;
 
+	// Гость: ассета постройки нет — она вычёркивается из ожидаемых ресинком как невосстановимая
+	internal static void NoteUnrestorableBuild(NetMessage msg)
+	{
+		_unrestorableAssets.Add(msg.AssetId);
+		string pendingRefKey = $"{msg.AssetId}@{msg.X},{msg.Y},{msg.Z}";
+		if (_resyncPendingRefs != null && _resyncPendingRefs.Remove(pendingRefKey))
+		{
+			_lostResyncObjects.Add($"{pendingRefKey} (asset {msg.AssetId} unavailable)");
+			ResolveResyncDependenciesIfSettled();
+		}
+	}
+
 	private static void ResolveResyncDependenciesIfSettled()
 	{
 		try

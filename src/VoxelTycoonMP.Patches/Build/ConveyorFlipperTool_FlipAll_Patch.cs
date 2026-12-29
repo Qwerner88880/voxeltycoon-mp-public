@@ -150,9 +150,9 @@ public static class ConveyorFlipperTool_FlipAll_Patch
 			var flips = CollectFlipStates(__instance);
 			// Кусками не больше потолка хоста: игра захватывает всю цепь без предела, и росчерк
 			// длиннее потолка отвергался бы целиком — целиком же он и разворачивается на хосте
-			for (int start = 0; start < flips.Count; start += ModEntry.MaxFlipStatesPerIntent)
+			for (int start = 0; start < flips.Count; start += CommandPayloadLimits.MaxFlipStatesPerIntent)
 			{
-				int count = Math.Min(ModEntry.MaxFlipStatesPerIntent, flips.Count - start);
+				int count = Math.Min(CommandPayloadLimits.MaxFlipStatesPerIntent, flips.Count - start);
 				net.SendToHost(MpJson.Serialize(new NetMessage
 				{
 					Type = MsgType.ConveyorFlipIntent,
