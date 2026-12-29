@@ -298,6 +298,7 @@ public partial class ModEntry : Mod
 		typeof(FlattenTool_OnUpdate_Patch),
 		typeof(TNT_Explode_Patch),
 		typeof(TNTTool_Detonate_Patch),
+		typeof(TNTTool_RadiusLimit_Patch),
 		typeof(TNT_EjectaDeposit_Patch),
 		typeof(Mine_Update_Patch),
 		typeof(Lab_Update_Patch),

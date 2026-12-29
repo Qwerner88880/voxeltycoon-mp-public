@@ -1,5 +1,4 @@
 using System;
-using System.Reflection;
 using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Game.UI;
@@ -13,9 +12,6 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(DepotWindow), "CopyVehicle")]
 public static class DepotWindow_CopyVehicle_Patch
 {
-	private static readonly PropertyInfo LocationProperty = typeof(DepotWindow).GetProperty("Location",
-		BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
 	private static bool Prefix(Vehicle original, DepotWindow __instance)
 	{
 		try
@@ -49,7 +45,8 @@ public static class DepotWindow_CopyVehicle_Patch
 		}
 		try
 		{
-			var location = original != null ? LocationProperty?.GetValue(__instance, null) as VehicleDepotLocation : null;
+			// DepotWindow.Location — публичное свойство (0.90.0.1).
+			var location = original != null ? __instance.Location : null;
 			if (location == null)
 			{
 				ModEntry.ShowNotification(MpStrings.Get("mp_action_failed_rolled_back"));

@@ -83,9 +83,13 @@ public static class MiscIntents
 				}
 				if (plan != null)
 				{
+					// Ссылки — ДО сноса: после Remove() BuildCapture.RefOf уже не
+					// найдёт дороги/их поля для канонического broadcast/журнала.
+					var roadRefs = TntPlan.RefsOf(plan.AdditionalRoads);
 					RemoveRoads(plan.AdditionalRoads);
+					msg.BuildPrice = radius;
 					msg.Money = plan.Price;
-					msg.Obstacles = TntPlan.RefsOf(plan.AdditionalRoads);
+					msg.Obstacles = roadRefs;
 				}
 				ExplodeTntAt(msg.X, msg.Y, msg.Z, radius);
 				// летопись: флаг Applying выше глушит и TNT_Explode_Patch.Postfix —
@@ -120,7 +124,9 @@ public static class MiscIntents
 			{
 				if (paidTool)
 				{
-					RemoveRoads(TntPlan.ResolveRoads(msg.Obstacles));
+					// Гость не должен порождать DemolishConfirmed/очередь сноса:
+					// дороги переезда снимаем под тем же SuppressSend, что откат/город.
+					RemoveRoadsOnGuest(TntPlan.ResolveRoads(msg.Obstacles));
 				}
 				ExplodeTntAt(msg.X, msg.Y, msg.Z, radius);
 				return;
@@ -199,6 +205,20 @@ public static class MiscIntents
 			{
 				roads[i].Remove();
 			}
+		}
+	}
+
+	private static void RemoveRoadsOnGuest(List<Road> roads)
+	{
+		bool previous = DemolitionSync.SuppressSend;
+		DemolitionSync.SuppressSend = true;
+		try
+		{
+			RemoveRoads(roads);
+		}
+		finally
+		{
+			DemolitionSync.SuppressSend = previous;
 		}
 	}
 

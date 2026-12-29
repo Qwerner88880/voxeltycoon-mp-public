@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.UI;
 using VoxelTycoon.Game.UI;
 using VoxelTycoon.MainMenu.UI;
 using VoxelTycoonMP.Net;
@@ -43,6 +44,11 @@ public static class InGameMenuFrame_InitializeFrame_Patch
 			});
 			if (item != null)
 			{
+				var layout = item.GetComponent<VerticalLayoutGroup>();
+				if (layout != null)
+				{
+					layout.childAlignment = TextAnchor.MiddleRight;
+				}
 				item.transform.SetSiblingIndex(item.transform.GetSiblingIndex() - 1);
 			}
 		}

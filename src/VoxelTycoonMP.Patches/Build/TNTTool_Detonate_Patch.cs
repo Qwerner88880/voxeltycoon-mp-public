@@ -17,6 +17,10 @@ public static class TNTTool_Detonate_Patch
 {
 	private static bool Prefix(TNTTool __instance, Xyz center)
 	{
+		double price = 0.0;
+		bool refunded = false;
+		bool clientPath = false;
+		bool hostExplosionStarted = false;
 		try
 		{
 			var net = ModEntry.Net;
@@ -24,19 +28,27 @@ public static class TNTTool_Detonate_Patch
 			{
 				return true; // solo: ванильное поведение игры
 			}
-			// Считаем тот же план, что игра посчитала для этого Detonate (цена уже
-			// списана ToolHelper.Execute, список дорог лежит в _additionalCrossingRoads).
-			var plan = TntPlan.Compute(center, __instance.Radius);
-			double price = plan.Price;
-			var roads = plan.AdditionalRoads;
+			// Берём ровно то, что игра уже списала/собрала для этого Detonate:
+			// пересчёт через новый TNTTool ломался на Radius setter (см. TntPlan.CreateTool)
+			// и мог разойтись с показанной/списанной ценой.
+			object priceObj = AccessTools.Field(typeof(TNTTool), "_price")?.GetValue(__instance);
+			if (priceObj is double d && !double.IsNaN(d) && !double.IsInfinity(d) && d > 0.0)
+			{
+				price = d;
+			}
+			var liveRoads = AccessTools.Field(typeof(TNTTool), "_additionalCrossingRoads")?.GetValue(__instance) as List<Road>;
+			var roads = liveRoads != null ? new List<Road>(liveRoads) : new List<Road>();
+			int radius = TntPlan.ClampRadius(__instance.Radius);
 			if (net.IsHost)
 			{
-				TNT_Explode_Patch.HostLocalTnt(center, __instance.Radius, price, roads);
+				TNT_Explode_Patch.HostLocalTnt(center, radius, price, roads, out hostExplosionStarted);
 				return false;
 			}
 			// Активный гость: ToolHelper.Execute уже списал цену; возвращаем её до
 			// проверки/отправки, а хост спишет авторитарно по проверенному плану.
+			clientPath = true;
 			RefundLocal(price);
+			refunded = true;
 			if (!SessionController.CanSubmitCommands)
 			{
 				ModEntry.NotifyIntentBlocked();
@@ -46,22 +58,16 @@ public static class TNTTool_Detonate_Patch
 			{
 				return false;
 			}
-			net.SendToHost(MpJson.Serialize(new NetMessage
-			{
-				Type = MsgType.TNTIntent,
-				X = center.X,
-				Y = center.Y,
-				Z = center.Z,
-				BuildPrice = __instance.Radius,
-				Money = price,
-				ResearchId = 1,
-				Obstacles = TntPlan.RefsOf(roads)
-			}));
+			net.SendToHost(MpJson.Serialize(TntPlan.BuildTntMessage(center, radius, price, TntPlan.RefsOf(roads), true)));
 			return false;
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error($"TNTTool_Detonate_Patch failed: {ex.Message}");
+			if (price > 0.0 && ((clientPath && !refunded) || (!clientPath && !hostExplosionStarted)))
+			{
+				RefundLocal(price);
+			}
 			return false;
 		}
 	}

@@ -102,21 +102,24 @@ internal static class UpdateCompat0901Tests
 		string misc = Source("src/VoxelTycoonMP/Core/Session/MiscIntents.cs");
 		string tnt = Source("src/VoxelTycoonMP.Patches/Build/TNT_Explode_Patch.cs");
 		string detonate = Source("src/VoxelTycoonMP.Patches/Build/TNTTool_Detonate_Patch.cs");
+		string tntPlan = Source("src/VoxelTycoonMP/World/TntPlan.cs");
 		Check("TNT-порт: price/crossing roads в intent, host charge и replay",
 			misc.Contains("ResearchId == 1")
 			&& misc.Contains("TntPlan.Compute(center, radius)")
 			&& misc.Contains("TntPriceMatches(msg.Money, plan.Price)")
 			&& misc.Contains("MutationJournal.NoteMoney(plan.Price, payer.Id")
-			&& misc.Contains("msg.Obstacles = TntPlan.RefsOf(plan.AdditionalRoads)")
+			&& misc.Contains("var roadRefs = TntPlan.RefsOf(plan.AdditionalRoads)")
+			&& misc.Contains("msg.Obstacles = roadRefs")
 			&& misc.Contains("RemoveRoads(TntPlan.ResolveRoads(msg.Obstacles))")
-			&& detonate.Contains("TNT_Explode_Patch.HostLocalTnt(center, __instance.Radius, price, roads)")
+			&& detonate.Contains("TNT_Explode_Patch.HostLocalTnt(center, radius, price, roads, out hostExplosionStarted)")
 			&& detonate.Contains("RefundLocal(price)")
-			&& detonate.Contains("Obstacles = TntPlan.RefsOf(roads)")
+			&& detonate.Contains("TntPlan.BuildTntMessage(center, radius, price, TntPlan.RefsOf(roads), true)")
 			&& tnt.Contains("internal static void HostLocalTnt")
-			&& tnt.Contains("ResearchId = paidTool ? 1 : 0")
-			&& tnt.Contains("Money = price"));
+			&& tntPlan.Contains("ResearchId = paidTool ? 1 : 0")
+			&& tntPlan.Contains("Money = price"));
 		Check("TNT: хост-локальный Detonate публикует тот же план/цену",
-			tnt.Contains("HostLocalTnt") && tnt.Contains("Money = price") && tnt.Contains("Obstacles = roadRefs"));
+			tnt.Contains("HostLocalTnt")
+			&& tnt.Contains("TntPlan.BuildTntMessage(center, radius, price, roadRefs, paidTool)"));
 
 		// 5. Переезды 0.90.0.1: ключевые типы/методы, которые использует LevelCrossings.
 		var assembly = typeof(Train).Assembly;
@@ -128,6 +131,72 @@ internal static class UpdateCompat0901Tests
 		Check("RemoveHelper.AddCrossingRefund и Train.WarnCrossings на месте",
 			typeof(VoxelTycoon.Tools.Remover.RemoveHelper).GetMethod("AddCrossingRefund", Any) != null
 			&& typeof(Train).GetMethod("WarnCrossings", Any) != null);
+
+		// 6. Поведение TNT-порта (а не только поиск подстрок):
+		// подготовка инструмента радиусами 1/12/48 не должна падать NRE
+		// (в 6954e9a TntPlan.Compute делал new TNTTool { Radius = ... } → _hotkey.SetCaption).
+		foreach (int testRadius in new[] { 1, 12, 48 })
+		{
+			try
+			{
+				TNTTool prepared = TntPlan.CreateTool(testRadius);
+				Check($"TntPlan.CreateTool({testRadius}) не бросает и даёт радиус {testRadius}",
+					prepared != null && prepared.Radius == testRadius);
+			}
+			catch (Exception ex)
+			{
+				Check($"TntPlan.CreateTool({testRadius}) не бросает", false,
+					ex.GetType().Name + ": " + ex.Message);
+			}
+		}
+		Check("обрезка 60 -> 48 одинакова для инструмента и сообщения",
+			TntPlan.ClampRadius(60) == 48
+			&& TntPlan.CreateTool(60).Radius == 48
+			&& TntPlan.BuildTntMessage(new Xyz(1, 2, 3), 60, 123.5, null, true).BuildPrice == 48);
+		Check("ссылки доп. дорог снимаются ДО RemoveRoads (порядок в ApplyTnt)",
+			misc.IndexOf("var roadRefs = TntPlan.RefsOf(plan.AdditionalRoads)", StringComparison.Ordinal) >= 0
+			&& misc.IndexOf("var roadRefs = TntPlan.RefsOf(plan.AdditionalRoads)", StringComparison.Ordinal)
+				< misc.IndexOf("RemoveRoads(plan.AdditionalRoads)", StringComparison.Ordinal));
+		Check("гостевой RemoveRoads под DemolitionSync.SuppressSend, хост — без глушения",
+			misc.Contains("RemoveRoadsOnGuest(TntPlan.ResolveRoads(msg.Obstacles))")
+			&& misc.Contains("DemolitionSync.SuppressSend = true;")
+			&& misc.Contains("DemolitionSync.SuppressSend = previous;"));
+		Check("Detonate-патч берёт _price/_additionalCrossingRoads из __instance, не TntPlan.Compute",
+			detonate.Contains("AccessTools.Field(typeof(TNTTool), \"_price\")")
+			&& detonate.Contains("AccessTools.Field(typeof(TNTTool), \"_additionalCrossingRoads\")")
+			&& !detonate.Contains("TntPlan.Compute(center"));
+		Check("HostLocalTnt обрезает радиус до взрыва/рассылки",
+			tnt.Contains("internal static void HostLocalTnt")
+			&& tnt.Contains("radius = TntPlan.ClampRadius(radius);")
+			&& tnt.Contains("MiscIntents.ExplodeTntAt(center.X, center.Y, center.Z, radius);")
+			&& tnt.Contains("PublishHostEvent(center, radius, price, refs, true);"));
+		Check("TNTTool_RadiusLimit_Patch ограничивает сетевой радиус 60 -> 48",
+			Array.IndexOf(ModEntry.PatchClasses, typeof(TNTTool_RadiusLimit_Patch)) >= 0
+			&& typeof(TNTTool).GetMethod("set_Radius", Any) != null);
+		var savedNet = ModEntry.Net;
+		bool savedActive = SharedState.Get<bool>("VTMP.IsActive");
+		try
+		{
+			ModEntry.Net = new NetSession();
+			SharedState.Set("VTMP.IsActive", true);
+			object[] args = { 60 };
+			typeof(TNTTool_RadiusLimit_Patch).GetMethod("Prefix", Any)
+				?.Invoke(null, args);
+			Check("RadiusLimit.Prefix в сети: 60 -> 48", args[0] is int n && n == 48);
+			SharedState.Set("VTMP.IsActive", false);
+			args[0] = 60;
+			typeof(TNTTool_RadiusLimit_Patch).GetMethod("Prefix", Any)
+				?.Invoke(null, args);
+			Check("RadiusLimit.Prefix вне сети: 60 не ограничивается", args[0] is int m && m == 60);
+		}
+		finally
+		{
+			ModEntry.Net = savedNet;
+			SharedState.Set("VTMP.IsActive", savedActive);
+		}
+		Check("InGameMenuFrame-пункт получает childAlignment MiddleRight",
+			Source("src/VoxelTycoonMP.Patches/Windows/Common/InGameMenuFrame_InitializeFrame_Patch.cs")
+				.Contains("layout.childAlignment = TextAnchor.MiddleRight"));
 
 		Console.WriteLine(_failed == 0 ? "UPDATE-COMPAT-0901: ALL OK" : $"UPDATE-COMPAT-0901: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
