@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using VoxelTycoon.Buildings;
 using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Ui;
 
 namespace PatchTest;
@@ -23,6 +24,7 @@ internal static class PlayerPolishTests
         Console.WriteLine("== PLAYER POLISH ==");
         CheckRemovalReasonsAreTranslated();
         CheckPersonalAuthorshipReason();
+        CheckRedaction();
         CheckReport();
         Console.WriteLine(_failed == 0 ? "PLAYER POLISH OK" : "PLAYER POLISH FAILED: " + _failed);
         return _failed;
@@ -53,6 +55,43 @@ internal static class PlayerPolishTests
         }
         string window = Source("VoxelTycoonMP.Ui", "Windows", "MpRemovalConfirmWindow.cs");
         Check("REASON: the window translates every reason", window.Contains("ForbiddenReasons.ConvertAll(MpStrings.Reason)"));
+    }
+
+    // отчёт и общий лог уходят другому человеку: от пути не должно остаться ни куска, от адреса тоже
+    private static void CheckRedaction()
+    {
+        string[] paths = {
+            @"E:\Games\Ivan Petrov\saves\a.sav", @"E:\Games\Ivan Petrov", @"D:/My Games/Ivan Petrov/a.sav",
+            @"E:\Games\Ivan O'Petrov\a.sav", @"C:\Users\Ivan O'Petrov\a.sav", @"\\?\E:\Games\Ivan Petrov\a.sav",
+            @"\\nas\My Share\Ivan Petrov\a.sav", @"\\?\UNC\nas\My Share\Ivan Petrov\a.sav",
+            "/home/ivan Petrov/a.sav", "/Users/ivan Petrov/a.sav", @"%USERPROFILE%\Ivan Petrov\a.sav"
+        };
+        foreach (string path in paths)
+        {
+            Check("REDACT: nothing left of " + path, MpLog.RedactSharedText("load " + path) == "load <PATH>");
+        }
+        Check("REDACT: text after a quoted path stays",
+            MpLog.RedactSharedText("load \"E:\\Ivan Petrov\\a.sav\" failed") == "load \"<PATH>\" failed"
+            && MpLog.RedactSharedText("load 'E:\\Ivan Petrov\\a.sav' failed") == "load '<PATH>' failed");
+        Check("REDACT: a path hides only its own line",
+            MpLog.RedactSharedText("load E:\\Ivan Petrov\nnext line") == "load <PATH>\nnext line");
+        string[] addresses = {
+            "fe80::1c2d:3e4f", "fe80::1c2d:3e4f%12", "::1", "2001:db8::", "2001:db8:0:1:1:1:1:1", "::ffff:192.0.2.1",
+            "[fe80::1c2d:3e4f]:7777", "[fe80::1%eth0]:7777", "192.168.1.50:7777"
+        };
+        foreach (string address in addresses)
+        {
+            Check("REDACT: address " + address, MpLog.RedactSharedText("peer " + address + " joined") == "peer <IP> joined");
+        }
+        Check("REDACT: address right after who=i",
+            MpLog.RedactSharedText("peer who=ife80::1c2d:3e4f") == "peer who=i<IP>");
+        string[] plain = {
+            "12:45:17.694  World ready", "[12:45:17] World ready", "Foo::Bar zone (3,-4) ratio 1:2", "http://example.com/a b"
+        };
+        foreach (string line in plain)
+        {
+            Check("REDACT: untouched: " + line, MpLog.RedactSharedText(line) == line);
+        }
     }
 
     private static void CheckPersonalAuthorshipReason()
