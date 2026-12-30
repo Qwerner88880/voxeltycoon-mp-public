@@ -31,8 +31,6 @@ public static class RemovalPlanStore
 		public Dictionary<string, ulong> VersionSnapshot = new();
 
 		public long CreatedStamp;
-
-		public long Epoch;
 	}
 
 	// вид плана сноса (Plan.Kind, NetMessage.RemovalKind): обычный снос или перестройка путей
@@ -57,36 +55,40 @@ public static class RemovalPlanStore
 
 	private static readonly object Gate = new();
 
-	private static readonly Dictionary<int, Plan> Plans = new();
+	private sealed class State
+	{
+		public readonly Dictionary<int, Plan> Plans = new();
 
-	private static readonly Dictionary<int, ApplyResult> Outcomes = new();
+		public readonly Dictionary<int, ApplyResult> Outcomes = new();
 
-	private static readonly Dictionary<int, long> OutcomeStamps = new();
+		public readonly Dictionary<int, long> OutcomeStamps = new();
 
-	private static readonly Dictionary<string, ApplyResult> OutcomesByRequest = new();
+		public readonly Dictionary<string, ApplyResult> OutcomesByRequest = new();
 
-	// порядок вставки для точечной эвикции: Clear() целиком при 64 терял ещё
-	// не опрошенные результаты статусов
-	private static readonly Queue<string> OutcomesByRequestOrder = new();
+		// порядок вставки для точечной эвикции: Clear() целиком при 64 терял ещё
+		// не опрошенные результаты статусов
+		public readonly Queue<string> OutcomesByRequestOrder = new();
+	}
+
+	private static readonly WorldData<State> World = new(Gate);
 
 	private const int MaxOutcomeRequests = 128;
 
 	private static void StoreOutcomeByRequest(string key, ApplyResult outcome)
 	{
-		if (!OutcomesByRequest.ContainsKey(key))
+		if (!World.Current.OutcomesByRequest.ContainsKey(key))
 		{
-			OutcomesByRequestOrder.Enqueue(key);
+			World.Current.OutcomesByRequestOrder.Enqueue(key);
 		}
-		OutcomesByRequest[key] = outcome;
-		while (OutcomesByRequest.Count > MaxOutcomeRequests)
+		World.Current.OutcomesByRequest[key] = outcome;
+		while (World.Current.OutcomesByRequest.Count > MaxOutcomeRequests)
 		{
-			OutcomesByRequest.Remove(OutcomesByRequestOrder.Dequeue());
+			World.Current.OutcomesByRequest.Remove(World.Current.OutcomesByRequestOrder.Dequeue());
 		}
 	}
 
+	// живёт весь процесс: повтор номера спутал бы план с планом прошлого мира
 	private static int _nextId;
-
-	private static long _epoch;
 
 	private static long Now => Stopwatch.GetTimestamp();
 
@@ -107,18 +109,17 @@ public static class RemovalPlanStore
 				Report = report,
 				RequestId = requestId,
 				JoinNonce = joinNonce,
-				CreatedStamp = Now,
-				Epoch = _epoch
+				CreatedStamp = Now
 			};
 			foreach (string versionKey in report.VersionKeys)
 			{
 				plan.VersionSnapshot[versionKey] = ObjectVersions.Get(versionKey);
 			}
-			Plans[plan.PlanId] = plan;
-			while (Plans.Count > MaxPlans)
+			World.Current.Plans[plan.PlanId] = plan;
+			while (World.Current.Plans.Count > MaxPlans)
 			{
 				Plan oldest = null;
-				foreach (var candidate in Plans)
+				foreach (var candidate in World.Current.Plans)
 				{
 					if (oldest == null || candidate.Value.CreatedStamp < oldest.CreatedStamp)
 					{
@@ -139,11 +140,11 @@ public static class RemovalPlanStore
 	{
 		lock (Gate)
 		{
-			if (planId == 0 || !Plans.TryGetValue(planId, out var plan))
+			if (planId == 0 || !World.Current.Plans.TryGetValue(planId, out var plan))
 			{
 				return null;
 			}
-			if (plan.Epoch != _epoch || Now - plan.CreatedStamp > PlanLifetimeStopwatchTicks)
+			if (Now - plan.CreatedStamp > PlanLifetimeStopwatchTicks)
 			{
 				RejectPlanLocked(plan, "expired");
 				return null;
@@ -162,7 +163,7 @@ public static class RemovalPlanStore
 	{
 		// VT205-06: ключ включает пира-владельца. Один nonce (публичный, а после
 		// дисконнекта — переиспользуемый) больше не открывает исход чужого request'а.
-		return $"{_epoch}:{peerKey}:{joinNonce}:{requestId}";
+		return $"{peerKey}:{joinNonce}:{requestId}";
 	}
 
 	// удаление плана БЕЗ решения клиента (истечение жизни, вытеснение переполнением)
@@ -173,9 +174,9 @@ public static class RemovalPlanStore
 	// чистого отказа (клиент — rollback оптимистичной постройки и полную сверку мира)
 	private static void RejectPlanLocked(Plan plan, string reason)
 	{
-		Plans.Remove(plan.PlanId);
-		Outcomes[plan.PlanId] = ApplyResult.Rejected;
-		OutcomeStamps[plan.PlanId] = Now;
+		World.Current.Plans.Remove(plan.PlanId);
+		World.Current.Outcomes[plan.PlanId] = ApplyResult.Rejected;
+		World.Current.OutcomeStamps[plan.PlanId] = Now;
 		if (plan.RequestId != 0)
 		{
 			StoreOutcomeByRequest(OutcomeKey(plan.PeerKey, plan.JoinNonce, plan.RequestId), ApplyResult.Rejected);
@@ -190,7 +191,7 @@ public static class RemovalPlanStore
 			if (planId != 0)
 			{
 				// API-уровень владения: чужой nonce не может завершить чужой план
-				if (Plans.TryGetValue(planId, out var plan))
+				if (World.Current.Plans.TryGetValue(planId, out var plan))
 				{
 					if (!string.IsNullOrEmpty(plan.JoinNonce)
 						&& !string.Equals(plan.JoinNonce, joinNonce, StringComparison.Ordinal))
@@ -201,9 +202,9 @@ public static class RemovalPlanStore
 					// исход наследует владельца плана; peerKey из вызова — лишь подсказка
 					peerKey = plan.PeerKey;
 				}
-				Outcomes[planId] = outcome;
-				OutcomeStamps[planId] = Now;
-				Plans.Remove(planId);
+				World.Current.Outcomes[planId] = outcome;
+				World.Current.OutcomeStamps[planId] = Now;
+				World.Current.Plans.Remove(planId);
 			}
 			if (requestId != 0)
 			{
@@ -216,7 +217,7 @@ public static class RemovalPlanStore
 	{
 		lock (Gate)
 		{
-			if (planId != 0 && Outcomes.TryGetValue(planId, out outcome))
+			if (planId != 0 && World.Current.Outcomes.TryGetValue(planId, out outcome))
 			{
 				return true;
 			}
@@ -229,7 +230,7 @@ public static class RemovalPlanStore
 	{
 		lock (Gate)
 		{
-			if (requestId != 0 && OutcomesByRequest.TryGetValue(OutcomeKey(peerKey, joinNonce, requestId), out outcome))
+			if (requestId != 0 && World.Current.OutcomesByRequest.TryGetValue(OutcomeKey(peerKey, joinNonce, requestId), out outcome))
 			{
 				return true;
 			}
@@ -248,7 +249,7 @@ public static class RemovalPlanStore
 			}
 			long now = Now;
 			long planLifetimeStopwatchTicks = PlanLifetimeStopwatchTicks;
-			foreach (var plan in Plans)
+			foreach (var plan in World.Current.Plans)
 			{
 				if (plan.Value.RequestId != requestId
 					|| !string.Equals(plan.Value.JoinNonce, joinNonce, StringComparison.Ordinal)
@@ -256,9 +257,9 @@ public static class RemovalPlanStore
 				{
 					continue;
 				}
-				// те же проверки свежести, что у Get(): протухший/чужой-эпохи план
-				// больше не выдаётся (раньше FindByRequest игнорировал TTL/epoch)
-				if (plan.Value.Epoch != _epoch || now - plan.Value.CreatedStamp > planLifetimeStopwatchTicks)
+				// те же проверки свежести, что у Get(): протухший план
+				// больше не выдаётся (раньше FindByRequest игнорировал TTL)
+				if (now - plan.Value.CreatedStamp > planLifetimeStopwatchTicks)
 				{
 					RejectPlanLocked(plan.Value, "expired");
 					return null;
@@ -278,7 +279,7 @@ public static class RemovalPlanStore
 		lock (Gate)
 		{
 			List<int> planIds = null;
-			foreach (var plan in Plans)
+			foreach (var plan in World.Current.Plans)
 			{
 				if (plan.Value.PeerKey == peerKey)
 				{
@@ -289,7 +290,7 @@ public static class RemovalPlanStore
 			{
 				for (int i = 0; i < planIds.Count; i++)
 				{
-					Plans.Remove(planIds[i]);
+					World.Current.Plans.Remove(planIds[i]);
 				}
 			}
 		}
@@ -299,27 +300,22 @@ public static class RemovalPlanStore
 	{
 		lock (Gate)
 		{
-			_epoch++;
-			Plans.Clear();
-			Outcomes.Clear();
-			OutcomeStamps.Clear();
-			OutcomesByRequest.Clear();
-			OutcomesByRequestOrder.Clear();
+			World.Reset();
 		}
 	}
 
 	private static void CleanupExpiredLocked()
 	{
-		if (Plans.Count == 0 && Outcomes.Count == 0)
+		if (World.Current.Plans.Count == 0 && World.Current.Outcomes.Count == 0)
 		{
 			return;
 		}
 		long now = Now;
 		long planLifetimeStopwatchTicks = PlanLifetimeStopwatchTicks;
 		List<Plan> expiredPlans = null;
-		foreach (var plan in Plans)
+		foreach (var plan in World.Current.Plans)
 		{
-			if (plan.Value.Epoch != _epoch || now - plan.Value.CreatedStamp > planLifetimeStopwatchTicks)
+			if (now - plan.Value.CreatedStamp > planLifetimeStopwatchTicks)
 			{
 				(expiredPlans ??= new List<Plan>()).Add(plan.Value);
 			}
@@ -332,7 +328,7 @@ public static class RemovalPlanStore
 			}
 		}
 		List<int> expiredOutcomes = null;
-		foreach (var outcomeStamp in OutcomeStamps)
+		foreach (var outcomeStamp in World.Current.OutcomeStamps)
 		{
 			// исходы живут по-прежнему от окна клиента (4×Ttl), а не от продлённой
 			// жизни плана: их горизонт — поллинг клиента, а не подтверждение
@@ -345,8 +341,8 @@ public static class RemovalPlanStore
 		{
 			for (int i = 0; i < expiredOutcomes.Count; i++)
 			{
-				Outcomes.Remove(expiredOutcomes[i]);
-				OutcomeStamps.Remove(expiredOutcomes[i]);
+				World.Current.Outcomes.Remove(expiredOutcomes[i]);
+				World.Current.OutcomeStamps.Remove(expiredOutcomes[i]);
 			}
 		}
 	}

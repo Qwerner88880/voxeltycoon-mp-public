@@ -30,7 +30,12 @@ public static class ReplacementPolicy
 
 	private static readonly object Gate = new();
 
-	private static readonly Dictionary<string, CompanyPolicy> _byCompany = new();
+	private sealed class State
+	{
+		public readonly Dictionary<string, CompanyPolicy> ByCompany = new();
+	}
+
+	private static readonly WorldData<State> World = new(Gate);
 
 	private const int MaxPolicyKeyLength = 128;
 
@@ -40,7 +45,7 @@ public static class ReplacementPolicy
 	{
 		lock (Gate)
 		{
-			_byCompany.Clear();
+			World.Reset();
 		}
 	}
 
@@ -52,7 +57,7 @@ public static class ReplacementPolicy
 		}
 		lock (Gate)
 		{
-			return _byCompany.TryGetValue(companyGuid, out var policy) ? policy : null;
+			return World.Current.ByCompany.TryGetValue(companyGuid, out var policy) ? policy : null;
 		}
 	}
 
@@ -65,14 +70,14 @@ public static class ReplacementPolicy
 		}
 		lock (Gate)
 		{
-			if (!_byCompany.TryGetValue(companyGuid, out var policy))
+			if (!World.Current.ByCompany.TryGetValue(companyGuid, out var policy))
 			{
-				if (_byCompany.Count >= MaxPolicies)
+				if (World.Current.ByCompany.Count >= MaxPolicies)
 				{
 					return null;
 				}
 				policy = new CompanyPolicy();
-				_byCompany[companyGuid] = policy;
+				World.Current.ByCompany[companyGuid] = policy;
 			}
 			return policy;
 		}
@@ -146,8 +151,8 @@ public static class ReplacementPolicy
 	{
 		lock (Gate)
 		{
-			var policies = new List<PolicyDto>(_byCompany.Count);
-			foreach (var pair in _byCompany)
+			var policies = new List<PolicyDto>(World.Current.ByCompany.Count);
+			foreach (var pair in World.Current.ByCompany)
 			{
 				policies.Add(new PolicyDto
 				{
@@ -167,8 +172,8 @@ public static class ReplacementPolicy
 		{
 			lock (Gate)
 			{
-				var policies = new List<PolicyDto>(_byCompany.Count);
-				foreach (var pair in _byCompany)
+				var policies = new List<PolicyDto>(World.Current.ByCompany.Count);
+				foreach (var pair in World.Current.ByCompany)
 				{
 					policies.Add(new PolicyDto
 					{
@@ -206,11 +211,11 @@ public static class ReplacementPolicy
 				foreach (var policy in policies)
 				{
 					if (policy == null || string.IsNullOrEmpty(policy.CompanyGuid)
-						|| policy.CompanyGuid.Length > MaxPolicyKeyLength || _byCompany.Count >= MaxPolicies)
+						|| policy.CompanyGuid.Length > MaxPolicyKeyLength || World.Current.ByCompany.Count >= MaxPolicies)
 					{
 						continue;
 					}
-					_byCompany[policy.CompanyGuid] = new CompanyPolicy
+					World.Current.ByCompany[policy.CompanyGuid] = new CompanyPolicy
 					{
 						WearThreshold = policy.WearThreshold,
 						WearToggled = policy.WearToggled,

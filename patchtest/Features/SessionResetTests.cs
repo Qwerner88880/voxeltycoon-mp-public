@@ -28,6 +28,8 @@ internal static partial class SessionResetTests
             CheckActualResetClearsRepresentativeState();
             CheckWorldIdentitySplit();
             CheckNewWorldForgetsPreviousOne();
+            CheckNewWorldReplacesAllWorldData();
+            CheckGuestKeepsHostCompanies();
             CheckNextHostGetsCleanClientState();
             CheckLoaderForwardsLifecycle();
             CheckSessionInventoryDoc();
@@ -148,25 +150,128 @@ internal static partial class SessionResetTests
     // Мир из сейва без данных мода: Read не вызывается, поэтому забыть прошлый мир обязан сам старт
     private static void CheckNewWorldForgetsPreviousOne()
     {
-        FieldInfo slot = typeof(MpWorldSave).GetField("_slotFilename", BindingFlags.NonPublic | BindingFlags.Static);
+        object world = typeof(MpWorldSave).GetField("World", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+        object state = world?.GetType().GetProperty("Current")?.GetValue(world);
+        FieldInfo slot = state?.GetType().GetField("SlotFilename");
         MethodInfo start = typeof(ModEntry).GetMethod("ResetStateForNewWorld", BindingFlags.NonPublic | BindingFlags.Instance);
         Check("WORLD: slot field and world start found", slot != null && start != null);
         if (slot == null || start == null) return;
-        slot.SetValue(null, "previous-world.sav");
+        slot.SetValue(state, "previous-world.sav");
         AuthorshipRegistry.RecordVehicle(990001, "previous-author");
+        StartWorld(start);
+        Check("WORLD: a new world does not inherit the save slot", MpWorldSave.CurrentSlotFilename == null);
+        Check("WORLD: a new world does not inherit authorship",
+            AuthorshipRegistry.Count == 0 && AuthorshipRegistry.TakeDirtyDelta().Count == 0);
+        MpWorldSave.Reset();
+        AuthorshipRegistry.Reset();
+    }
+
+    private static void StartWorld(MethodInfo start)
+    {
         try
         {
             start.Invoke(System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ModEntry)), null);
         }
         catch (TargetInvocationException)
         {
-            // дальше по шагам нужны объекты игры — здесь проверяются первые два
+            // дальше по шагам нужны объекты игры — здесь проверяется начало, где забывается прошлый мир
         }
-        Check("WORLD: a new world does not inherit the save slot", MpWorldSave.CurrentSlotFilename == null);
-        Check("WORLD: a new world does not inherit authorship",
-            AuthorshipRegistry.Count == 0 && AuthorshipRegistry.TakeDirtyDelta().Count == 0);
-        MpWorldSave.Reset();
-        AuthorshipRegistry.Reset();
+    }
+
+    // Каждый WorldData мода, включая добавленные позже: старт мира обязан дать ему чистый объект
+    private static void CheckNewWorldReplacesAllWorldData()
+    {
+        MethodInfo start = typeof(ModEntry).GetMethod("ResetStateForNewWorld", BindingFlags.NonPublic | BindingFlags.Instance);
+        var before = new Dictionary<string, KeyValuePair<object, object>>();
+        foreach (Type type in typeof(ModEntry).Assembly.GetTypes())
+        {
+            if (type.ContainsGenericParameters) continue;
+            foreach (FieldInfo field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+            {
+                if (!typeof(WorldData).IsAssignableFrom(field.FieldType)) continue;
+                Check("WORLD: " + type.Name + "." + field.Name + " is readonly", field.IsInitOnly);
+                object holder = field.GetValue(null);
+                before[type.Name] = new KeyValuePair<object, object>(holder, CurrentOf(holder));
+            }
+        }
+        var party = new HashSet<string>();
+        foreach (var pair in before)
+        {
+            if (pair.Value.Key.GetType().GetGenericTypeDefinition() == typeof(PartyData<>)) party.Add(pair.Key);
+        }
+        Check("WORLD: world data found (" + (before.Count - party.Count) + ")", before.Count - party.Count >= 7);
+        Check("WORLD: party data found (" + party.Count + ")", party.Count >= 8);
+        StartWorld(start);
+        foreach (var pair in before)
+        {
+            bool replaced = !ReferenceEquals(pair.Value.Value, CurrentOf(pair.Value.Key));
+            if (party.Contains(pair.Key))
+            {
+                Check("WORLD: " + pair.Key + " got from the host survives the start of the world", !replaced);
+            }
+            else
+            {
+                Check("WORLD: " + pair.Key + " starts clean in a new world", replaced);
+            }
+        }
+        CloseWorld(false);
+        foreach (string name in party)
+        {
+            Check("WORLD: " + name + " is forgotten when the world closes",
+                !ReferenceEquals(before[name].Value, CurrentOf(before[name].Key)));
+        }
+    }
+
+    private static void CloseWorld(bool endSession)
+    {
+        MethodInfo close = typeof(ModEntry).GetMethod("ClearRegistries", BindingFlags.NonPublic | BindingFlags.Static);
+        close.Invoke(null, new object[] { endSession });
+    }
+
+    // Гость получает компании от хоста в меню, а мир грузит потом
+    private static void CheckGuestKeepsHostCompanies()
+    {
+        MethodInfo start = typeof(ModEntry).GetMethod("ResetStateForNewWorld", BindingFlags.NonPublic | BindingFlags.Instance);
+        AssignGuestCompany();
+        StartWorld(start);
+        Check("WORLD: first join keeps the assigned company",
+            CompanyClient.MyCompanyGuid == "guest-co" && CompanyRegistry.IsSeparate && CompanyRegistry.ByGuid("guest-co") != null);
+        // переподключение из мира: назначение пришло ещё в старый мир, хост второй раз его не пришлёт
+        CompanyClient.OnWorldReady();
+        AssignGuestCompany();
+        CloseWorld(false);
+        StartWorld(start);
+        CompanyClient.OnWorldReady();
+        Check("WORLD: rejoining from inside a world keeps the assigned company",
+            CompanyClient.MyCompanyGuid == "guest-co" && CompanyClient.MyIdentityGuid == "guest-id"
+            && CompanyRegistry.IsSeparate && CompanyRegistry.ByGuid("guest-co") != null);
+        CompanyClient.Reset();
+        CompanyRegistry.Clear();
+    }
+
+    private static void AssignGuestCompany()
+    {
+        CompanyClient.ApplyAssignment(new NetMessage
+        {
+            Type = MsgType.CompanyAssignment,
+            PlayerIdentityGuid = "guest-id",
+            AssignedCompanyGuid = "guest-co",
+            CompaniesJson = MpJson.Serialize(new CompanyRegistry.Snapshot
+            {
+                Mode = "separate",
+                Companies = new List<CompanyRecord>
+                {
+                    new() { Guid = "host-co", CompanyId = 1, Name = "Host", IsMain = true },
+                    new() { Guid = "guest-co", CompanyId = 2, Name = "Guest" }
+                },
+                Bindings = new List<PlayerBinding>()
+            })
+        });
+    }
+
+    private static object CurrentOf(object holder)
+    {
+        return holder.GetType().GetProperty("Current").GetValue(holder);
     }
 
     private static void CheckNextHostGetsCleanClientState()

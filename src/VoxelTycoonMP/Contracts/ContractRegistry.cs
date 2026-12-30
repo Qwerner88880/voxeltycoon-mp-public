@@ -91,40 +91,45 @@ public static class ContractRegistry
 
 	private const float StockHigh = 0.95f;
 
-	// «машина → (день последней разгрузки, заполненность в начале визита)»
-	private static readonly Dictionary<int, (double LastAt, float Fill)> _unitVisit = new();
-
-	// «контракт|визит источника → день первого cargo визита»: один визит даёт один прирост
-	// удовлетворённости независимо от числа принятых cargo (машина/склад/станция).
-	private static readonly Dictionary<string, double> _deliveryVisitAt = new();
-
 	private static readonly object Gate = new();
 
-	private static List<ContractRecord> _all = new();
+	private sealed class State
+	{
+		// «машина → (день последней разгрузки, заполненность в начале визита)»
+		public readonly Dictionary<int, (double LastAt, float Fill)> UnitVisit = new();
 
-	private static int _nextId = 1;
+		// «контракт|визит источника → день первого cargo визита»: один визит даёт один прирост
+		// удовлетворённости независимо от числа принятых cargo (машина/склад/станция).
+		public readonly Dictionary<string, double> DeliveryVisitAt = new();
 
-	// «Заказчик|ресурс» -> поставщик -> игровой день последней поставки
-	private static Dictionary<string, Dictionary<string, double>> _deliverers = new();
+		public List<ContractRecord> All = new();
 
-	// «Заказчик|ресурс» -> (первый поставщик, право действует до дня)
-	private static Dictionary<string, FirstRight> _firstRight = new();
+		public int NextId = 1;
 
-	// за какой игровой день и сколько уже начислено удовлетворённости по контракту
-	private static readonly Dictionary<int, (long Day, float Gained)> _dayGain = new();
+		// «Заказчик|ресурс» -> поставщик -> игровой день последней поставки
+		public Dictionary<string, Dictionary<string, double>> Deliverers = new();
 
-	// «Поставщик|Заказчик» -> игровой день, до которого подписать контракт нельзя (срыв по
-	// удовлетворённости: 30 дней карантина именно для этой пары, другие компании не ограничены)
-	private static Dictionary<string, double> _banUntil = new();
+		// «Заказчик|ресурс» -> (первый поставщик, право действует до дня)
+		public Dictionary<string, FirstRight> FirstRights = new();
 
-	// «cityId|itemId» -> компания, которая первой поставила ресурс в это предприятие.
-	// Городской спрос в ванили общий; для витрины «кто занял предприятие» храним
-	// только факт первой успешной продажи, не меняя правил поставок.
-	private static Dictionary<string, string> _cityClaims = new();
+		// за какой игровой день и сколько уже начислено удовлетворённости по контракту
+		public readonly Dictionary<int, (long Day, float Gained)> DayGain = new();
 
-	private static bool _dirty;
+		// «Поставщик|Заказчик» -> игровой день, до которого подписать контракт нельзя (срыв по
+		// удовлетворённости: 30 дней карантина именно для этой пары, другие компании не ограничены)
+		public Dictionary<string, double> BanUntil = new();
 
-	private static double _lastTickDay = -1.0;
+		// «cityId|itemId» -> компания, которая первой поставила ресурс в это предприятие.
+		// Городской спрос в ванили общий; для витрины «кто занял предприятие» храним
+		// только факт первой успешной продажи, не меняя правил поставок.
+		public Dictionary<string, string> CityClaims = new();
+
+		public bool Dirty;
+
+		public double LastTickDay = -1.0;
+	}
+
+	private static readonly PartyData<State> Party = new(Gate);
 
 	public sealed class FirstRight
 	{
@@ -137,8 +142,8 @@ public static class ContractRegistry
 
 	public static bool TakeDirty()
 	{
-		bool dirty = _dirty;
-		_dirty = false;
+		bool dirty = Party.Current.Dirty;
+		Party.Current.Dirty = false;
 		return dirty;
 	}
 
@@ -159,24 +164,14 @@ public static class ContractRegistry
 
 	private static void ResetCoreState()
 	{
-		_all = new List<ContractRecord>();
-		_nextId = 1;
-		_deliverers = new Dictionary<string, Dictionary<string, double>>();
-		_firstRight = new Dictionary<string, FirstRight>();
-		_banUntil = new Dictionary<string, double>();
-		_cityClaims = new Dictionary<string, string>();
-		_dayGain.Clear();
-		_unitVisit.Clear();
-		_deliveryVisitAt.Clear();
-		_dirty = false;
-		_lastTickDay = -1.0;
+		Party.Reset();
 	}
 
 	internal static void SeedForTest(ContractRecord contract)
 	{
 		lock (Gate)
 		{
-			_all.Add(contract);
+			Party.Current.All.Add(contract);
 		}
 	}
 
@@ -221,7 +216,7 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
-			return new List<ContractRecord>(_all);
+			return new List<ContractRecord>(Party.Current.All);
 		}
 	}
 
@@ -229,7 +224,7 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
-			foreach (var contract in _all)
+			foreach (var contract in Party.Current.All)
 			{
 				if (contract.Active && contract.ItemId == itemId && contract.CustomerGuid == customerGuid)
 				{
@@ -249,7 +244,7 @@ public static class ContractRegistry
 	{
 		lock (Gate)
 		{
-			_cityClaims.TryGetValue(CityClaimKey(cityId, itemId), out string companyGuid);
+			Party.Current.CityClaims.TryGetValue(CityClaimKey(cityId, itemId), out string companyGuid);
 			return companyGuid;
 		}
 	}
@@ -273,12 +268,12 @@ public static class ContractRegistry
 		string key = CityClaimKey(demand.City.Id, demand.Item.AssetId);
 		lock (Gate)
 		{
-			if (_cityClaims.ContainsKey(key))
+			if (Party.Current.CityClaims.ContainsKey(key))
 			{
 				return;
 			}
-			_cityClaims[key] = companyGuid;
-			_dirty = true;
+			Party.Current.CityClaims[key] = companyGuid;
+			Party.Current.Dirty = true;
 		}
 	}
 
@@ -312,7 +307,7 @@ public static class ContractRegistry
 		var vanished = new List<ContractRecord>();
 		lock (Gate)
 		{
-			foreach (var contract in _all)
+			foreach (var contract in Party.Current.All)
 			{
 				if (contract.Active && (!known.Contains(contract.CustomerGuid) || !known.Contains(contract.SupplierGuid)))
 				{
@@ -334,7 +329,7 @@ public static class ContractRegistry
 	private static void RemoveVanishedPairs(HashSet<string> known)
 	{
 		var deliverers = new Dictionary<string, Dictionary<string, double>>();
-		foreach (var pair in _deliverers)
+		foreach (var pair in Party.Current.Deliverers)
 		{
 			if (FirstCompanyKnown(pair.Key, known))
 			{
@@ -352,41 +347,41 @@ public static class ContractRegistry
 				}
 			}
 		}
-		_deliverers = deliverers;
+		Party.Current.Deliverers = deliverers;
 		var rights = new Dictionary<string, FirstRight>();
-		foreach (var pair in _firstRight)
+		foreach (var pair in Party.Current.FirstRights)
 		{
 			if (FirstCompanyKnown(pair.Key, known) && known.Contains(pair.Value.SupplierGuid))
 			{
 				rights[pair.Key] = pair.Value;
 			}
 		}
-		_firstRight = rights;
+		Party.Current.FirstRights = rights;
 		var bans = new Dictionary<string, double>();
-		foreach (var ban in _banUntil)
+		foreach (var ban in Party.Current.BanUntil)
 		{
 			if (FirstCompanyKnown(ban.Key, known) && known.Contains(ban.Key.Substring(ban.Key.IndexOf('|') + 1)))
 			{
 				bans[ban.Key] = ban.Value;
 			}
 		}
-		_banUntil = bans;
+		Party.Current.BanUntil = bans;
 		// Городские claim'ы тоже привязаны к компании: после merge→coop→separate
 		// предприятия исчезнувших компаний навсегда показывались как «Взято · компания
 		// неизвестна», а RecordCitySupply не перезаписывал занятую запись. Живые
 		// claim'ы не трогаем; если что-то отфильтровали — нужна рассылка нового снимка.
 		var claims = new Dictionary<string, string>();
-		foreach (var claim in _cityClaims)
+		foreach (var claim in Party.Current.CityClaims)
 		{
 			if (known.Contains(claim.Value))
 			{
 				claims[claim.Key] = claim.Value;
 			}
 		}
-		if (claims.Count != _cityClaims.Count)
+		if (claims.Count != Party.Current.CityClaims.Count)
 		{
-			_cityClaims = claims;
-			_dirty = true;
+			Party.Current.CityClaims = claims;
+			Party.Current.Dirty = true;
 		}
 	}
 
@@ -403,7 +398,7 @@ public static class ContractRegistry
 		var result = new List<(string, int)>();
 		lock (Gate)
 		{
-			foreach (var pair in _deliverers)
+			foreach (var pair in Party.Current.Deliverers)
 			{
 				if (!pair.Value.ContainsKey(supplierGuid))
 				{
@@ -441,7 +436,7 @@ public static class ContractRegistry
 			reason = "contract_not_deliverer";
 			return false;
 		}
-		foreach (var contract in _all)
+		foreach (var contract in Party.Current.All)
 		{
 			if (contract.Active && contract.ItemId == itemId && contract.CustomerGuid == customerGuid)
 			{
@@ -455,18 +450,18 @@ public static class ContractRegistry
 			// могли измениться после сейва и не восстановлены журналом.
 			return true;
 		}
-		if (_banUntil.TryGetValue($"{supplierGuid}|{customerGuid}", out double banUntil)
+		if (Party.Current.BanUntil.TryGetValue($"{supplierGuid}|{customerGuid}", out double banUntil)
 			&& banUntil > (MpOpContext.JournalOpTimeDaysOrNull ?? NowDays()))
 		{
 			reason = "contract_banned";
 			return false;
 		}
-		if (!(_deliverers.TryGetValue(PairKey(customerGuid, itemId), out var bySupplier) && bySupplier.ContainsKey(supplierGuid)))
+		if (!(Party.Current.Deliverers.TryGetValue(PairKey(customerGuid, itemId), out var bySupplier) && bySupplier.ContainsKey(supplierGuid)))
 		{
 			reason = "contract_not_deliverer";
 			return false;
 		}
-		if (_firstRight.TryGetValue(PairKey(customerGuid, itemId), out var right)
+		if (Party.Current.FirstRights.TryGetValue(PairKey(customerGuid, itemId), out var right)
 			&& right.Until > (MpOpContext.JournalOpTimeDaysOrNull ?? NowDays())
 			&& right.SupplierGuid != supplierGuid)
 		{
@@ -500,16 +495,16 @@ public static class ContractRegistry
 		lock (Gate)
 		{
 			string key = PairKey(customerGuid, itemId);
-			if (!_deliverers.TryGetValue(key, out var bySupplier))
+			if (!Party.Current.Deliverers.TryGetValue(key, out var bySupplier))
 			{
 				bySupplier = new Dictionary<string, double>();
-				_deliverers[key] = bySupplier;
+				Party.Current.Deliverers[key] = bySupplier;
 			}
 			bool first = bySupplier.Count == 0;
 			bySupplier[supplierGuid] = now;
-			if (first || !_firstRight.ContainsKey(key))
+			if (first || !Party.Current.FirstRights.ContainsKey(key))
 			{
-				_firstRight[key] = new FirstRight { SupplierGuid = supplierGuid, Until = now + FirstRightDays };
+				Party.Current.FirstRights[key] = new FirstRight { SupplierGuid = supplierGuid, Until = now + FirstRightDays };
 			}
 			var contract = ActiveFor(customerGuid, itemId);
 			if (contract != null && contract.SupplierGuid == supplierGuid
@@ -517,19 +512,19 @@ public static class ContractRegistry
 			{
 				ApplyDeliveryGain(contract, now, transitDays, visit.Fill);
 			}
-			_dirty = true;
+			Party.Current.Dirty = true;
 		}
 	}
 
 	private static bool TryBeginDeliveryVisit(ContractRecord contract, double now, string visitKey)
 	{
 		string visitRecordKey = contract.Id.ToString() + "|" + visitKey;
-		if (_deliveryVisitAt.TryGetValue(visitRecordKey, out double visitFirstAt) && now - visitFirstAt <= VisitGapDays)
+		if (Party.Current.DeliveryVisitAt.TryGetValue(visitRecordKey, out double visitFirstAt) && now - visitFirstAt <= VisitGapDays)
 		{
 			return false;
 		}
-		_deliveryVisitAt[visitRecordKey] = now;
-		if (_deliveryVisitAt.Count > VisitCacheCap)
+		Party.Current.DeliveryVisitAt[visitRecordKey] = now;
+		if (Party.Current.DeliveryVisitAt.Count > VisitCacheCap)
 		{
 			TrimDeliveryVisits(now);
 		}
@@ -571,7 +566,7 @@ public static class ContractRegistry
 		}
 		contract.LastReason = reason;
 		long day = (long)now;
-		_dayGain.TryGetValue(contract.Id, out var gain);
+		Party.Current.DayGain.TryGetValue(contract.Id, out var gain);
 		if (gain.Day != day)
 		{
 			gain = (day, 0f);
@@ -581,7 +576,7 @@ public static class ContractRegistry
 			delta = Math.Min(delta, Math.Max(0f, DailyGainCap - gain.Gained));
 			gain.Gained += delta;
 		}
-		_dayGain[contract.Id] = gain;
+		Party.Current.DayGain[contract.Id] = gain;
 		contract.Satisfaction = Math.Max(0f, Math.Min(100f, contract.Satisfaction + delta));
 		contract.LastDeliveryAt = now;
 		contract.Delivered++;
@@ -604,15 +599,15 @@ public static class ContractRegistry
 			{
 				return false;
 			}
-			if (_nextId <= 0 || _nextId == int.MaxValue)
+			if (Party.Current.NextId <= 0 || Party.Current.NextId == int.MaxValue)
 			{
 				reason = "apply_error";
 				return false;
 			}
 			double now = replay ? (replayNow ?? NowDays()) : OperationNow();
-			_all.Add(new ContractRecord
+			Party.Current.All.Add(new ContractRecord
 			{
-				Id = _nextId++,
+				Id = Party.Current.NextId++,
 				ItemId = itemId,
 				CustomerGuid = customerGuid,
 				SupplierGuid = supplierGuid,
@@ -623,16 +618,16 @@ public static class ContractRegistry
 				LastEvalAt = now,
 				Active = true
 			});
-			_dirty = true;
+			Party.Current.Dirty = true;
 			return true;
 		}
 	}
 
 	private static void ExpireOverdueReplayContracts(string customerGuid, int itemId, double now)
 	{
-		for (int i = 0; i < _all.Count; i++)
+		for (int i = 0; i < Party.Current.All.Count; i++)
 		{
-			var contract = _all[i];
+			var contract = Party.Current.All[i];
 			if (contract.Active && contract.ItemId == itemId && contract.CustomerGuid == customerGuid
 				&& contract.ExpiresAt <= now)
 			{
@@ -647,7 +642,7 @@ public static class ContractRegistry
 		{
 			reason = null;
 			bool replay = ModEntry.ReplayingJournal;
-			var contract = _all.Find(c => c.Id == contractId && c.Active);
+			var contract = Party.Current.All.Find(c => c.Id == contractId && c.Active);
 			if (contract == null)
 			{
 				reason = "contract_not_found";
@@ -665,7 +660,7 @@ public static class ContractRegistry
 			}
 			double now = OperationNow();
 			contract.ExpiresAt = now + DurationDays;
-			_dirty = true;
+			Party.Current.Dirty = true;
 			return true;
 		}
 	}
@@ -677,7 +672,7 @@ public static class ContractRegistry
 		lock (Gate)
 		{
 			reason = null;
-			contract = _all.Find(c => c.Id == contractId && c.Active);
+			contract = Party.Current.All.Find(c => c.Id == contractId && c.Active);
 			if (contract == null)
 			{
 				reason = "contract_not_found";
@@ -709,12 +704,12 @@ public static class ContractRegistry
 			// суточный кап прироста закончившемуся контракту больше не читается (OnDelivery
 			// заходит только в активные) — без удаления записи копятся на каждый когда-либо
 			// подписанный контракт до ближайшего Clear/LoadFromJson
-			_dayGain.Remove(contract.Id);
+			Party.Current.DayGain.Remove(contract.Id);
 			if (endReason == "unsatisfied")
 			{
-				_banUntil[$"{contract.SupplierGuid}|{contract.CustomerGuid}"] = contract.EndedAt + BanDays;
+				Party.Current.BanUntil[$"{contract.SupplierGuid}|{contract.CustomerGuid}"] = contract.EndedAt + BanDays;
 			}
-			_dirty = true;
+			Party.Current.Dirty = true;
 		}
 		if (string.IsNullOrEmpty(payerGuid))
 		{
@@ -811,7 +806,7 @@ public static class ContractRegistry
 		lock (Gate)
 		{
 			float current = capacity > 0 ? Math.Min(1f, (float)count / capacity) : 1f;
-			if (_unitVisit.TryGetValue(unitKey, out var visit) && now - visit.LastAt <= VisitGapDays)
+			if (Party.Current.UnitVisit.TryGetValue(unitKey, out var visit) && now - visit.LastAt <= VisitGapDays)
 			{
 				// продолжение визита: разгрузка только опустошает машину, в пределах визита
 				// заполненность вырасти не может. Рост — это либо дозагрузка машины, либо
@@ -819,12 +814,12 @@ public static class ContractRegistry
 				// переиспользует ID): в обоих случаях заполненность меряем заново
 				if (current <= visit.Fill)
 				{
-					_unitVisit[unitKey] = (now, visit.Fill);
+					Party.Current.UnitVisit[unitKey] = (now, visit.Fill);
 					return visit.Fill;
 				}
 			}
-			_unitVisit[unitKey] = (now, current);
-			if (_unitVisit.Count > VisitCacheCap)
+			Party.Current.UnitVisit[unitKey] = (now, current);
+			if (Party.Current.UnitVisit.Count > VisitCacheCap)
 			{
 				TrimVisitCache(now);
 			}
@@ -840,7 +835,7 @@ public static class ContractRegistry
 	private static void TrimVisitCache(double now)
 	{
 		var stale = new List<int>();
-		foreach (var pair in _unitVisit)
+		foreach (var pair in Party.Current.UnitVisit)
 		{
 			if (now - pair.Value.LastAt > VisitStaleDays)
 			{
@@ -849,18 +844,18 @@ public static class ContractRegistry
 		}
 		foreach (int key in stale)
 		{
-			_unitVisit.Remove(key);
+			Party.Current.UnitVisit.Remove(key);
 		}
-		if (_unitVisit.Count <= VisitCacheCap)
+		if (Party.Current.UnitVisit.Count <= VisitCacheCap)
 		{
 			return;
 		}
-		var oldest = new List<KeyValuePair<int, (double LastAt, float Fill)>>(_unitVisit);
+		var oldest = new List<KeyValuePair<int, (double LastAt, float Fill)>>(Party.Current.UnitVisit);
 		oldest.Sort((a, b) => a.Value.LastAt.CompareTo(b.Value.LastAt));
 		int keep = VisitCacheCap / 2;
-		for (int i = 0; i < oldest.Count && _unitVisit.Count > keep; i++)
+		for (int i = 0; i < oldest.Count && Party.Current.UnitVisit.Count > keep; i++)
 		{
-			_unitVisit.Remove(oldest[i].Key);
+			Party.Current.UnitVisit.Remove(oldest[i].Key);
 		}
 	}
 
@@ -869,7 +864,7 @@ public static class ContractRegistry
 	private static void TrimDeliveryVisits(double now)
 	{
 		var stale = new List<string>();
-		foreach (var pair in _deliveryVisitAt)
+		foreach (var pair in Party.Current.DeliveryVisitAt)
 		{
 			if (now - pair.Value > VisitStaleDays)
 			{
@@ -878,18 +873,18 @@ public static class ContractRegistry
 		}
 		foreach (string key in stale)
 		{
-			_deliveryVisitAt.Remove(key);
+			Party.Current.DeliveryVisitAt.Remove(key);
 		}
-		if (_deliveryVisitAt.Count <= VisitCacheCap)
+		if (Party.Current.DeliveryVisitAt.Count <= VisitCacheCap)
 		{
 			return;
 		}
-		var oldest = new List<KeyValuePair<string, double>>(_deliveryVisitAt);
+		var oldest = new List<KeyValuePair<string, double>>(Party.Current.DeliveryVisitAt);
 		oldest.Sort((a, b) => a.Value.CompareTo(b.Value));
 		int keep = VisitCacheCap / 2;
-		for (int i = 0; i < oldest.Count && _deliveryVisitAt.Count > keep; i++)
+		for (int i = 0; i < oldest.Count && Party.Current.DeliveryVisitAt.Count > keep; i++)
 		{
-			_deliveryVisitAt.Remove(oldest[i].Key);
+			Party.Current.DeliveryVisitAt.Remove(oldest[i].Key);
 		}
 	}
 
@@ -902,11 +897,11 @@ public static class ContractRegistry
 		}
 		double now = NowDays();
 		// откат времени (смена мира/загрузка сейва) не должен вечно держать ранний выход
-		if (_lastTickDay >= 0.0 && now >= _lastTickDay && now - _lastTickDay < 1.0)
+		if (Party.Current.LastTickDay >= 0.0 && now >= Party.Current.LastTickDay && now - Party.Current.LastTickDay < 1.0)
 		{
 			return;
 		}
-		_lastTickDay = now;
+		Party.Current.LastTickDay = now;
 		List<ContractRecord> snapshot = Snapshot();
 		foreach (var contract in snapshot)
 		{
@@ -974,7 +969,7 @@ public static class ContractRegistry
 			{
 				contract.Satisfaction = Math.Max(0f, contract.Satisfaction - loss);
 				contract.LastReason = reason;
-				_dirty = true;
+				Party.Current.Dirty = true;
 			}
 			else if (contract.LastReason is "gap" or "stock_low" or "stock_full")
 			{
@@ -983,7 +978,7 @@ public static class ContractRegistry
 				// сбрасывает ScheduleFailed) причина НЕ устранена — «delivery_ok» без
 				// поставки был ложью в окне 1-2 дня до потери gap
 				contract.LastReason = contract.Delivered > 0 ? "delivery_ok" : null;
-				_dirty = true;
+				Party.Current.Dirty = true;
 			}
 			if (contract.Satisfaction <= 0f)
 			{
@@ -1014,7 +1009,7 @@ public static class ContractRegistry
 		lock (Gate)
 		{
 			long hash = 23;
-			var ordered = new List<ContractRecord>(_all);
+			var ordered = new List<ContractRecord>(Party.Current.All);
 			ordered.Sort((a, b) => a.Id.CompareTo(b.Id));
 			foreach (var contract in ordered)
 			{
@@ -1028,12 +1023,12 @@ public static class ContractRegistry
 				hash = hash * 31 + PositionBinary.Fnv1a(contract.SupplierGuid ?? "").GetHashCode();
 				hash = hash * 31 + PositionBinary.Fnv1a(contract.CustomerGuid ?? "").GetHashCode();
 			}
-			var claimKeys = new List<string>(_cityClaims.Keys);
+			var claimKeys = new List<string>(Party.Current.CityClaims.Keys);
 			claimKeys.Sort(StringComparer.Ordinal);
 			foreach (string key in claimKeys)
 			{
 				hash = hash * 31 + PositionBinary.Fnv1a(key).GetHashCode();
-				hash = hash * 31 + PositionBinary.Fnv1a(_cityClaims[key] ?? "").GetHashCode();
+				hash = hash * 31 + PositionBinary.Fnv1a(Party.Current.CityClaims[key] ?? "").GetHashCode();
 			}
 			return hash;
 		}
@@ -1045,12 +1040,12 @@ public static class ContractRegistry
 		{
 			return JsonConvert.SerializeObject(new PersistedState
 			{
-				Contracts = _all,
-				NextId = _nextId,
-				Deliverers = _deliverers,
-				FirstRights = _firstRight,
-				BanUntil = _banUntil,
-				CityClaims = _cityClaims
+				Contracts = Party.Current.All,
+				NextId = Party.Current.NextId,
+				Deliverers = Party.Current.Deliverers,
+				FirstRights = Party.Current.FirstRights,
+				BanUntil = Party.Current.BanUntil,
+				CityClaims = Party.Current.CityClaims
 			});
 		}
 	}
@@ -1066,27 +1061,27 @@ public static class ContractRegistry
 				// VisitDays=null, NaN/∞ в сроках/удовлетворённости). Нормализуем до
 				// сохранения в реестр, чтобы TickHost/ActiveFor не падали и не делали
 				// «бессмертный» контракт.
-				_all = SanitizeContracts(state.Contracts);
+				Party.Current.All = SanitizeContracts(state.Contracts);
 				int maxId = 0;
-				foreach (var contract in _all)
+				foreach (var contract in Party.Current.All)
 				{
 					if (contract.Id > maxId) maxId = contract.Id;
 				}
 				long nextId = Math.Max(1, state.NextId);
 				while (nextId <= maxId || UsedIdContains(nextId)) nextId++;
-				_nextId = nextId >= int.MaxValue ? int.MaxValue : (int)nextId;
-				_deliverers = SanitizeDeliverers(state.Deliverers);
-				_firstRight = SanitizeFirstRights(state.FirstRights);
-				_banUntil = SanitizeBanUntil(state.BanUntil);
-				_cityClaims = SanitizeCityClaims(state.CityClaims);
+				Party.Current.NextId = nextId >= int.MaxValue ? int.MaxValue : (int)nextId;
+				Party.Current.Deliverers = SanitizeDeliverers(state.Deliverers);
+				Party.Current.FirstRights = SanitizeFirstRights(state.FirstRights);
+				Party.Current.BanUntil = SanitizeBanUntil(state.BanUntil);
+				Party.Current.CityClaims = SanitizeCityClaims(state.CityClaims);
 				// кэши нового мира: раньше _lastTickDay/_dayGain/_unitVisit переживали смену
 				// мира в том же процессе (Clear зовётся только из LeaveSession), а guard
 				// «now - _lastTickDay < 1» при откате времени вечно выходил раньше тика —
 				// контракты не истекали, удовлетворённость не деградировала
-				_lastTickDay = -1.0;
-				_dayGain.Clear();
-				_unitVisit.Clear();
-				_deliveryVisitAt.Clear();
+				Party.Current.LastTickDay = -1.0;
+				Party.Current.DayGain.Clear();
+				Party.Current.UnitVisit.Clear();
+				Party.Current.DeliveryVisitAt.Clear();
 			}
 		}
 		catch (Exception ex)
@@ -1105,9 +1100,9 @@ public static class ContractRegistry
 
 	private static bool UsedIdContains(long id)
 	{
-		for (int i = 0; i < _all.Count; i++)
+		for (int i = 0; i < Party.Current.All.Count; i++)
 		{
-			if (_all[i].Id == id) return true;
+			if (Party.Current.All[i].Id == id) return true;
 		}
 		return false;
 	}

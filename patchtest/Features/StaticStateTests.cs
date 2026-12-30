@@ -4,13 +4,15 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using VoxelTycoonMP;
+using VoxelTycoonMP.Net;
 
 namespace PatchTest;
 
 // Храповик статического состояния: изменяемые static-поля мода перечислены в
 // tools/static_state_baseline.txt. Новое поле, которого там нет, роняет тест: его надо либо
 // сбросить в ModEntry.ResetStaticSessionState / Reset() подсистемы, либо осознанно добавить в
-// список (`--statics --update`). Так забытое поле не начнёт молча течь в следующую сессию.
+// список (`--statics --update`). Данные одного мира класть в WorldData<T>: старт мира очищает их
+// сам, и в списке им не место. Так забытое поле не начнёт молча течь в следующую сессию.
 internal static class StaticStateTests
 {
     public static int Run(bool update)
@@ -41,6 +43,10 @@ internal static class StaticStateTests
         {
             Console.WriteLine("FAIL new mutable static field: " + name);
         }
+        if (added.Count > 0)
+        {
+            Console.WriteLine("note: данные мира — в WorldData<T>, данные партии — со сбросом в ResetStaticSessionState");
+        }
         if (removed.Count > 0)
         {
             Console.WriteLine($"note: {removed.Count} baseline entries no longer exist (run --statics --update to shrink the list)");
@@ -66,6 +72,10 @@ internal static class StaticStateTests
             foreach (var field in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             {
                 if (field.IsLiteral || field.Name.StartsWith("<>", StringComparison.Ordinal) || field.Name.Contains("CachedAnonymousMethodDelegate"))
+                {
+                    continue;
+                }
+                if (typeof(WorldData).IsAssignableFrom(field.FieldType) && field.IsInitOnly)
                 {
                     continue;
                 }

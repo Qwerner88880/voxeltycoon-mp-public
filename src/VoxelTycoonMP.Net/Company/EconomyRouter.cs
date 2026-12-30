@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 
 namespace VoxelTycoonMP.Net;
@@ -38,19 +37,20 @@ public static class EconomyRouter
 
 	private static readonly object Gate = new();
 
-	private static readonly LinkedList<LedgerEvent> Recent = new();
+	private sealed class State
+	{
+		public readonly LinkedList<LedgerEvent> Recent = new();
 
-	// индекс id из Recent: Post не пускает дубли в окно, поэтому множество уникально,
-	// и проверка «уже проводили?» — O(1) вместо линейного прохода по списку
-	private static readonly HashSet<long> RecentIds = new();
+		// индекс id из Recent: Post не пускает дубли в окно, поэтому множество уникально,
+		// и проверка «уже проводили?» — O(1) вместо линейного прохода по списку
+		public readonly HashSet<long> RecentIds = new();
+	}
+
+	private static readonly PartyData<State> Party = new(Gate);
 
 	private const int Window = 2000;
 
-	private static long _nextEventId;
-
-	// отдельный счётчик для AllocateEventId: раньше он ++_nextEventId, который Post
-	// ещё и подтягивал Math.Max до значения (1<<62)+1 — второй Allocate уже переполнял
-	// long и уходил в отрицательные id
+	// живёт весь процесс: номера вне операций не должны повторяться
 	private static long _nextAllocatedId;
 
 	// Краш-реплей доверяет журналу: его операции уже провели деньги на живом хосте, а
@@ -79,7 +79,7 @@ public static class EconomyRouter
 		}
 		lock (Gate)
 		{
-			return RecentIds.Contains(eventId);
+			return Party.Current.RecentIds.Contains(eventId);
 		}
 	}
 
@@ -91,7 +91,7 @@ public static class EconomyRouter
 		}
 		lock (Gate)
 		{
-			if (RecentIds.Contains(eventId))
+			if (Party.Current.RecentIds.Contains(eventId))
 			{
 				return false;
 			}
@@ -104,25 +104,19 @@ public static class EconomyRouter
 				Source = source,
 				WorldSeq = OperationStreams.WorldSeq
 			};
-			Recent.AddLast(ledgerEvent);
-			RecentIds.Add(eventId);
-			while (Recent.Count > Window)
+			Party.Current.Recent.AddLast(ledgerEvent);
+			Party.Current.RecentIds.Add(eventId);
+			while (Party.Current.Recent.Count > Window)
 			{
-				RecentIds.Remove(Recent.First.Value.EventId);
-				Recent.RemoveFirst();
+				Party.Current.RecentIds.Remove(Party.Current.Recent.First.Value.EventId);
+				Party.Current.Recent.RemoveFirst();
 			}
-			_nextEventId = Math.Max(_nextEventId, eventId);
 			return true;
 		}
 	}
 
 	public static void Clear()
 	{
-		lock (Gate)
-		{
-			Recent.Clear();
-			RecentIds.Clear();
-			_nextEventId = 0;
-		}
+		Party.Reset();
 	}
 }

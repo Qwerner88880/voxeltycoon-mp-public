@@ -29,9 +29,14 @@ public static class DepositClaims
 
 	private static readonly object Gate = new();
 
-	private static Dictionary<int, Dictionary<string, int>> _purchases = new();
+	private sealed class State
+	{
+		public Dictionary<int, Dictionary<string, int>> Purchases = new();
 
-	private static Dictionary<int, LastPurchase> _last = new();
+		public Dictionary<int, LastPurchase> Last = new();
+	}
+
+	private static readonly PartyData<State> Party = new(Gate);
 
 	public sealed class LastPurchase
 	{
@@ -60,7 +65,7 @@ public static class DepositClaims
 		}
 		lock (Gate)
 		{
-			return _purchases.TryGetValue(depositId, out var byCompany) && byCompany.TryGetValue(companyGuid, out int count)
+			return Party.Current.Purchases.TryGetValue(depositId, out var byCompany) && byCompany.TryGetValue(companyGuid, out int count)
 				? count
 				: 0;
 		}
@@ -71,7 +76,7 @@ public static class DepositClaims
 		lock (Gate)
 		{
 			int total = 0;
-			if (_purchases.TryGetValue(depositId, out var byCompany))
+			if (Party.Current.Purchases.TryGetValue(depositId, out var byCompany))
 			{
 				foreach (var pair in byCompany)
 				{
@@ -128,7 +133,7 @@ public static class DepositClaims
 	{
 		lock (Gate)
 		{
-			return _last.TryGetValue(depositId, out var last) ? last : null;
+			return Party.Current.Last.TryGetValue(depositId, out var last) ? last : null;
 		}
 	}
 
@@ -140,11 +145,11 @@ public static class DepositClaims
 		}
 		lock (Gate)
 		{
-			_last[depositId] = new LastPurchase { CompanyGuid = companyGuid, Price = price, Day = ContractRegistry.NowDays() };
-			if (!_purchases.TryGetValue(depositId, out var byCompany))
+			Party.Current.Last[depositId] = new LastPurchase { CompanyGuid = companyGuid, Price = price, Day = ContractRegistry.NowDays() };
+			if (!Party.Current.Purchases.TryGetValue(depositId, out var byCompany))
 			{
 				byCompany = new Dictionary<string, int>();
-				_purchases[depositId] = byCompany;
+				Party.Current.Purchases[depositId] = byCompany;
 			}
 			byCompany.TryGetValue(companyGuid, out int count);
 			byCompany[companyGuid] = count + 1;
@@ -157,11 +162,11 @@ public static class DepositClaims
 		lock (Gate)
 		{
 			long hash = 19;
-			var depositIds = new List<int>(_purchases.Keys);
+			var depositIds = new List<int>(Party.Current.Purchases.Keys);
 			depositIds.Sort();
 			foreach (int depositId in depositIds)
 			{
-				var byCompany = _purchases[depositId];
+				var byCompany = Party.Current.Purchases[depositId];
 				var guids = new List<string>(byCompany.Keys);
 				guids.Sort(StringComparer.Ordinal);
 				foreach (string guid in guids)
@@ -179,7 +184,7 @@ public static class DepositClaims
 	{
 		lock (Gate)
 		{
-			return JsonConvert.SerializeObject(new Persisted { P = _purchases, L = _last });
+			return JsonConvert.SerializeObject(new Persisted { P = Party.Current.Purchases, L = Party.Current.Last });
 		}
 	}
 
@@ -205,8 +210,8 @@ public static class DepositClaims
 			}
 			lock (Gate)
 			{
-				_purchases = loaded;
-				_last = lastLoaded;
+				Party.Current.Purchases = loaded;
+				Party.Current.Last = lastLoaded;
 			}
 		}
 		catch (Exception ex)
@@ -217,11 +222,7 @@ public static class DepositClaims
 
 	public static void Clear()
 	{
-		lock (Gate)
-		{
-			_purchases = new Dictionary<int, Dictionary<string, int>>();
-			_last = new Dictionary<int, LastPurchase>();
-		}
+		Party.Reset();
 	}
 }
 

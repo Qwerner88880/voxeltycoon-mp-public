@@ -17,13 +17,17 @@ public static class ContractSync
 
 	private static float _nextFlushAt;
 
-	private static readonly System.Collections.Generic.Dictionary<int, bool> _seenActive = new();
+	private sealed class State
+	{
+		public readonly System.Collections.Generic.Dictionary<int, bool> SeenActive = new();
 
-	private static bool _seenInitialized;
+		public bool SeenInitialized;
 
-	// поколение сети, под которым заполнена _seenActive (сброс был только в
-	// LeaveSession, а смена мира/потеря хоста проходят мимо)
-	private static int _seenGeneration = -1;
+		// поколение сети, под которым заполнена SeenActive: потеря хоста мира не закрывает
+		public int SeenGeneration = -1;
+	}
+
+	private static readonly PartyData<State> Party = new();
 
 	// строка причины конца контракта для тоста сторонам
 	private static string EndKeyOf(string endReason)
@@ -52,11 +56,11 @@ public static class ContractSync
 			// прошлой сессии. Поколение сети растёт на каждом Stop (потеря хоста,
 			// EndHosting, повторный вход) — привязываем карту к нему
 			int generation = NetSession.CurrentGeneration;
-			if (generation != _seenGeneration)
+			if (generation != Party.Current.SeenGeneration)
 			{
-				_seenGeneration = generation;
-				_seenActive.Clear();
-				_seenInitialized = false;
+				Party.Current.SeenGeneration = generation;
+				Party.Current.SeenActive.Clear();
+				Party.Current.SeenInitialized = false;
 			}
 			string myGuid = CompanyClient.MyCompanyGuid ?? CompanyRegistry.MainRecord?.Guid;
 			var contracts = ContractRegistry.Snapshot();
@@ -64,8 +68,8 @@ public static class ContractSync
 			{
 				bool involved = !string.IsNullOrEmpty(myGuid)
 					&& (contract.SupplierGuid == myGuid || contract.CustomerGuid == myGuid);
-				bool known = _seenActive.TryGetValue(contract.Id, out bool wasActive);
-				if (_seenInitialized && involved)
+				bool known = Party.Current.SeenActive.TryGetValue(contract.Id, out bool wasActive);
+				if (Party.Current.SeenInitialized && involved)
 				{
 					string supplier = CompanyRegistry.ByGuid(contract.SupplierGuid)?.Name ?? "?";
 					string customer = CompanyRegistry.ByGuid(contract.CustomerGuid)?.Name ?? "?";
@@ -79,9 +83,9 @@ public static class ContractSync
 						ModEntry.ShowNotification(MpStrings.Get("mp_ct_toast_ended", supplier, customer, MpStrings.Get(endKey)));
 					}
 				}
-				_seenActive[contract.Id] = contract.Active;
+				Party.Current.SeenActive[contract.Id] = contract.Active;
 			}
-			_seenInitialized = true;
+			Party.Current.SeenInitialized = true;
 		}
 		catch (Exception ex)
 		{
@@ -91,9 +95,7 @@ public static class ContractSync
 
 	public static void ResetNotifier()
 	{
-		_seenActive.Clear();
-		_seenInitialized = false;
-		_seenGeneration = -1;
+		Party.Reset();
 	}
 
 	public static void SendFull(int peerKey)

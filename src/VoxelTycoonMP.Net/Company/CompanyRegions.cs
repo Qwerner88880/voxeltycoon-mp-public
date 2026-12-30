@@ -9,7 +9,12 @@ public static class CompanyRegions
 {
 	private static readonly object Gate = new();
 
-	private static readonly Dictionary<string, HashSet<int>> Licenses = new();
+	private sealed class State
+	{
+		public readonly Dictionary<string, HashSet<int>> Licenses = new();
+	}
+
+	private static readonly PartyData<State> Party = new(Gate);
 
 	public static bool IsSeparateActive => CompanyRegistry.IsSeparate;
 
@@ -28,7 +33,7 @@ public static class CompanyRegions
 		}
 		lock (Gate)
 		{
-			return Licenses.TryGetValue(companyGuid, out var regionIds) && regionIds.Contains(regionId);
+			return Party.Current.Licenses.TryGetValue(companyGuid, out var regionIds) && regionIds.Contains(regionId);
 		}
 	}
 
@@ -40,10 +45,10 @@ public static class CompanyRegions
 		}
 		lock (Gate)
 		{
-			if (!Licenses.TryGetValue(companyGuid, out var regionIds))
+			if (!Party.Current.Licenses.TryGetValue(companyGuid, out var regionIds))
 			{
 				regionIds = new HashSet<int>();
-				Licenses[companyGuid] = regionIds;
+				Party.Current.Licenses[companyGuid] = regionIds;
 			}
 			regionIds.Add(regionId);
 		}
@@ -54,7 +59,7 @@ public static class CompanyRegions
 	{
 		lock (Gate)
 		{
-			return Licenses.ContainsKey(companyGuid);
+			return Party.Current.Licenses.ContainsKey(companyGuid);
 		}
 	}
 
@@ -63,7 +68,7 @@ public static class CompanyRegions
 		lock (Gate)
 		{
 			var snapshot = new Dictionary<string, List<int>>();
-			foreach (var license in Licenses)
+			foreach (var license in Party.Current.Licenses)
 			{
 				var regionIds = new List<int>(license.Value);
 				regionIds.Sort();
@@ -87,10 +92,10 @@ public static class CompanyRegions
 					loaded[datum.Key] = new HashSet<int>(datum.Value ?? new List<int>());
 				}
 			}
-			Licenses.Clear();
+			Party.Current.Licenses.Clear();
 			foreach (var companyRegions in loaded)
 			{
-				Licenses[companyRegions.Key] = companyRegions.Value;
+				Party.Current.Licenses[companyRegions.Key] = companyRegions.Value;
 			}
 		}
 	}
@@ -99,7 +104,7 @@ public static class CompanyRegions
 	{
 		lock (Gate)
 		{
-			foreach (var license in Licenses)
+			foreach (var license in Party.Current.Licenses)
 			{
 				if (license.Value.Count > 0)
 				{
@@ -112,10 +117,7 @@ public static class CompanyRegions
 
 	public static void Clear()
 	{
-		lock (Gate)
-		{
-			Licenses.Clear();
-		}
+		Party.Reset();
 	}
 
 	/// <summary>Стартовые лицензии новой компании (игрок вошёл в separate-мир). Раньше
@@ -136,7 +138,7 @@ public static class CompanyRegions
 			lock (Gate)
 			{
 				var main = CompanyRegistry.MainRecord;
-				if (main != null && main.Guid != companyGuid && Licenses.TryGetValue(main.Guid, out var mainIds))
+				if (main != null && main.Guid != companyGuid && Party.Current.Licenses.TryGetValue(main.Guid, out var mainIds))
 				{
 					baseIds.UnionWith(mainIds);
 				}
@@ -154,10 +156,10 @@ public static class CompanyRegions
 			}
 			lock (Gate)
 			{
-				if (!Licenses.TryGetValue(companyGuid, out var own))
+				if (!Party.Current.Licenses.TryGetValue(companyGuid, out var own))
 				{
 					own = new HashSet<int>();
-					Licenses[companyGuid] = own;
+					Party.Current.Licenses[companyGuid] = own;
 				}
 				own.UnionWith(baseIds);
 			}
@@ -187,10 +189,10 @@ public static class CompanyRegions
 			{
 				foreach (var company in CompanyRegistry.Companies)
 				{
-					if (!Licenses.TryGetValue(company.Guid, out var regionIds))
+					if (!Party.Current.Licenses.TryGetValue(company.Guid, out var regionIds))
 					{
 						regionIds = new HashSet<int>();
-						Licenses[company.Guid] = regionIds;
+						Party.Current.Licenses[company.Guid] = regionIds;
 					}
 					foreach (int regionId in unlockedIds)
 					{

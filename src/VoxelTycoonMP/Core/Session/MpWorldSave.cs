@@ -8,11 +8,16 @@ namespace VoxelTycoonMP;
 // Сохранение мира в слот, из которого он был загружен (или в новый слот партии).
 public static class MpWorldSave
 {
-	private static string _slotFilename;
+	private sealed class State
+	{
+		public string SlotFilename;
 
-	private static string _slotName;
+		public string SlotName;
+	}
 
-	public static string CurrentSlotFilename => _slotFilename;
+	private static readonly WorldData<State> World = new();
+
+	public static string CurrentSlotFilename => World.Current.SlotFilename;
 
 	private static bool IsMigrationCheckpointName(string name)
 	{
@@ -27,16 +32,16 @@ public static class MpWorldSave
 			var loadingMetadata = SaveManager.LoadingMetadata;
 			if (loadingMetadata != null && !string.IsNullOrEmpty(loadingMetadata.Filename))
 			{
-				_slotFilename = CanonicalizeSlotFilename(loadingMetadata.Filename);
-				_slotName = loadingMetadata.Name;
-				if (IsMigrationCheckpointName(_slotName))
+				World.Current.SlotFilename = CanonicalizeSlotFilename(loadingMetadata.Filename);
+				World.Current.SlotName = loadingMetadata.Name;
+				if (IsMigrationCheckpointName(World.Current.SlotName))
 				{
 					// SaveCheckpoint сохранялся под именем файла, и это имя попадало в
 					// CurrentSaveMetadata.Name. После миграции реальный слот получал
 					// «имя» удалённого чекпоинта; вычищаем его при загрузке.
-					_slotName = "Multiplayer";
+					World.Current.SlotName = "Multiplayer";
 				}
-				MpLog.Info($"WORLDSAVE slot from load origin: {_slotFilename} '{_slotName}'");
+				MpLog.Info($"WORLDSAVE slot from load origin: {World.Current.SlotFilename} '{World.Current.SlotName}'");
 			}
 		}
 		catch (Exception ex)
@@ -47,8 +52,7 @@ public static class MpWorldSave
 
 	public static void Reset()
 	{
-		_slotFilename = null;
-		_slotName = null;
+		World.Reset();
 	}
 
 	public static ExtendedSaveMetadata Save(string fallbackName)
@@ -62,37 +66,37 @@ public static class MpWorldSave
 		{
 			throw new InvalidOperationException("world save refused: a rolled back mode change is pending");
 		}
-		if (string.IsNullOrEmpty(_slotFilename))
+		if (string.IsNullOrEmpty(World.Current.SlotFilename))
 		{
 			string worldInstanceId = MultiplayerState.WorldInstanceId;
 			string slotSuffix = string.IsNullOrEmpty(worldInstanceId)
 				? Guid.NewGuid().ToString("N").Substring(0, 8)
 				: (worldInstanceId.Length >= 8 ? worldInstanceId.Substring(0, 8) : worldInstanceId);
-			_slotFilename = CanonicalizeSlotFilename($"mp_{slotSuffix}");
-			MpLog.Info($"WORLDSAVE minted new slot: {_slotFilename} (new world)");
+			World.Current.SlotFilename = CanonicalizeSlotFilename($"mp_{slotSuffix}");
+			MpLog.Info($"WORLDSAVE minted new slot: {World.Current.SlotFilename} (new world)");
 		}
-		if (string.IsNullOrEmpty(_slotName))
+		if (string.IsNullOrEmpty(World.Current.SlotName))
 		{
 			try
 			{
-				_slotName = LazyManager<CurrentSaveMetadata>.Current.Name;
+				World.Current.SlotName = LazyManager<CurrentSaveMetadata>.Current.Name;
 			}
 			catch (Exception ex)
 			{
 				MpLog.Dbg($"MpWorldSave.Save failed: {ex.Message}");
 			}
-			if (string.IsNullOrEmpty(_slotName))
+			if (string.IsNullOrEmpty(World.Current.SlotName))
 			{
-				_slotName = string.IsNullOrEmpty(fallbackName) ? "Multiplayer" : fallbackName;
+				World.Current.SlotName = string.IsNullOrEmpty(fallbackName) ? "Multiplayer" : fallbackName;
 			}
-			else if (IsMigrationCheckpointName(_slotName))
+			else if (IsMigrationCheckpointName(World.Current.SlotName))
 			{
 				// После SaveCheckpoint CurrentSaveMetadata.Name = имя чекпоинта.
 				// Не переносим его в только что созданный реальный слот.
-				_slotName = string.IsNullOrEmpty(fallbackName) ? "Multiplayer" : fallbackName;
+				World.Current.SlotName = string.IsNullOrEmpty(fallbackName) ? "Multiplayer" : fallbackName;
 			}
 		}
-		var metadata = SaveManager.Save(_slotName, _slotFilename);
+		var metadata = SaveManager.Save(World.Current.SlotName, World.Current.SlotFilename);
 		// Слот существует уже после первого успешного сохранения партии (в т.ч. снимка при
 		// входе гостя). Пишем его в resume сразу, а не только при чистом выходе: иначе
 		// падение/убийство процесса оставляло мир без кнопки «Вернуться в партию».

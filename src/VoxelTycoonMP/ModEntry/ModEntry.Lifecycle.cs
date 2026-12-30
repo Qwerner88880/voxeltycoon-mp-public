@@ -136,6 +136,11 @@ public partial class ModEntry
 			Application.wantsToQuit -= _instance.OnApplicationWantsToQuit;
 		}
 		ShutdownStep(() => new Harmony(HarmonyId).UnpatchAll(HarmonyId));
+		// её Deinitialize не было, и компании прошлого мира остались; у гостя здесь уже данные нового хоста
+		if (SessionController.Role != SessionRole.Client)
+		{
+			WorldData.CloseParty();
+		}
 	}
 
 	// Вызывается на каждую загрузку мира: подписки, сброс состояния прошлого мира, патчи
@@ -209,15 +214,11 @@ public partial class ModEntry
 
 	private void ResetStateForNewWorld()
 	{
-		// Сборка мода одна на весь процесс, поэтому слот и авторство прошлого мира доживают до нового.
-		// Read, который назначает слот, игра зовёт только для сейва с данными мода: без сброса мир из
-		// обычного сейва записывался бы в файл прошлой партии
-		MpWorldSave.Reset();
-		AuthorshipRegistry.Reset();
+		// Раньше Read: его игра зовёт только для сейва с данными мода, и мир из обычного сейва иначе
+		// записывался бы в файл прошлой партии
+		WorldData.StartNewWorld();
 		ObjectVersions.ClientApply(null, null);
 		MultiplayerState.WorldInstanceId = Guid.NewGuid().ToString("N");
-		WorldExtension.ResetPending();
-		RemovalPlanStore.Clear();
 		BuildingRegistry.Initialize();
 		BuildingRegistry.Rebuild();
 		_lastVehicleRouteIds.Clear();
@@ -230,7 +231,6 @@ public partial class ModEntry
 		_fleetTotalChunks = 0;
 		_fleetLastChunkAt = -999f;
 		_resyncKeyNextAt.Clear();
-		SteamIdentityRegistry.Clear();
 		RemovalFlow.ResetClient();
 		RemovalConfirmDialog.Reset();
 		OperationStreams.OnWorldStarted();
@@ -1196,24 +1196,16 @@ public partial class ModEntry
 		// новом мире получали рассылки раз в секунду («SendToPeerKey: unknown peer 5», более тысячи строк)
 		PlayerRegistry.Clear();
 		HostPeerRegistry.Clear();
-		CompanyRegistry.Clear();
-		CompanyClient.Reset();
-		EconomyRouter.Clear();
-		CompanyResearch.Clear();
-		CompanyRegions.Clear();
-		RouteOwnership.Clear();
-		// Эти реестры живут в статике копии и не сбрасываются вместе с WorldExtension:
-		// при выходе хоста в меню/загрузке другого мира без данных мира (New Game,
-		// старый сейв) старые контракты и купленные места месторождений переживали
-		// смену мира. LeaveSession/HandleHostDisconnected чистят их отдельно, но путь
-		// через игровое меню туда не заходил.
-		DepositClaims.Clear();
-		ContractRegistry.Clear();
-		ContractSync.ResetNotifier();
+		WorldData.CloseParty();
 		ContractBadges.Clear();
 		if (endSession)
 		{
+			CompanyClient.Reset();
 			SessionController.ResetToSolo("game closed");
+		}
+		else
+		{
+			CompanyClient.KeepForNextWorld();
 		}
 	}
 

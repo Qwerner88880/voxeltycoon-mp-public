@@ -25,9 +25,14 @@ public static class SteamIdentityRegistry
 
 	private static readonly object Gate = new();
 
-	private static readonly Dictionary<ulong, IdentityRecord> BySteamId = new();
+	private sealed class State
+	{
+		public readonly Dictionary<ulong, IdentityRecord> BySteamId = new();
 
-	private static readonly Dictionary<int, ulong> PeerToSteam = new();
+		public readonly Dictionary<int, ulong> PeerToSteam = new();
+	}
+
+	private static readonly WorldData<State> World = new(Gate);
 
 	public static void Bind(int peerKey, ulong steamId, NetMessage hello)
 	{
@@ -38,7 +43,7 @@ public static class SteamIdentityRegistry
 		string boundGuid = null;
 		lock (Gate)
 		{
-			foreach (var pair in PeerToSteam)
+			foreach (var pair in World.Current.PeerToSteam)
 			{
 				if (pair.Value == steamId && pair.Key != peerKey)
 				{
@@ -69,16 +74,16 @@ public static class SteamIdentityRegistry
 		}
 		lock (Gate)
 		{
-			if (!BySteamId.TryGetValue(steamId, out var record))
+			if (!World.Current.BySteamId.TryGetValue(steamId, out var record))
 			{
 				record = new IdentityRecord();
-				BySteamId[steamId] = record;
+				World.Current.BySteamId[steamId] = record;
 			}
 			record.PlayerIdentityGuid = ResolveGuidLocked(steamId, peerKey, hello.PlayerIdentityGuid, record);
 			boundGuid = record.PlayerIdentityGuid;
 			record.PlayerName = hello.PlayerName;
 			record.LastSeenUtc = DateTime.UtcNow;
-			PeerToSteam[peerKey] = steamId;
+			World.Current.PeerToSteam[peerKey] = steamId;
 			MpLog.Info($"STEAM identity bound: peer {peerKey} -> steamId {steamId} ({hello.PlayerName ?? "?"})");
 			// закреплённый GUID мог отличаться от заявленного (заявку отклонили выше):
 			// ростер этого пира уже мог получить свежую личность до проверки билета —
@@ -175,7 +180,7 @@ public static class SteamIdentityRegistry
 		}
 		else
 		{
-			foreach (var pair in BySteamId)
+			foreach (var pair in World.Current.BySteamId)
 			{
 				if (pair.Key != steamId && string.Equals(pair.Value.PlayerIdentityGuid, claimed, StringComparison.Ordinal))
 				{
@@ -196,7 +201,7 @@ public static class SteamIdentityRegistry
 	{
 		lock (Gate)
 		{
-			if (PeerToSteam.TryGetValue(peerKey, out var steamId))
+			if (World.Current.PeerToSteam.TryGetValue(peerKey, out var steamId))
 			{
 				return steamId;
 			}
@@ -212,8 +217,8 @@ public static class SteamIdentityRegistry
 	{
 		lock (Gate)
 		{
-			PeerToSteam.TryGetValue(peerKey, out ulong verifiedSteamId);
-			if (verifiedSteamId != 0 && BySteamId.TryGetValue(verifiedSteamId, out var record))
+			World.Current.PeerToSteam.TryGetValue(peerKey, out ulong verifiedSteamId);
+			if (verifiedSteamId != 0 && World.Current.BySteamId.TryGetValue(verifiedSteamId, out var record))
 			{
 				return record.PlayerIdentityGuid ?? hello.PlayerIdentityGuid;
 			}
@@ -254,7 +259,7 @@ public static class SteamIdentityRegistry
 			// (живым или из меты мира — LoadPersisted), новому заявителю не выдаётся.
 			// Ищем проходом по записям: личностей не больше числа игроков сессии, а новый
 			// static-словарь ронял бы гейт --statics
-			foreach (var pair in BySteamId)
+			foreach (var pair in World.Current.BySteamId)
 			{
 				if (pair.Key != verifiedSteamId
 					&& string.Equals(pair.Value.PlayerIdentityGuid, claimed, StringComparison.Ordinal))
@@ -287,11 +292,11 @@ public static class SteamIdentityRegistry
 				{
 					continue;
 				}
-				if (BySteamId.TryGetValue(entry.SteamId, out var live) && !string.IsNullOrEmpty(live.PlayerIdentityGuid))
+				if (World.Current.BySteamId.TryGetValue(entry.SteamId, out var live) && !string.IsNullOrEmpty(live.PlayerIdentityGuid))
 				{
 					continue;
 				}
-				BySteamId[entry.SteamId] = new IdentityRecord
+				World.Current.BySteamId[entry.SteamId] = new IdentityRecord
 				{
 					PlayerIdentityGuid = entry.Guid,
 					PlayerName = entry.Name,
@@ -314,7 +319,7 @@ public static class SteamIdentityRegistry
 		var entries = new List<MpMeta.IdentityEntry>();
 		lock (Gate)
 		{
-			foreach (var pair in BySteamId)
+			foreach (var pair in World.Current.BySteamId)
 			{
 				if (pair.Key != 0 && !string.IsNullOrEmpty(pair.Value.PlayerIdentityGuid))
 				{
@@ -334,7 +339,7 @@ public static class SteamIdentityRegistry
 	{
 		lock (Gate)
 		{
-			PeerToSteam.Remove(peerKey);
+			World.Current.PeerToSteam.Remove(peerKey);
 		}
 	}
 
@@ -342,8 +347,7 @@ public static class SteamIdentityRegistry
 	{
 		lock (Gate)
 		{
-			BySteamId.Clear();
-			PeerToSteam.Clear();
+			World.Reset();
 		}
 	}
 }
