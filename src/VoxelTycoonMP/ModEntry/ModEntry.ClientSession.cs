@@ -199,12 +199,9 @@ public partial class ModEntry
 		// некому вернуть
 		ResetOne("BuildPreview", () => _instance?._buildPreview?.Dispose());
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
-		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
-		ResetOne("TransferPrivacy", TransferPrivacy.Reset);
 		ResetOne("SteamAuth.BeginOverride", () => SteamAuth.BeginOverride = null);
 		ResetOne("SessionWhitelistAdmitted", SessionWhitelist.ClearAdmitted);
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
-		ResetOne("LogShareNextAt", () => _nextLogShareAt = 0f);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
 		ResetOne("ResyncPendingRefs", () => _resyncPendingRefs = null);
 		ResetOne("UnrestorableAssets", _unrestorableAssets.Clear);
@@ -238,12 +235,7 @@ public partial class ModEntry
 		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
 		ResetOne("RemovalJournal", () => _removalJournal = null);
 		ResetOne("MpOpContext", MpOpContext.EndOp);
-		// порядок/граница/парковка не переживают смену сессии; метки касания по
-		// worldSeq — тоже: путь входа к новому хосту (сетевой сейв грузится мимо
-		// StartNewGame, гард LoadingNetSave глушит world-switch-ветку патча) не
-		// звал этот сброс, старые метки переживали мир и навсегда запрещали
-		// ReconcileZones сносить «лишние» здания — WORLD-SYNC STUCK
-		ResetOne("LastTouchedByWorldSeq", LastTouchedByWorldSeq.Clear);
+		// граница сейва и парковка не переживают смену сессии
 		ResetOne("NetOrderState", NetSession.ResetOrderState);
 		// Реестры и потоки операций принадлежат партии: сбрасываем их здесь,
 		// а не только в конкретных lifecycle-ветках. Иначе вход в другой мир
@@ -264,8 +256,6 @@ public partial class ModEntry
 		// (сброс был только в HandleHostDisconnected): следующий хост с OperationId 1..N
 		// прошлого сеанса получал «duplicate, skipping» — его стройки/сносы молча терялись
 		ResetOne("MultiplayerState", MultiplayerState.ResetIdentity);
-		ResetOne("PingSync", PingSync.Reset);
-		ResetOne("PendingCommands", PendingCommands.Reset);
 		// каждый сброс — в своём try: раньше цепочка в одном catch молча пропускала
 		// девять остальных после первого же исключения — состояние прошлой сессии
 		// протекало в следующую (тот самый класс бага, против которого блок стоит)
@@ -273,14 +263,6 @@ public partial class ModEntry
 		{
 			RunResetStep(name, reset);
 		}
-		ResetOne("MutationJournal", MutationJournal.Reset);
-		// кольцо летописи принадлежит партии: между партиями дизайном выживает только
-		// хвост 120 из меты сейва (MpMeta Save) — без сброса здесь события мира X
-		// уезжали новым клиентам полным снимком (Hosting.SendChronicleSnapshot)
-		ResetOne("Chronicle", Chronicle.Reset);
-		// MyCompanyGuid/Snapshot/_pending компании не должны переживать смену сессии (M-76):
-		// раньше CompanyClient.Reset звался только в полном teardown
-		ResetOne("CompanyClient", CompanyClient.Reset);
 		ResetOne("TrackBuildSync", TrackBuildSync.ResetSessionState);
 		ResetOne("Permissions", Permissions.Reset);
 		ResetOne("RemovalConfirmDialog", RemovalConfirmDialog.Reset);
