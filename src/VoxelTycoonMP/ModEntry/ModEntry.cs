@@ -175,6 +175,7 @@ public partial class ModEntry : Mod
 	public static readonly Type[] PatchClasses = new Type[]
 	{
 		typeof(Building_Remove_Patch),
+		typeof(Conveyor_Remove_Patch),
 		typeof(Vehicle_ExplodeUnits_Patch),
 		typeof(Vehicle_Wreck_Patch),
 		typeof(Car_Spawn_Patch),
