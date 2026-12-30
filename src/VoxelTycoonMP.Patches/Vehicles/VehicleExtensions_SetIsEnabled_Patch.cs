@@ -11,7 +11,12 @@ namespace VoxelTycoonMP.Patches;
 // SetIsEnabled(bool, bool playUiHorn); короткая делегирует в длинную.
 // Патчим только длинную, иначе Harmony не выбирает цель и оба вызова
 // проходят через два экземпляра патча (двойной broadcast).
+#if GAME_089
+// В 0.89 метод один: SetIsEnabled(Vehicle, bool, HornMode).
+[HarmonyPatch(typeof(VehicleExtensions), "SetIsEnabled")]
+#else
 [HarmonyPatch(typeof(VehicleExtensions), "SetIsEnabled", new[] { typeof(Vehicle), typeof(bool), typeof(bool) })]
+#endif
 public static class VehicleExtensions_SetIsEnabled_Patch
 {
 	/// <summary>Сетевое применение (хост применяет интент клиента / клиент applies):

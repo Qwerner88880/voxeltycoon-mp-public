@@ -57,6 +57,7 @@ internal static class Program
             ("--effort", VehicleEffortTests.Run),
             ("--dependency", DependencyRegistryTests.Run),
             ("--depquery", DependencyRecoveryTests.Run),
+            ("--reflection-targets", ReflectionTargetsTests.Run),
             ("--cargo", CargoReconciliationTests.Run),
             ("--nethealth", NetHealthTests.Run),
             ("--json", JsonCompactTests.Run),
