@@ -5,7 +5,7 @@ using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP;
 
-// Уборка временной сетевой копии мира на стороне гостя.
+// Удаление сетевой копии мира, скачанной гостем.
 internal static class NetSaveCleanup
 {
 	/// <summary>Убирает сетевой суффикс сетевой копии («_net», «_net2», «_net_638…») перед
