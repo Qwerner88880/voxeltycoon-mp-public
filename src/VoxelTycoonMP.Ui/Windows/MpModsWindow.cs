@@ -183,8 +183,15 @@ internal sealed class MpModsWindow : RichWindow
 		}
 		var report = ModCompatibility.Check(_report.HostManifest);
 		MpLog.Info($"WORKSHOP: checked again: missing {report.Missing.Count}, different {report.Different.Count}, ok={report.Ok}");
+		WorkshopMods.CarrySteps(_workshop.Items, report.Workshop);
 		Close();
 		Show(report, afterInstall: true);
+	}
+
+	protected override void OnClose()
+	{
+		base.OnClose();
+		_workshop?.Dispose();
 	}
 
 	private static void AddSection(Transform body, string captionKey, List<string> items, Action<(string Title, Text Label, Transform Row)> addState)
@@ -216,8 +223,9 @@ internal sealed class MpModsWindow : RichWindow
 	{
 		var item = _report.Workshop.Find(known => known.Missing == missing && known.Title == title
 			&& !_rows.Exists(shown => shown.Item == known));
-		var state = RefText(row, MpStrings.Get(item == null ? "mp_mods_not_in_workshop" : "mp_mods_workshop"), 12f,
-			item == null ? new Color32(0xa8, 0xa8, 0xa8, 0xff) : new Color32(0x2f, 0x8f, 0xd8, 0xff));
+		bool absent = item == null || item.Step == WorkshopMods.Step.NotFound;
+		var state = RefText(row, MpStrings.Get(absent ? "mp_mods_not_in_workshop" : "mp_mods_workshop"), 12f,
+			absent ? new Color32(0xa8, 0xa8, 0xa8, 0xff) : new Color32(0x2f, 0x8f, 0xd8, 0xff));
 		state.alignment = TextAnchor.MiddleRight;
 		state.horizontalOverflow = HorizontalWrapMode.Overflow;
 		if (item == null)
@@ -251,29 +259,38 @@ internal sealed class MpModsWindow : RichWindow
 	}
 
 	// список модов хоста известен не всегда (отказ уже при загрузке мира): тогда совпадение не проверено
-	private bool MatchesHost => _afterInstall && _report?.Ok == true && _report.HostManifest != null;
+	private bool MatchesHost => _afterInstall && Matches(_report);
 
-	private string NoteKey()
+	private static bool Matches(ModCompatibility.Report report)
 	{
-		if (_report.OnlyGameFiles)
+		return report?.Ok == true && report.HostManifest != null;
+	}
+
+	internal static string NoteKey(ModCompatibility.Report report, bool canSubscribe, bool afterInstall)
+	{
+		if (report.OnlyGameFiles)
 		{
 			return "mp_files_hint";
 		}
-		if (MatchesHost)
+		if (!afterInstall)
+		{
+			return canSubscribe ? "mp_mods_subscribe_hint" : "mp_mods_restart_hint";
+		}
+		if (Matches(report))
 		{
 			return "mp_mods_ready_hint";
 		}
-		// у гостя уже последняя версия из Workshop: устарел мод у хоста
-		if (_afterInstall && _report.Missing.Count == 0 && _report.Different.Count > 0)
+		if (report.NeedsHostFiles)
 		{
-			return "mp_mods_host_older_hint";
+			return "mp_mods_host_files_hint";
 		}
-		return _workshop != null && !_afterInstall ? "mp_mods_subscribe_hint" : "mp_mods_restart_hint";
+		// у гостя уже последняя версия из Workshop: устарел мод у хоста
+		return report.Missing.Count == 0 && report.Different.Count > 0 ? "mp_mods_host_older_hint" : "mp_mods_restart_hint";
 	}
 
 	private void AddNote(Transform body)
 	{
-		string note = MpStrings.Get(NoteKey());
+		string note = MpStrings.Get(NoteKey(_report, _workshop != null, _afterInstall));
 		if (_report.GameFiles.Count > 0 && !_report.OnlyGameFiles)
 		{
 			note += "\n" + MpStrings.Get("mp_files_hint");

@@ -55,6 +55,11 @@ internal static class ModCompatibility
 
 		public bool OnlyGameFiles => GameFiles.Count > 0 && Failure == null && Missing.Count == 0 && Different.Count == 0;
 
+		/// <summary>После загрузки осталось то, чего Workshop не даст: локальный мод хоста или снятый с публикации.
+		/// У остальных у гостя уже последняя версия.</summary>
+		internal bool NeedsHostFiles =>
+			Missing.Count + Different.Count > Workshop.FindAll(item => item.Step == WorkshopMods.Step.Installed).Count;
+
 		internal void Add(string packKey, string title, bool missing)
 		{
 			(missing ? Missing : Different).Add(title);
