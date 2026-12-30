@@ -34,6 +34,7 @@ internal static class MiscV205FixesTests
             CheckBoundedNames();
             CheckGuestDraftsAndStopOrders();
             CheckLostStops();
+            CheckLargestStationFits();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -72,6 +73,14 @@ internal static class MiscV205FixesTests
         Check("снесённая станция: ссылка без ассета узнаётся", LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { X = 5, Y = 2, Z = 7 } }));
         Check("снесённая станция: живая и пустая ссылки за неё не принимаются",
             !LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { AssetId = -107301227 } }) && !LostStops.Is(new RouteTaskDto()) && !LostStops.Is(null));
+    }
+
+    // Станция игры — до 8 путей по 50 клеток с торцами: гость должен мочь её поставить, а раздутую заявку хост отклоняет
+    private static void CheckLargestStationFits()
+    {
+        NetMessage Station(int tracks) => new() { Type = MsgType.BuildIntent, Extra = new BuildingExtraDto { EmbeddedTracks = new TrackSegmentDto[tracks], RemovedEmbeddedTracks = new TrackSegmentDto[tracks] } };
+        Check("станция: самая большая в игре проходит", !ModEntry.BuildIntentPayloadOverCap(Station(8 * 52)));
+        Check("станция: раздутый список рельсов отклоняется", ModEntry.BuildIntentPayloadOverCap(Station(5000)));
     }
 
     private static void CheckWorldScopedMetaReset()

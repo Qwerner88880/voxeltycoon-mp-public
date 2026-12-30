@@ -35,12 +35,11 @@ public partial class ModEntry
 	// чтение высоты и FlattenHeight). Кадр до 32 МБ вмещает сотни тысяч ссылок: без
 	// потолка одно сообщение от гостя замораживало главный поток хоста на минуты.
 	// Легитимный продюсер (BuilderTool) ограничен футпринтом постройки; потолки взяты
-	// с многократным запасом (платформы и конвейерные коннекторы капятся в 64).
+	// с многократным запасом.
 	private const int MaxObstaclesPerBuild = 256;
 
-	private const int MaxRemovedEmbeddedTracksPerBuild = 128;
-
-	private const int MaxEmbeddedTracksPerBuild = 64;
+	// Самая большая станция игры — 8 путей по 50 клеток с торцами, это 416 рельсов; столько же она может заменить
+	internal const int MaxTracksPerBuild = 512;
 
 	private const int MaxFlattenCellsPerBuild = 1024;
 
@@ -114,12 +113,12 @@ public partial class ModEntry
 		}
 		if (msg.Extra != null)
 		{
-			if (msg.Extra.EmbeddedTracks != null && msg.Extra.EmbeddedTracks.Length > MaxEmbeddedTracksPerBuild)
+			if (msg.Extra.EmbeddedTracks != null && msg.Extra.EmbeddedTracks.Length > MaxTracksPerBuild)
 			{
 				return true;
 			}
 			if (msg.Extra.RemovedEmbeddedTracks != null
-				&& msg.Extra.RemovedEmbeddedTracks.Length > MaxRemovedEmbeddedTracksPerBuild)
+				&& msg.Extra.RemovedEmbeddedTracks.Length > MaxTracksPerBuild)
 			{
 				return true;
 			}
