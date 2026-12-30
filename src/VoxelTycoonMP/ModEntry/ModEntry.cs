@@ -179,6 +179,8 @@ public partial class ModEntry : Mod
 		typeof(Vehicle_Wreck_Patch),
 		typeof(Car_Spawn_Patch),
 		typeof(Train_Spawn_Patch),
+		typeof(VehicleStationDestination_Read_Patch),
+		typeof(VehicleDepotDestination_Read_Patch),
 		typeof(TowToDepotTool_OnPicked_Patch),
 		typeof(SendToDepotTool_OnPicked_Patch),
 		typeof(VehicleDepotHelper_TrySendToNearestDepot_Patch),

@@ -56,9 +56,13 @@ internal static class MiscV205FixesTests
     {
         Check("черновики гостя: свой диапазон номеров",
             VehicleDrafts.GuestId(1) > 1000000000 && VehicleDrafts.GuestId(1) != VehicleDrafts.GuestId(2) && VehicleDrafts.GuestId(int.MaxValue) > 0);
-        foreach (string patch in new[] { "VehicleStationTask_AddSubTask_Patch", "VehicleStationTask_MoveSubTask_Patch", "VehicleStationTask_RemoveSubTask_Patch" })
+        foreach (string patch in new[]
         {
-            Check($"задания остановки: {patch} подключён", Array.Exists(ModEntry.PatchClasses, type => type.Name == patch));
+            "VehicleStationTask_AddSubTask_Patch", "VehicleStationTask_MoveSubTask_Patch", "VehicleStationTask_RemoveSubTask_Patch",
+            "VehicleStationDestination_Read_Patch", "VehicleDepotDestination_Read_Patch"
+        })
+        {
+            Check($"остановки маршрута: {patch} подключён", Array.Exists(ModEntry.PatchClasses, type => type.Name == patch));
         }
     }
 
