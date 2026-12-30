@@ -31,6 +31,8 @@ internal static partial class PlayerBugTests
 		CheckHostSilenceAfterLoad();
 		CheckOwnEditsAreNotStale();
 		CheckRemovalWaitsForHost();
+		CheckScheduleEditsAreNoticed();
+		CheckDraftNumbers();
 		CheckFrequentRemovalIsRetried();
 		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
@@ -346,6 +348,15 @@ internal static partial class PlayerBugTests
 	}
 
 	// Снос дороги гостем в раздельных компаниях: соседние куски перестраивал сам гость от чужого имени
+	// Черновик машины в окне покупки гостя не должен занимать номер, который хост выдаст следующей покупке
+	private static void CheckDraftNumbers()
+	{
+		var ids = Enumerable.Range(1, 5000).Select(VehicleDrafts.GuestId).ToList();
+		Check("черновики гостя: номера не пересекаются с номерами хоста", ids.All(id => id > 1000000000));
+		Check("черновики гостя: номера не повторяются", ids.Distinct().Count() == ids.Count);
+		Check("черновики гостя: номер остаётся положительным и у самого большого счётчика", VehicleDrafts.GuestId(int.MaxValue) > 0);
+	}
+
 	private static void CheckRemovalWaitsForHost()
 	{
 		var pairs = new (Type Handler, Type Patch)[]
