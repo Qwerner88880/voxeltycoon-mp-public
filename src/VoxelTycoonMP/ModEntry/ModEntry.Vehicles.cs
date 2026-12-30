@@ -120,7 +120,7 @@ public partial class ModEntry
 			{
 				return ApplyResult.Rejected;
 			}
-			var buyerCompany = CompanyOfActorOrFallback(msg.Vehicle.CompanyId);
+			var buyerCompany = CommandHelpers.CompanyOfActorOrFallback(msg.Vehicle.CompanyId);
 			if (buyerCompany == null)
 			{
 				MpLog.Error("VehiclePurchaseIntent: no actor company resolvable");
@@ -155,7 +155,7 @@ public partial class ModEntry
 				return ApplyResult.Failed;
 			}
 			double price = purchasedVehicle.GetPrice(false);
-			if (!CanAfford(buyerCompany, price))
+			if (!CommandHelpers.CanAfford(buyerCompany, price))
 			{
 				MpLog.Error($"VehiclePurchaseIntent: not enough money ({price} > {buyerCompany.Money}), rolling back");
 				createdVehicle = null;
@@ -223,7 +223,7 @@ public partial class ModEntry
 			MpLog.Error("VehiclePurchaseIntent: ledger event already booked, rejecting before the purchase");
 			return false;
 		}
-		if (!CanAfford(buyerCompany, requestedPrice))
+		if (!CommandHelpers.CanAfford(buyerCompany, requestedPrice))
 		{
 			MpLog.Error($"VehiclePurchaseIntent: not enough money ({requestedPrice} > {buyerCompany.Money}), ignoring");
 			return false;
@@ -240,7 +240,7 @@ public partial class ModEntry
 			MpLog.Error("VehicleEditIntent: ledger event already booked, rejecting before the edit");
 			return false;
 		}
-		if (!CanAfford(company, priceDifference))
+		if (!CommandHelpers.CanAfford(company, priceDifference))
 		{
 			MpLog.Error(
 				$"VehicleEditIntent: not enough money ({priceDifference} needed, "

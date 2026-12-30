@@ -59,7 +59,7 @@ public static class MoneyIntents
 			bool canAcceptFunding;
 			if (msg.DemandItemId != 0)
 			{
-				var demandItem = ModEntry.FindItemById(msg.DemandItemId);
+				var demandItem = CommandHelpers.FindItemById(msg.DemandItemId);
 				if (demandItem != null)
 				{
 					var demands = city.Demands;
@@ -86,7 +86,7 @@ public static class MoneyIntents
 				return;
 			}
 
-			var payingCompany = ModEntry.CompanyOfActorOrFallback(msg.CompanyId);
+			var payingCompany = CommandHelpers.CompanyOfActorOrFallback(msg.CompanyId);
 			if (payingCompany == null && (CompanyRegistry.IsSeparate || ModEntry.ReplayingJournal))
 			{
 				MpLog.Info("FUND-DENIED: actor without company assignment");
@@ -172,7 +172,7 @@ public static class MoneyIntents
 		bool mutated = false;
 		try
 		{
-			var company = ModEntry.CompanyOfActorOrFallback(msg.HqCompanyId);
+			var company = CommandHelpers.CompanyOfActorOrFallback(msg.HqCompanyId);
 			var headquarters = company?.Headquarters;
 			if (headquarters == null)
 			{
@@ -231,7 +231,7 @@ public static class MoneyIntents
 			// ResearchId — число шагов
 			bool isBorrow = msg.BuildPrice > 0.0;
 			int count = msg.ResearchId;
-			var company = ModEntry.CompanyOfActorOrFallback(msg.CompanyId);
+			var company = CommandHelpers.CompanyOfActorOrFallback(msg.CompanyId);
 			if (CompanyRegistry.IsSeparate && company == null)
 			{
 				MpLog.Info("LOAN-DENIED: actor without company assignment");

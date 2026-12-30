@@ -227,7 +227,7 @@ public partial class ModEntry
 				TrackSync.Apply(msg, null);
 				return;
 			}
-			var actorCompany = CompanyOfActorOrFallback(msg.CompanyId);
+			var actorCompany = CommandHelpers.CompanyOfActorOrFallback(msg.CompanyId);
 			if (actorCompany == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info($"TRACK-DENIED: actor without company assignment (seq={msg.OpSeq})");
@@ -448,7 +448,7 @@ public partial class ModEntry
 		// balance_before — касса актора (тот же резолв, что и списание в
 		// TryApplyRemoteBuild), а не Company.Current: в separate-режиме строит
 		// чужая компания, и баланс хоста в логе относился не к тому, кто платит
-		var actorCompany = CompanyOfActorOrFallback(msg.CompanyId);
+		var actorCompany = CommandHelpers.CompanyOfActorOrFallback(msg.CompanyId);
 		MpLog.Info(
 			$"BUILD-BEGIN op={msg.OperationId} asset={msg.AssetId} @ {msg.X},{msg.Y},{msg.Z} rot={msg.Rotation} price={msg.BuildPrice:F0} "
 				+ $"obstacles={msg.Obstacles?.Length ?? 0} flatten={(msg.FlattenTargets != null ? (msg.FlattenTargets.Length / 3) : 0)} "
