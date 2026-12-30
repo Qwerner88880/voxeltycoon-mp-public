@@ -235,12 +235,7 @@ public partial class ModEntry
 		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
 		ResetOne("RemovalJournal", () => _removalJournal = null);
 		ResetOne("MpOpContext", MpOpContext.EndOp);
-		// порядок/граница/парковка не переживают смену сессии; метки касания по
-		// worldSeq — тоже: путь входа к новому хосту (сетевой сейв грузится мимо
-		// StartNewGame, гард LoadingNetSave глушит world-switch-ветку патча) не
-		// звал этот сброс, старые метки переживали мир и навсегда запрещали
-		// ReconcileZones сносить «лишние» здания — WORLD-SYNC STUCK
-		ResetOne("LastTouchedByWorldSeq", LastTouchedByWorldSeq.Clear);
+		// граница сейва и парковка не переживают смену сессии
 		ResetOne("NetOrderState", NetSession.ResetOrderState);
 		// Реестры и потоки операций принадлежат партии: сбрасываем их здесь,
 		// а не только в конкретных lifecycle-ветках. Иначе вход в другой мир
