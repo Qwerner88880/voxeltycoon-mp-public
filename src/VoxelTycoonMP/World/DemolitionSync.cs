@@ -45,8 +45,12 @@ public class DemolitionSync
 		{
 			return;
 		}
+		if (RegionOpening.NoteRemoved(building))
+		{
+			return;
+		}
 		TraceRemovedBuilding(building);
-		BroadcastRemoval(building);
+		BroadcastRemoval(BuildCapture.RefOf(building));
 	}
 
 	// Чистка реестров по снесённому зданию: OwnershipPolicy — всегда (переиспользованный
@@ -104,7 +108,7 @@ public class DemolitionSync
 	}
 
 	// Отправка сноса: хост пишет журнал/летопись и рассылает всем, клиент шлёт хосту
-	private void BroadcastRemoval(Building building)
+	internal static void BroadcastRemoval(BuildingRefDto removed)
 	{
 		try
 		{
@@ -114,7 +118,7 @@ public class DemolitionSync
 				var message = new NetMessage
 				{
 					Type = MsgType.DemolishConfirmed,
-					Obstacles = new BuildingRefDto[] { BuildCapture.RefOf(building) },
+					Obstacles = new BuildingRefDto[] { removed },
 					// player << 40 | counter: 24 бита раньше переполнялись после ~16,7М операций
 					// (uint)-каст обрезал старшие биты; 40 бит счётчика не кончаются за сессию
 					OperationId = ((long)MultiplayerState.MyPlayerId << 40) | Interlocked.Increment(ref _demolishOpCounter)

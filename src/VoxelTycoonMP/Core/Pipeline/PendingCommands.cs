@@ -870,6 +870,7 @@ public static class PendingCommands
 	{
 		List<Entry> entries = null;
 		bool anyNoisy = false;
+		bool onlyRegions = true;
 		int unknownCount = 0;
 		lock (_gate)
 		{
@@ -890,7 +891,11 @@ public static class PendingCommands
 				{
 					// хост уже принял и применил (Acknowledged): ждём только подтверждение-эхо, игроку
 					// сообщать нечего
-					if (pendingEntry.State != State.Acknowledged) anyNoisy = true;
+					if (pendingEntry.State != State.Acknowledged)
+					{
+						anyNoisy = true;
+						onlyRegions &= pendingEntry.Kind == MsgType.RegionUnlockIntent;
+					}
 					pendingEntry.State = State.Unknown;
 					pendingEntry.ResolvedAt = Time.unscaledTime;
 					MpLog.Info(
@@ -926,7 +931,8 @@ public static class PendingCommands
 		// лезет в сеть (OutcomeQuery), UI показывает тост
 		if (anyNoisy)
 		{
-			Notify(MpStrings.Get("mp_action_unknown_timeout"));
+			// ответ о регионе идёт следом за его городами
+			Notify(MpStrings.Get(onlyRegions ? "mp_action_region_loading" : "mp_action_unknown_timeout"));
 		}
 		if (unknownCount > 0)
 		{

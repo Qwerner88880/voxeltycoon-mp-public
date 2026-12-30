@@ -54,6 +54,11 @@ public static class CityGrowthSync
 			{
 				return;
 			}
+			if (RegionOpening.Active)
+			{
+				RegionOpening.NoteBuilt(building);
+				return;
+			}
 			var road = building as Road;
 			if (road != null)
 			{
@@ -85,23 +90,32 @@ public static class CityGrowthSync
 			{
 				// постройки НЕ-дороги получают позицию при Build явно: origin-фильтр молча
 				// съедал реальные здания в (0,0,0), не имея оправдания «позиция не готова»
-				var message = new NetMessage
-				{
-					Type = MsgType.CityBuildingBuilt,
-					AssetId = building.AssetId,
-					X = building.Position.X,
-					Y = building.Position.Y,
-					Z = building.Position.Z,
-					Rotation = (int)building.Rotation,
-					CityId = building.City?.Id ?? 0
-				};
-				net.Broadcast(MpJson.Serialize(message));
+				net.Broadcast(MpJson.Serialize(MessageOf(building)));
 			}
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error($"CityGrowthSync.OnBuildingBuilt failed: {ex.Message}");
 		}
+	}
+
+	/// <summary>Сообщение гостям о постройке города.</summary>
+	internal static NetMessage MessageOf(Building building)
+	{
+		if (building is Road road)
+		{
+			return TrackMessageOf(road, road.City?.Id ?? 0);
+		}
+		return new NetMessage
+		{
+			Type = MsgType.CityBuildingBuilt,
+			AssetId = building.AssetId,
+			X = building.Position.X,
+			Y = building.Position.Y,
+			Z = building.Position.Z,
+			Rotation = (int)building.Rotation,
+			CityId = building.City?.Id ?? 0
+		};
 	}
 
 	public static void Tick()
@@ -151,6 +165,11 @@ public static class CityGrowthSync
 		{
 			return;
 		}
+		net.Broadcast(MpJson.Serialize(TrackMessageOf(road, cityId)));
+	}
+
+	private static NetMessage TrackMessageOf(Road road, int cityId)
+	{
 		bool[] flipped = null;
 		try
 		{
@@ -165,9 +184,9 @@ public static class CityGrowthSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.WorldFault("CityGrowthSync.SendCityTrack", ex);
+			MpLog.WorldFault("CityGrowthSync.TrackMessageOf", ex);
 		}
-		var message = new NetMessage
+		return new NetMessage
 		{
 			Type = MsgType.CityTrackBuilt,
 			CityId = cityId,
@@ -183,7 +202,6 @@ public static class CityGrowthSync
 				Flipped = flipped
 			}
 		};
-		net.Broadcast(MpJson.Serialize(message));
 	}
 
 	public static void ApplyCityBuilding(NetMessage msg)
