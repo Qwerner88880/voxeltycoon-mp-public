@@ -198,7 +198,7 @@ public partial class ModEntry
 		try
 		{
 			var net = Net;
-			if (net != null && net.IsActive && !net.IsHost && Time.unscaledTime >= _nextOutcomeQueryAt)
+			if (net != null && net.IsActive && !net.IsHost && net.IsConnected && Time.unscaledTime >= _nextOutcomeQueryAt)
 			{
 				_nextOutcomeQueryAt = Time.unscaledTime + 5f;
 				net.SendToHost(MpJson.Serialize(new NetMessage

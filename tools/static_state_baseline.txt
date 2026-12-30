@@ -330,9 +330,7 @@ VoxelTycoonMP.Patches.VehicleExtensions_SetIsEnabled_Patch.Applying
 VoxelTycoonMP.Patches.VehicleNames.LocalizedNames
 VoxelTycoonMP.Patches.VehicleReplacementManager_SetMoneyThreshold_Patch.Applying
 VoxelTycoonMP.PendingCommands.UnknownOutcomesPresent
-VoxelTycoonMP.PendingCommands._appliedBuildKeysWorldSeq
 VoxelTycoonMP.PendingCommands._lastHealthLogAt
-VoxelTycoonMP.PendingCommands._pending
 VoxelTycoonMP.PendingCommands._rttEwma
 VoxelTycoonMP.Permissions.Buildings
 VoxelTycoonMP.Permissions.Demolish

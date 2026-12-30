@@ -555,6 +555,14 @@ internal static partial class PlayerBugTests
 		Check("повторы конечны: два ещё есть, после трёх — отказ",
 			!PendingCommands.RefreshExhausted(2) && PendingCommands.RefreshExhausted(3));
 		string pending = Source("src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs");
+		// обрыв посреди команды: мир гость получит заново, а новый хост о ней не знает
+		var world = typeof(PendingCommands).GetField("World", Any).GetValue(null);
+		object journal = world.GetType().GetProperty("Current").GetValue(world);
+		((Dictionary<long, PendingCommands.Entry>)journal.GetType().GetField("Pending").GetValue(journal))[12]
+			= new PendingCommands.Entry { OpSeq = 12, State = PendingCommands.State.Unknown };
+		bool known = PendingCommands.TryGetState(12, out _, out _);
+		WorldData.StartNewWorld();
+		Check("команда без ответа забывается вместе с миром", known && !PendingCommands.TryGetState(12, out _, out _));
 		Check("кончившиеся повторы закрывают команду отказом с откатом",
 			pending.Contains("resultCode == NetSession.OpResultCodes.NeedsRefresh && RefreshExhausted(pending.Retries)"));
 	}
