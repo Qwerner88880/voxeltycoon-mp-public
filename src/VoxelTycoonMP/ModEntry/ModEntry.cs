@@ -496,6 +496,11 @@ public partial class ModEntry : Mod
 
 	public static ConveyorSync Conveyor => _instance?._conveyorSync;
 
+	// Тестовый seam (InternalsVisibleTo PatchTest / live fault-injection): вызывается
+	// после CreateVehicle + журнальной записи и до остальной части handler-а.
+	// Сетевых данных не содержит; в production остаётся null.
+	internal static Action AfterVehicleCreated;
+
 	private void TryApplyPatch(Type patchClass)
 	{
 		try

@@ -324,7 +324,7 @@ public partial class ModEntry
 			{
 				StartupStep("on client ready", () => _guestCatchUp.OnClientReady());
 			}
-			StartupStep("zombie cleanup", CleanupZombieVehicles);
+			StartupStep("zombie cleanup", VehicleCommands.CleanupZombieVehicles);
 		}
 	}
 

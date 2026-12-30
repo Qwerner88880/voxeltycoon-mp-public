@@ -98,14 +98,14 @@ public partial class ModEntry
 				MpOpContext.Reject("vehicle_enable_failed");
 			}
 			else if (OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), vehicle, "vehicle set-enabled")
-				&& TrySetVehicleEnabledForClient(msg) != ApplyResult.Applied && !MpOpContext.RejectedThisOp)
+				&& VehicleCommands.TrySetVehicleEnabledForClient(msg) != ApplyResult.Applied && !MpOpContext.RejectedThisOp)
 			{
 				MpOpContext.Reject("vehicle_enable_failed");
 			}
 		}
 		else
 		{
-			ApplyVehicleEnabled(msg);
+			VehicleCommands.ApplyVehicleEnabled(msg);
 		}
 	}
 
@@ -124,7 +124,7 @@ public partial class ModEntry
 		ApplyResult purchaseResult = ApplyResult.Rejected;
 		if (HostApplySide)
 		{
-			purchaseResult = TryPurchaseVehicleForClient(msg, out createdVehicle);
+			purchaseResult = VehicleCommands.TryPurchaseVehicleForClient(msg, out createdVehicle);
 			switch (purchaseResult)
 			{
 				case ApplyResult.Failed:
@@ -159,7 +159,7 @@ public partial class ModEntry
 		// погашены net-гардами)
 		if (HostApplySide)
 		{
-			switch (TryEditVehicleForClient(msg))
+			switch (VehicleCommands.TryEditVehicleForClient(msg))
 			{
 				case ApplyResult.Failed:
 					MpOpContext.NotePartialApply("consist_edit_failed");
