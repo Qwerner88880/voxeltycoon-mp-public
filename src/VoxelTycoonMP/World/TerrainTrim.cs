@@ -68,7 +68,7 @@ internal static class TerrainTrim
 	}
 
 	/// <summary>Хост: рапорт клиента о расхождении рельефа подтверждён — до конца сессии
-	/// отдаём полный сейв (сбрасывается только ResetSessionState).</summary>
+	/// отдаём полный сейв (забывается только с концом сетевой игры).</summary>
 	internal static void DisableForSession()
 	{
 		DisabledForSession = true;

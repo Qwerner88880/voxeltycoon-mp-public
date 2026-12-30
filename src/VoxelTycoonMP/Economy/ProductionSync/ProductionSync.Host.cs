@@ -704,7 +704,7 @@ public partial class ProductionSync
 		{
 			_lastStorages.Clear();
 			_lastDevices.Clear();
-			_lastDeviceStates.Clear();
+			Session.Current.LastDeviceStates.Clear();
 			_lastSend = 0f;
 		}
 		catch (Exception ex)

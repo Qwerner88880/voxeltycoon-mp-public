@@ -745,11 +745,16 @@ internal static partial class PlayerBugTests
 		string map = Source("src/VoxelTycoonMP/Economy/CityIdMap.cs");
 		Check("поиск неизвестного города не бросает исключений", !map.Contains("manager.FindById("));
 
-		var pendingField = typeof(CityGrowthSync).GetField("_pendingCityBindings", Any);
-		var pending = (Dictionary<int, List<(VoxelTycoon.Buildings.Building, float)>>)pendingField.GetValue(null);
-		pending[37] = new List<(VoxelTycoon.Buildings.Building, float)>();
+		object growth = typeof(CityGrowthSync).GetField("Session", Any).GetValue(null);
+		Dictionary<int, List<(VoxelTycoon.Buildings.Building, float)>> Pending()
+		{
+			object state = growth.GetType().GetProperty("Current").GetValue(growth);
+			return (Dictionary<int, List<(VoxelTycoon.Buildings.Building, float)>>)state.GetType()
+				.GetField("PendingCityBindings", Any).GetValue(state);
+		}
+		Pending()[37] = new List<(VoxelTycoon.Buildings.Building, float)>();
 		CityGrowthSync.Reset();
-		Check("ждущие города сгруппированы по номеру и забываются со сменой мира", pending.Count == 0);
+		Check("ждущие города сгруппированы по номеру и забываются со сменой мира", Pending().Count == 0);
 
 		bool before = RegionOpening.Active;
 		RegionOpening.Enter();

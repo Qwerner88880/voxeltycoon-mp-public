@@ -150,21 +150,43 @@ public static partial class StatsSync
 
 	private static float _lastSendTime;
 
-	private static float _lastFullBaselineAt = -999f;
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		internal readonly Dictionary<string, string> LastBudgetKey = new();
+
+		internal readonly Dictionary<string, string> LastDemandKey = new();
+
+		internal readonly Dictionary<string, string> LastProdCounterKey = new();
+
+		internal readonly Dictionary<int, string> LastCityCountersKey = new();
+
+		internal readonly Dictionary<string, float> LastStatsRequestAt = new();
+
+		internal float LastFullBaselineAt = -999f;
+
+		// Фаза 7A: новичок запрашивает ПОЛНЫЙ снимок статистики после готовности мира
+		// (восстановление по запросу, план) — не ждёт 60-с базовой линии; повтор через 30 с
+		// закрывает потерю первого ответа
+		internal float FullStatsRequestedAt = -999f;
+
+		// ИТОГОВЫЙ счётчик запросов за сессию — фактический ограничитель тяги.
+		// Прежний _fullStatsAttempts (удалён как write-only) не годился: его
+		// обнулял StatsSync.Apply по непустым Budgets (L-129), а при активной
+		// экономике бюджеты меняются в каждой 10-с дельте (CaptureBudgetWithDedup
+		// отсекает только НЕизменившиеся) — сброс срабатывал каждые ~10 с, и
+		// «attempts < 3» позволяло тянуть полный снимок (~95 КБ) каждые ~30 с
+		// неограниченно долго, хотя полные данные клиенту уже приходят push-ом
+		// по готовности (HandleCase_ClientReady → SendFullSnapshotToPeer) и 60-с
+		// базовыми линиями. Сброс итога — только ResetCache (новая сессия).
+		internal int FullStatsTotalRequests;
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	// Фаза 7A: адресный полный снимок (скоуп 5) идёт с обходом дедупа — ключи не читаются
 	// и не пишутся: рассылка остальным остаётся дельтой, кэш не ломается (требование плана)
 	private static bool _bypassDedup;
-
-	private static readonly Dictionary<string, string> _lastBudgetKey = new();
-
-	private static readonly Dictionary<string, string> _lastDemandKey = new();
-
-	private static readonly Dictionary<string, string> _lastProdCounterKey = new();
-
-	private static readonly Dictionary<int, string> _lastCityCountersKey = new();
-
-	private static readonly Dictionary<string, float> _lastStatsRequestAt = new();
 
 		// раньше нигде не было видно фактического размера
 	// и доли двойной JSON-сериализации (StatsSyncDto -> строка -> ещё раз внутри NetMessage)
@@ -470,22 +492,6 @@ public static partial class StatsSync
 		}
 	}
 
-	// Фаза 7A: новичок запрашивает ПОЛНЫЙ снимок статистики после готовности мира
-	// (восстановление по запросу, план) — не ждёт 60-с базовой линии; повтор через 30 с
-	// закрывает потерю первого ответа
-	private static float _fullStatsRequestedAt = -999f;
-
-	// ИТОГОВЫЙ счётчик запросов за сессию — фактический ограничитель тяги.
-	// Прежний _fullStatsAttempts (удалён как write-only) не годился: его
-	// обнулял StatsSync.Apply по непустым Budgets (L-129), а при активной
-	// экономике бюджеты меняются в каждой 10-с дельте (CaptureBudgetWithDedup
-	// отсекает только НЕизменившиеся) — сброс срабатывал каждые ~10 с, и
-	// «attempts < 3» позволяло тянуть полный снимок (~95 КБ) каждые ~30 с
-	// неограниченно долго, хотя полные данные клиенту уже приходят push-ом
-	// по готовности (HandleCase_ClientReady → SendFullSnapshotToPeer) и 60-с
-	// базовыми линиями. Сброс итога — только ResetCache (новая сессия).
-	private static int _fullStatsTotalRequests;
-
 	public static void ClientRequestFullIfNeeded()
 	{
 		try
@@ -498,18 +504,18 @@ public static partial class StatsSync
 			// входящими данными (обоснование — у объявления поля)
 			if (net == null || !net.IsActive || net.IsHost
 				|| SessionController.State != SessionState.Ready
-				|| _fullStatsTotalRequests >= 3 || Time.unscaledTime - _fullStatsRequestedAt < 30f)
+				|| Session.Current.FullStatsTotalRequests >= 3 || Time.unscaledTime - Session.Current.FullStatsRequestedAt < 30f)
 			{
 				return;
 			}
-			_fullStatsRequestedAt = Time.unscaledTime;
-			_fullStatsTotalRequests++;
+			Session.Current.FullStatsRequestedAt = Time.unscaledTime;
+			Session.Current.FullStatsTotalRequests++;
 			net.SendToHost(MpJson.Serialize(new NetMessage
 			{
 				Type = MsgType.StatsRequest,
 				StatsScope = StatsRequestScope.FullSnapshot
 			}));
-			MpLog.Dbg($"STATS: запрошен полный снимок (попытка {_fullStatsTotalRequests}/3 за сессию)");
+			MpLog.Dbg($"STATS: запрошен полный снимок (попытка {Session.Current.FullStatsTotalRequests}/3 за сессию)");
 		}
 		catch (Exception ex)
 		{
@@ -519,14 +525,7 @@ public static partial class StatsSync
 
 	public static void ResetCache()
 	{
-		_lastCityCountersKey.Clear();
-		_lastDemandKey.Clear();
-		_lastProdCounterKey.Clear();
-		_lastBudgetKey.Clear();
-		_lastStatsRequestAt.Clear();
-		_lastFullBaselineAt = -999f;
-		_fullStatsRequestedAt = -999f;
-		_fullStatsTotalRequests = 0;
+		Session.Reset();
 	}
 
 	public static void Request(StatsRequestScope scope, int targetId)
@@ -538,9 +537,9 @@ public static partial class StatsSync
 			{
 				float now = Time.unscaledTime;
 				string key = $"{(byte)scope}:{targetId}";
-				if (!_lastStatsRequestAt.TryGetValue(key, out var lastAt) || now - lastAt >= 2f)
+				if (!Session.Current.LastStatsRequestAt.TryGetValue(key, out var lastAt) || now - lastAt >= 2f)
 				{
-					_lastStatsRequestAt[key] = now;
+					Session.Current.LastStatsRequestAt[key] = now;
 					// хост ищет город по своей нумерации: локальный номер расходится с ней
 					// после открытия региона (как у штаб-квартиры и кусков путей)
 					int hostTargetId = scope == StatsRequestScope.City ? CityIdMap.ToHost(targetId) : targetId;

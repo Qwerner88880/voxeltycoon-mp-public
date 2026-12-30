@@ -190,10 +190,10 @@ public partial class ProductionSync
 				// первая отложенная запись сессии фиксирует мир очереди: его сверяет
 				// ApplyDeferredStorageEntries, чтобы хвосты прошлого мира не применялись в новом
 				DeferredWorldId ??= MultiplayerState.WorldInstanceId;
-				if (!_pendingByVehicle.TryGetValue(storage.VehicleId, out var queued))
+				if (!Session.Current.PendingByVehicle.TryGetValue(storage.VehicleId, out var queued))
 				{
 					queued = new List<StorageEntryDto>();
-					_pendingByVehicle[storage.VehicleId] = queued;
+					Session.Current.PendingByVehicle[storage.VehicleId] = queued;
 				}
 				queued.Add(storage);
 			}
@@ -327,7 +327,7 @@ public partial class ProductionSync
 		if (currentStorage != null)
 		{
 			string deferredEntryKey = DeferredKey(entry);
-			if (DeferredStorageEntries.ContainsKey(deferredEntryKey))
+			if (Session.Current.DeferredStorageEntries.ContainsKey(deferredEntryKey))
 			{
 				// вместе с метками попыток/первого появления: протухшая метка давала
 				// повторному деферу того же ключа мгновенный give-up
@@ -374,10 +374,10 @@ public partial class ProductionSync
 		}
 		if (currentStorage == null)
 		{
-			DeferredStorageEntries[DeferredKey(entry)] = entry;
+			Session.Current.DeferredStorageEntries[DeferredKey(entry)] = entry;
 			// первая отложенная запись сессии фиксирует мир очереди (см. ApplyStorages)
 			DeferredWorldId ??= MultiplayerState.WorldInstanceId;
-			MpLog.Info($"PROD-STORAGE deferred ({missingStorageReason}) saved, pending={DeferredStorageEntries.Count} — resync requested");
+			MpLog.Info($"PROD-STORAGE deferred ({missingStorageReason}) saved, pending={Session.Current.DeferredStorageEntries.Count} — resync requested");
 			RequestProductionResync();
 			return null;
 		}
@@ -972,9 +972,9 @@ public partial class ProductionSync
 			// первое наблюдение фиксируется как базовое: раньше словарь никогда не
 			// заполнялся (на промахе previous := текущему) и OnUpdateStateChanged
 			// не вызывался ни разу за сессию
-			if (!_lastDeviceStates.TryGetValue(device.Id, out var previousDeviceState))
+			if (!Session.Current.LastDeviceStates.TryGetValue(device.Id, out var previousDeviceState))
 			{
-				_lastDeviceStates[device.Id] = deviceState;
+				Session.Current.LastDeviceStates[device.Id] = deviceState;
 				TrimDeviceStatesCache();
 				return;
 			}
@@ -985,7 +985,7 @@ public partial class ProductionSync
 				{
 					method.Invoke(device, new object[] { previousDeviceState, deviceState });
 				}
-				_lastDeviceStates[device.Id] = deviceState;
+				Session.Current.LastDeviceStates[device.Id] = deviceState;
 			}
 		}
 		catch (Exception ex)
@@ -1002,13 +1002,13 @@ public partial class ProductionSync
 	// устройства (мегабаза), размер уже ограничен числом зданий мира.
 	private static void TrimDeviceStatesCache()
 	{
-		if (_lastDeviceStates.Count <= 10000)
+		if (Session.Current.LastDeviceStates.Count <= 10000)
 		{
 			return;
 		}
 		List<int> demolishedIds = null;
 		var buildingManager = LazyManager<BuildingManager>.Current;
-		foreach (var deviceId in _lastDeviceStates.Keys)
+		foreach (var deviceId in Session.Current.LastDeviceStates.Keys)
 		{
 			if (buildingManager.FindById(deviceId) == null)
 			{
@@ -1021,7 +1021,7 @@ public partial class ProductionSync
 		}
 		for (int i = 0; i < demolishedIds.Count; i++)
 		{
-			_lastDeviceStates.Remove(demolishedIds[i]);
+			Session.Current.LastDeviceStates.Remove(demolishedIds[i]);
 		}
 	}
 
