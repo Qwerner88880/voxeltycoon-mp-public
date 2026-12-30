@@ -42,6 +42,7 @@ internal static partial class PlayerBugTests
 		CheckOpenEditorDrafts();
 		CheckReplayKeepsVehicleNumbers();
 		CheckHostRestartIsNotDuplicate();
+		CheckWagonCargoPairs();
 		CheckFrequentRemovalIsRetried();
 		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
@@ -426,6 +427,18 @@ internal static partial class PlayerBugTests
 		applied.Add(1);
 		TrackSync.ResetSessionState();
 		Check("возврат к поднятому хосту: первая постройка не считается повтором", !applied.Contains(1));
+	}
+
+	// Гость сменил груз пятому вагону на такой, какой уже везёт последний: хост менял груз не тому вагону
+	private static void CheckWagonCargoPairs()
+	{
+		int[] Pairs(string was, string now) => ConsistPairs.InOrder(was.Length, now.Length, (j, i) => (was[j] == 'E') == (now[i] == 'E'), (j, i) => was[j] == now[i]);
+		string Text(int[] pairs) => string.Join(",", pairs);
+		Check("груз вагона: меняется у того вагона, который выбрал гость", Text(Pairs("EAAAAABAC", "EAAACABAC")) == "0,1,2,3,4,5,6,7,8");
+		Check("груз вагона: после снятия среднего вагона остальные при своём грузе", Text(Pairs("EABC", "EAC")) == "0,1,3");
+		Check("груз вагона: новый вагон встаёт на своё место", Text(Pairs("EAC", "EABC")) == "0,1,-1,2");
+		Check("груз вагона: снятый и добавленный вагон не путает порядок", Text(Pairs("EAE", "AEA")) == "1,2,-1");
+		Check("груз вагона: пустой и новый составы", Pairs("", "EA").All(p => p == -1) && Pairs("EA", "").Length == 0);
 	}
 
 	// Черновик машины в окне покупки гостя не должен занимать номер, который хост выдаст следующей покупке
