@@ -101,7 +101,7 @@ public partial class ModEntry
 	private void TickOutsideSession()
 	{
 		_frameWatch.FreezeWatchdog();
-		SyncHostAutosaveSuppression();
+		_hostAutosave.SyncHostAutosaveSuppression();
 		MultiplayerState.PumpMainThreadActions();
 		// сообщение, ждавшее смены сцены (исход чекпоинта перед загрузкой другого мира или
 		// новой игры), — тостом, как только в новом мире есть чем показать

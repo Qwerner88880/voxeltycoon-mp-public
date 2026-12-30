@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using UnityEngine;
 using VoxelTycoon.Game.UI.ModernUI;
 using VoxelTycoon.Modding;
 using VoxelTycoon.UI;
@@ -500,6 +501,22 @@ public partial class ModEntry : Mod
 	// после CreateVehicle + журнальной записи и до остальной части handler-а.
 	// Сетевых данных не содержит; в production остаётся null.
 	internal static Action AfterVehicleCreated;
+
+	// Сколько секунд прошло с последнего сброса цикла автосейва (или с загрузки мира).
+	// Нужно окну «Игроки» для полосы и обратного отсчёта; сам таймер не меняет.
+	public static float AutosaveCycleElapsedSeconds
+	{
+		get
+		{
+			if (_instance == null || MpMeta.Current.AutosaveMinutes <= 0 || _instance._uiTick.LastAutosaveAt <= 0f)
+			{
+				return 0f;
+			}
+			return Math.Max(0f, Time.unscaledTime - _instance._uiTick.LastAutosaveAt);
+		}
+	}
+
+	private readonly HostAutosave _hostAutosave = new();
 
 	private void TryApplyPatch(Type patchClass)
 	{
