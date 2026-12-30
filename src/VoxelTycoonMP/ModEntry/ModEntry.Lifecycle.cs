@@ -623,6 +623,9 @@ public partial class ModEntry
 	// Клиент: мир загружен — сообщить хосту и перевести сессию в Ready.
 	private void AnnounceClientReady()
 	{
+		// большой мир грузится дольше 30 с; без этого первый же кадр принимал законное молчание хоста
+		// за обрыв: гость сам рвал связь и качал весь сейв второй раз
+		NetSession.RestartHostSilence();
 		Net.SendToHost(MpJson.Serialize(new NetMessage
 		{
 			Type = MsgType.ClientReady
