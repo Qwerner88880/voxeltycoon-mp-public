@@ -63,7 +63,8 @@ public static class RejectReasonCodes
 		"region_locked",
 		"removal_rate_limited",
 		"rename_too_long",
-		"reason_too_long"
+		"reason_too_long",
+		"not_your_build"
 	};
 
 	// статическая инициализация потокобезопасна по определению CLR — раньше

@@ -296,7 +296,7 @@ public static class WireSync
 			if (!OwnershipPolicy.CanModify(actor, poleA) || !OwnershipPolicy.CanModify(actor, poleB))
 			{
 				MpLog.Info($"OWNERSHIP-DENIED wire: pole of another company (actor '{actor?.Name ?? "<unresolved>"}')");
-				reason = "no_rights_other_company";
+				reason = OwnershipPolicy.DenyReasonForGroup();
 				return false;
 			}
 		}

@@ -672,7 +672,7 @@ public static class SignalSync
 			if (!OwnershipPolicy.EnsureCanModifyBuilding(actor, railConnection.Track, "signal"))
 			{
 				// первичный (и самый частый) отказ: без квитанции клик молча «съедался»
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReason(actor, railConnection.Track));
 				return false;
 			}
 			company = CompanyResolver.Resolve(actor?.CompanyId ?? 0);

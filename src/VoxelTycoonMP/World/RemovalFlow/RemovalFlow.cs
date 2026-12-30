@@ -300,7 +300,7 @@ public static partial class RemovalFlow
 			return new ReportView
 			{
 				IsForbidden = true,
-				ForbiddenReasons = { "bad report json" }
+				ForbiddenReasons = { "apply_error: bad report json" }
 			};
 		}
 	}

@@ -540,24 +540,7 @@ public class MpSettingsWindow : TabbedRichWindow
 		checkUpdate.interactable = !MpUpdateChecker.IsChecking;
 		AddWideButton(updateButtons.transform, MpStrings.Get("mp_update_open_workshop"), false,
 			() => Application.OpenURL(MpUpdateChecker.WorkshopUrl));
-		AddLabel(root, "mp_diag_help_label");
-		var helpCard = AddWhiteCard(root, "SettingsDiagHelp");
-		var helpText = RefText(helpCard, MpStrings.Get("mp_diag_help_text"), 12f, new Color32(0x55, 0x55, 0x55, 0xff));
-		helpText.alignment = TextAnchor.UpperLeft;
-		helpText.horizontalOverflow = HorizontalWrapMode.Wrap;
-		helpText.lineSpacing = 1.15f;
-		helpText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-		var buttons = LayoutHelper.AddUIChild(helpCard, "SettingsDiagButtons");
-		LayoutHelper.MakeLayoutGroup(buttons.transform, LayoutHelper.Orientation.Horizontal,
-			new RectOffset(0, 0, 0, 0), RefPx(2f), TextAnchor.MiddleLeft,
-			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
-		ButtonEx copyInfo = null;
-		copyInfo = AddWideButton(buttons.transform, MpStrings.Get("mp_copy_info"), false, () =>
-		{
-			PlayersWindow.CopyToClipboard(MpDiagnostics.Report());
-			MpCopyFeedback.MarkCopied(copyInfo);
-		});
-		AddWideButton(buttons.transform, MpStrings.Get("mp_open_logs"), false, () => MpDiagnostics.OpenLogFolder());
+		AddHelpCard(root);
 		AddLabel(root, "mp_mod_files");
 		var pathCard = LayoutHelper.AddUIChild(root, "SettingsPathCard");
 		var pathPanel = pathCard.AddComponent<Panel>();
@@ -576,6 +559,41 @@ public class MpSettingsWindow : TabbedRichWindow
 			PlayersWindow.CopyToClipboard(MpSettings.Directory);
 			MpCopyFeedback.MarkCopied(copyPath);
 		});
+	}
+
+	// отчёт для автора мода: собрать файл, скопировать сведения, открыть папку логов
+	private void AddHelpCard(Transform root)
+	{
+		AddLabel(root, "mp_diag_help_label");
+		var helpCard = AddWhiteCard(root, "SettingsDiagHelp");
+		var helpText = RefText(helpCard, MpStrings.Get("mp_diag_help_text"), 12f, new Color32(0x55, 0x55, 0x55, 0xff));
+		helpText.alignment = TextAnchor.UpperLeft;
+		helpText.horizontalOverflow = HorizontalWrapMode.Wrap;
+		helpText.lineSpacing = 1.15f;
+		helpText.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+		ButtonEx report = null;
+		report = AddWideButton(helpCard, MpStrings.Get("mp_report_build"), true, () =>
+		{
+			report.interactable = false;
+			MpDiagnostics.BuildReport(() =>
+			{
+				if (report != null)
+				{
+					report.interactable = true;
+				}
+			});
+		});
+		var buttons = LayoutHelper.AddUIChild(helpCard, "SettingsDiagButtons");
+		LayoutHelper.MakeLayoutGroup(buttons.transform, LayoutHelper.Orientation.Horizontal,
+			new RectOffset(0, 0, 0, 0), RefPx(2f), TextAnchor.MiddleLeft,
+			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
+		ButtonEx copyInfo = null;
+		copyInfo = AddWideButton(buttons.transform, MpStrings.Get("mp_copy_info"), false, () =>
+		{
+			PlayersWindow.CopyToClipboard(MpDiagnostics.Report());
+			MpCopyFeedback.MarkCopied(copyInfo);
+		});
+		AddWideButton(buttons.transform, MpStrings.Get("mp_open_logs"), false, () => MpDiagnostics.OpenLogFolder());
 	}
 
 	private void AddInfoRow(Transform root, string label, string value)

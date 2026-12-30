@@ -638,7 +638,8 @@ public static partial class RemovalFlow
 		MpLog.Info($"REMOVAL-SKIP: host kept {report.SkippedTargets.Count} target(s) of others");
 		if (!report.IsForbidden)
 		{
-			ModEntry.NotifyStatic(MpStrings.Get("mp_removal_skipped", report.SkippedTargets.Count));
+			ModEntry.NotifyStatic(MpStrings.Get(
+				Permissions.PersonalAuthorshipOnly ? "mp_removal_skipped_personal" : "mp_removal_skipped", report.SkippedTargets.Count));
 		}
 	}
 

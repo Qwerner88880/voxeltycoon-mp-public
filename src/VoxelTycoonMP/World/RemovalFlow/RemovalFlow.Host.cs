@@ -39,7 +39,7 @@ public static partial class RemovalFlow
 			var payload = DeserializePayload(msg.PayloadJson);
 			if (payload == null)
 			{
-				SendRejectedPlan(net, peerKey, "bad payload", msg.RequestId, msg.RemovalKind);
+				SendRejectedPlan(net, peerKey, "apply_error: bad payload", msg.RequestId, msg.RemovalKind);
 				return;
 			}
 			// защита хоста: снос десятков тысяч объектов за один запрос (88 тыс. в логе 15.10) считался на
@@ -61,7 +61,7 @@ public static partial class RemovalFlow
 				// что реально исполнит вложенный payload.
 				MpLog.Info($"REMOVAL-ANALYSIS: removal kind mismatch outer={msg.RemovalKind} payload={kind} — reject");
 				RemovalPlanStore.Complete(0, ApplyResult.Rejected, msg.RequestId, peerNonce, peerKey);
-				SendRejectedPlan(net, peerKey, "bad payload", msg.RequestId, msg.RemovalKind);
+				SendRejectedPlan(net, peerKey, "apply_error: bad payload", msg.RequestId, msg.RemovalKind);
 				MpOpContext.Reject("apply_error");
 				return;
 			}
@@ -130,7 +130,7 @@ public static partial class RemovalFlow
 				}
 				MpLog.Info($"REMOVAL-AUTO-APPLY result {applyResult}");
 				report.IsForbidden = true;
-				report.ForbiddenReasons.Add($"apply {applyResult.ToString().ToLowerInvariant()}");
+				report.ForbiddenReasons.Add($"apply_error: {applyResult.ToString().ToLowerInvariant()}");
 				SendPlan(net, peerKey, 0, report, autoApplied: false, kind, msg.RequestId);
 			}
 			else
@@ -186,7 +186,7 @@ public static partial class RemovalFlow
 			return false;
 		}
 		MpLog.Info($"REMOVAL-ANALYSIS: {what} over the limit — reject");
-		SendRejectedPlan(net, peerKey, "too many objects in one removal request", requestId, kind);
+		SendRejectedPlan(net, peerKey, "removal_too_large", requestId, kind);
 		return true;
 	}
 
@@ -317,7 +317,7 @@ public static partial class RemovalFlow
 					}
 					else
 					{
-						SendRejectedPlan(net, peerKey, $"apply {outcome.ToString().ToLowerInvariant()}", msg.RequestId);
+						SendRejectedPlan(net, peerKey, $"apply_error: {outcome.ToString().ToLowerInvariant()}", msg.RequestId);
 					}
 				}
 				else
@@ -334,7 +334,7 @@ public static partial class RemovalFlow
 				// обязаны совпадать, иначе исполнился бы не тот применитель
 				MpLog.Info($"REMOVAL-CONFIRM plan {plan.PlanId}: bad payload/kind mismatch — reject");
 				RemovalPlanStore.Complete(plan.PlanId, ApplyResult.Rejected, plan.RequestId, plan.JoinNonce);
-				SendRejectedPlan(net, peerKey, "bad payload", plan.RequestId, plan.Kind);
+				SendRejectedPlan(net, peerKey, "apply_error: bad payload", plan.RequestId, plan.Kind);
 				MpOpContext.Reject("apply_error");
 				return;
 			}
@@ -405,7 +405,7 @@ public static partial class RemovalFlow
 				}
 				MpLog.Info($"REMOVAL-CONFIRM plan {plan.PlanId} apply result {applyResult}");
 				report.IsForbidden = true;
-				report.ForbiddenReasons.Add($"apply {applyResult.ToString().ToLowerInvariant()}");
+				report.ForbiddenReasons.Add($"apply_error: {applyResult.ToString().ToLowerInvariant()}");
 				SendPlan(net, peerKey, 0, report, autoApplied: false, plan.Kind, plan.RequestId);
 			}
 		}
@@ -476,7 +476,7 @@ public static partial class RemovalFlow
 				}
 				else
 				{
-					SendRejectedPlan(net, peerKey, $"apply {outcome.ToString().ToLowerInvariant()}", msg.RequestId);
+					SendRejectedPlan(net, peerKey, $"apply_error: {outcome.ToString().ToLowerInvariant()}", msg.RequestId);
 				}
 			}
 			else
@@ -524,7 +524,7 @@ public static partial class RemovalFlow
 		reportReason = null;
 		if (payload == null || KindOf(payload) != kind)
 		{
-			reportReason = "bad payload";
+			reportReason = "apply_error: bad payload";
 			return "apply_error";
 		}
 		if (kind == RemovalPlanStore.KindTrackRebuild)
@@ -545,7 +545,7 @@ public static partial class RemovalFlow
 		// DemolishConfirmed — потолок Obstacles (ReferencePayloadOverCap).
 		if (ModEntry.CheckHostCommandGate(payload) != HostCommandGateVerdict.Allowed)
 		{
-			reportReason = "too many objects in one removal request";
+			reportReason = "removal_too_large";
 			return "apply_error";
 		}
 		return null;

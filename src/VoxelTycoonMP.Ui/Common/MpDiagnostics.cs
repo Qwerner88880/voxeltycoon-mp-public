@@ -291,6 +291,41 @@ public static class MpDiagnostics
 		}
 	}
 
+	/// <summary>Собрать архив со сведениями и логами и показать его в проводнике. done — на главном
+	/// потоке, при любом исходе.</summary>
+	public static void BuildReport(Action done)
+	{
+		// сведения и пути берутся на главном потоке: Unity из фонового не отвечает
+		string summary = Report();
+		string folder = LogFolder();
+		string playerLog = Application.consoleLogPath;
+		System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+		{
+			string path = null;
+			string error = null;
+			try
+			{
+				path = MpReportFile.Build(folder, summary, playerLog);
+			}
+			catch (Exception ex)
+			{
+				error = ex.Message;
+				MpLog.Error($"REPORT: build failed: {ex}");
+			}
+			MultiplayerState.RunOnMainThread(() =>
+			{
+				ModEntry.ShowNotification(error == null
+					? MpStrings.Get("mp_report_ready", System.IO.Path.GetFileName(path))
+					: MpStrings.Get("mp_report_failed", error));
+				if (error == null)
+				{
+					OpenFolder(folder);
+				}
+				done?.Invoke();
+			});
+		});
+	}
+
 	public static void OpenLogFolder()
 	{
 		try

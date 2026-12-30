@@ -271,7 +271,8 @@ public partial class PlayersWindow
 			}
 			else
 			{
-				ModEntry.ShowNotification(MpStrings.Get("mp_mode_switch_done", targetName));
+				ModEntry.ShowNotification(MpStrings.Get("mp_mode_switch_done",
+					MpStrings.Get(separate ? "mp_mode_coop_short" : "mp_mode_separate_short")));
 			}
 			RebuildAll();
 			});

@@ -117,7 +117,7 @@ public partial class ModEntry
 			if (!towTargetOwned)
 			{
 				MpLog.Info($"TOW-DENIED: foreign vehicle/depot (actor={(actorCompanyRecord == null ? "none" : actorCompanyRecord.Guid)})");
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReasonForGroup());
 				return;
 			}
 			double towPrice = VehicleDepotHelper.GetTowPrice(vehicle, depot);
@@ -196,7 +196,7 @@ public partial class ModEntry
 			}
 			if (!DeviceIntentOwnershipOk(device))
 			{
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), device));
 				return;
 			}
 			var signalConnection = ResolveDeviceConnection(device, msg.SignalConnection);
@@ -292,7 +292,7 @@ public partial class ModEntry
 			}
 			if (!DeviceIntentOwnershipOk(building))
 			{
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), building));
 				return;
 			}
 			Item filterItem = null;
@@ -364,7 +364,7 @@ public partial class ModEntry
 				}
 				if (!DeviceIntentOwnershipOk(storageBuilding))
 				{
-					MpOpContext.Reject("no_rights_other_company");
+					MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), storageBuilding));
 					return;
 				}
 			}
@@ -429,7 +429,7 @@ public partial class ModEntry
 			if (HostApplySide && !ReplayingJournal
 				&& !OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), vehicle, "vehicle unit storage"))
 			{
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), vehicle));
 				return;
 			}
 			Storage storage = null;
@@ -487,7 +487,7 @@ public partial class ModEntry
 				}
 				if (!DeviceIntentOwnershipOk(lab))
 				{
-					MpOpContext.Reject("no_rights_other_company");
+					MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), lab));
 					return;
 				}
 				MutationJournal.NoteUncovered("lab enabled; not invertible");
@@ -504,7 +504,7 @@ public partial class ModEntry
 			}
 			if (!DeviceIntentOwnershipOk(mine))
 			{
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), mine));
 				return;
 			}
 			MutationJournal.NoteUncovered("mine enabled; not invertible");
@@ -608,7 +608,7 @@ public partial class ModEntry
 			// HandleStorageItemIntent зовут DeviceIntentOwnershipOk безусловно.
 			if (!DeviceIntentOwnershipOk(device))
 			{
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), device));
 				return;
 			}
 			if (recipeMode)
@@ -1164,7 +1164,7 @@ public partial class ModEntry
 			if (!DeviceIntentOwnershipOk(LinkBuildingOf(sourceNode)) || !DeviceIntentOwnershipOk(LinkBuildingOf(targetNode)))
 			{
 				MpLog.Info($"LINK-DENIED: ownership policy {msg.SourceNodeId}->{msg.TargetNodeId}");
-				MpOpContext.Reject("no_rights_other_company");
+				MpOpContext.Reject(OwnershipPolicy.DenyReasonForGroup());
 				return;
 			}
 			// VT205-10: линк складов необратим; сбой после SetIsEnabled → Failed/taint.

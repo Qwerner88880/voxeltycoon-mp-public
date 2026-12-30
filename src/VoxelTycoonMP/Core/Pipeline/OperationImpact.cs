@@ -21,6 +21,8 @@ public static class OperationImpact
 	{
 		ForeignObject,
 
+		NotAuthor,
+
 		Occupancy,
 
 		DepotBusy,
@@ -34,6 +36,7 @@ public static class OperationImpact
 
 		public readonly List<string> ForbiddenReasons = new();
 
+		// причина — «id: подробность»: id переводит окно гостя (MpStrings.Reason), подробность — для лога
 		// вид каждой причины из ForbiddenReasons (параллельный список, заполняется вместе в Forbid)
 		public readonly List<ForbidReason> ForbiddenKinds = new();
 
@@ -121,7 +124,9 @@ public static class OperationImpact
 					{
 						if (!OwnershipPolicy.CanModify(actor, target))
 						{
-							Forbid(report, ForbidReason.ForeignObject, $"foreign object: {target.GetType().Name}");
+							string denied = OwnershipPolicy.DenyReason(actor, target);
+							Forbid(report, denied == "not_your_build" ? ForbidReason.NotAuthor : ForbidReason.ForeignObject,
+								$"{denied}: {target.GetType().Name}");
 							return report;
 						}
 						CollectTargetConnections(target, targetConnections, report);
@@ -136,7 +141,7 @@ public static class OperationImpact
 		catch (Exception ex)
 		{
 			MpLog.Error($"ValidateRemoval failed: {ex.Message}");
-			Forbid(report, ForbidReason.AnalysisError, $"analysis error: {ex.Message}");
+			Forbid(report, ForbidReason.AnalysisError, $"apply_error: {ex.Message}");
 		}
 		return report;
 	}
@@ -148,6 +153,10 @@ public static class OperationImpact
 	/// и причины depot/rail-block-unverifiable выпадали в «чужая компания».</summary>
 	public static string RejectCodeOf(RemovalReport report)
 	{
+		if (report.ForbiddenKinds.Contains(ForbidReason.NotAuthor))
+		{
+			return "not_your_build";
+		}
 		return report.ForbiddenKinds.Contains(ForbidReason.ForeignObject)
 			? "no_rights_other_company"
 			: "track_occupied";
@@ -172,18 +181,18 @@ public static class OperationImpact
 			{
 				if (!track.CanBeRemovedSafe)
 				{
-					Forbid(report, ForbidReason.Occupancy, "track not removable safely (level crossing busy)");
+					Forbid(report, ForbidReason.Occupancy, "track_occupied: level crossing busy");
 					return;
 				}
 			}
 			catch (Exception ex)
 			{
-				Forbid(report, ForbidReason.AnalysisError, $"CanBeRemovedSafe failed: {ex.Message}");
+				Forbid(report, ForbidReason.AnalysisError, $"apply_error: CanBeRemovedSafe {ex.Message}");
 				return;
 			}
 			if (CheckOccupancy(track, out var reason) != OccupancyState.Free)
 			{
-				Forbid(report, ForbidReason.Occupancy, reason);
+				Forbid(report, ForbidReason.Occupancy, $"track_occupied: {reason}");
 				return;
 			}
 			int connectionCount = track.ConnectionCount;
@@ -205,14 +214,14 @@ public static class OperationImpact
 				{
 					if (depot.GetAllVehicles().Count > 0)
 					{
-						Forbid(report, ForbidReason.DepotBusy, "depot has vehicles");
+						Forbid(report, ForbidReason.DepotBusy, "depot_has_vehicles");
 						return;
 					}
 				}
 				catch (Exception swallowed)
 				{
 					MpLog.Swallowed("OperationImpact.CollectTargetConnections", swallowed);
-					Forbid(report, ForbidReason.DepotBusy, "depot check failed");
+					Forbid(report, ForbidReason.DepotBusy, "apply_error: depot check");
 					return;
 				}
 			}
