@@ -609,7 +609,7 @@ internal static partial class RetestDeltaTests
             try
             {
                 var msg = new NetMessage { Type = MsgType.LoanIntent, BuildPrice = borrow ? 1.0 : 0.0, ResearchId = count, CompanyId = companyId };
-                InvokeStatic(typeof(ModEntry), "HandleLoanIntent", msg, 0);
+                InvokeStatic(typeof(MoneyIntents), "HandleLoanIntent", msg, 0);
                 return (MpOpContext.RejectedThisOp, MpOpContext.RejectReason);
             }
             finally
@@ -811,7 +811,7 @@ internal static partial class RetestDeltaTests
         MpOpContext.BeginReplay(tampered, entries[0]);
         try
         {
-            InvokeStatic(typeof(ModEntry), "HandleLoanIntent", tampered, 0);
+            InvokeStatic(typeof(MoneyIntents), "HandleLoanIntent", tampered, 0);
             Check("E-04 replay: host-local Borrow reproduces on header actor (main loan=1 money=25000, not spoofed CompanyId)",
                 !MpOpContext.RejectedThisOp && !MpOpContext.PartialApply
                 && main.LoanCount == 1 && Math.Abs(main.Money - 25000.0) < 1e-6
@@ -1146,7 +1146,7 @@ internal static partial class RetestDeltaTests
             Exception escaped = null;
             try
             {
-                InvokeStatic(typeof(ModEntry), "HandleHqUpgradeIntent",
+                InvokeStatic(typeof(MoneyIntents), "HandleHqUpgradeIntent",
                     new NetMessage { Type = MsgType.HqUpgradeIntent, HqCompanyId = 1, CompanyId = 1 }, 0);
             }
             catch (Exception ex) { escaped = ex; }

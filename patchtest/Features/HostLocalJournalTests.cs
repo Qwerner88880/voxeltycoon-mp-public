@@ -486,7 +486,7 @@ internal static partial class HostLocalJournalTests
             net.Set(host: false, active: false);
             SetInstance(Field(typeof(Company), "<LoanCount>k__BackingField"), main, 0);
             SetInstance(Field(typeof(Company), "<Money>k__BackingField"), main, 100000.0);
-            bool borrowOk = Replay(entries[0], m => InvokeStatic(typeof(ModEntry), "HandleLoanIntent", m, 0));
+            bool borrowOk = Replay(entries[0], m => InvokeStatic(typeof(MoneyIntents), "HandleLoanIntent", m, 0));
             Check("loan borrow: replay reproduces Borrow from save state",
                 borrowOk && main.LoanCount == 2 && main.Money == 150000.0);
 
@@ -506,7 +506,7 @@ internal static partial class HostLocalJournalTests
             net.Set(host: false, active: false);
             SetInstance(Field(typeof(Company), "<LoanCount>k__BackingField"), main, 2);
             SetInstance(Field(typeof(Company), "<Money>k__BackingField"), main, 150000.0);
-            bool repayOk = Replay(afterRepay[1], m => InvokeStatic(typeof(ModEntry), "HandleLoanIntent", m, 0));
+            bool repayOk = Replay(afterRepay[1], m => InvokeStatic(typeof(MoneyIntents), "HandleLoanIntent", m, 0));
             Check("loan repay: replay reproduces Repay from pre-repay state",
                 repayOk && main.LoanCount == 1 && main.Money == 125000.0);
 
@@ -588,7 +588,7 @@ internal static partial class HostLocalJournalTests
             // Реплей из сейва: уровень 1, стоимости хватает.
             net.Set(host: false, active: false);
             SetInstance(Field(typeof(Headquarters), "_level"), hq, 1);
-            bool ok = Replay(entries[0], m => InvokeStatic(typeof(ModEntry), "HandleHqUpgradeIntent", m, 0));
+            bool ok = Replay(entries[0], m => InvokeStatic(typeof(MoneyIntents), "HandleHqUpgradeIntent", m, 0));
             Check("hq: replay reproduces Upgrade from save state", ok && hq.Level == 2);
 
             var afterReplay = probe.Flush();

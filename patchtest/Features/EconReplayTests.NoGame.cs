@@ -32,7 +32,12 @@ internal static partial class EconReplayTests
     private static void SourceGuards()
     {
         string contracts = ReadSource("src", "VoxelTycoonMP", "Contracts", "ContractRegistry.cs");
-        string intents = ReadSource("src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs");
+        string intents = ReadSource("src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs")
+            + ReadSource("src", "VoxelTycoonMP", "Economy", "DeviceIntents.cs")
+            + ReadSource("src", "VoxelTycoonMP", "Economy", "StorageLinkIntents.cs")
+            + ReadSource("src", "VoxelTycoonMP", "Economy", "MoneyIntents.cs")
+            + ReadSource("src", "VoxelTycoonMP", "Vehicles", "VehicleIntents.cs")
+            + ReadSource("src", "VoxelTycoonMP", "Vehicles", "ReplacementSettingsIntents.cs");
         string economy = ReadSource("src", "VoxelTycoonMP", "Economy", "EconomyIntents.cs");
         string journal = ReadSource("src", "VoxelTycoonMP", "Core", "Journal", "OpJournal.cs");
         string context = ReadSource("src", "VoxelTycoonMP", "Core", "Pipeline", "MpOpContext.cs");
@@ -52,11 +57,11 @@ internal static partial class EconReplayTests
             && contracts.Contains("ResolvePenalty()")
             && contracts.Contains("MpOpContext.JournalOpPriceOrNull"));
         Check("SOURCE: loan replay skips CanBorrow/CanRepay only when ReplayingJournal",
-            intents.Contains("if (!ReplayingJournal)")
+            intents.Contains("if (!ModEntry.ReplayingJournal)")
             && intents.Contains("LoanRules.ValidateBorrow(count, company.LoanCount, company.MaxLoanCount)")
             && intents.Contains("LoanRules.ValidateRepay(count, company.LoanCount, company.Money, company.LoanStep)"));
         Check("SOURCE: HQ replay bypasses CanUpgrade via SetLevel while live uses Upgrade",
-            intents.Contains("!ReplayingJournal && !headquarters.CanUpgrade()")
+            intents.Contains("!ModEntry.ReplayingJournal && !headquarters.CanUpgrade()")
             && intents.Contains("headquarters.SetLevel(headquarters.Level + 1)")
             && intents.Contains("headquarters.Upgrade()"));
         Check("SOURCE: city fund replay skips AcceptsFunding and uses recorded price",

@@ -35,7 +35,7 @@ public static class Device_SetIsEnabled_Patch
 					{
 						return false;
 					}
-					ModEntry.SendDeviceEnabledIntent(__instance, value);
+					DeviceIntents.SendDeviceEnabledIntent(__instance, value);
 					return false;
 			}
 		}

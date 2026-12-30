@@ -12,7 +12,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleVehicleTowIntent(msg, senderPeerKey);
+			VehicleIntents.HandleVehicleTowIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -21,14 +21,14 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleReplacementSettingsIntent(msg, senderPeerKey);
+			ReplacementSettingsIntents.HandleReplacementSettingsIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.ReplacementSettingsSync
 	private void HandleCase_ReplacementSettingsSync(NetMessage msg, int senderPeerKey)
 	{
-		ApplyReplacementSettingsSync(msg);
+		ReplacementSettingsIntents.ApplyReplacementSettingsSync(msg);
 	}
 
 	// MsgType.VehicleLifecycle / VehicleAttach / VehicleDepotMembership / VehicleFleet / VehicleTaskState /

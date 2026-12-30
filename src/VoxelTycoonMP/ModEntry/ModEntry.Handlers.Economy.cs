@@ -24,7 +24,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleCityFundIntent(msg, senderPeerKey);
+			MoneyIntents.HandleCityFundIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -54,7 +54,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleHqUpgradeIntent(msg, senderPeerKey);
+			MoneyIntents.HandleHqUpgradeIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -63,7 +63,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleStorageLinkIntent(msg, senderPeerKey);
+			StorageLinkIntents.HandleStorageLinkIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -72,7 +72,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleLoanIntent(msg, senderPeerKey);
+			MoneyIntents.HandleLoanIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -81,7 +81,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleDeviceIntent(msg, senderPeerKey, recipeMode: true);
+			DeviceIntents.HandleDeviceIntent(msg, senderPeerKey, recipeMode: true);
 		}
 	}
 
@@ -92,7 +92,7 @@ public partial class ModEntry
 		{
 			// X1: массовая замена Net.IsHost -> HostApplySide зацепила
 			// и вызовы — тоггл устройства шёл в recipe-ветку и затирал рецепт (RecipeId=0)
-			HandleDeviceIntent(msg, senderPeerKey, recipeMode: false);
+			DeviceIntents.HandleDeviceIntent(msg, senderPeerKey, recipeMode: false);
 		}
 	}
 
@@ -101,7 +101,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleDeviceSwapIntent(msg, senderPeerKey);
+			DeviceIntents.HandleDeviceSwapIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -110,7 +110,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleFilterIntent(msg, senderPeerKey);
+			DeviceIntents.HandleFilterIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -119,7 +119,7 @@ public partial class ModEntry
 	{
 		if (HostApplySide)
 		{
-			HandleMineEnabledIntent(msg, senderPeerKey);
+			DeviceIntents.HandleMineEnabledIntent(msg, senderPeerKey);
 		}
 	}
 
@@ -251,7 +251,7 @@ public partial class ModEntry
 	// MsgType.StorageItemIntent
 	private void HandleCase_StorageItemIntent(NetMessage msg, int senderPeerKey)
 	{
-		HandleStorageItemIntent(msg, senderPeerKey);
+		DeviceIntents.HandleStorageItemIntent(msg, senderPeerKey);
 	}
 
 	// MsgType.VehicleUnitStorageIntent
@@ -260,7 +260,7 @@ public partial class ModEntry
 		// HostApplySide: применение — только хост; краш-реплей тоже идёт как хост
 		if (HostApplySide)
 		{
-			HandleVehicleUnitStorageIntent(msg, senderPeerKey);
+			VehicleIntents.HandleVehicleUnitStorageIntent(msg, senderPeerKey);
 		}
 	}
 
