@@ -29,7 +29,7 @@ internal static partial class SecurityFixesTests
         string replay = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "Session", "HostPeerRegistry.cs"));
         string replayState = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "Session", "HostPeerState.cs"));
         string streams = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "OperationStreams.cs"));
-        string hello = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Session.cs"));
+        string hello = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Session", "AdmissionMessages.cs"));
         string intents = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs"))
             + File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "DeviceIntents.cs"))
             + File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "StorageLinkIntents.cs"))

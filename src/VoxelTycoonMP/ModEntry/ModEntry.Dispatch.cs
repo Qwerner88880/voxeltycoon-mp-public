@@ -157,7 +157,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void ApplyVersionSnapshots(NetMessage msg)
+	internal static void ApplyVersionSnapshots(NetMessage msg)
 	{
 		if (msg.SnapshotKeys == null || msg.SnapshotRoutes == null)
 		{
@@ -188,7 +188,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void RelayToOthers(NetMessage msg, int senderPeerKey)
+	internal static void RelayToOthers(NetMessage msg, int senderPeerKey)
 	{
 		try
 		{

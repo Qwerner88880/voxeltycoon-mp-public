@@ -24,8 +24,10 @@ internal static partial class ProtocolTests
             Console.WriteLine("PROTOCOL: FAIL — не найден корень репозитория (src/VoxelTycoonMP.csproj)");
             return 1;
         }
-        // обработчики разнесены по ModEntry.Handlers.*.cs — читаем все части разом
-        string handlers = string.Concat(Directory.GetFiles(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry"), "ModEntry.Handlers*.cs")
+        // таблица в ModEntry.Handlers.cs, обработчики в *Messages.cs рядом с предметом — читаем всё разом
+        string handlers = string.Concat(Directory.GetFiles(Path.Combine(root, "src", "VoxelTycoonMP"), "*Messages.cs", SearchOption.AllDirectories)
+            .Where(path => !path.EndsWith("TerrainVerifyMessages.cs") && !path.EndsWith("ModSyncMessages.cs"))
+            .Append(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.cs"))
             .OrderBy(path => path, StringComparer.Ordinal).Select(File.ReadAllText));
         CheckDispatchCoverage(handlers);
         CheckRejectReasonCodes();
@@ -56,7 +58,7 @@ internal static partial class ProtocolTests
     // (экспорт сейва готовому клиенту не завершался). Исключение — только LegacyDead.
     private static void CheckDispatchCoverage(string handlers)
     {
-        HashSet<string> registered = new HashSet<string>(Regex.Matches(handlers, @"\[MsgType\.(\w+)\] = HandleCase_").Cast<Match>().Select(m => m.Groups[1].Value));
+        HashSet<string> registered = new HashSet<string>(Regex.Matches(handlers, @"\[MsgType\.(\w+)\] = [\w.]*HandleCase_").Cast<Match>().Select(m => m.Groups[1].Value));
         List<string> lost = new List<string>();
         foreach (MsgType type in Enum.GetValues(typeof(MsgType)))
         {
@@ -79,8 +81,8 @@ internal static partial class ProtocolTests
         Check(permissionUses.Count == 0, "ModEntry.Handlers.cs проверяет права сам (должна таблица MessageClassification): Permissions." + string.Join(", Permissions.", permissionUses));
         // обработчик типа ToClient не должен спрашивать роль: до него доходит только клиент
         // список типов над обработчиком может быть перенесён на несколько строк комментария
-        MatchCollection described = Regex.Matches(handlers, @"// MsgType\.([\w /]+(?:\r?\n\t// [\w /]+)*)\r?\n\tprivate void (\w+)\(NetMessage msg, int senderPeerKey\)\r?\n\t\{(.*?)\r?\n\t\}\r?\n", RegexOptions.Singleline);
-        int declared = Regex.Matches(handlers, @"\n\tprivate void HandleCase_\w+\(NetMessage msg, int senderPeerKey\)").Count;
+        MatchCollection described = Regex.Matches(handlers, @"// MsgType\.([\w /]+(?:\r?\n\t// [\w /]+)*)\r?\n\tinternal (?:static )?void (\w+)\(NetMessage msg, int senderPeerKey\)\r?\n\t\{(.*?)\r?\n\t\}\r?\n", RegexOptions.Singleline);
+        int declared = Regex.Matches(handlers, @"\n\tinternal (?:static )?void HandleCase_\w+\(NetMessage msg, int senderPeerKey\)").Count;
         Check(described.Count == declared, "ModEntry.Handlers.cs: у " + (declared - described.Count) + " из " + declared + " обработчиков HandleCase_* нет комментария «// MsgType.…» прямо над объявлением — проверка роли их не видит");
         foreach (Match handler in described)
         {

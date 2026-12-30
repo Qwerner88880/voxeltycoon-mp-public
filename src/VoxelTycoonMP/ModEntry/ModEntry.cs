@@ -91,7 +91,7 @@ public partial class ModEntry : Mod
 
 	internal static bool IsRunning => _instance != null;
 
-	private static bool _sessionClosedByHost;
+	internal static bool _sessionClosedByHost;
 
 	private readonly HashSet<int> _knownRouteIds = new();
 
@@ -118,23 +118,6 @@ public partial class ModEntry : Mod
 	internal static int _resyncRequestSeq;
 
 	private readonly RemoteBuild _remoteBuild = new();
-
-	// треки-подтверждение касается всех сегментов кадра
-	private static void NoteWorldTouchedTracks(NetMessage msg)
-	{
-		if (msg == null || msg.TrackSegments == null || msg.WorldSeq <= 0)
-		{
-			return;
-		}
-		for (int i = 0; i < msg.TrackSegments.Length; i++)
-		{
-			var seg = msg.TrackSegments[i];
-			if (seg != null)
-			{
-				NoteWorldTouched($"{seg.AssetId}@{seg.X},{seg.Y},{seg.Z}", msg.WorldSeq);
-			}
-		}
-	}
 
 	// служебные типы World-полосы, не являющиеся подтверждениями мира
 	private static bool IsServiceWorldType(MsgType t)
@@ -496,11 +479,6 @@ public partial class ModEntry : Mod
 
 	public static ConveyorSync Conveyor => _instance?._conveyorSync;
 
-	// Тестовый seam (InternalsVisibleTo PatchTest / live fault-injection): вызывается
-	// после CreateVehicle + журнальной записи и до остальной части handler-а.
-	// Сетевых данных не содержит; в production остаётся null.
-	internal static Action AfterVehicleCreated;
-
 	// Сколько секунд прошло с последнего сброса цикла автосейва (или с загрузки мира).
 	// Нужно окну «Игроки» для полосы и обратного отсчёта; сам таймер не меняет.
 	public static float AutosaveCycleElapsedSeconds
@@ -516,6 +494,55 @@ public partial class ModEntry : Mod
 	}
 
 	private readonly HostAutosave _hostAutosave = new();
+
+	private DependencyWakeups _wakeupsOrNull;
+
+	private DependencyWakeups _wakeups => _wakeupsOrNull ??= new DependencyWakeups(_dependencyWaits, _conveyorSync);
+
+	public static void NotifyOwnersRemovedInstance(List<(string key, int id)> owners)
+	{
+		try
+		{
+			_instance?._wakeups.NotifyOwnersRemoved(owners);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Dbg($"ModEntry.NotifyOwnersRemovedInstance: _instance.NotifyOwnersRemoved failed: {ex.Message}");
+		}
+	}
+
+	// тосты и тост из патчей и окон — одна точка входа
+	internal static void NotifyStatic(string message)
+	{
+		MpToasts.Show(message);
+	}
+
+	public static void ShowNotification(string message)
+	{
+		NotifyStatic(message);
+	}
+
+	internal static float _nextActionDeniedToastAt;
+
+	// Тестовый seam (InternalsVisibleTo PatchTest / live fault-injection): вызывается
+	// после CreateVehicle + журнальной записи и до остальной части handler-а.
+	// Сетевых данных не содержит; в production остаётся null.
+	internal static Action AfterVehicleCreated;
+
+	// для обработчиков сообщений, которым нужно состояние живого экземпляра
+	internal static CursorSync Cursors => _instance?._cursorSync;
+
+	internal static ReconnectDriver Reconnect => _instance?._reconnect;
+
+	internal static bool IsWaitingForLeaver(string recoveryKey)
+	{
+		return _instance != null && _instance._disconnectPause.IsWaitingFor(recoveryKey);
+	}
+
+	internal static void ResolveLateLeave(int peerKey, string recoveryKey, string playerName)
+	{
+		_instance?.ResolveLateIntentionalLeave(peerKey, recoveryKey, playerName);
+	}
 
 	private void TryApplyPatch(Type patchClass)
 	{
@@ -535,7 +562,7 @@ public partial class ModEntry : Mod
 	{
 		if (Net == null || !Net.IsActive)
 		{
-			Notify(MpStrings.Get("mp_mp_not_active"));
+			MpToasts.Show(MpStrings.Get("mp_mp_not_active"));
 		}
 		else
 		{

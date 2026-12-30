@@ -1,39 +1,46 @@
-using System;
-using VoxelTycoon;
+﻿using System;
 using VoxelTycoon.Tracks;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP;
+
 // Обработчики сообщений транспорта: покупка и правка машин, маршруты, депо, эвакуация.
-public partial class ModEntry
+internal sealed class VehicleMessages
 {
-	// MsgType.VehicleTowIntent
-	private void HandleCase_VehicleTowIntent(NetMessage msg, int senderPeerKey)
+	private readonly VehicleSync _vehicleSync;
+
+	internal VehicleMessages(VehicleSync vehicleSync)
 	{
-		if (HostApplySide)
+		_vehicleSync = vehicleSync;
+	}
+
+	// MsgType.VehicleTowIntent
+	internal void HandleCase_VehicleTowIntent(NetMessage msg, int senderPeerKey)
+	{
+		if (ModEntry.HostApplySide)
 		{
 			VehicleIntents.HandleVehicleTowIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.ReplacementSettingsIntent
-	private void HandleCase_ReplacementSettingsIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ReplacementSettingsIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
 			ReplacementSettingsIntents.HandleReplacementSettingsIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.ReplacementSettingsSync
-	private void HandleCase_ReplacementSettingsSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ReplacementSettingsSync(NetMessage msg, int senderPeerKey)
 	{
 		ReplacementSettingsIntents.ApplyReplacementSettingsSync(msg);
 	}
 
 	// MsgType.VehicleLifecycle / VehicleAttach / VehicleDepotMembership / VehicleFleet / VehicleTaskState /
 	// VehicleStatsSync
-	private void HandleCase_VehicleSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_VehicleSync(NetMessage msg, int senderPeerKey)
 	{
 		// Позиции машин сюда НЕ входят: они идут мимо диспетчера бинарными kind 4/5
 		// (VehiclePositions — LegacyDead в MessageClassification)
@@ -45,9 +52,9 @@ public partial class ModEntry
 	}
 
 	// MsgType.VehicleResyncRequest
-	private void HandleCase_VehicleResyncRequest(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_VehicleResyncRequest(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			// пустой список = полный флит ВСЕМ клиентам; иначе — по машине, с потолком
 			bool fleet = msg.VehicleIds == null || msg.VehicleIds.Length == 0;
@@ -83,10 +90,10 @@ public partial class ModEntry
 	}
 
 	// MsgType.VehicleSetEnabledIntent
-	private void HandleCase_VehicleSetEnabledIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_VehicleSetEnabledIntent(NetMessage msg, int senderPeerKey)
 	{
 		// HostApplySide — тогглы машин восстанавливаются краш-реплеем
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
 			// FindByIdSafe, а не игровой FindById: тот бросает KeyNotFoundException
 			// на неизвестном id, и reject-ветка ниже была бы недостижима
@@ -110,7 +117,7 @@ public partial class ModEntry
 	}
 
 	// MsgType.VehiclePurchaseIntent
-	private void HandleCase_VehiclePurchaseIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_VehiclePurchaseIntent(NetMessage msg, int senderPeerKey)
 	{
 		// баланс именно компании ПОКУПАТЕЛЯ (резолв тот же, что внутри
 		// TryPurchaseVehicleForClient): Company.Current здесь — компания
@@ -122,7 +129,7 @@ public partial class ModEntry
 				+ $"balance={(buyerCompany != null ? buyerCompany.Money.ToString("F0") : "?")}");
 		Vehicle createdVehicle = null;
 		ApplyResult purchaseResult = ApplyResult.Rejected;
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
 			purchaseResult = VehicleCommands.TryPurchaseVehicleForClient(msg, out createdVehicle);
 			switch (purchaseResult)
@@ -152,12 +159,12 @@ public partial class ModEntry
 	}
 
 	// MsgType.VehicleEditIntent
-	private void HandleCase_VehicleEditIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_VehicleEditIntent(NetMessage msg, int senderPeerKey)
 	{
 		// HostApplySide: правка состава тоже восстанавливается краш-реплеем
 		// (черновик-механика чисто локальная, бродкасты — из патчей, в реплее
 		// погашены net-гардами)
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
 			switch (VehicleCommands.TryEditVehicleForClient(msg))
 			{
@@ -174,7 +181,7 @@ public partial class ModEntry
 	}
 
 	// MsgType.RouteSyncMsg
-	private void HandleCase_RouteSyncMsg(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_RouteSyncMsg(NetMessage msg, int senderPeerKey)
 	{
 		string routeIdText = (msg.Route?.Id).ToString();
 		var route = msg.Route;
@@ -186,14 +193,14 @@ public partial class ModEntry
 	}
 
 	// MsgType.RouteEditIntent
-	private void HandleCase_RouteEditIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_RouteEditIntent(NetMessage msg, int senderPeerKey)
 	{
 		// HostApplySide — правки маршрутов восстанавливаются краш-реплеем.
 		// Специфичную причину (route_tasks_unresolved, no_rights_other_company, …)
 		// применитель уже поставил через MpOpContext.Reject — генерик добавляем только
 		// при пустой причине: Reject перезаписывает её, и в ack игроку вместо
 		// конкретной доезжал бы route_edit_failed (090-F3)
-		if (HostApplySide && RouteEditSync.ApplyIntentOnHost(msg) != ApplyResult.Applied && !MpOpContext.RejectedThisOp)
+		if (ModEntry.HostApplySide && RouteEditSync.ApplyIntentOnHost(msg) != ApplyResult.Applied && !MpOpContext.RejectedThisOp)
 		{
 			MpOpContext.Reject("route_edit_failed");
 		}

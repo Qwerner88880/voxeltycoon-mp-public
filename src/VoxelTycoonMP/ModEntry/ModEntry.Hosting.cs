@@ -568,7 +568,7 @@ public partial class ModEntry
 	// эвикция в OperationStreams.Complete для него больше не запускается (срабатывает
 	// только при Ops.Count > 1024). Пиры в окне восстановления поток сохраняют:
 	// вернувшийся продолжает ту же нумерацию операций.
-	private static void ForgetOperationStream(int peerKey)
+	internal static void ForgetOperationStream(int peerKey)
 	{
 		int droppedOps = OperationStreams.ForgetPeer(peerKey);
 		if (droppedOps > 0)

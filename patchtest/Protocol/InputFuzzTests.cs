@@ -272,7 +272,7 @@ internal static partial class InputFuzzTests
         Check("T-19: TickLogShare early return precedes TakeShareLines and send",
             enabledAt >= 0 && takeAt > enabledAt && sendAt > takeAt
             && update.Substring(enabledAt, takeAt - enabledAt).Contains("if (!enabled"));
-        string social = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Social.cs"));
+        string social = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Session", "SocialMessages.cs"));
         string settingsWindow = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Windows", "MpSettingsWindow.cs"));
         string strings = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Common", "MpStrings.cs"));
         string mplog = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "Logging", "MpLog.cs"));

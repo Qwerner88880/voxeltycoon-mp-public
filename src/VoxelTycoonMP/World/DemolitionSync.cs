@@ -314,7 +314,7 @@ public class DemolitionSync
 		bool removed;
 		try
 		{
-			owners = ModEntry.CollectObstacleOwners(msg.Obstacles);
+			owners = DependencyWakeups.CollectObstacleOwners(msg.Obstacles);
 			// раздельные компании: клиент локально не сносил и замен не ставил — хост сносит пути
 			// перестройщиком игры (заглушки/повороты разошлёт TrackRebuildSync), остальное — как раньше.
 			// Попутный снос инструмента стройки сюда не идёт: гость уже прислал готовый итог, и замена

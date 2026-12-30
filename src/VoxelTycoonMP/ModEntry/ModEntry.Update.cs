@@ -139,7 +139,7 @@ public partial class ModEntry
 		{
 			while (_saveSync.StatusMessages.TryDequeue(out string queued))
 			{
-				Notify(queued);
+				MpToasts.Show(queued);
 			}
 		}
 	}
@@ -209,7 +209,7 @@ public partial class ModEntry
 		TrackRebuildSync.FlushEventPending();
 		SteamSnsTransport.Tick();
 		_cursorSync.Update(Net);
-		DrainCursorPackets();
+		_cursorSync.DrainPackets();
 		_uiTick.TickMultiplayerUi();
 		_citySync.Update(Net);
 		RouteEditSync.Update(Net);

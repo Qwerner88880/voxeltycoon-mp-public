@@ -803,7 +803,7 @@ public partial class BuildPreviewSync
 					segment.WithEmbankment = road != null && road.WithEmbankment;
 					segmentList.Add(segment);
 					// 400 — тот же потолок, которым релей хоста клампит чужие планы
-					// (ModEntry.Handlers.Build.cs): собственный Broadcast хоста кламп не проходит
+					// (WorldMessages.HandleCase_BuildGhostSync): собственный Broadcast хоста кламп не проходит
 					if (segments.Count >= 400)
 					{
 						break;

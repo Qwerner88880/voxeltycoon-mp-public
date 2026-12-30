@@ -1,20 +1,27 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
-using VoxelTycoon;
 using VoxelTycoon.Buildings;
-using VoxelTycoon.Notifications;
 using VoxelTycoon.Tracks;
-using VoxelTycoon.UI.Windows;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
-// Уведомления: применённые строения/треки, снос владельцев, статические тосты.
-public partial class ModEntry
+// Пробуждение ждущих зависимостей: применённые постройки и пути, снесённые владельцы.
+internal sealed class DependencyWakeups
 {
-	private void NotifyBuildingApplied(Building b)
+	private readonly DependencyWaits _dependencyWaits;
+
+	private readonly ConveyorSync _conveyorSync;
+
+	internal DependencyWakeups(DependencyWaits dependencyWaits, ConveyorSync conveyorSync)
+	{
+		_dependencyWaits = dependencyWaits;
+		_conveyorSync = conveyorSync;
+	}
+
+	internal void NotifyBuildingApplied(Building b)
 	{
 		if (b == null || !MpSettings.Data.DependencyWakeups)
 		{
@@ -62,7 +69,7 @@ public partial class ModEntry
 		}
 	}
 
-	private void NotifyTrackSegmentsApplied(NetMessage msg)
+	internal void NotifyTrackSegmentsApplied(NetMessage msg)
 	{
 		if (msg?.TrackSegments == null || !MpSettings.Data.DependencyWakeups)
 		{
@@ -95,7 +102,7 @@ public partial class ModEntry
 		}
 	}
 
-	public static List<(string key, int id)> CollectObstacleOwners(BuildingRefDto[] obstacles)
+	internal static List<(string key, int id)> CollectObstacleOwners(BuildingRefDto[] obstacles)
 	{
 		var owners = new List<(string, int)>();
 		if (obstacles == null)
@@ -141,11 +148,11 @@ public partial class ModEntry
 		return owners;
 	}
 
-	private void NotifyOwnersRemoved(List<(string key, int id)> owners)
+	internal void NotifyOwnersRemoved(List<(string key, int id)> owners)
 	{
 		try
 		{
-			var net = Net;
+			var net = ModEntry.Net;
 			if (net != null && net.IsActive && net.IsHost && owners != null)
 			{
 				float now = Time.unscaledTime;
@@ -180,49 +187,6 @@ public partial class ModEntry
 		catch (Exception ex)
 		{
 			MpLog.Dbg($"ModEntry.NotifyOwnersRemoved failed near dependencyRegistry.NotifyKeyGone: {ex.Message}");
-		}
-	}
-
-	public static void NotifyOwnersRemovedInstance(List<(string key, int id)> owners)
-	{
-		try
-		{
-			_instance?.NotifyOwnersRemoved(owners);
-		}
-		catch (Exception ex)
-		{
-			MpLog.Dbg($"ModEntry.NotifyOwnersRemovedInstance: _instance.NotifyOwnersRemoved failed: {ex.Message}");
-		}
-	}
-
-	internal static void NotifyStatic(string message)
-	{
-		Notify(message);
-	}
-
-	public static void ShowNotification(string message)
-	{
-		NotifyStatic(message);
-	}
-
-	private static void Notify(string message)
-	{
-		try
-		{
-			// Менеджер уведомлений живёт только в сцене мира. В главном меню тост было
-			// некуда показать: отказ релизного гейта (срок, изменённый файл) оставался
-			// невидимым — окно сети закрывалось, и ничего не происходило. Там то же
-			// сообщение диалогом игры, каким меню пишет свой статус
-			if (Manager<NotificationManager>.Current == null)
-			{
-				MpCornerNotifications.ShowMessage(message);
-				return;
-			}
-			Manager<NotificationManager>.Current.Push(0, MpStrings.Get("mp_notification_title"), message, null, null);
-		}
-		catch (Exception ex)
-		{
-			MpLog.Error($"Notify failed: {ex}");
 		}
 	}
 }
