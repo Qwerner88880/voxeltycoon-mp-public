@@ -98,7 +98,7 @@ public partial class ModEntry
 				MpOpContext.Reject("vehicle_enable_failed");
 			}
 			else if (OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), vehicle, "vehicle set-enabled")
-				&& TrySetVehicleEnabledForClient(msg) != ApplyResult.Applied)
+				&& TrySetVehicleEnabledForClient(msg) != ApplyResult.Applied && !MpOpContext.RejectedThisOp)
 			{
 				MpOpContext.Reject("vehicle_enable_failed");
 			}
@@ -140,9 +140,14 @@ public partial class ModEntry
 		// копия расписания — только на применённую покупку: при Failed createdVehicle
 		// может указывать на полу-созданную машину (out в catch не обнуляется), и её
 		// вот-вот свернёт rollback/MpTaint — копия маршрута пережила бы откат
-		if (purchaseResult == ApplyResult.Applied && msg.VehicleId != 0 && createdVehicle != null)
+		if (purchaseResult == ApplyResult.Applied && createdVehicle != null)
 		{
-			VehicleSync.CopyScheduleFromSource(createdVehicle, msg.VehicleId);
+			// в журнал идёт номер хоста, а не черновика гостя
+			msg.Vehicle.Id = createdVehicle.Id;
+			if (msg.VehicleId != 0)
+			{
+				VehicleSync.CopyScheduleFromSource(createdVehicle, msg.VehicleId);
+			}
 		}
 	}
 

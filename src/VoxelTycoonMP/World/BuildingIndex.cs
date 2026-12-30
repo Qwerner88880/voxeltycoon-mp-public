@@ -9,8 +9,9 @@ namespace VoxelTycoonMP;
 /// <summary>Постройки мира по активу и клетке. Поиск по ссылке из сети раньше обходил весь мир: десятки
 /// тысяч построек на каждое сообщение, а отсутствие находилось только в конце обхода.
 ///
-/// Ведётся по событиям игры о постройке и сносе. Сейв читается без событий, поэтому число построек
-/// сверяется с игрой при каждом поиске, и при расхождении указатель собирается заново. Пока собрать его
+/// Ведётся по событиям игры о постройке и сносе, на которые подписывается сам и сразу, как собран: повтор
+/// журнала после краха идёт до общих подписок мода, а без событий три постройки и три сноса оставляют
+/// число прежним. Сейв читается без событий, поэтому число построек сверяется с игрой при каждом поиске, и при расхождении указатель собирается заново. Пока собрать его
 /// нельзя, ищет прежний обход. Ключи — из мира, а не из сети: подобрать их под один хеш гость не может.</summary>
 internal static class BuildingIndex
 {
@@ -46,7 +47,27 @@ internal static class BuildingIndex
 		return true;
 	}
 
-	internal static void Add(Building building)
+	/// <summary>Все постройки того же актива с тем же углом. По клеткам мира их не найти: поворот рельса
+	/// свою угловую клетку не занимает.</summary>
+	internal static IReadOnlyList<Building> SameAnchor(Building building)
+	{
+		if (TryGet(BuildRefKey.Of(building), out var standing))
+		{
+			return standing;
+		}
+		var same = new List<Building>();
+		var buildings = LazyManager<BuildingManager>.Current.GetAll();
+		for (int i = 0; i < buildings.Count; i++)
+		{
+			if (buildings[i] != null && buildings[i].AssetId == building.AssetId && buildings[i].Position == building.Position)
+			{
+				same.Add(buildings[i]);
+			}
+		}
+		return same;
+	}
+
+	private static void Add(Building building)
 	{
 		var state = World.Current;
 		if (state.Manager != null && AddTo(state.Cells, building))
@@ -55,7 +76,7 @@ internal static class BuildingIndex
 		}
 	}
 
-	internal static void Remove(Building building)
+	private static void Remove(Building building)
 	{
 		var state = World.Current;
 		if (state.Manager != null && RemoveFrom(state.Cells, building))
@@ -64,10 +85,10 @@ internal static class BuildingIndex
 		}
 	}
 
-	/// <summary>На стенде каждый восьмой поиск сверяется с обходом мира.</summary>
+	/// <summary>На стенде с обходом мира сверяется каждый восьмой поиск, а при повторе журнала — каждый.</summary>
 	internal static bool ShouldVerify()
 	{
-		return LiveTest.Active && (++World.Current.Lookups & 7) == 0;
+		return LiveTest.Active && ((++World.Current.Lookups & 7) == 0 || ModEntry.ReplayingJournal);
 	}
 
 	// Не чаще раза в 20 мс: посреди постройки счёт игры уже новый, а события ещё не было
@@ -88,10 +109,19 @@ internal static class BuildingIndex
 				AddTo(state.Cells, buildings[i]);
 			}
 		}
+		Follow(manager);
 		state.Manager = manager;
 		state.Count = buildings.Count;
 		MpLog.Dbg($"BUILD-INDEX: collected {state.Count} building(s)");
 		return true;
+	}
+
+	private static void Follow(BuildingManager manager)
+	{
+		manager.BuildingBuilt -= Add;
+		manager.BuildingRemoved -= Remove;
+		manager.BuildingBuilt += Add;
+		manager.BuildingRemoved += Remove;
 	}
 
 	internal static bool AddTo(Dictionary<BuildRefKey, Building[]> cells, Building building)

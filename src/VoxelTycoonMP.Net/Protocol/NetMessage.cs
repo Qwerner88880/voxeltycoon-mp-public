@@ -524,11 +524,17 @@ public class NetMessage
 	// задают: VehicleFleet
 	public bool[] VehicleInversedFlags;
 
-	// задают: VehicleDepotMembership, VehiclePurchaseIntent, VehicleTowIntent
+	// задают: VehicleDepotMembership, VehiclePurchaseIntent, VehicleSetEnabledIntent, VehicleTowIntent
 	public BuildingRefDto DepotRef;
 
 	// задают: VehicleDepotMembership
 	public bool DepotMembershipAdded;
+
+	// задают: VehicleSetEnabledIntent — приказ машине вместо пуска и остановки
+	public VehicleOrder VehicleOrder;
+
+	// задают: VehicleSetEnabledIntent
+	public byte VehicleOrderValue;
 
 	// задают: RouteEditIntent, RouteSyncMsg
 	public RouteDto Route;

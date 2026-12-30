@@ -543,6 +543,12 @@ public static class OpJournal
 		}
 	}
 
+	/// <summary>Текст команды для журнала. У покупки он пишется заново: номер машине дал хост.</summary>
+	internal static string TextOf(NetMessage message, string received)
+	{
+		return message.Type == MsgType.VehiclePurchaseIntent ? MpJson.Serialize(message) : received;
+	}
+
 	public static void Append(long worldSeq, string json)
 	{
 		Append(worldSeq, json, MpOpContext.CaptureJournalActor());

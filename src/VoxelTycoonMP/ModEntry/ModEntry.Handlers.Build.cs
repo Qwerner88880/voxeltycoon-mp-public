@@ -541,7 +541,7 @@ public partial class ModEntry
 		{
 			confirmation.CompanyId = built.Company.Id;
 		}
-		var confirmedExtra = CaptureConfirmedExtra(msg, built, roadsBefore);
+		var confirmedExtra = CaptureConfirmedExtra(msg, built, roadsBefore, _remoteBuild.LastBuildReplacedTracks);
 		var foreignNeighborOwner = ForeignNeighborTrackOwner(confirmedExtra);
 		if (foreignNeighborOwner != null)
 		{
@@ -640,19 +640,20 @@ public partial class ModEntry
 
 	// Extra для подтверждения: фактическое состояние построенного + то, что клиент прислал
 	// про встроенные пути, + соседние дороги, изменившиеся от постройки.
-	private static BuildingExtraDto CaptureConfirmedExtra(NetMessage msg, Building built, HashSet<string> roadsBefore)
+	private static BuildingExtraDto CaptureConfirmedExtra(NetMessage msg, Building built, HashSet<string> roadsBefore,
+		TrackSegmentDto[] replacedTracks)
 	{
 		var extra = BuildingExtraSync.Capture(built);
-		if (extra != null)
+		if (extra != null && BuildingExtraSync.HasOwnTracks(built))
 		{
-			extra.EmbeddedTracks = msg.Extra?.EmbeddedTracks;
+			// вид путей снят с построенного здания: хост сам состыковал их с соседями
+			BuildingExtraSync.CaptureOwnTracks(built, extra);
+			extra.RemovedEmbeddedTracks = replacedTracks;
 			var builtConnector = built as ConveyorConnector;
 			if (builtConnector != null && builtConnector.StorageBuilding != null)
 			{
 				extra.ConnectorStorage = BuildCapture.RefOf(builtConnector.StorageBuilding);
 			}
-			extra.EmbeddedTrackKind = msg.Extra?.EmbeddedTrackKind ?? TrackKind.Road;
-			extra.RemovedEmbeddedTracks = msg.Extra?.RemovedEmbeddedTracks;
 		}
 		BuildingExtraSync.CaptureNeighborDiff(extra, new Xyz(msg.X, msg.Y, msg.Z), roadsBefore);
 		return extra;

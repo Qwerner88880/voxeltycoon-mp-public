@@ -132,27 +132,17 @@ public class RouteSync
 			var stationTask = task as VehicleStationTask;
 			if (stationTask != null)
 			{
-				var destination = stationTask.Destination;
-				object stationObject;
-				if (destination == null)
-				{
-					stationObject = null;
-				}
-				else
-				{
-					var location = destination.Location;
-					stationObject = location?.VehicleStation;
-				}
-				var station = (VehicleStation)stationObject;
-				if (station == null)
+				var location = stationTask.Destination?.Location;
+				if (location == null)
 				{
 					return null;
 				}
+				var station = location.VehicleStation;
 				int[] platformIndexes = null;
 				try
 				{
-					var selectedPlatformIndexes = stationTask.Destination.GetSelectedPlatformIndexes();
-					if (selectedPlatformIndexes.Count != station.Platforms.Length)
+					var selectedPlatformIndexes = station == null ? default : stationTask.Destination.GetSelectedPlatformIndexes();
+					if (station != null && selectedPlatformIndexes.Count != station.Platforms.Length)
 					{
 						platformIndexes = selectedPlatformIndexes.ToArray();
 					}
@@ -164,7 +154,7 @@ public class RouteSync
 				var taskDto = new RouteTaskDto
 				{
 					Kind = 0,
-					Building = BuildCapture.RefOf(station),
+					Building = station == null ? LostStops.RefOf(location) : BuildCapture.RefOf(station),
 					PlatformIndexes = platformIndexes,
 					Behavior = (int)stationTask.Behavior
 				};
@@ -182,26 +172,16 @@ public class RouteSync
 			var depotTask = task as VehicleDepotTask;
 			if (depotTask != null)
 			{
-				var depotDestination = depotTask.Destination;
-				object depotObject;
-				if (depotDestination == null)
-				{
-					depotObject = null;
-				}
-				else
-				{
-					var depotLocation = depotDestination.Location;
-					depotObject = depotLocation?.Depot;
-				}
-				var depot = (VehicleDepot)depotObject;
-				if (depot == null)
+				var depotLocation = depotTask.Destination?.Location;
+				if (depotLocation == null)
 				{
 					return null;
 				}
+				var depot = depotLocation.Depot;
 				return new RouteTaskDto
 				{
 					Kind = 1,
-					Building = BuildCapture.RefOf(depot),
+					Building = depot == null ? LostStops.RefOf(depotLocation) : BuildCapture.RefOf(depot),
 					Behavior = (int)depotTask.Behavior
 				};
 			}
@@ -681,8 +661,7 @@ public class RouteSync
 				existing = null;
 			}
 			stage = "create route";
-			var route = existing;
-			route ??= routeManager.Create(string.IsNullOrEmpty(dto.Name) ? $"Route #{dto.Id}" : dto.Name, vehicle);
+			var route = existing ?? CreateFor(vehicle, string.IsNullOrEmpty(dto.Name) ? $"Route #{dto.Id}" : dto.Name, routeManager);
 			TryAssignRouteIdAndColor(route, dto);
 			stage = "attach template vehicle";
 			if (route.Vehicles.Count == 0)
@@ -762,9 +741,14 @@ public class RouteSync
 			for (int i = 0; i < tasks.Length; i++)
 			{
 				var task = BuildTask(tasks[i], firstVehicle, buildings[i]);
+				if (task == null && LostStops.Is(tasks[i]))
+				{
+					// снесённой станции здесь уже не помнят: когда на её месте построят новую, хост пришлёт маршрут снова
+					continue;
+				}
 				if (task == null)
 				{
-					// собираем всё ДО Clean: при нерезолве расписание остаётся прежним
+					// собираем всё ДО замены: при нерезолве расписание остаётся прежним
 					// целиком, а не укороченным
 					MpLog.Info($"RebuildScheduleFromDto: task {i} of route {dto.Id} unresolved — schedule untouched");
 					return false;
@@ -772,60 +756,64 @@ public class RouteSync
 				rootTasks.Add(task);
 			}
 		}
-		CleanScheduleTolerant(firstVehicle);
+		ReplaceTasks(firstVehicle, rootTasks);
 		firstVehicle.Schedule.TraverseOrder = (VehicleScheduleTraverseOrder)dto.TraverseOrder;
-		if (rootTasks != null)
-		{
-			for (int i = 0; i < rootTasks.Count; i++)
-			{
-				firstVehicle.Schedule.AddTask(rootTasks[i], null);
-			}
-		}
 		RouteEditSync.RestoreSchedulePosition(firstVehicle, dto.TaskIndex, dto.TraverseOrderInversed);
 		return true;
 	}
 
-	// Гость: станционная подзадача бывает назначена, но ещё не стартована. Игровой Schedule.Clean
-	// через OnRemove доходит до TryCancelCurrentSubTask → Cancel, а Cancel отвергает
-	// нестартовавшую задачу («Can't Cancel while task is not started») — применение маршрута
-	// ломалось целиком. Чистим поштучно: RemoveTask вынимает задачу из расписания ДО сбоя
-	// снятия, поэтому после поимки исключения она в расписании уже не виснет
 	internal static void CleanScheduleTolerant(Vehicle vehicle)
 	{
+		ReplaceTasks(vehicle, null);
+		vehicle.Schedule.TraverseOrder = VehicleScheduleTraverseOrder.Default;
+	}
+
+	// Новые задачи встают в расписание раньше, чем уходят старые. Станция помнит, какие машины к ней ездят, и
+	// забывает машину вместе с последней её задачей. Станция без машин после сноса не ждёт замены: маршрут через
+	// неё рвётся насовсем, даже если построить её снова.
+	//
+	// Гость: станционная подзадача бывает назначена, но ещё не стартована, и её отмена бросает исключение
+	// («Can't Cancel while task is not started»). RemoveTask вынимает задачу из расписания ДО сбоя снятия,
+	// поэтому после поимки исключения она в расписании уже не виснет
+	internal static void ReplaceTasks(Vehicle vehicle, List<RootTask> replacement)
+	{
 		var schedule = vehicle.Schedule;
-		// Сначала обнуляем зеркальные подзадачи, ещё не стартовавшие (их пишет гостю
-		// TaskStateSync.ApplySubTask) — именно на них игровой Clean и рвался Cancel'ом.
-		// GetTasks возвращает копию, но задачи в ней живые: обнуление действует на
-		// задачи расписания, и дальше Clean проходит одним игровым шагом
-		var tasksBeforeClean = schedule.GetTasks();
-		for (int i = 0; i < tasksBeforeClean.Count; i++)
+		var previous = schedule.GetTasks().ToList();
+		var known = LazyManager<VehicleDestinationLocationManager>.Current.GetAll();
+		for (int i = 0; replacement != null && i < replacement.Count; i++)
 		{
-			if (tasksBeforeClean[i] is VehicleStationTask stationTask)
+			// место, забытое игрой, пока задачи ждали, в маршрут не возвращается: сохранение с ним не открыть
+			if (known.Contains(replacement[i].Destination.Location))
 			{
-				TaskStateSync.ClearUnstartedCurrentSubTask(stationTask);
+				// копия записывает машину на станцию заново: с тех пор как задачи собраны, машина могла с неё уйти
+				schedule.AddTask(replacement[i].Clone(vehicle), null);
 			}
 		}
-		try
+		ForgetUnstartedSubTasks(previous);
+		for (int i = 0; i < previous.Count; i++)
 		{
-			schedule.Clean();
-			return;
-		}
-		catch (InvalidOperationException ex)
-		{
-			MpLog.Error($"RouteSync.CleanScheduleTolerant: Schedule.Clean сломался ({ex.Message}), снимаю задачи поштучно");
-		}
-		// GetTasks возвращает копию, поэтому поштучное снятие не меняет обходимую коллекцию
-		var tasks = schedule.GetTasks();
-		for (int i = 0; i < tasks.Count; i++)
-		{
-			var task = tasks[i];
+			var task = previous[i];
 			try
 			{
 				schedule.RemoveTask(task);
 			}
 			catch (InvalidOperationException ex)
 			{
-				MpLog.Error($"RouteSync.CleanScheduleTolerant: снятие {task.GetType().Name} сломалось ({ex.Message}), задача уже вынята из расписания");
+				MpLog.Error($"RouteSync.ReplaceTasks: снятие {task.GetType().Name} сломалось ({ex.Message}), задача уже вынята из расписания");
+			}
+		}
+		// место машины в новом расписании ставит вызывающий; без него — с начала, как после игрового Clean
+		schedule.CopyTaskIndexFrom(0);
+	}
+
+	// Подзадача, которую гостю записал TaskStateSync.ApplySubTask, ещё не стартовала — на ней снятие рвётся
+	private static void ForgetUnstartedSubTasks(List<RootTask> tasks)
+	{
+		for (int i = 0; i < tasks.Count; i++)
+		{
+			if (tasks[i] is VehicleStationTask stationTask)
+			{
+				TaskStateSync.ClearUnstartedCurrentSubTask(stationTask);
 			}
 		}
 	}
@@ -891,12 +879,25 @@ public class RouteSync
 			{
 				vehicles.Add(vehicleRoute.Vehicles[idx]);
 			}
+			if (IsInOrder(vehicles, orderedIds))
+			{
+				return;
+			}
 			for (int teardownIndex = vehicles.Count - 1; teardownIndex >= 0; teardownIndex--)
 			{
 				var attached = vehicles[teardownIndex];
 				if (attached != null && attached.Route == vehicleRoute)
 				{
-					CleanScheduleTolerant(attached);
+					if (teardownIndex > 0)
+					{
+						CleanScheduleTolerant(attached);
+					}
+					else
+					{
+						// последняя уходит с расписанием: игра запоминает его в маршруте. Пустой маршрут забыл бы
+						// остановку на снесённой станции, а с ней и место, где ждут новую
+						ForgetUnstartedSubTasks(attached.Schedule.GetTasks().ToList());
+					}
 					VehicleRoute.Set(attached, null);
 				}
 			}
@@ -915,6 +916,24 @@ public class RouteSync
 			// клиент: порядок машин на маршруте; следующий снимок маршрутов перепривяжет
 			MpLog.WorldFault("RouteSync.RebuildVehicleOrder", exOrder);
 		}
+	}
+
+	private static bool IsInOrder(List<Vehicle> vehicles, int[] orderedIds)
+	{
+		int next = 0;
+		foreach (int id in orderedIds)
+		{
+			if (FindVehicle(id) == null)
+			{
+				continue;
+			}
+			if (next == vehicles.Count || vehicles[next]?.Id != id)
+			{
+				return false;
+			}
+			next++;
+		}
+		return next == vehicles.Count;
 	}
 
 	// Свежее расписание записано только в Vehicles[0], а RebuildVehicleOrder раздал
@@ -989,7 +1008,7 @@ public class RouteSync
 		var references = new BuildingRefDto[tasks.Length];
 		for (int i = 0; i < tasks.Length; i++)
 		{
-			references[i] = tasks[i]?.Building;
+			references[i] = LostStops.Is(tasks[i]) ? null : tasks[i]?.Building;
 		}
 		return BuildCapture.FindByRefs(references);
 	}
@@ -1075,7 +1094,9 @@ public class RouteSync
 			if (dto.Kind == 0)
 			{
 				var station = building as VehicleStation;
-				if (station == null || station.Location == null)
+				var stop = LostStops.Is(dto) ? LostStops.Find(dto, vehicle) as VehicleStationDestination
+					: station == null || station.Location == null ? null : new VehicleStationDestination(station.Location, dto.PlatformIndexes);
+				if (stop == null)
 				{
 					return null;
 				}
@@ -1087,7 +1108,7 @@ public class RouteSync
 					return null;
 				}
 				var stationTask = new VehicleStationTask(vehicle);
-				stationTask.SetDestination(new VehicleStationDestination(station.Location, dto.PlatformIndexes), false);
+				stationTask.SetDestination(stop, false);
 				stationTask.Behavior = (VehicleStationTaskBehavior)dto.Behavior;
 				if (dto.SubTasks != null)
 				{
@@ -1106,7 +1127,9 @@ public class RouteSync
 			if (dto.Kind == 1)
 			{
 				var depot = building as VehicleDepot;
-				if (depot == null || depot.Location == null)
+				var stop = LostStops.Is(dto) ? LostStops.Find(dto, vehicle) as VehicleDepotDestination
+					: depot == null || depot.Location == null ? null : new VehicleDepotDestination(depot.Location);
+				if (stop == null)
 				{
 					return null;
 				}
@@ -1116,7 +1139,7 @@ public class RouteSync
 					return null;
 				}
 				var depotTask = new VehicleDepotTask(vehicle);
-				depotTask.SetDestination(new VehicleDepotDestination(depot.Location), false);
+				depotTask.SetDestination(stop, false);
 				depotTask.Behavior = (VehicleDepotTaskBehavior)dto.Behavior;
 				return depotTask;
 			}
@@ -1204,6 +1227,14 @@ public class RouteSync
 			MpLog.Swallowed("RouteSync.FindRoute: manager.FindById", swallowed);
 			return null;
 		}
+	}
+
+	// Новый маршрут машину из прежнего не вычёркивает: она оставалась в списках обоих, и удаление прежнего
+	// отвязывало её от нового
+	internal static VehicleRoute CreateFor(Vehicle vehicle, string name, VehicleRouteManager manager)
+	{
+		vehicle.Route?.Unset(vehicle);
+		return manager.Create(name, vehicle);
 	}
 
 	private static void RemoveRouteClean(VehicleRoute route, VehicleRouteManager manager)

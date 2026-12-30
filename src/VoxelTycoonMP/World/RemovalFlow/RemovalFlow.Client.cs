@@ -27,6 +27,17 @@ public static partial class RemovalFlow
 	// отдельное пространство id внутри общей << 40 схемы DemolitionSync (см. ClientTick)
 	private const long BatchIdNamespace = 1L << 32;
 
+	private static long PlanOperationId(int playerId, long counter)
+	{
+		return ((long)playerId << 40) | BatchIdNamespace | (uint)counter;
+	}
+
+	/// <summary>Снос бульдозером по плану хоста, а не попутный снос инструмента стройки.</summary>
+	internal static bool IsPlanOperation(long operationId)
+	{
+		return (operationId & BatchIdNamespace) != 0;
+	}
+
 	private static int _nextRequestId;
 
 	// TTL плана на хосте — из единого источника RemovalPlanStore, чтобы таймаут
@@ -379,8 +390,7 @@ public static partial class RemovalFlow
 				// батч-счётчика: дедуп общий с прямыми сносами того же игрока,
 				// равные значения двух независимых счётчиков не должны склеивать
 				// чужие операции
-				OperationId = ((long)MultiplayerState.MyPlayerId << 40) | BatchIdNamespace
-					| (uint)Interlocked.Increment(ref _demolishPlanOpCounter)
+				OperationId = PlanOperationId(MultiplayerState.MyPlayerId, Interlocked.Increment(ref _demolishPlanOpCounter))
 			};
 			if (!SendAnalysis(net, 0, MpJson.Serialize(message)))
 			{

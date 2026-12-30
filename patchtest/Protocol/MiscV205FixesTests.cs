@@ -32,6 +32,7 @@ internal static class MiscV205FixesTests
             CheckWorldSeqSanitized();
             CheckPlannedVersionsBumped();
             CheckBoundedNames();
+            CheckLargestStationFits();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -46,6 +47,14 @@ internal static class MiscV205FixesTests
             ObjectVersions.Clear();
             MpMeta.ResetRulesToDefaults();
         }
+    }
+
+    // Станция игры — до 8 путей по 50 клеток с торцами: гость должен мочь её поставить, а раздутую заявку хост отклоняет
+    private static void CheckLargestStationFits()
+    {
+        NetMessage Station(int tracks) => new() { Type = MsgType.BuildIntent, Extra = new BuildingExtraDto { EmbeddedTracks = new TrackSegmentDto[tracks], RemovedEmbeddedTracks = new TrackSegmentDto[tracks] } };
+        Check("станция: самая большая в игре проходит", !CommandPayloadLimits.BuildIntentPayloadOverCap(Station(8 * 52)));
+        Check("станция: раздутый список рельсов отклоняется", CommandPayloadLimits.BuildIntentPayloadOverCap(Station(5000)));
     }
 
     private static void CheckWorldScopedMetaReset()
@@ -147,7 +156,7 @@ internal static class MiscV205FixesTests
             && validation.Contains("RecipeEmbeddedKeys = recipeTracks ?? new HashSet<string>()")
             && validation.Contains("platformTrackKeys.Contains(TrackRefKey(stop))"));
         Check("VT205-15: host validates BEFORE ApplyExtra and rejects",
-            buildApply.Contains("BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem)")
+            buildApply.Contains("BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out extraProblem)")
             && buildApply.IndexOf("ValidateRequestedExtra", StringComparison.Ordinal)
                 < buildApply.IndexOf("if (!ApplyExtra(msg, newBuilding, out var recipeTracks))", StringComparison.Ordinal)
             && buildApply.Contains("MpOpContext.Reject(extraProblem ?? \"apply_error\");"));
@@ -253,7 +262,7 @@ internal static class MiscV205FixesTests
             && Count(vehicles, "ValidateAndCleanVehicleName(msg)") >= 2);
         Check("VT205-25: host->client snapshots bounded as defense in depth",
             routeSync.Contains("dto.Name = NetText.CleanName(dto.Name);")
-            && vehicleClient.Contains("string cleanName = NetText.CleanName(dto.Name);"));
+            && vehicleClient.Contains("string name = NetText.CleanName(dto.Name ?? string.Empty);"));
     }
 
     private static int Count(string text, string value)

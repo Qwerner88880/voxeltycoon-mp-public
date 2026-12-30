@@ -136,6 +136,14 @@ internal static partial class JoinFlowTests
         Check("мир пришёл повреждённым — ещё две попытки, потом честный отказ",
             steps.SequenceEqual(new[] { JoinWatch.Step.Reconnect, JoinWatch.Step.Reconnect, JoinWatch.Step.GiveUp }));
 
+        // наблюдатель за входом живёт в другом потоке и читает состояние раньше отметок передачи
+        string offer = Source("src/VoxelTycoonMP.Net/SaveSync/SaveSync.Offer.cs");
+        offer = offer.Substring(offer.IndexOf("private void HandleOffer(", StringComparison.Ordinal));
+        int receiving = offer.IndexOf("SessionState.ReceivingCheckpoint, \"offer\"", StringComparison.Ordinal);
+        int progress = offer.IndexOf("MultiplayerState.Progress = 0;", StringComparison.Ordinal);
+        int silence = offer.IndexOf("MultiplayerState.LastProgressAt = ", StringComparison.Ordinal);
+        Check("новое предложение мира не выглядит сорванной передачей",
+            progress > 0 && progress < receiving && silence > 0 && silence < receiving);
         string menu = Source("src/VoxelTycoonMP.Patches/Windows/Menu/MainMenuFrame_AddMenuItems_Patch.cs");
         Check("вход из меню ведёт JoinWatch, а не счёт до 20 секунд",
             menu.Contains("WatchJoin(net, attemptId, generation, displayName, reasonTag);") && !menu.Contains("waitSeconds"));

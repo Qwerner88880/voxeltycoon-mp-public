@@ -76,6 +76,7 @@ public static class BuilderTool_OnUpdate_Patch
 				}
 				pendingMsg.Extra = buildingExtraDto;
 			}
+			BuilderTool_OnBuildingGhost_Patch.PutBack(pendingTool, pendingGhost);
 			// Призрак больше не нужен: хост построит настоящий по интенту. Утилизация через
 			// Remove() — снимает регистрации, навешанные обвязкой производного тула (018-F2).
 			DisposePendingGhost(pendingGhost);

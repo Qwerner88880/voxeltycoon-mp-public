@@ -357,6 +357,11 @@ public partial class VehicleSync
 					Id = vehicle.Id
 				} : CaptureVehicle(vehicle)
 			};
+			if (!removed && message.Vehicle != null && !vehicle.IsBought)
+			{
+				// игра ставит машину в депо и только потом, в этом же кадре, отмечает купленной
+				message.Vehicle.BuyTime = LazyManager<TimeManager>.Current.WorldTime;
+			}
 			MpOpContext.Tag(message);
 			if (message.Vehicle != null)
 			{
@@ -381,7 +386,8 @@ public partial class VehicleSync
 				IsTrain = vehicle is Train,
 				Name = VoxelTycoonMP.Patches.VehicleNames.Canonicalize(vehicle.Name),
 				CompanyId = (byte)(vehicle.Company != null ? vehicle.Company.Id : 0),
-				BuyTime = vehicle.BuyTime
+				BuyTime = vehicle.BuyTime,
+				ServiceFrequency = (byte)vehicle.ServiceFrequency
 			};
 			var items = vehicle.Consist.Items;
 			if (items.Count > 0)

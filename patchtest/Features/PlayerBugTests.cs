@@ -11,6 +11,9 @@ using VoxelTycoon.Buildings;
 using VoxelTycoon.Cities;
 using VoxelTycoon.Modding;
 using VoxelTycoon.Tools.Remover.Handlers;
+using VoxelTycoon.Tracks;
+using VoxelTycoon.Tracks.Rails;
+using VoxelTycoon.Tracks.Tasks;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Patches;
@@ -31,6 +34,17 @@ internal static partial class PlayerBugTests
 		CheckHostSilenceAfterLoad();
 		CheckOwnEditsAreNotStale();
 		CheckRemovalWaitsForHost();
+		CheckScheduleEditsAreNoticed();
+		CheckBrokenSaveOpens();
+		CheckDraftNumbers();
+		CheckLostStops();
+		CheckNewRouteNumber();
+		CheckOpenEditorDrafts();
+		CheckReplayKeepsVehicleNumbers();
+		CheckHostRestartIsNotDuplicate();
+		CheckWagonCargoPairs();
+		CheckToolRemovalKeepsNeighbours();
+		CheckBeltRemovalWaitsForHost();
 		CheckFrequentRemovalIsRetried();
 		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
@@ -346,6 +360,120 @@ internal static partial class PlayerBugTests
 	}
 
 	// Снос дороги гостем в раздельных компаниях: соседние куски перестраивал сам гость от чужого имени
+	// Остановка на снесённой станции остаётся в маршруте: правка гостя не должна стирать её у всех
+	private static void CheckLostStops()
+	{
+		Check("снесённая станция: ссылка без ассета узнаётся", LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { X = 5, Y = 2, Z = 7 } }));
+		Check("снесённая станция: живая станция за неё не принимается", !LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { AssetId = -107301227 } }));
+		Check("снесённая станция: задача без места за неё не принимается", !LostStops.Is(new RouteTaskDto()) && !LostStops.Is(null));
+		string routes = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteSync.cs");
+		int add = routes.IndexOf("schedule.AddTask(replacement[i].Clone(vehicle), null)", StringComparison.Ordinal);
+		int remove = routes.IndexOf("schedule.RemoveTask(task)", StringComparison.Ordinal);
+		Check("замена расписания: новые задачи встают раньше, чем уходят старые", add > 0 && remove > add);
+		string edits = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs");
+		Check("снесённая станция: хост не принимает маршрут, из которого она выпала", edits.Contains("!ModEntry.HostApplySide && LostStops.Is(tasks[i])"));
+	}
+
+	// Хост продал последнюю машину маршрута, гость сохраняет свой новый: у хоста под тем же номером остался пустой
+	private static void CheckNewRouteNumber()
+	{
+		VehicleRoute Route(params Vehicle[] vehicles)
+		{
+			var route = (VehicleRoute)RuntimeHelpers.GetUninitializedObject(typeof(VehicleRoute));
+			EconRegionLabTests.SetInstanceField(typeof(VehicleRoute).GetField("_vehicles", BindingFlags.Instance | BindingFlags.NonPublic), route, new List<Vehicle>(vehicles));
+			return route;
+		}
+		var train = (Train)RuntimeHelpers.GetUninitializedObject(typeof(Train));
+		var created = new RouteDto { Id = 5, ClientCreated = true };
+		Check("новый маршрут гостя: номер пустого маршрута хоста занят", RouteEditSync.IsNumberTaken(created, Route(), train));
+		Check("новый маршрут гостя: свободный номер свободен", !RouteEditSync.IsNumberTaken(created, null, train));
+		Check("новый маршрут гостя: повторная правка попадает в тот же маршрут", !RouteEditSync.IsNumberTaken(created, Route(train), train));
+		Check("маршрут хоста: гость может посадить в пустой свою машину", !RouteEditSync.IsNumberTaken(new RouteDto { Id = 5 }, Route(), train));
+	}
+
+	// Машина в открытом окне гостя — черновик: груз ей меняют на месте, а сверка парка её не удаляет.
+	// У черновика правки время покупки настоящее, поэтому узнаётся он только по номеру
+	private static void CheckOpenEditorDrafts()
+	{
+		Check("черновик гостя: узнаётся по номеру", VehicleDrafts.IsGuestDraft(VehicleDrafts.GuestId(41)));
+		Check("черновик гостя: машина хоста за него не принимается", !VehicleDrafts.IsGuestDraft(41) && !VehicleDrafts.IsGuestDraft(0));
+		string client = Source("src/VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs");
+		string depot = Source("src/VoxelTycoonMP.Patches/Vehicles/VehicleDepot_AddVehicle_Patch.cs");
+		Check("черновик гостя: сверка парка его пропускает", client.Contains("VehicleDrafts.IsGuestDraft(localVehicle.Id) || hostIdSet.Contains"));
+		Check("журнал хоста: заезд купленной машины в депо не записан покупкой", depot.Contains("vehicle.Units.Count > 0 && !vehicle.IsBought"));
+	}
+
+	// Машину, купленную после сохранения, остальной журнал знает по номеру хоста. Гость присылает номер черновика,
+	// а окна покупки занимают номера, которых в журнале нет, — при восстановлении маршруты доставались чужим машинам
+	private static void CheckReplayKeepsVehicleNumbers()
+	{
+		var purchase = new NetMessage { Type = MsgType.VehiclePurchaseIntent, Vehicle = new VehicleDto { Id = VehicleDrafts.GuestId(7), Name = "Train" } };
+		string received = MpJson.Serialize(purchase);
+		purchase.Vehicle.Id = 36;
+		var restored = MpJson.Deserialize<NetMessage>(OpJournal.TextOf(purchase, received));
+		Check("журнал хоста: у покупки гостя записан номер, который дал хост", restored.Vehicle.Id == 36 && restored.Vehicle.Name == "Train");
+		Check("журнал хоста: остальные команды записаны как пришли", OpJournal.TextOf(new NetMessage { Type = MsgType.VehicleEditIntent }, received) == received);
+		Check("восстановление: машина получает записанный номер", Source("src/VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs")
+			.Contains("? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)"));
+	}
+
+	// Хост после вылета нумерует постройки и сносы с начала. Гость, вернувшийся сам, помнил номера прошлой партии
+	// и молча пропускал первые операции хоста
+	private static void CheckHostRestartIsNotDuplicate()
+	{
+		string lifecycle = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
+		string shutdown = lifecycle.Substring(lifecycle.IndexOf("private static void ShutdownStaticSubsystems", StringComparison.Ordinal));
+		Check("возврат к поднятому хосту: номера построек и сносов забыты вместе с миром",
+			shutdown.Contains("ShutdownStep(TrackSync.ResetSessionState);") && shutdown.Contains("ShutdownStep(DemolitionSync.ResetSessionState);"));
+		var applied = (HashSet<long>)typeof(TrackSync).GetField("_appliedTrackOps", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+		applied.Add(1);
+		TrackSync.ResetSessionState();
+		Check("возврат к поднятому хосту: первая постройка не считается повтором", !applied.Contains(1));
+	}
+
+	// Гость в своей компании не мог снести ленту: игра снимала её с учёта раньше, чем мод останавливал снос
+	private static void CheckBeltRemovalWaitsForHost()
+	{
+		var known = new[] { "Conveyor", "Road", "Track" };
+		var own = typeof(Building).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(Building))
+			&& type.GetMethod("Remove", BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(bool) }, null) != null);
+		string unknown = string.Join(",", own.Select(type => type.Name).Where(name => Array.IndexOf(known, name) < 0));
+		Check($"снос: нет новых построек, которые что-то делают до общего сноса ({unknown})", unknown == "");
+		Check("снос ленты ждёт хоста до снятия с учёта", Array.IndexOf(ModEntry.PatchClasses, typeof(Conveyor_Remove_Patch)) >= 0);
+	}
+
+	// Гость в своей компании перекладывал ленту: хост при попутном сносе сам менял соседей, и стык рвался
+	private static void CheckToolRemovalKeepsNeighbours()
+	{
+		object PlanId(int player, long counter) => typeof(RemovalFlow).GetMethod("PlanOperationId", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { player, counter });
+		Check("снос по плану хоста: соседей меняет хост", RemovalFlow.IsPlanOperation((long)PlanId(3, 1)) && RemovalFlow.IsPlanOperation((long)PlanId(1, uint.MaxValue)));
+		Check("попутный снос инструмента стройки: соседей хост не трогает", !RemovalFlow.IsPlanOperation((3L << 40) | 1) && !RemovalFlow.IsPlanOperation((200L << 40) | 5000000));
+		Check("номер сноса по плану принадлежит своему игроку", (long)PlanId(3, 7) >> 40 == 3);
+		string apply = Source("src/VoxelTycoonMP/World/DemolitionSync.cs");
+		Check("хост спрашивает, чей это снос, до замены соседей", apply.Contains("RemovalFlow.IsPlanOperation(msg.OperationId))"));
+	}
+
+	// Гость сменил груз пятому вагону на такой, какой уже везёт последний: хост менял груз не тому вагону
+	private static void CheckWagonCargoPairs()
+	{
+		int[] Pairs(string was, string now) => ConsistPairs.InOrder(was.Length, now.Length, (j, i) => (was[j] == 'E') == (now[i] == 'E'), (j, i) => was[j] == now[i]);
+		string Text(int[] pairs) => string.Join(",", pairs);
+		Check("груз вагона: меняется у того вагона, который выбрал гость", Text(Pairs("EAAAAABAC", "EAAACABAC")) == "0,1,2,3,4,5,6,7,8");
+		Check("груз вагона: после снятия среднего вагона остальные при своём грузе", Text(Pairs("EABC", "EAC")) == "0,1,3");
+		Check("груз вагона: новый вагон встаёт на своё место", Text(Pairs("EAC", "EABC")) == "0,1,-1,2");
+		Check("груз вагона: снятый и добавленный вагон не путает порядок", Text(Pairs("EAE", "AEA")) == "1,2,-1");
+		Check("груз вагона: пустой и новый составы", Pairs("", "EA").All(p => p == -1) && Pairs("EA", "").Length == 0);
+	}
+
+	// Черновик машины в окне покупки гостя не должен занимать номер, который хост выдаст следующей покупке
+	private static void CheckDraftNumbers()
+	{
+		var ids = Enumerable.Range(1, 5000).Select(VehicleDrafts.GuestId).ToList();
+		Check("черновики гостя: номера не пересекаются с номерами хоста", ids.All(id => id > 1000000000));
+		Check("черновики гостя: номера не повторяются", ids.Distinct().Count() == ids.Count);
+		Check("черновики гостя: номер остаётся положительным и у самого большого счётчика", VehicleDrafts.GuestId(int.MaxValue) > 0);
+	}
+
 	private static void CheckRemovalWaitsForHost()
 	{
 		var pairs = new (Type Handler, Type Patch)[]

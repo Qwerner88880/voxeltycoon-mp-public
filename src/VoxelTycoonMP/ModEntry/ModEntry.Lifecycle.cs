@@ -336,6 +336,7 @@ public partial class ModEntry
 		// try/catch на всё тело позволял сбою середины (мета партии, MoneySync) молча
 		// пропустить SubscribeGameEvents/AnnounceClientReady — сессия жила
 		// наполовину инициализированной при одной строке лога
+		StartupStep("conveyor repair", BuildingExtraSync.RepairLostConnections);
 		StartupStep("building registry", BuildingRegistry.Rebuild);
 		StartupStep("ext apply", WorldExtension.ApplyOnGameStarted);
 		StartupStep("ownership reset", OwnershipPolicy.ResetAll);
@@ -508,14 +509,12 @@ public partial class ModEntry
 		timeManager.PausedChanged += _pausedHandler;
 		_buildingRemovedHandler = building =>
 		{
-			BuildingIndex.Remove(building);
 			_demolitionSync.OnBuildingRemoved(building);
 			_productionSync.Forget(building);
 		};
 		LazyManager<BuildingManager>.Current.BuildingRemoved += _buildingRemovedHandler;
 		_buildingBuiltHandler = building =>
 		{
-			BuildingIndex.Add(building);
 			CityGrowthSync.OnBuildingBuilt(building);
 		};
 		LazyManager<BuildingManager>.Current.BuildingBuilt += _buildingBuiltHandler;
@@ -1167,6 +1166,10 @@ public partial class ModEntry
 		ShutdownStep(StatsSync.ResetCache);
 		ShutdownStep(TaskStateSync.ResetCache);
 		ShutdownStep(StaleGuard.Reset);
+		// номера построек и сносов кончаются вместе с миром: поднятый после вылета хост начинает их заново,
+		// и вернувшийся гость принимал его первые операции за повторы
+		ShutdownStep(TrackSync.ResetSessionState);
+		ShutdownStep(DemolitionSync.ResetSessionState);
 		ShutdownStep(ModeMigration.Reset);
 		ShutdownStep(Chronicle.Reset);
 		ShutdownStep(MoneySync.Deinitialize);

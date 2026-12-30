@@ -100,7 +100,7 @@ internal static class HygieneTests
         Check("update: version.json matches current protocol", current.Protocol == MpLog.Version);
         var line089 = MpUpdateChecker.ParseManifestForLine(File.ReadAllText(path), "0.89");
         Check("update: version.json has the 0.89 line record",
-            line089.Version == "v207.2" && line089.Protocol == 37);
+            line089.Version == "v207.3" && line089.Protocol == 37);
     }
 
     // Р‘РµР»С‹Р№ СЃРїРёСЃРѕРє: РѕР±С‰РёР№ СЃРїРёСЃРѕРє РґРѕРІРµСЂРµРЅРЅС‹С… (РІ РЅР°СЃС‚СЂРѕР№РєР°С…) СЃРєР»Р°РґС‹РІР°РµС‚СЃСЏ СЃРѕ СЃРїРёСЃРєРѕРј РјРёСЂР°; РїРѕ СѓРјРѕР»С‡Р°РЅРёСЋ РІРєР»СЋС‡С‘РЅ.

@@ -147,5 +147,5 @@
 | TerrainEditIntent | 38 | World | cmd | Terrain | BuildPrice, CompanyId, FlattenTargets, WorldSeq |
 | TrackBuildConfirmed | 11 | World | cmd | Tracks | Bridges, BuildPrice, CompanyId, FlattenTargets, OperationId, ParentLinks, RemovedSegments, TrackKind, TrackSegments |
 | TransferAbort | 103 | Control | bypass pump |  | TransferId |
-| VehicleSetEnabledIntent | 44 | World | cmd | Vehicles | VehicleEnabled, VehicleId |
+| VehicleSetEnabledIntent | 44 | World | cmd | Vehicles | DepotRef, VehicleEnabled, VehicleId, VehicleOrder, VehicleOrderValue |
 | WireSyncMsg | 33 | World | cmd | Electrification | WireA, WireB |

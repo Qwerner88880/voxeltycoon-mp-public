@@ -6,6 +6,7 @@ using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Conveyors;
+using VoxelTycoon.Tracks.Pipes;
 using VoxelTycoon.Tracks.Rails;
 using VoxelTycoon.Tracks.Roads;
 using VoxelTycoonMP.Net;
@@ -118,7 +119,12 @@ public static partial class BuildingExtraSync
 		{
 			return (int)rail.Type;
 		}
-		return 0;
+		return building switch
+		{
+			Conveyor conveyor => (int)conveyor.Type,
+			Pipe pipe => (int)pipe.Type,
+			_ => 0
+		};
 	}
 
 	private static bool IsSameShape(Building existing, TrackSegmentDto segment)
@@ -330,7 +336,13 @@ public static partial class BuildingExtraSync
 		}
 	}
 
-	public static void EnsureNeighborTracksBuilt(Building building, BuildingExtraDto extra)
+	// Повтор журнала после сбоя применяет и подтверждения самого хоста: в них соседи настоящие
+	private static bool IsGuestClaim(bool confirmedByHost)
+	{
+		return ModEntry.HostApplySide && !(ModEntry.ReplayingJournal && confirmedByHost);
+	}
+
+	public static void EnsureNeighborTracksBuilt(Building building, BuildingExtraDto extra, bool confirmedByHost)
 	{
 		if (extra?.NeighborTracks == null || extra.NeighborTracks.Length == 0)
 		{
@@ -341,7 +353,7 @@ public static partial class BuildingExtraSync
 		// хвостовой захват в подтверждении), а стройка по нему шла бесплатно
 		// (charge:false) — повторными билдами неограниченная бесплатная сеть.
 		// Соседей хост строит сам как побочный эффект постройки и рассылает свой diff.
-		if (ModEntry.HostApplySide)
+		if (IsGuestClaim(confirmedByHost))
 		{
 			MpLog.Error(
 				$"EnsureNeighborTracksBuilt: клиентские NeighborTracks ({extra.NeighborTracks.Length}) на стороне хоста игнорируются");
@@ -351,13 +363,12 @@ public static partial class BuildingExtraSync
 		var neighborTracks = extra.NeighborTracks;
 		// Кап здесь — только анти-фриз (каждый кусок — линейный скан зданий FindByRef),
 		// а не предел игры: легитимный дифф хоста ничем не ограничен, рельсовая станция
-		// перестраивает соседей до MaxLength=50 (RailStationSharedData). Кап 16 обрезал
-		// легитимный дифф и оставлял клиентов без кусков до зонной сверки; 64 — как у
-		// EmbeddedTracks/connections
-		if (neighborTracks.Length > 64)
+		// перестраивает соседей до MaxLength=50 на каждом пути (RailStationSharedData), и обрезанный
+		// дифф оставлял клиентов без кусков до зонной сверки
+		if (neighborTracks.Length > CommandPayloadLimits.MaxTracksPerBuild)
 		{
-			MpLog.Error($"EnsureNeighborTracksBuilt: NeighborTracks {neighborTracks.Length} > 64 — обрезано (подозрительная заявка)");
-			Array.Resize(ref neighborTracks, 64);
+			MpLog.Error($"EnsureNeighborTracksBuilt: NeighborTracks {neighborTracks.Length} — обрезано (подозрительная заявка)");
+			Array.Resize(ref neighborTracks, CommandPayloadLimits.MaxTracksPerBuild);
 		}
 		bool suppressSend = DemolitionSync.SuppressSend;
 		DemolitionSync.SuppressSend = true;
@@ -371,14 +382,7 @@ public static partial class BuildingExtraSync
 					MpLog.Error($"EnsureNeighborTracksBuilt: ref вне зоны здания — пропущен @{neighbor.X},{neighbor.Z}");
 					continue;
 				}
-				var standing = BuildCapture.FindByRef(new BuildingRefDto
-				{
-					AssetId = neighbor.AssetId,
-					X = neighbor.X,
-					Y = neighbor.Y,
-					Z = neighbor.Z,
-					Rotation = neighbor.Rotation
-				});
+				var standing = TrackSync.FindSegment(neighbor);
 				if (standing == null)
 				{
 					toBuild.Add(neighbor);

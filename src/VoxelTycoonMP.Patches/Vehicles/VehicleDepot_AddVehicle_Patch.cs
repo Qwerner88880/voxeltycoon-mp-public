@@ -20,8 +20,9 @@ public static class VehicleDepot_AddVehicle_Patch
 			// сейва (страж hostkill_journal). Покупка гостя идёт внутри op-окна
 			// (CurrentOpSeq задан) и уже записана общим путём по интенту — здесь
 			// она пропускается, иначе реплей купил бы дважды. Эталон записи —
-			// SignalSync.BroadcastHostSignal.
-			if (vehicle != null && vehicle.Units.Count > 0
+			// SignalSync.BroadcastHostSignal. Уже купленная машина заехала на обслуживание: с ней
+			// реплей покупал бы лишнюю
+			if (vehicle != null && vehicle.Units.Count > 0 && !vehicle.IsBought
 				&& MpOpContext.CurrentOpSeq == 0 && !ModEntry.ReplayingJournal)
 			{
 				try

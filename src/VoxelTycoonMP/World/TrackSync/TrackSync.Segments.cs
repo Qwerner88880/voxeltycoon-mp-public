@@ -26,30 +26,11 @@ public static partial class TrackSync
 		{
 			return;
 		}
-		var refs = new BuildingRefDto[segments.Length];
-		for (int i = 0; i < segments.Length; i++)
-		{
-			// null-элемент (Newtonsoft допускает) раньше валил весь батч NRE ещё
-			// до FindByRefs — цикл единственный без per-item защиты; FindByRefs
-			// null-рефы пропускает, оставляем дыру на месте элемента
-			if (segments[i] == null)
-			{
-				continue;
-			}
-			refs[i] = new BuildingRefDto
-			{
-				AssetId = segments[i].AssetId,
-				X = segments[i].X,
-				Y = segments[i].Y,
-				Z = segments[i].Z,
-				Rotation = segments[i].Rotation
-			};
-		}
 		bool suppressSend = DemolitionSync.SuppressSend;
 		DemolitionSync.SuppressSend = true;
 		try
 		{
-			var found = BuildCapture.FindByRefs(refs);
+			var found = FindSegments(segments);
 			// каждая постройка сносится один раз — как и считается в цене сноса
 			var seen = new HashSet<Building>();
 			for (int i = 0; i < found.Length; i++)
@@ -485,14 +466,7 @@ public static partial class TrackSync
 			Building pendingBuild = null;
 			try
 			{
-				var standing = BuildCapture.FindByRef(new BuildingRefDto
-				{
-					AssetId = segment.AssetId,
-					X = segment.X,
-					Y = segment.Y,
-					Z = segment.Z,
-					Rotation = segment.Rotation
-				});
+				var standing = FindSegment(segment);
 				// уже стоит: совпадает — пропуск; неполно восстановлен — снести и построить заново
 				bool standingMatches = standing != null && SegmentMatches(standing, segment);
 				// «не совпал и не снёсся»: сегмент пропущен при неверном старом куске — как у
@@ -772,6 +746,21 @@ public static partial class TrackSync
 	}
 
 	// Берёт путь нужного вида у менеджера игры и ставит на место (без Build). false = неизвестный вид.
+	/// <summary>Непостроенный кусок пути в виде, описанном сегментом: место, форма, направление.</summary>
+	internal static Building TakePiece(TrackKind kind, TrackSegmentDto segment)
+	{
+		if (!TryPlaceTrack(kind, segment, new Xyz(segment.X, segment.Y, segment.Z), out var piece))
+		{
+			throw new ArgumentOutOfRangeException(nameof(kind), kind, "unknown track kind");
+		}
+		ApplyFlipped(piece, segment.Flipped);
+		if (piece is Track track && RebuildModeInRange(segment))
+		{
+			track.RebuildMode = (RebuildMode)segment.RebuildMode;
+		}
+		return piece;
+	}
+
 	private static bool TryPlaceTrack(TrackKind kind, TrackSegmentDto trackSegmentDto, Xyz position, out Building built)
 	{
 		switch (kind)

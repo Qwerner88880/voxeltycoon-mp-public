@@ -346,6 +346,17 @@ public static partial class BuildingExtraSync
 		return true;
 	}
 
+	internal static bool ValidateLocationName(BuildingExtraDto extra, out string problem)
+	{
+		problem = null;
+		if (extra?.LocationName != null && !NetText.TryCleanName(extra.LocationName, out _))
+		{
+			MpLog.Info($"BUILD-EXTRA-DENIED: LocationName too long ({extra.LocationName.Length})");
+			problem = "rename_too_long";
+		}
+		return problem == null;
+	}
+
 	/// <summary>Проверка ВСЕХ ссылок Extra на живой стороне хоста до мутаций.
 	/// false = problem заполнен (MpOpContext.Reject сделает вызывающий).</summary>
 	internal static bool ValidateRequestedExtra(NetMessage msg, Building building, BuildingRecipe recipe, out string problem)
@@ -356,10 +367,8 @@ public static partial class BuildingExtraSync
 		{
 			return true;
 		}
-		if (extra.LocationName != null && !NetText.TryCleanName(extra.LocationName, out _))
+		if (!ValidateLocationName(extra, out problem))
 		{
-			MpLog.Info($"BUILD-EXTRA-DENIED: LocationName too long ({extra.LocationName.Length})");
-			problem = "rename_too_long";
 			return false;
 		}
 		SetExpectedEmbedded(building);
