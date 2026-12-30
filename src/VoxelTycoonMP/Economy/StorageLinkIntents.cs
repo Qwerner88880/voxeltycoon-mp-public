@@ -55,7 +55,7 @@ public static class StorageLinkIntents
 			}
 			if (CompanyRegistry.IsSeparate)
 			{
-				var actorCompany = ModEntry.CompanyOfActorOrFallback(msg.CompanyId);
+				var actorCompany = CommandHelpers.CompanyOfActorOrFallback(msg.CompanyId);
 				// fail-closed: null-актор (ActorCompany отсоединилась) раньше обходил
 				// проверку владения и переключал чужие линки — родные хендлеры
 				// loan/city fund такого актора отвергают

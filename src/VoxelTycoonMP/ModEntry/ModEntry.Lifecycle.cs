@@ -175,7 +175,7 @@ public partial class ModEntry
 				MpOpContext.Reject("no_rights_tracks");
 				return;
 			}
-			var company = CompanyOfActorOrFallback(payload.CompanyId);
+			var company = CommandHelpers.CompanyOfActorOrFallback(payload.CompanyId);
 			if (company == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info("REMOVAL-APPLY-DENIED: track payload without company");

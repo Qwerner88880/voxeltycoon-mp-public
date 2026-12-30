@@ -159,7 +159,7 @@ public static class VehicleIntents
 			Storage storage = null;
 			if (msg.CargoItemId != 0)
 			{
-				var cargoItem = ModEntry.FindItemById(msg.CargoItemId);
+				var cargoItem = CommandHelpers.FindItemById(msg.CargoItemId);
 				if (cargoItem == null)
 				{
 					MpOpContext.Reject("storage_item_unknown");

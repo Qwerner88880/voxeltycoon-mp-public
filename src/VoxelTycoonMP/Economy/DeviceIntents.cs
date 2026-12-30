@@ -18,7 +18,7 @@ public static class DeviceIntents
 	{
 		try
 		{
-			var building = ModEntry.ResolveBuildingRefMsg(msg);
+			var building = CommandHelpers.ResolveBuildingRefMsg(msg);
 			var device = building as Device;
 			if (device == null)
 			{
@@ -115,7 +115,7 @@ public static class DeviceIntents
 	{
 		try
 		{
-			var building = ModEntry.ResolveBuildingRefMsg(msg);
+			var building = CommandHelpers.ResolveBuildingRefMsg(msg);
 			if (building == null)
 			{
 				MpOpContext.Reject("device_not_found");
@@ -134,7 +134,7 @@ public static class DeviceIntents
 			Item filterItem = null;
 			if (msg.CargoItemId != 0)
 			{
-				filterItem = ModEntry.FindItemById(msg.CargoItemId);
+				filterItem = CommandHelpers.FindItemById(msg.CargoItemId);
 				if (filterItem == null)
 				{
 					MpLog.Info($"FILTER-DENIED: unknown item {msg.CargoItemId}");
@@ -179,7 +179,7 @@ public static class DeviceIntents
 	{
 		try
 		{
-			var building = ModEntry.ResolveBuildingRefMsg(msg);
+			var building = CommandHelpers.ResolveBuildingRefMsg(msg);
 			var storageBuilding = building as StorageNetworkBuilding;
 			if (storageBuilding == null)
 			{
@@ -208,7 +208,7 @@ public static class DeviceIntents
 			if (msg.CargoItemId != 0)
 			{
 				Item cargoItem = null;
-				cargoItem = ModEntry.FindItemById(msg.CargoItemId);
+				cargoItem = CommandHelpers.FindItemById(msg.CargoItemId);
 				if (cargoItem == null)
 				{
 					if (ModEntry.HostApplySide)
@@ -253,7 +253,7 @@ public static class DeviceIntents
 	{
 		try
 		{
-			var building = ModEntry.ResolveBuildingRefMsg(msg);
+			var building = CommandHelpers.ResolveBuildingRefMsg(msg);
 			var mine = building as Mine;
 			if (mine == null)
 			{
@@ -374,7 +374,7 @@ public static class DeviceIntents
 	{
 		try
 		{
-			var building = ModEntry.ResolveBuildingRefMsg(msg);
+			var building = CommandHelpers.ResolveBuildingRefMsg(msg);
 			var device = building as Device;
 			if (device == null)
 			{

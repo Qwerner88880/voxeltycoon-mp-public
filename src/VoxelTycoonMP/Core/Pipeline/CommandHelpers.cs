@@ -1,20 +1,12 @@
-using System;
-using System.Collections.Generic;
+﻿using System;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
-using VoxelTycoon.Tools;
-using VoxelTycoon.Tools.Builder;
-using VoxelTycoon.Tools.Remover;
-using VoxelTycoon.Tracks;
-using VoxelTycoon.Tracks.Conveyors;
-using VoxelTycoon.Tracks.Rails;
 using VoxelTycoonMP.Net;
-using VoxelTycoonMP.Patches;
 
 namespace VoxelTycoonMP;
 
 // Общее для обработчиков команд: компания актора, хватает ли денег, поиск постройки и предмета.
-public partial class ModEntry
+internal static class CommandHelpers
 {
 	internal static Company CompanyOfActorOrFallback(byte dtoCompanyId)
 	{
@@ -31,7 +23,7 @@ public partial class ModEntry
 			}
 			// Краш-реплей без доверенного актора из заголовка журнала — fail-closed:
 			// CompanyId/Vehicle.CompanyId из клиентского JSON плательщика не называют.
-			if (ReplayingJournal)
+			if (ModEntry.ReplayingJournal)
 			{
 				return null;
 			}
@@ -57,7 +49,7 @@ public partial class ModEntry
 	// а баланс сейва старее заработанного после него дохода
 	internal static bool CanAfford(Company company, double price)
 	{
-		if (!BalanceChecked || company == null || price <= 0.0)
+		if (!ModEntry.BalanceChecked || company == null || price <= 0.0)
 		{
 			return true;
 		}

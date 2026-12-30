@@ -115,7 +115,7 @@ public partial class ModEntry
 		// баланс именно компании ПОКУПАТЕЛЯ (резолв тот же, что внутри
 		// TryPurchaseVehicleForClient): Company.Current здесь — компания
 		// хоста, и в separate-режиме строка вводила в заблуждение
-		var buyerCompany = CompanyOfActorOrFallback(msg.Vehicle?.CompanyId ?? 0);
+		var buyerCompany = CommandHelpers.CompanyOfActorOrFallback(msg.Vehicle?.CompanyId ?? 0);
 		MpLog.Info(
 			$"BUY-BEGIN depot_ref={(msg.DepotRef != null ? $"{msg.DepotRef.AssetId}@{msg.DepotRef.X},{msg.DepotRef.Z}" : "null")} "
 				+ $"consist={(msg.Vehicle?.Consist != null ? msg.Vehicle.Consist.Length : 0)} name={msg.Vehicle?.Name ?? "?"} "
