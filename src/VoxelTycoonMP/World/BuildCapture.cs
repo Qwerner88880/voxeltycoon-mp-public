@@ -380,6 +380,23 @@ public static class BuildCapture
 		{
 			return null;
 		}
+		if (!BuildingIndex.TryGet(BuildRefKey.Of(buildingRef), out var standing))
+		{
+			return ScanByRef(buildingRef);
+		}
+		var found = Array.Find(standing, building => building != null && Matches(building, buildingRef))
+			?? Array.Find(standing, building => building is Track track && track != null && IsFlippedEquivalent(track, buildingRef));
+		if (BuildingIndex.ShouldVerify() && (ScanByRef(buildingRef) != null) != (found != null))
+		{
+			MpLog.Error($"BUILD-INDEX: {buildingRef.AssetId}@{buildingRef.X},{buildingRef.Y},{buildingRef.Z} r{buildingRef.Rotation} "
+				+ $"found={found != null} differs from the world");
+		}
+		return found;
+	}
+
+	// Обход всего мира — пока указателя нет
+	private static Building ScanByRef(BuildingRefDto buildingRef)
+	{
 		var buildings = LazyManager<BuildingManager>.Current.GetAll();
 		for (int i = 0; i < buildings.Count; i++)
 		{
@@ -471,6 +488,14 @@ public static class BuildCapture
 		var resolvedBuildings = new Building[requestedRefs.Count];
 		if (requestedRefs.Count == 0)
 		{
+			return resolvedBuildings;
+		}
+		if (BuildingIndex.TryGet(default, out _))
+		{
+			for (int i = 0; i < resolvedBuildings.Length; i++)
+			{
+				resolvedBuildings[i] = FindByRef(requestedRefs[i]);
+			}
 			return resolvedBuildings;
 		}
 		if (requestedRefs.Count > IndexedResolveThreshold)
@@ -637,7 +662,8 @@ public static class BuildCapture
 			&& building.Position.Y == buildingRef.Y
 			&& building.Position.Z == buildingRef.Z)
 		{
-			return (int)building.Rotation == buildingRef.Rotation
+			// поворот растения игра выбирает случайно, на каждой стороне свой, и на вид он не влияет
+			return ((int)building.Rotation == buildingRef.Rotation || building is Plant)
 				&& (buildingRef.Shape == 0 || ShapeOf(building) == buildingRef.Shape);
 		}
 		return false;
