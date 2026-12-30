@@ -98,7 +98,7 @@ public partial class ModEntry
 				MpOpContext.Reject("vehicle_enable_failed");
 			}
 			else if (OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), vehicle, "vehicle set-enabled")
-				&& TrySetVehicleEnabledForClient(msg) != ApplyResult.Applied)
+				&& TrySetVehicleEnabledForClient(msg) != ApplyResult.Applied && !MpOpContext.RejectedThisOp)
 			{
 				MpOpContext.Reject("vehicle_enable_failed");
 			}

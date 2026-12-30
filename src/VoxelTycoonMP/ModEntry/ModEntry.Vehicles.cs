@@ -264,7 +264,16 @@ public partial class ModEntry
 			{
 				return ApplyResult.Rejected;
 			}
-			if (vehicle.IsEnabled != msg.VehicleEnabled)
+			if (msg.VehicleOrder != VehicleOrder.None)
+			{
+				var refusal = ApplyVehicleOrder(vehicle, msg);
+				if (refusal != null)
+				{
+					MpOpContext.Reject(refusal);
+					return ApplyResult.Rejected;
+				}
+			}
+			else if (vehicle.IsEnabled != msg.VehicleEnabled)
 			{
 				// Applying вокруг сеттера: его Postfix сам бродкастит на хосте —
 				// без флага каждый тоггл клиента уходил всем ДВАЖДЫ
@@ -287,13 +296,14 @@ public partial class ModEntry
 				}
 			}
 			var net = Net;
-			if (net != null && net.IsActive && net.HasAudience())
+			// убранной машины уже нет — о ней сказало сообщение об удалении
+			if (net != null && net.IsActive && net.HasAudience() && msg.VehicleOrder != VehicleOrder.RemoveWreck)
 			{
 				var intent = new NetMessage
 				{
 					Type = MsgType.VehicleSetEnabledIntent,
 					VehicleId = msg.VehicleId,
-					VehicleEnabled = msg.VehicleEnabled
+					VehicleEnabled = vehicle.IsEnabled
 				};
 				MpOpContext.Tag(intent);
 				net.Broadcast(MpJson.Serialize(intent));
@@ -310,6 +320,21 @@ public partial class ModEntry
 			// молча выбрасывал op-буфер с ретрансляцией, не откатывая изменённый мир
 			MpOpContext.NotePartialApply("vehicle_enable_failed");
 			return ApplyResult.Failed;
+		}
+	}
+
+	// приказ может и включить машину; рассылка об этом — одна, из TrySetVehicleEnabledForClient
+	private static string ApplyVehicleOrder(Vehicle vehicle, NetMessage msg)
+	{
+		bool prevApplying = VehicleExtensions_SetIsEnabled_Patch.Applying;
+		VehicleExtensions_SetIsEnabled_Patch.Applying = true;
+		try
+		{
+			return VehicleOrders.Apply(vehicle, msg);
+		}
+		finally
+		{
+			VehicleExtensions_SetIsEnabled_Patch.Applying = prevApplying;
 		}
 	}
 
@@ -356,6 +381,10 @@ public partial class ModEntry
 			}
 			var unit = LazyManager<TrackUnitManager>.Current.FindById(msg.Vehicle.Id);
 			var originalVehicle = unit as Vehicle;
+			if (originalVehicle != null && RenameSync.IsVehicleRename(originalVehicle, msg.Vehicle))
+			{
+				return RenameVehicleForClient(originalVehicle, msg.Vehicle.Name);
+			}
 			if (originalVehicle == null || originalVehicle.Depot == null)
 			{
 				MpLog.Error("VehicleEditIntent: vehicle not found or not in depot, ignoring");
@@ -428,6 +457,19 @@ public partial class ModEntry
 			// не выбросил изменённый мир молча, как Rejected
 			return ApplyResult.Failed;
 		}
+		return ApplyResult.Applied;
+	}
+
+	private static ApplyResult RenameVehicleForClient(Vehicle vehicle, string name)
+	{
+		if (!ReplayingJournal && !OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), vehicle, "vehicle rename"))
+		{
+			return ApplyResult.Rejected;
+		}
+		MutationJournal.NoteUncovered("vehicle rename; not invertible");
+		vehicle.Name = name;
+		MpOpContext.NoteTouched($"C:{vehicle.Id}");
+		VehicleSync.SendLifecycleAdded(vehicle);
 		return ApplyResult.Applied;
 	}
 

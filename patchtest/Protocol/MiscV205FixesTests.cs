@@ -253,7 +253,7 @@ internal static class MiscV205FixesTests
             && Count(vehicles, "ValidateAndCleanVehicleName(msg)") >= 2);
         Check("VT205-25: host->client snapshots bounded as defense in depth",
             routeSync.Contains("dto.Name = NetText.CleanName(dto.Name);")
-            && vehicleClient.Contains("string cleanName = NetText.CleanName(dto.Name);"));
+            && vehicleClient.Contains("string name = NetText.CleanName(dto.Name ?? string.Empty);"));
     }
 
     private static int Count(string text, string value)

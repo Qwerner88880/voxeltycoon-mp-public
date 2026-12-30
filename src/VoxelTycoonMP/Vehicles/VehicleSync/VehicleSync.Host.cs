@@ -381,7 +381,8 @@ public partial class VehicleSync
 				IsTrain = vehicle is Train,
 				Name = VoxelTycoonMP.Patches.VehicleNames.Canonicalize(vehicle.Name),
 				CompanyId = (byte)(vehicle.Company != null ? vehicle.Company.Id : 0),
-				BuyTime = vehicle.BuyTime
+				BuyTime = vehicle.BuyTime,
+				ServiceFrequency = (byte)vehicle.ServiceFrequency
 			};
 			var items = vehicle.Consist.Items;
 			if (items.Count > 0)
