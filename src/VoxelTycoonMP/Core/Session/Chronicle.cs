@@ -60,18 +60,35 @@ public static class Chronicle
 
 	private static readonly object _gate = new();
 
-	private static readonly List<Event> _events = new();
-
 	private static long _nextSeq;
-
-	// верхняя граница известных EventId (своих и восстановленных из меты):
-	// обнуляется вместе с лентой, поднимается в Apply — см. BuildEventIdLocked
-	private static long _maxKnownEventId;
 
 	// ревизия ленты для поллинга UI (PlayersWindow.Chronicle). Сегодня все писатели —
 	// главный поток, но инкремент атомарен: будущий фоновый писатель не сможет
 	// потерять инкремент и оставить ленту без пересборки до следующего события
 	private static int _revision;
+
+	// кольцо ленты принадлежит партии: между партиями дизайном выживает только хвост из меты сейва
+	private sealed class State
+	{
+		public readonly List<Event> Events = new();
+
+		// верхняя граница известных EventId (своих и восстановленных из меты):
+		// забывается вместе с лентой, поднимается в Apply — см. BuildEventIdLocked
+		public long MaxKnownEventId;
+
+		// новая пустая лента — тоже изменение: без этого окно хроники не перестроилось бы
+		public State() => Interlocked.Increment(ref _revision);
+	}
+
+	private static readonly SessionData<State> Session = new(_gate);
+
+	private static List<Event> _events => Session.Current.Events;
+
+	private static long _maxKnownEventId
+	{
+		get => Session.Current.MaxKnownEventId;
+		set => Session.Current.MaxKnownEventId = value;
+	}
 
 	public static int Revision => Volatile.Read(ref _revision);
 
@@ -215,17 +232,7 @@ public static class Chronicle
 		}
 	}
 
-	public static void Reset()
-	{
-		lock (_gate)
-		{
-			_events.Clear();
-			// лента пуста — границу id тоже сбрасываем; восстановленный из меты
-			// хвост поднимет её заново через Apply
-			_maxKnownEventId = 0;
-		}
-		Interlocked.Increment(ref _revision);
-	}
+	public static void Reset() => Session.Reset();
 
 	private static bool IsKnownLocked(string sessionId, long eventId)
 	{
