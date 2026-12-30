@@ -141,50 +141,37 @@ public partial class VehicleSync
 		}
 		try
 		{
-			// Снимок исходного состава: Consist.Items — живой view, а AddConsistItem
-			// делает Insert и наращивает его ПОД циклом. Раньше matched[] создавался по
-			// исходному count, и после первого добавления чтение matched[j] падало
-			// IndexOutOfRange — ЛЮБАЯ правка состава с добавлением вагона отбрасывалась
-			// как Rejected (catch ниже). Мэтчимся только с исходными элементами:
-			// добавленные — это ровно непарные target-записи.
+			// Снимок исходного состава: Consist.Items — живой список, правка меняет его под циклом
 			var liveItems = vehicle.Consist.Items;
 			var items = new List<VehicleRecipeInstance>(liveItems.Count);
 			for (int snapshotIndex = 0; snapshotIndex < liveItems.Count; snapshotIndex++)
 			{
 				items.Add(liveItems[snapshotIndex]);
 			}
-			bool[] matched = new bool[items.Count];
+			int[] kept = ConsistPairs.InOrder(items.Count, target.Length, (j, i) => InstanceMatches(items[j], target[i]),
+				(j, i) => CargoItemIdOf(items[j]) == target[i].StorageItemId);
+			// сначала снос: номера мест верны только в составе без лишних вагонов
+			int removedCount = 0;
+			for (int j = 0; j < items.Count; j++)
+			{
+				if (Array.IndexOf(kept, j) < 0)
+				{
+					vehicle.Consist.Remove(items[j]);
+					removedCount++;
+				}
+			}
 			int keptCount = 0;
 			for (int i = 0; i < target.Length; i++)
 			{
-				// Спаривание в два прохода: сначала элемент с тем же грузом. Одного рецепта
-				// мало: при удалении среднего вагона номера сдвигаются, и груз цели доставался
-				// чужому вагону — его хранилище заменялось пустым
-				int keptIndex = FindKeptItem(items, matched, target[i], sameCargo: true);
-				if (keptIndex < 0)
+				if (kept[i] >= 0)
 				{
-					keptIndex = FindKeptItem(items, matched, target[i], sameCargo: false);
+					// Правка груза у сохранённого вагона: без применения груза цели выбор гостя терялся
+					ApplyItemCargo(items[kept[i]], target[i]);
+					keptCount++;
 				}
-				if (keptIndex < 0)
+				else if (AddConsistItem(vehicle, target[i], i) == null)
 				{
-					if (AddConsistItem(vehicle, target[i], i) == null)
-					{
-						return false;
-					}
-					continue;
-				}
-				matched[keptIndex] = true;
-				keptCount++;
-				// Правка груза у сохранённого вагона: без применения груза цели выбор гостя терялся
-				ApplyItemCargo(items[keptIndex], target[i]);
-			}
-			int removedCount = 0;
-			for (int i = 0; i < items.Count; i++)
-			{
-				if (!matched[i])
-				{
-					vehicle.Consist.Remove(items[i]);
-					removedCount++;
+					return false;
 				}
 			}
 			if (!SequenceMatches(vehicle, target))
@@ -231,21 +218,6 @@ public partial class VehicleSync
 			MpLog.Error($"ReshapeConsist failed: {ex.Message}");
 			return false;
 		}
-	}
-
-	// Индекс неспаренного исходного элемента под запись нового состава: рецепт, ливрея,
-	// разворот и секции — всегда, груз — когда он требуется. -1 = подходящего нет
-	private static int FindKeptItem(List<VehicleRecipeInstance> items, bool[] matched, VehicleConsistItemDto target,
-		bool sameCargo)
-	{
-		for (int j = 0; j < items.Count; j++)
-		{
-			if (!matched[j] && InstanceMatches(items[j], target) && (!sameCargo || CargoItemIdOf(items[j]) == target.StorageItemId))
-			{
-				return j;
-			}
-		}
-		return -1;
 	}
 
 	// Груз элемента состава — как в снимке состава (VehicleSync.CaptureRecipeInstance):
