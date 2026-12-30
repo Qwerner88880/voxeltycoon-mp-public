@@ -12,15 +12,8 @@ namespace PatchTest;
 // Доказательства таблицы прав и deferred-пути: каждое право из классификации
 // действительно даёт отказ в PermissionDeniedReasonOf; taint блокирует повтор;
 // отзыв права завершает уже отложенную команду терминальным Rejected.
-internal static class PermissionTests
+internal static partial class PermissionTests
 {
-    private static int _failed;
-
-    private static void Check(string name, bool ok)
-    {
-        if (ok) Console.WriteLine("  PASS  " + name);
-        else { _failed++; Console.WriteLine("  FAIL  " + name); }
-    }
 
     public static int Run()
     {
@@ -140,32 +133,6 @@ internal static class PermissionTests
     {
         counts.TryGetValue(permission, out int actual);
         Check("PERM: " + permission + " count " + actual + " == " + expected, actual == expected);
-    }
-
-    private static void CheckHandleGateWiring()
-    {
-        string path = null;
-        string folder = AppContext.BaseDirectory;
-        for (int i = 0; i < 10 && folder != null && path == null; i++)
-        {
-            string candidate = Path.Combine(folder, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Dispatch.cs");
-            if (File.Exists(candidate))
-            {
-                path = candidate;
-            }
-            folder = Directory.GetParent(folder)?.FullName;
-        }
-        Check("PERM: ModEntry.Dispatch.cs found for gate assertion", path != null);
-        if (path == null)
-        {
-            return;
-        }
-        string source = File.ReadAllText(path);
-        Match gate = Regex.Match(source,
-            @"if\s*\(\s*HostApplySide\s*&&\s*!ReplayingJournal\s*\)\s*\{([\s\S]*?)\}");
-        Check("PERM: Dispatch.Handle has HostApplySide && !ReplayingJournal gate", gate.Success);
-        Check("PERM: Handle gate body calls PermissionDeniedReasonOf(msg.Type)",
-            gate.Success && gate.Groups[1].Value.Contains("PermissionDeniedReasonOf(msg.Type)"));
     }
 
     private static void CheckDeferredRetryGate()

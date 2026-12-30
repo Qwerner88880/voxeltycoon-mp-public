@@ -1,8 +1,8 @@
 name: hosted-static
 
-# Only game-independent checks belong here. protocoltest, patchtest, the static
-# audit and the full tools/verify_all.cmd still need game DLLs / Windows and run
-# locally or on a self-hosted runner (D-3).
+# Only game-independent checks belong here: hosttest runs the parts of patchtest that
+# compile without the game. protocoltest, the rest of patchtest, the static audit and the
+# full tools/verify_all.cmd still need game DLLs / Windows and run locally (D-3).
 on:
   pull_request:
   push:
@@ -40,6 +40,12 @@ jobs:
           dotnet build tools/local_names/local_names.csproj -c Release --nologo
           dotnet build tools/modernize/modernize.csproj -c Release --nologo
           dotnet build tools/wrap_lines/wrap_lines.csproj -c Release --nologo
+
+      - name: Run tests that do not need the game
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: dotnet run --project hosttest/HostTest.csproj -c Release
 
       - name: Check whitespace in change
         shell: bash
