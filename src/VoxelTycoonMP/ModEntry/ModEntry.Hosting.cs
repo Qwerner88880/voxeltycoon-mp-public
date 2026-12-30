@@ -376,7 +376,7 @@ public partial class ModEntry
 				// им уже поставленный более важный отказ чекпоинта/смены режима.
 				if (string.IsNullOrEmpty(MultiplayerState.PendingNotice))
 				{
-					MultiplayerState.PendingNotice = MpStrings.Get("mp_host_closed");
+					MultiplayerState.PendingNotice = MpStrings.Get("mp_host_closed_left");
 				}
 			}
 			else

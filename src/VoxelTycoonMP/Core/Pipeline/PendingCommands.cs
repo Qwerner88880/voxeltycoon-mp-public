@@ -43,7 +43,20 @@ public static class PendingCommands
 
 	private static readonly object _gate = new();
 
-	private static readonly Dictionary<long, Entry> _pending = new();
+	// Команды принадлежат загруженному миру. После обрыва гость получает мир заново и считает команды
+	// с единицы, а хост прежний поток забыл: исход старой команды узнать уже не у кого
+	private sealed class Journal
+	{
+		public readonly Dictionary<long, Entry> Pending = new();
+
+		public readonly Dictionary<string, long> AppliedBuildKeys = new();
+	}
+
+	private static readonly WorldData<Journal> World = new(_gate);
+
+	private static Dictionary<long, Entry> Pending => World.Current.Pending;
+
+	private static Dictionary<string, long> AppliedBuildKeys => World.Current.AppliedBuildKeys;
 
 	private const float TimeoutSeconds = 5f;
 
@@ -61,8 +74,6 @@ public static class PendingCommands
 	private static float _rttEwma;
 
 	private static float _lastHealthLogAt;
-
-	private static readonly Dictionary<string, long> _appliedBuildKeysWorldSeq = new();
 
 	public static event Action UnknownOutcomesPresent;
 
@@ -103,7 +114,7 @@ public static class PendingCommands
 	// Строго под _gate; правила экранирования — в комментариях веток ниже.
 	private static void EnumerateBuildKeysLocked(long fleetWorldSeq, Func<string, bool> sink)
 	{
-		foreach (var pair in _pending)
+		foreach (var pair in Pending)
 		{
 			var entry = pair.Value;
 			// Unknown-запись старше 30с перестаёт экранировать свои постройки от
@@ -190,9 +201,9 @@ public static class PendingCommands
 				}
 			}
 		}
-		if (_appliedBuildKeysWorldSeq.Count > 0)
+		if (AppliedBuildKeys.Count > 0)
 		{
-			foreach (var appliedBuildKey in _appliedBuildKeysWorldSeq)
+			foreach (var appliedBuildKey in AppliedBuildKeys)
 			{
 				// Value==0 сюда больше не попадает (NoteAppliedKeysLocked пропускать
 				// стал) — экранируем только пока снапшот хоста не догнал seq постройки
@@ -222,7 +233,7 @@ public static class PendingCommands
 		}
 		lock (_gate)
 		{
-			_pending[opSeq] = new Entry
+			Pending[opSeq] = new Entry
 			{
 				OpSeq = opSeq,
 				Kind = kind,
@@ -307,7 +318,7 @@ public static class PendingCommands
 		List<string> optimisticRejectJsons = null;
 		lock (_gate)
 		{
-			if (!_pending.TryGetValue(opSeq, out var pending))
+			if (!Pending.TryGetValue(opSeq, out var pending))
 			{
 				return;
 			}
@@ -457,7 +468,7 @@ public static class PendingCommands
 		bool clearBuildPreview = false;
 		lock (_gate)
 		{
-			if (_pending.TryGetValue(opSeq, out var pending))
+			if (Pending.TryGetValue(opSeq, out var pending))
 			{
 				if (!IsConfirmationOfKind(pending.Kind, confirmationType))
 				{
@@ -509,7 +520,7 @@ public static class PendingCommands
 		{
 			for (int i = 0; i < seqs.Length && i < outcomes.Length; i++)
 			{
-				if (_pending.TryGetValue(seqs[i], out var pending) && pending.State != State.Applied)
+				if (Pending.TryGetValue(seqs[i], out var pending) && pending.State != State.Applied)
 				{
 					// терминальный вердикт по своей стройке закрывает превью «ждёт
 					// подтверждения» — тот же clearBuildPreview до switch, что в OnAck
@@ -740,8 +751,8 @@ public static class PendingCommands
 	{
 		lock (_gate)
 		{
-			_pending.Clear();
-			_appliedBuildKeysWorldSeq.Clear();
+			Pending.Clear();
+			AppliedBuildKeys.Clear();
 		}
 	}
 
@@ -768,7 +779,7 @@ public static class PendingCommands
 		List<Entry> entries = null;
 		lock (_gate)
 		{
-			foreach (var pair in _pending)
+			foreach (var pair in Pending)
 			{
 				var pending = pair.Value;
 				// ретраёв needs-refresh было ровно 1: третья подряд
@@ -807,7 +818,7 @@ public static class PendingCommands
 					// писал State=Sent и тут же читал его же
 					lock (_gate)
 					{
-						wasSent = _pending.TryGetValue(pendingEntry.OpSeq, out var live)
+						wasSent = Pending.TryGetValue(pendingEntry.OpSeq, out var live)
 							&& ReferenceEquals(live, pendingEntry)
 							&& WaitingForVersions(live.State)
 							&& !RefreshExhausted(live.Retries)
@@ -843,7 +854,7 @@ public static class PendingCommands
 	{
 		lock (_gate)
 		{
-			if (!_pending.TryGetValue(opSeq, out var pending) || pending.State == State.Applied || pending.State == State.Rejected)
+			if (!Pending.TryGetValue(opSeq, out var pending) || pending.State == State.Applied || pending.State == State.Rejected)
 			{
 				return;
 			}
@@ -863,7 +874,7 @@ public static class PendingCommands
 		lock (_gate)
 		{
 			float unknownAfterSeconds = UnknownAfterSeconds();
-			foreach (var pair in _pending)
+			foreach (var pair in Pending)
 			{
 				var pending = pair.Value;
 				if ((pending.State == State.Sent || pending.State == State.Acknowledged)
@@ -887,7 +898,7 @@ public static class PendingCommands
 							+ $"rtt={(int)(_rttEwma * 1000f)}ms, исход неизвестен)");
 				}
 			}
-			foreach (var pendingPair in _pending)
+			foreach (var pendingPair in Pending)
 			{
 				if (pendingPair.Value.State == State.Unknown)
 				{
@@ -902,7 +913,7 @@ public static class PendingCommands
 				{
 					_lastHealthLogAt = Time.unscaledTime;
 					MpLog.Info(
-						$"NET HEALTH: rtt={(int)(_rttEwma * 1000f)}ms timeout={unknownAfterSeconds:0.0}s pending={_pending.Count} "
+						$"NET HEALTH: rtt={(int)(_rttEwma * 1000f)}ms timeout={unknownAfterSeconds:0.0}s pending={Pending.Count} "
 							+ $"unknown={unknownCount} outbox={NetSession.DescribeOutboxHealth() ?? "?"}");
 				}
 			}
@@ -999,7 +1010,7 @@ public static class PendingCommands
 			}
 			if (e.Kind == MsgType.BuildIntent && message.AssetId != 0)
 			{
-				_appliedBuildKeysWorldSeq[$"{message.AssetId}@{message.X},{message.Y},{message.Z},{message.Rotation}"] = e.AppliedWorldSeq;
+				AppliedBuildKeys[$"{message.AssetId}@{message.X},{message.Y},{message.Z},{message.Rotation}"] = e.AppliedWorldSeq;
 			}
 			if (e.Kind == MsgType.TrackBuildConfirmed)
 			{
@@ -1010,7 +1021,7 @@ public static class PendingCommands
 					{
 						if (segment != null)
 						{
-							_appliedBuildKeysWorldSeq[$"{segment.AssetId}@{segment.X},{segment.Y},{segment.Z},{segment.Rotation}"] =
+							AppliedBuildKeys[$"{segment.AssetId}@{segment.X},{segment.Y},{segment.Z},{segment.Rotation}"] =
 								e.AppliedWorldSeq;
 						}
 					}
@@ -1022,19 +1033,19 @@ public static class PendingCommands
 					{
 						if (bridge != null)
 						{
-							_appliedBuildKeysWorldSeq[$"{bridge.AssetId}@{bridge.X},{bridge.Y},{bridge.Z},{bridge.Rotation}"] =
+							AppliedBuildKeys[$"{bridge.AssetId}@{bridge.X},{bridge.Y},{bridge.Z},{bridge.Rotation}"] =
 								e.AppliedWorldSeq;
 						}
 					}
 				}
 			}
-			if (_appliedBuildKeysWorldSeq.Count > 1024)
+			if (AppliedBuildKeys.Count > 1024)
 			{
-				var appliedKeysByAge = new List<string>(_appliedBuildKeysWorldSeq.Keys);
-				appliedKeysByAge.Sort((a, b) => _appliedBuildKeysWorldSeq[a].CompareTo(_appliedBuildKeysWorldSeq[b]));
+				var appliedKeysByAge = new List<string>(AppliedBuildKeys.Keys);
+				appliedKeysByAge.Sort((a, b) => AppliedBuildKeys[a].CompareTo(AppliedBuildKeys[b]));
 				for (int trimIndex = 0; trimIndex < appliedKeysByAge.Count - 1024; trimIndex++)
 				{
-					_appliedBuildKeysWorldSeq.Remove(appliedKeysByAge[trimIndex]);
+					AppliedBuildKeys.Remove(appliedKeysByAge[trimIndex]);
 				}
 			}
 		}
@@ -1046,12 +1057,12 @@ public static class PendingCommands
 
 	private static void PruneLocked()
 	{
-		if (_pending.Count <= 256)
+		if (Pending.Count <= 256)
 		{
 			return;
 		}
 		List<long> expiredOpSeqs = null;
-		foreach (var pair in _pending)
+		foreach (var pair in Pending)
 		{
 			if ((pair.Value.State == State.Applied || pair.Value.State == State.Rejected)
 				&& Time.unscaledTime - pair.Value.ResolvedAt > 30f)
@@ -1066,11 +1077,11 @@ public static class PendingCommands
 		}
 		foreach (long expiredOpSeq in expiredOpSeqs)
 		{
-			if (_pending.TryGetValue(expiredOpSeq, out var pending))
+			if (Pending.TryGetValue(expiredOpSeq, out var pending))
 			{
 				NoteAppliedKeysLocked(pending);
 			}
-			_pending.Remove(expiredOpSeq);
+			Pending.Remove(expiredOpSeq);
 		}
 	}
 
@@ -1078,7 +1089,7 @@ public static class PendingCommands
 	{
 		lock (_gate)
 		{
-			if (_pending.TryGetValue(opSeq, out var pending))
+			if (Pending.TryGetValue(opSeq, out var pending))
 			{
 				state = pending.State;
 				resultCode = pending.ResultCode;

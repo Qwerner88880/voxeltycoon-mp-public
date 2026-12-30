@@ -17,6 +17,7 @@ t=68 kind=research_set role=guest
 t=80 kind=build_depot role=guest
 t=94 kind=buy_vehicle role=guest
 t=164 kind=region_license role=guest
+t=60 kind=grant role=host life=2
 t=60 kind=players_window role=guest life=2
 t=70 kind=loan role=guest life=2
 t=80 kind=build_factory role=guest life=2

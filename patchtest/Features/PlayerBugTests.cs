@@ -43,6 +43,8 @@ internal static partial class PlayerBugTests
 		CheckMergedRoutesAreShared();
 		CheckHqLevelIsResent();
 		CheckPriceBonusIsPersonal();
+		CheckTemporarySaveIsNotRead();
+		CheckLateNewsIsNotAnError();
 		SeparateOwnershipTests.Run((name, ok) => Check(name, ok));
 		Console.WriteLine(_failed == 0 ? "PLAYER-BUGS: ALL OK" : $"PLAYER-BUGS: {_failed} FAILED");
 		return _failed == 0 ? 0 : 1;
@@ -115,6 +117,30 @@ internal static partial class PlayerBugTests
 		Check("слияние: постройки и машины переносятся по снимку",
 			migration.Contains("LazyManager<BuildingManager>.Current.GetAll(from).ToList();")
 			&& migration.Contains("LazyManager<TrackUnitManager>.Current.GetAll(from).ToList();"));
+	}
+
+	// Мод сам сжимал временный сейв смены режима, и тот не удалялся: оставался в списке сохранений
+	private static void CheckTemporarySaveIsNotRead()
+	{
+		Check("смена режима: временный сейв узнаётся по имени",
+			ModeMigration.IsCheckpoint("vtmp-migration-checkpoint-0123abcd.sav")
+			&& ModeMigration.IsCheckpoint(@"C:\Saves\vtmp-migration-checkpoint-0123abcd.sav")
+			&& !ModeMigration.IsCheckpoint("mp_0123abcd.sav") && !ModeMigration.IsCheckpoint(null));
+		string patch = Source("src/VoxelTycoonMP.Patches/Save/SaveManager_Save_Patch.cs");
+		int method = patch.IndexOf("static void PrecompressAfterHostSave", StringComparison.Ordinal);
+		int guard = patch.IndexOf("ModeMigration.IsCheckpoint(filename)", StringComparison.Ordinal);
+		Check("смена режима: временный сейв не сжимается для гостей",
+			guard > method && guard < patch.IndexOf("hostSaveSync.PrecompressSaveAsync", StringComparison.Ordinal));
+	}
+
+	// Контракт на миг отставал от сердцебиения хоста, и лог писал «расхождение» как ошибку
+	private static void CheckLateNewsIsNotAnError()
+	{
+		var contracts = new List<string> { "ctr: host=1 local=2" };
+		var authorship = new List<string> { "aut: host=1 local=2" };
+		Check("сверка: свежее расхождение — не ошибка", StateHeal.IsCatchingUp(contracts, lasting: false));
+		Check("сверка: расхождение, которое держится, — ошибка", !StateHeal.IsCatchingUp(contracts, lasting: true));
+		Check("сверка: одно авторство лечится само", StateHeal.IsCatchingUp(authorship, lasting: true));
 	}
 
 	// После слияния маршрут гостя числился за исчезнувшей компанией, и править его никто не мог
@@ -529,6 +555,14 @@ internal static partial class PlayerBugTests
 		Check("повторы конечны: два ещё есть, после трёх — отказ",
 			!PendingCommands.RefreshExhausted(2) && PendingCommands.RefreshExhausted(3));
 		string pending = Source("src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs");
+		// обрыв посреди команды: мир гость получит заново, а новый хост о ней не знает
+		var world = typeof(PendingCommands).GetField("World", Any).GetValue(null);
+		object journal = world.GetType().GetProperty("Current").GetValue(world);
+		((Dictionary<long, PendingCommands.Entry>)journal.GetType().GetField("Pending").GetValue(journal))[12]
+			= new PendingCommands.Entry { OpSeq = 12, State = PendingCommands.State.Unknown };
+		bool known = PendingCommands.TryGetState(12, out _, out _);
+		WorldData.StartNewWorld();
+		Check("команда без ответа забывается вместе с миром", known && !PendingCommands.TryGetState(12, out _, out _));
 		Check("кончившиеся повторы закрывают команду отказом с откатом",
 			pending.Contains("resultCode == NetSession.OpResultCodes.NeedsRefresh && RefreshExhausted(pending.Retries)"));
 	}

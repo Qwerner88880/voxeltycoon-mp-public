@@ -399,6 +399,14 @@ public static class ModeMigration
 		}
 	}
 
+	private const string CheckpointPrefix = "vtmp-migration-checkpoint-";
+
+	/// <summary>Чекпоинт смены режима: гостям он не отправляется и скоро удаляется.</summary>
+	internal static bool IsCheckpoint(string filename)
+	{
+		return filename != null && Path.GetFileName(filename).StartsWith(CheckpointPrefix, StringComparison.OrdinalIgnoreCase);
+	}
+
 	private static string SaveCheckpoint()
 	{
 		try
@@ -406,7 +414,7 @@ public static class ModeMigration
 			// SaveManager.Save прогоняет filename через GetFullPath (SavesDirectory + "/" + filename):
 			// передавать можно ТОЛЬКО голое имя. Полный путь давал задвоенный путь, исключение
 			// в SaveSerializer.Write и вечный "checkpoint_failed" на каждом Begin() (регрессия).
-			string filename = $"vtmp-migration-checkpoint-{_current.MigrationId}.sav";
+			string filename = $"{CheckpointPrefix}{_current.MigrationId}.sav";
 			SaveManager.Save(filename, filename);
 			_current.CheckpointPath = Path.Combine(SaveManager.SavesDirectory, filename);
 			MpLog.Info($"MIGRATION: checkpoint saved to {_current.CheckpointPath}");
@@ -443,7 +451,7 @@ public static class ModeMigration
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"ModeMigration.TryDeleteCheckpoint failed: {ex.Message}");
+			MpLog.Info($"MIGRATION: the temporary save {Path.GetFileName(checkpointPath)} was not deleted: {ex.Message}");
 		}
 	}
 

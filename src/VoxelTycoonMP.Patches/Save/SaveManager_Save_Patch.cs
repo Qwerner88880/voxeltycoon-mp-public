@@ -115,6 +115,11 @@ public static class SaveManager_Save_Patch
 
 	internal static void PrecompressAfterHostSave(string filename)
 	{
+		// сжатие держало чекпоинт открытым, он не удалялся и оставался в списке сохранений
+		if (ModeMigration.IsCheckpoint(filename))
+		{
+			return;
+		}
 		try
 		{
 			var net = ModEntry.Net;
