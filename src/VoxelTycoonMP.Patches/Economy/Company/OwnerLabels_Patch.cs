@@ -37,7 +37,8 @@ public static class LabIndicator_InvalidateContent_Patch
 	}
 }
 
-// То же на большой карте.
+#if !GAME_089
+// То же на большой карте (в игре 0.89 такой карты нет).
 [HarmonyPatch(typeof(HeadquartersIndicator), "TryGetWorldMapIndicator")]
 public static class HeadquartersIndicator_WorldMap_Patch
 {
@@ -65,3 +66,4 @@ public static class LabIndicator_WorldMap_Patch
 		__state?.Dispose();
 	}
 }
+#endif

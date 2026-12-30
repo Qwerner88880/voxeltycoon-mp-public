@@ -421,10 +421,10 @@ public partial class ModEntry
 	{
 		var settings = WorldSettings.Current;
 		var biomes = new List<string>();
-		foreach (var biome in Manager<BiomeManager>.Current.GenerationBiomes)
+		foreach (var biome in GameBiomes.ForGeneration)
 		{
-			biomes.Add($"{Path.GetFileNameWithoutExtension(biome.AssetUri)}({biome.Temperature:0.##};{biome.Humidity:0.##};"
-				+ $"{biome.Probability:0.##};{biome.ClimateTag};{ColorUtility.ToHtmlStringRGB(biome.CoverColor)})");
+			biomes.Add($"{Path.GetFileNameWithoutExtension(GameBiomes.Uri(biome))}({GameBiomes.Traits(biome)};"
+				+ $"{ColorUtility.ToHtmlStringRGB(biome.CoverColor)})");
 		}
 		const int step = 100;
 		const int radius = 10 * step;
@@ -433,10 +433,10 @@ public partial class ModEntry
 		{
 			for (int z = -radius; z <= radius; z += step)
 			{
-				map.Append(Manager<WorldManager>.Current.GetBiome(new Xz(x, z)).AssetUri).Append('|');
+				map.Append(GameBiomes.Uri(Manager<WorldManager>.Current.GetBiome(new Xz(x, z)))).Append('|');
 			}
 		}
-		MpLog.Info($"WORLD-GEN: game {Application.version}/{Application.buildGUID} seed={settings.Seed} generator={settings.GeneratorId} "
+		MpLog.Info($"WORLD-GEN: game {Application.version}/{Application.buildGUID} seed={settings.Seed} generator={GameBiomes.Generator} "
 			+ $"region={settings.RegionSizeMultiplier:0.##} map={PositionBinary.Fnv1a(map.ToString()):x16} biomes={string.Join(", ", biomes)}");
 	}
 
@@ -808,8 +808,14 @@ public partial class ModEntry
 		{
 			var timeManager = LazyManager<TimeManager>.Current;
 			var lighting = Manager<LightingManager>.Current;
+#if GAME_089
+			// в 0.89 час суток отдельно от времени игры не хранится
+			float lightingHour = -1f;
+			bool lightingHold = false;
+#else
 			float lightingHour = lighting != null ? lighting.Hour : -1f;
 			bool lightingHold = lighting != null && lighting.HoldTime;
+#endif
 			var message = new NetMessage
 			{
 				Type = MsgType.TimeSync,
