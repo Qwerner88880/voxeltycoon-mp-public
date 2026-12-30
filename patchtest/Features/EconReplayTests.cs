@@ -606,9 +606,9 @@ internal static partial class EconReplayTests
         CleanupWorld();
         try
         {
-            var gate = typeof(ModEntry).GetMethod("FundingGateOpen", StaticPrivate);
-            var price = typeof(ModEntry).GetMethod("FundingPriceOf", StaticPrivate);
-            var note = typeof(ModEntry).GetMethod("NoteFundingPrice", StaticPrivate);
+            var gate = typeof(MoneyIntents).GetMethod("FundingGateOpen", StaticPrivate);
+            var price = typeof(MoneyIntents).GetMethod("FundingPriceOf", StaticPrivate);
+            var note = typeof(MoneyIntents).GetMethod("NoteFundingPrice", StaticPrivate);
             var regionPrice = typeof(EconomyIntents).GetMethod("RegionPriceForOperation", StaticPrivate);
             Check("helpers: city/region helper methods found",
                 gate != null && price != null && note != null && regionPrice != null);

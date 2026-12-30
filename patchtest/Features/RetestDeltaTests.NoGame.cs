@@ -63,9 +63,14 @@ internal static partial class RetestDeltaTests
             soloBlock.Contains("TickSoloContracts();") && soloBlock.Contains("ContractBadges.Tick();")
             && update.Contains("ContractRegistry.TickHost();") && update.Contains("ContractSync.NotifyChanges();"));
 
-        string intents = ReadSrc("src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs");
+        string intents = ReadSrc("src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs")
+            + ReadSrc("src", "VoxelTycoonMP", "Economy", "DeviceIntents.cs")
+            + ReadSrc("src", "VoxelTycoonMP", "Economy", "StorageLinkIntents.cs")
+            + ReadSrc("src", "VoxelTycoonMP", "Economy", "MoneyIntents.cs")
+            + ReadSrc("src", "VoxelTycoonMP", "Vehicles", "VehicleIntents.cs")
+            + ReadSrc("src", "VoxelTycoonMP", "Vehicles", "ReplacementSettingsIntents.cs");
         string citySteps = ReadSrc("src", "VoxelTycoonMP", "Economy", "CityFundIntentSteps.cs");
-        string hq = Slice(intents, "private static void HandleHqUpgradeIntent", "private const float MaxReplacementMoneyThreshold");
+        string hq = Slice(intents, "static void HandleHqUpgradeIntent", "static void HandleLoanIntent");
         int catchHq = hq.IndexOf("catch (Exception ex)", StringComparison.Ordinal);
         string hqCatch = catchHq >= 0 ? hq.Substring(catchHq) : "";
         Check("H-4 source: NoteUncovered before Upgrade, mutated set before call, catch uses Fail not Reject",
@@ -76,7 +81,7 @@ internal static partial class RetestDeltaTests
             && hqCatch.Contains("MpOpContext.Fail(\"apply_error\", \"HandleHqUpgradeIntent\", ex)")
             && hqCatch.IndexOf("MpOpContext.Fail(\"apply_error\"", StringComparison.Ordinal)
                 < hqCatch.IndexOf("MpOpContext.Reject(\"apply_error\")", StringComparison.Ordinal));
-        string fund = Slice(intents, "private static void HandleCityFundIntent", "private static double FundingPriceOf");
+        string fund = Slice(intents, "static void HandleCityFundIntent", "private static double FundingPriceOf");
         int catchFund = fund.IndexOf("catch (Exception ex)", StringComparison.Ordinal);
         string fundCatch = catchFund >= 0 ? fund.Substring(catchFund) : "";
         Check("H-5 source: NoteUncovered before Fund(), fundingStarted before ChargeAndFund, catch Fail when started",

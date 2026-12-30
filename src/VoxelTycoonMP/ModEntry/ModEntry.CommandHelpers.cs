@@ -86,7 +86,7 @@ public partial class ModEntry
 	// (O(1), без List-аллокации на вызов), что и в копиях StatsSync /
 	// WorldStateSync; TryGet развязывает и легаси-id (RegisterBinding);
 	// по отсутствующему id — null, прежний контракт.
-	private static Item FindItemById(int assetId)
+	internal static Item FindItemById(int assetId)
 	{
 		try
 		{

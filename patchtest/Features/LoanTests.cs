@@ -21,7 +21,7 @@ internal static partial class LoanTests
     private static readonly List<(FieldInfo Field, object Previous)> _injected = new();
 
     private static readonly MethodInfo HandleLoanIntentMethod =
-        typeof(ModEntry).GetMethod("HandleLoanIntent", BindingFlags.Static | BindingFlags.NonPublic);
+        typeof(MoneyIntents).GetMethod("HandleLoanIntent", BindingFlags.Static | BindingFlags.NonPublic);
 
     private static long _nextOpSeq = 7000;
 

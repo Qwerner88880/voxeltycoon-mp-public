@@ -28,7 +28,7 @@ public static class Company_Borrow_Patch
 					ModEntry.NotifyIntentBlocked();
 					return false;
 				}
-				ModEntry.SendLoanIntent(borrow: true, count);
+				MoneyIntents.SendLoanIntent(borrow: true, count);
 				return false;
 			}
 			ModEntry.ShowNotification(MpStrings.Get("mp_foreign_object_denied"));
