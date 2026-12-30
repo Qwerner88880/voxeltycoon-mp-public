@@ -106,7 +106,12 @@ public partial class ModEntry
 	// и вердикт судил бы о загрузке гостя как о пропавшей доставке
 	private readonly List<(string Text, bool History)> _liveTestPendingShareChunks = new();
 
-	private static float _nextLogShareAt;
+	private sealed class LogShareState
+	{
+		public float NextAt;
+	}
+
+	private static readonly SessionData<LogShareState> LogShare = new();
 
 	// Кадр мода приходил хотя бы раз после загрузки этого мира (см. ModManagerGuard)
 	private bool _updatesSeen;
@@ -531,11 +536,11 @@ public partial class ModEntry
 			// это только рантайм-флаг, MpSettings.Save() его не меняет.
 			bool enabled = (MpSettings.Data.ShareLogs || LiveTest.Active) && Net != null && Net.IsActive;
 			MpLog.ShareEnabled = enabled;
-			if (!enabled || !Net.HasAudience() || Time.unscaledTime < _nextLogShareAt)
+			if (!enabled || !Net.HasAudience() || Time.unscaledTime < LogShare.Current.NextAt)
 			{
 				return;
 			}
-			_nextLogShareAt = Time.unscaledTime + 1.5f;
+			LogShare.Current.NextAt = Time.unscaledTime + 1.5f;
 			string chunk = MpLog.TakeShareLines(300, 40000);
 			if (string.IsNullOrEmpty(chunk))
 			{

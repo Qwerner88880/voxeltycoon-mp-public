@@ -12,17 +12,23 @@ namespace VoxelTycoonMP;
 /// клиентские ретраи всё равно придут позже, когда окно откроется.</summary>
 internal static class HostRequestThrottle
 {
-	private static readonly Dictionary<long, float> _lastAt = new();
-
-	private static readonly Dictionary<long, float> _lastLogAt = new();
-
 	private struct BurstBucket
 	{
 		public float Tokens;
 		public float LastAt;
 	}
 
-	private static readonly Dictionary<long, BurstBucket> _buckets = new();
+	// окна и вёдра считают запросы пиров этой сетевой игры: у следующей номера пиров те же
+	private sealed class State
+	{
+		public readonly Dictionary<long, float> LastAt = new();
+
+		public readonly Dictionary<long, float> LastLogAt = new();
+
+		public readonly Dictionary<long, BurstBucket> Buckets = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	// часы подменяются в тестах (patchtest --guards): Time.unscaledTime вне игры недоступен
 	internal static Func<float> Clock = () => Time.unscaledTime;
@@ -35,16 +41,16 @@ internal static class HostRequestThrottle
 		}
 		long key = ((long)peerKey << 8) | (uint)(kind & 0xFF);
 		float now = Clock();
-		if (_lastAt.TryGetValue(key, out var lastAt) && now - lastAt < minIntervalSeconds)
+		if (Session.Current.LastAt.TryGetValue(key, out var lastAt) && now - lastAt < minIntervalSeconds)
 		{
-			if (!_lastLogAt.TryGetValue(key, out var logAt) || now - logAt > 10f)
+			if (!Session.Current.LastLogAt.TryGetValue(key, out var logAt) || now - logAt > 10f)
 			{
-				_lastLogAt[key] = now;
+				Session.Current.LastLogAt[key] = now;
 				MpLog.Info($"REQ-THROTTLE: peer {peerKey} kind {kind} чаще {minIntervalSeconds:0.#}с — отброшен");
 			}
 			return false;
 		}
-		_lastAt[key] = now;
+		Session.Current.LastAt[key] = now;
 		return true;
 	}
 
@@ -75,7 +81,7 @@ internal static class HostRequestThrottle
 			burst = 1;
 		}
 		float now = Clock();
-		if (!_buckets.TryGetValue(key, out var bucket))
+		if (!Session.Current.Buckets.TryGetValue(key, out var bucket))
 		{
 			bucket.Tokens = burst;
 			bucket.LastAt = now;
@@ -88,16 +94,16 @@ internal static class HostRequestThrottle
 		}
 		if (bucket.Tokens < 1f)
 		{
-			_buckets[key] = bucket;
-			if (!_lastLogAt.TryGetValue(key, out var logAt) || now - logAt > 10f)
+			Session.Current.Buckets[key] = bucket;
+			if (!Session.Current.LastLogAt.TryGetValue(key, out var logAt) || now - logAt > 10f)
 			{
-				_lastLogAt[key] = now;
+				Session.Current.LastLogAt[key] = now;
 				MpLog.Info($"REQ-THROTTLE: peer {peerKey} kind {kind} burst {burst} исчерпан — отброшен");
 			}
 			return false;
 		}
 		bucket.Tokens -= 1f;
-		_buckets[key] = bucket;
+		Session.Current.Buckets[key] = bucket;
 		return true;
 	}
 
@@ -146,12 +152,7 @@ internal static class HostRequestThrottle
 		return hash;
 	}
 
-	public static void Reset()
-	{
-		_lastAt.Clear();
-		_lastLogAt.Clear();
-		_buckets.Clear();
-	}
+	public static void Reset() => Session.Reset();
 
 	// Реестр занятых номеров видов: новый вид получает следующий свободный номер
 	// списка — повторно занятый номер молча склеит частотное окно с чужим типом запроса
