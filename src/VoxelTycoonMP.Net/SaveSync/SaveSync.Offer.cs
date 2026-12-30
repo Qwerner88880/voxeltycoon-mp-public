@@ -63,13 +63,6 @@ public partial class SaveSync
 		// bulk подключаем сразу с оффером: к моменту первых чанков он уже поднят,
 		// и первая же передача идёт по выделенному каналу (TransferStart — запасной вызов, идемпотентный)
 		SteamSnsTransport.ConnectBulk(_net);
-		// экспортная копия приходит УЖЕ готовому клиенту (State=Ready): без условия
-		// клиент демотился в ReceivingCheckpoint навсегда — pump переставал отдавать
-		// Inbox главному потоку, и все игровые сообщения парковались насмерть
-		if (!isExportOffer && SessionController.Role == SessionRole.Client)
-		{
-			SessionController.Transition(SessionRole.Client, SessionState.ReceivingCheckpoint, "offer");
-		}
 		MultiplayerState.StatusText = MpStrings.Get("mp_ss_loading_named", msg.SaveDisplayName, FormatSize(msg.SaveSize));
 		MultiplayerState.Progress = 0;
 		StatusMessages.Enqueue(MpStrings.Get("mp_sm_sharing", msg.SaveDisplayName, FormatSize(msg.SaveSize)));
@@ -84,6 +77,16 @@ public partial class SaveSync
 		MultiplayerState.ProgressBytes = 0;
 		MultiplayerState.TotalBytes = Math.Max(0, msg.CompressedSize > 0 ? msg.CompressedSize : msg.SaveSize);
 		MultiplayerState.LastProgressAt = Time.realtimeSinceStartup;
+		// состояние меняется ПОСЛЕ сброса Progress и LastProgressAt: за входом следит другой поток
+		// (JoinWatch). Увидев «получаю мир» со старым Progress = -1, он считал передачу сорванной,
+		// рвал живую связь, и хост отказывал запросу мира по новому соединению — ещё без Hello
+		// экспортная копия приходит УЖЕ готовому клиенту (State=Ready): без условия
+		// клиент демотился в ReceivingCheckpoint навсегда — pump переставал отдавать
+		// Inbox главному потоку, и все игровые сообщения парковались насмерть
+		if (!isExportOffer && SessionController.Role == SessionRole.Client)
+		{
+			SessionController.Transition(SessionRole.Client, SessionState.ReceivingCheckpoint, "offer");
+		}
 		_incomingFilename = msg.SaveFilename;
 		_incomingHash = msg.SaveHash;
 		_incomingCompressed = msg.SaveCompressed;
