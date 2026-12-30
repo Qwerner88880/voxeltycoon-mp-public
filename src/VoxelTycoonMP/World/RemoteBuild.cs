@@ -25,6 +25,9 @@ internal sealed class RemoteBuild
 	// этого обязан уходить в откат, а не выдавать себя за чистый отказ с причиной
 	internal bool LastBuildTouchedWorld { get; private set; }
 
+	// ленты, которые новое здание заменило своими или перестроило: получатели снимают их по подтверждению
+	internal TrackSegmentDto[] LastBuildReplacedTracks { get; private set; }
+
 	private int[] _lastBuildFlattenUndo;
 
 	private double _lastBuildHostPrice;
@@ -39,6 +42,7 @@ internal sealed class RemoteBuild
 		built = null;
 		LastBuildWasDuplicate = false;
 		LastBuildTouchedWorld = false;
+		LastBuildReplacedTracks = null;
 		// HostApplySide (не Net.IsHost): краш-реплей применяется по-хозяйски —
 		// цена, CanAfford и списание обязаны работать и в нём
 		bool isHostApply = ModEntry.HostApplySide;
@@ -88,7 +92,7 @@ internal sealed class RemoteBuild
 			StorageNetworkBuilding attachedStorage = null;
 			var connector = newBuilding as ConveyorConnector;
 			if (connector != null
-				&& (!TryResolveConnectorStorage(msg, connector, isHostApply, actorCompany, out attachedStorage) || !ConnectorConveyorsPresent(msg)))
+				&& !TryResolveConnectorStorage(msg, connector, isHostApply, actorCompany, out attachedStorage))
 			{
 				newBuilding.Remove(true);
 				return false;
@@ -114,7 +118,7 @@ internal sealed class RemoteBuild
 				newBuilding.Remove(true);
 				return false;
 			}
-			if (!ConfigurePlaceAndBuild(msg, newBuilding, connector, attachedStorage, buildRecipe))
+			if (!ConfigurePlaceAndBuild(msg, newBuilding, attachedStorage, buildRecipe))
 			{
 				RollbackRemoteBuild(newBuilding, flattenUndo);
 				return false;
@@ -125,7 +129,7 @@ internal sealed class RemoteBuild
 			{
 				TrackSync.RepairDepot(depot);
 			}
-			BuildingExtraSync.EnsureNeighborTracksBuilt(newBuilding, msg.Extra);
+			BuildingExtraSync.EnsureNeighborTracksBuilt(newBuilding, msg.Extra, msg.Type == MsgType.BuildConfirmed);
 			ChargeHostForRemoteBuild(actorCompany, newBuilding, totalBuildPrice);
 			_lastBuildFlattenUndo = flattenUndo;
 			_lastBuildHostPrice = totalBuildPrice;
@@ -163,13 +167,13 @@ internal sealed class RemoteBuild
 	// Настройки из Extra -> проверки связей -> Place -> привязка коннектора к складу -> Build ->
 	// проверка после постройки. false = построить не удалось (причина уже в логе и в контексте
 	// операции); снять здание и вернуть рельеф должен вызывающий.
-	private static bool ConfigurePlaceAndBuild(NetMessage msg, Building newBuilding, ConveyorConnector connector,
+	private bool ConfigurePlaceAndBuild(NetMessage msg, Building newBuilding,
 		StorageNetworkBuilding attachedStorage, BuildingRecipe buildRecipe)
 	{
 		BuildingExtraSync.SetPlacementAnchor(new Xyz(msg.X, msg.Y, msg.Z));
 		try
 		{
-			return ConfigurePlaceAndBuildCore(msg, newBuilding, connector, attachedStorage, buildRecipe);
+			return ConfigurePlaceAndBuildCore(msg, newBuilding, attachedStorage, buildRecipe);
 		}
 		finally
 		{
@@ -177,9 +181,11 @@ internal sealed class RemoteBuild
 		}
 	}
 
-	private static bool ValidateRemoteBuildExtraOrReject(NetMessage msg, Building newBuilding, BuildingRecipe buildRecipe)
+	private static bool ValidateRemoteBuildExtraOrReject(NetMessage msg, Building newBuilding, BuildingRecipe buildRecipe, bool ownTracks)
 	{
-		if (BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem))
+		string extraProblem;
+		if (ownTracks ? BuildingExtraSync.ValidateLocationName(msg.Extra, out extraProblem)
+			: BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out extraProblem))
 		{
 			return true;
 		}
@@ -188,13 +194,15 @@ internal sealed class RemoteBuild
 		return false;
 	}
 
-	private static bool ConfigurePlaceAndBuildCore(NetMessage msg, Building newBuilding, ConveyorConnector connector,
+	private bool ConfigurePlaceAndBuildCore(NetMessage msg, Building newBuilding,
 		StorageNetworkBuilding attachedStorage, BuildingRecipe buildRecipe)
 	{
 	// VT205-15: ссылки Extra (DepotSpawn/DepotDespawn, StationPlatforms.Stop1/Stop2/Tracks,
 	// ConveyorSpawnConnections) — только свои/рецептные пути ДО мутаций Extra. Иначе гость
 	// привязывал станцию/депо/конвейер к чужому пути и портил маршруты/собственность жертвы.
-	if (ModEntry.HostApplySide && !ModEntry.ReplayingJournal && !ValidateRemoteBuildExtraOrReject(msg, newBuilding, buildRecipe))
+	// Станции, депо и заводу гостя хост ставит пути сам и ссылок заявки не читает.
+	bool ownTracks = newBuilding is ConveyorOperator || (msg.Type == MsgType.BuildIntent && BuildingExtraSync.HasOwnTracks(newBuilding));
+	if (ModEntry.HostApplySide && !ModEntry.ReplayingJournal && !ValidateRemoteBuildExtraOrReject(msg, newBuilding, buildRecipe, ownTracks))
 	{
 		return false;
 	}
@@ -204,19 +212,15 @@ internal sealed class RemoteBuild
 	{
 		msg.Extra.LocationName = NetText.CleanName(msg.Extra.LocationName);
 	}
+	if (ownTracks)
+	{
+		return PlaceAndBuildWithTracks(msg, newBuilding, attachedStorage, buildRecipe);
+	}
 	// набор рецепта нужен и перепривязке уже стоящих путей — его возвращает ApplyExtra
 	if (!ApplyExtra(msg, newBuilding, out var recipeTracks))
 	{
 		return false;
 	}
-		if (connector != null && !SpawnConnectionsResolved(connector, msg.Extra?.ConveyorSpawnConnections))
-		{
-			MpLog.Error(
-				"Remote build: conveyor connector has broken/empty SpawnConnections after Extra.Apply (exporter would be dead), rolling "
-					+ $"back at {msg.X},{msg.Y},{msg.Z}");
-			MpOpContext.RejectApply("apply_error: connector spawn connections unresolved");
-			return false;
-		}
 		if (!TryReparentEmbeddedTracks(msg, newBuilding, recipeTracks))
 		{
 			return false;
@@ -239,36 +243,75 @@ internal sealed class RemoteBuild
 			Rotation = msg.Rotation
 		}, msg.Extra?.EmbeddedTracks);
 		newBuilding.Place(new Xyz(msg.X, msg.Y, msg.Z), true);
-		if (connector != null)
+		newBuilding.Build(newBuilding.Position, null);
+		return true;
+	}
+
+	// Погрузчик, завод, станция, депо: пути здания ставятся по рецепту, а не по ссылкам
+	// заявки. Хост, исполняя намерение гостя, сам стыкует их с соседями; подтверждение хоста
+	// уже несёт готовый вид.
+	private bool PlaceAndBuildWithTracks(NetMessage msg, Building building, StorageNetworkBuilding attachedStorage,
+		BuildingRecipe recipe)
+	{
+		building.Place(new Xyz(msg.X, msg.Y, msg.Z), true);
+		OwnTracks joined = null;
+		if (msg.Type == MsgType.BuildIntent)
 		{
-			try
+			joined = BuildingExtraSync.JoinOwnTracks(building, recipe, out var replaced, out var problem);
+			if (joined == null)
 			{
-				if (connector.StorageBuilding == null)
-				{
-					attachedStorage.RegisterConnector(connector);
-				}
-			}
-			catch (Exception registrationError)
-			{
-				MpLog.Error($"Remote build: connector registration failed, rolling back: {registrationError.Message}");
-				MpOpContext.RejectApply("connector_register_failed");
+				MpLog.Info($"Remote build: tracks of {msg.AssetId} do not fit at {msg.X},{msg.Y},{msg.Z} ({problem})");
+				MpOpContext.RejectApply(problem);
 				return false;
 			}
+			LastBuildReplacedTracks = replaced;
 		}
-		newBuilding.Build(newBuilding.Position, null);
-		if (connector != null
-			&& (connector.StorageBuilding == null
-				|| connector.SpawnConnections == null
-				|| connector.SpawnConnections.Length == 0
-				|| connector.SpawnConnections[0] == null))
+		else
 		{
+			BuildingExtraSync.ShapeOperatorConveyors((ConveyorOperator)building, (ConveyorOperatorRecipe)recipe, msg.Extra);
+		}
+		MutationJournal.NoteBuiltBuilding(new BuildingRefDto
+		{
+			AssetId = msg.AssetId,
+			X = msg.X,
+			Y = msg.Y,
+			Z = msg.Z,
+			Rotation = msg.Rotation
+		});
+		var connector = building as ConveyorConnector;
+		if (connector != null && !AttachConnector(connector, attachedStorage))
+		{
+			return false;
+		}
+		building.Build(building.Position, null);
+		joined?.BuildNeighbors();
+		if (BuildingExtraSync.HasSpawnConnections(building) && (connector == null || connector.StorageBuilding != null))
+		{
+			return true;
+		}
 		MpLog.Error(
-			"Remote build: conveyor connector lost storage binding or spawn connection "
+			"Remote build: building lost storage binding or spawn connection "
 				+ $"after Build, rolling back at {msg.X},{msg.Y},{msg.Z}");
 		MpOpContext.RejectApply("connector_lost_binding");
 		return false;
+	}
+
+	private static bool AttachConnector(ConveyorConnector connector, StorageNetworkBuilding attachedStorage)
+	{
+		try
+		{
+			if (connector.StorageBuilding == null)
+			{
+				attachedStorage.RegisterConnector(connector);
+			}
+			return true;
 		}
-		return true;
+		catch (Exception registrationError)
+		{
+			MpLog.Error($"Remote build: connector registration failed, rolling back: {registrationError.Message}");
+			MpOpContext.RejectApply("connector_register_failed");
+			return false;
+		}
 	}
 
 	private static void RollbackRemoteBuild(Building newBuilding, int[] flattenUndo)
@@ -617,78 +660,6 @@ internal sealed class RemoteBuild
 		return true;
 	}
 
-	// Конвейеры, к которым подключён коннектор, должны уже стоять в мире либо приехать в этом же
-	// сообщении (EmbeddedTracks). Нет — применение откладывается и запрашивается досылка сегментов.
-	private static bool ConnectorConveyorsPresent(NetMessage msg)
-	{
-		var spawnConnections = msg.Extra?.ConveyorSpawnConnections;
-		if (spawnConnections == null || spawnConnections.Length == 0)
-		{
-			return true;
-		}
-		// Кап на валидационный цикл: применение ограничено 64 коннектами, а валидация
-		// раньше гоняла FindByRef по каждому элементу клиентского массива без предела —
-		// одно сообщение могло заморозить хост линейным поиском (M-90)
-		if (spawnConnections.Length > 64)
-		{
-			MpLog.Info($"Remote build: {spawnConnections.Length} connector conveyors — over cap 64, rejecting");
-			MpOpContext.Reject("too_many_connector_conveyors");
-			return false;
-		}
-		var embeddedTracks = msg.Extra.EmbeddedTracks;
-		foreach (var conveyorRef in spawnConnections)
-		{
-			if (conveyorRef == null || IsEmbeddedTrack(embeddedTracks, conveyorRef))
-			{
-				continue;
-			}
-			if (BuildCapture.FindByRef(new BuildingRefDto
-			{
-				AssetId = conveyorRef.AssetId,
-				X = conveyorRef.X,
-				Y = conveyorRef.Y,
-				Z = conveyorRef.Z,
-				Rotation = conveyorRef.Rotation
-			}) == null)
-			{
-				MpLog.Info(
-					$"Remote build: connector conveyor dependency missing (asset {conveyorRef.AssetId} @ "
-						+ $"{conveyorRef.X},{conveyorRef.Y},{conveyorRef.Z}) — deferring + requesting segments");
-				BuildingResyncRequests.Request(new BuildingRefDto
-				{
-					AssetId = conveyorRef.AssetId,
-					X = conveyorRef.X,
-					Y = conveyorRef.Y,
-					Z = conveyorRef.Z,
-					Rotation = conveyorRef.Rotation
-				}, "connector conveyor missing");
-				MissingTrackRefs.Of(spawnConnections, embeddedTracks, out var refs, out var kinds, out var connections);
-				MpOpContext.DeferApply("connector conveyor missing", refs, kinds, connections);
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static bool IsEmbeddedTrack(TrackSegmentDto[] embeddedTracks, TrackRefDto trackRef)
-	{
-		int embeddedTrackIndex = 0;
-		while (embeddedTracks != null && embeddedTrackIndex < embeddedTracks.Length)
-		{
-			var embeddedTrack = embeddedTracks[embeddedTrackIndex];
-			if (embeddedTrack != null
-				&& embeddedTrack.AssetId == trackRef.AssetId
-				&& embeddedTrack.X == trackRef.X
-				&& embeddedTrack.Y == trackRef.Y
-				&& embeddedTrack.Z == trackRef.Z)
-			{
-				return true;
-			}
-			embeddedTrackIndex++;
-		}
-		return false;
-	}
-
 	// Хост считает цену сам: здание + снос препятствий + выравнивание. Заявленной клиентом не верим.
 	private double HostPriceOfRemoteBuild(NetMessage msg, Building newBuilding, Company actorCompany)
 	{
@@ -761,6 +732,11 @@ internal sealed class RemoteBuild
 	{
 		recipeTracks = null;
 		BuildingExtraSync.SetExpectedEmbedded(newBuilding);
+		if (msg.Type == MsgType.BuildConfirmed)
+		{
+			// крайний кусок у хоста уже состыкован с соседом и мог сменить поворот, вид и клетку
+			BuildingExtraSync.ExpectAlso(msg.Extra?.EmbeddedTracks);
+		}
 		recipeTracks = BuildingExtraSync.SnapshotExpectedEmbedded();
 		try
 		{
@@ -808,25 +784,6 @@ internal sealed class RemoteBuild
 			MpOpContext.RejectApply("apply_error: embedded dedup");
 			return false;
 		}
-	}
-
-	private static bool SpawnConnectionsResolved(ConveyorConnector connector, TrackRefDto[] expectedSpawnConnections)
-	{
-		if (expectedSpawnConnections == null
-			|| expectedSpawnConnections.Length == 0
-			|| connector.SpawnConnections == null
-			|| connector.SpawnConnections.Length != expectedSpawnConnections.Length)
-		{
-			return false;
-		}
-		for (int i = 0; i < connector.SpawnConnections.Length; i++)
-		{
-			if (connector.SpawnConnections[i] == null)
-			{
-				return false;
-			}
-		}
-		return true;
 	}
 
 	// Уже стоящие пути из EmbeddedTracks без родителя становятся детьми нового здания —

@@ -167,25 +167,4 @@ public static partial class BuildingExtraSync
 		}
 		return -1;
 	}
-
-	private static TrackConnection[] ResolveConnections(TrackRefDto[] connectionRefs)
-	{
-		if (connectionRefs == null || connectionRefs.Length == 0)
-		{
-			return Array.Empty<TrackConnection>();
-		}
-		// клиентский массив без капа замораживает хост: каждый элемент — линейный
-		// скан всех зданий (FindByRef); соседние ветки капятся так же (16/64)
-		if (connectionRefs.Length > 64)
-		{
-			MpLog.Error($"ResolveConnections: connections {connectionRefs.Length} > 64 — обрезано (подозрительная заявка)");
-			Array.Resize(ref connectionRefs, 64);
-		}
-		var connections = new TrackConnection[connectionRefs.Length];
-		for (int i = 0; i < connections.Length; i++)
-		{
-			connections[i] = ResolveConnection(connectionRefs[i]);
-		}
-		return connections;
-	}
 }

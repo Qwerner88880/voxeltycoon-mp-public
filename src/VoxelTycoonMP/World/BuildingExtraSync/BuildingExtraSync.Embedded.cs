@@ -193,9 +193,15 @@ public static partial class BuildingExtraSync
 		DemolitionSync.SuppressSend = true;
 		try
 		{
-			var refs = CollectRemovalRefs(building, extra);
-			var found = BuildCapture.FindByRefs(refs);
-			DropResolvedPieces(found, refs);
+			var pieces = RemovedNear(building, extra.RemovedEmbeddedTracks);
+			var found = TrackSync.FindSegments(pieces);
+			for (int i = 0; i < found.Length; i++)
+			{
+				if (found[i] != null)
+				{
+					DropPiece(found[i], pieces[i]);
+				}
+			}
 		}
 		finally
 		{
@@ -203,96 +209,52 @@ public static partial class BuildingExtraSync
 		}
 	}
 
-	// Рефы на снос из заявки: null-элемент и элемент вне зоны здания пропускаются
-	// (null валил применение NRE ещё до FindByRefs — эхо хоста несло бы сбой всем
-	// клиентам; без зонного фильтра crafted-клиент сносил бы произвольный трек в
-	// любой точке мира — право Demolish снос по Extra не проходит). Легитимный
-	// продюсер — _tracksToRemove тулзы: игра кладёт туда куски, стоящие ровно на
-	// местах будущих встроенных путей рецепта (GetAlreadyBuilt в PlaceGhost)
-	private static BuildingRefDto[] CollectRemovalRefs(Building building, BuildingExtraDto extra)
+	// Куски на снос из сообщения: пустой элемент и кусок вдали от здания пропускаются. Без проверки места
+	// подделанное сообщение сносило бы произвольный путь в любой точке мира. Игра кладёт сюда куски на
+	// местах путей рецепта и соседние, которые перестроил стык
+	private static List<TrackSegmentDto> RemovedNear(Building building, TrackSegmentDto[] removed)
 	{
-		var refs = new BuildingRefDto[extra.RemovedEmbeddedTracks.Length];
-		for (int i = 0; i < refs.Length; i++)
+		var near = new List<TrackSegmentDto>();
+		foreach (var piece in removed)
 		{
-			// null-элемент (Newtonsoft допускает) раньше валил применение NRE ещё до FindByRefs:
-			// EnsureEmbeddedTracksBuilt без catch, исключение глотается в Apply уже ПОСЛЕ всего
-			// остального Extra — станция без платформ, депо без коннектов (эхо хоста несёт те
-			// же null всем клиентам). Дыру оставляем: FindByRefs null-рефы пропускает,
-			// а guard found[i] != null ниже — тоже (как в TrackSync.RemoveSegments)
-			if (extra.RemovedEmbeddedTracks[i] == null)
+			if (piece == null || !RefNearFootprint(building, piece.X, piece.Z, 24))
 			{
-				MpLog.Error($"RemovedEmbeddedTracks: [{i}] == null — пропущено (подозрительная заявка)");
+				MpLog.Error($"RemovedEmbeddedTracks: {(piece == null ? "null" : $"{piece.X},{piece.Z} вне зоны здания")} — пропущено");
 				continue;
 			}
-			// снос — та же география, что и постройка встроенных путей (запас 24): без зоны
-			// crafted-клиент сносил произвольный трек в любой точке мира — ownership-барьер
-			// BuildObstaclesAllowed в coop пропускает любой объект (та же дыра, что у
-			// Obstacles до ObstaclesInsideFootprint), а право Demolish снос по Extra не
-			// проходит. Легитимный продюсер — _tracksToRemove тулзы: игра кладёт туда
-			// куски, стоящие ровно на местах будущих встроенных путей рецепта
-			// (GetAlreadyBuilt в PlaceGhost), — те же позиции, что у EmbeddedTracks
-			if (!RefNearFootprint(building, extra.RemovedEmbeddedTracks[i].X, extra.RemovedEmbeddedTracks[i].Z, 24))
-			{
-				MpLog.Error(
-					$"RemovedEmbeddedTracks: [{i}] вне зоны здания — пропущено @{extra.RemovedEmbeddedTracks[i].X},{extra.RemovedEmbeddedTracks[i].Z}");
-				continue;
-			}
-			refs[i] = new BuildingRefDto
-			{
-				AssetId = extra.RemovedEmbeddedTracks[i].AssetId,
-				X = extra.RemovedEmbeddedTracks[i].X,
-				Y = extra.RemovedEmbeddedTracks[i].Y,
-				Z = extra.RemovedEmbeddedTracks[i].Z,
-				Rotation = extra.RemovedEmbeddedTracks[i].Rotation
-			};
+			near.Add(piece);
 		}
-		return refs;
+		return near;
 	}
 
-	// Снос резолвнутых кусков (батч-резолв: один FindByRefs вместо N одиночных
-	// FindByRef): парентленный кусок не сносим — снос валит его родителя; после
-	// Remove — пост-проверка полноты и адресный ресинк при сбое
-	private static void DropResolvedPieces(Building[] found, BuildingRefDto[] refs)
+	private static void DropPiece(Building standing, TrackSegmentDto piece)
 	{
-		for (int i = 0; i < found.Length; i++)  // батч-резолв: один FindByRefs вместо N одиночных FindByRef
+		string key = $"{piece.AssetId}@{piece.X},{piece.Y},{piece.Z}";
+		var reference = TrackSync.RefOfSegment(piece);
+		// Встроенный кусок не сносим: снос валит его родителя (как в TrackSync.RemoveSegments и
+		// BuildCapture.ApplyObstacles). Игра перестраивает только куски без родителя и RebuildMode.Handle
+		if (standing.Parent != null && standing is not Track { RebuildMode: RebuildMode.Handle })
 		{
-			try
+			MpLog.Error($"RemovedEmbeddedTracks: парентленный кусок не сносится {key}");
+			return;
+		}
+		try
+		{
+			NoteRemovedPiece(standing);
+			standing.Remove(true);
+			// Remove без исключения ещё не значит «снесён до конца»: тихий неполный снос оставлял
+			// постоянное расхождение миров (пост-проверка та же, что в BuildCapture.ApplyObstacles)
+			if (!BuildCapture.IsRemovalComplete(standing))
 			{
-				if (found[i] != null)
-				{
-					// парентленный кусок не сносим: снос валит его родителя (guard как в
-					// TrackSync.RemoveSegments/BuildCapture.ApplyObstacles). Легитимный
-					// продюсер поля — _tracksToRemove тулзы, а игра кладёт туда только
-					// бес-Parent'а или RebuildMode.Handle (GetAlreadyBuilt)
-					var parentedPiece = found[i] as Track;
-					if (found[i].Parent != null
-						&& (parentedPiece == null || parentedPiece.RebuildMode != RebuildMode.Handle))
-					{
-						MpLog.Error(
-							$"RemovedEmbeddedTracks: парентленный кусок не сносится {refs[i].AssetId}@{refs[i].X},{refs[i].Y},{refs[i].Z}");
-						continue;
-					}
-					NoteRemovedPiece(found[i]);
-					found[i].Remove(true);
-					// Remove без исключения ещё не значит «снесён до конца»: тихий
-					// неполный снос оставлял постоянное расхождение миров (пост-проверка
-					// та же, что в BuildCapture.ApplyObstacles)
-					if (!BuildCapture.IsRemovalComplete(found[i]))
-					{
-						MpLog.Error(
-							$"RemovedEmbeddedTracks: снос {refs[i].AssetId}@{refs[i].X},{refs[i].Y},{refs[i].Z} неполный "
-								+ $"(built={found[i].IsBuilt} destroyed={found[i].IsDestroyed})");
-						BuildingResyncRequests.Request(refs[i], "embedded removal incomplete");
-					}
-				}
+				MpLog.Error($"RemovedEmbeddedTracks: снос {key} неполный (built={standing.IsBuilt} destroyed={standing.IsDestroyed})");
+				BuildingResyncRequests.Request(reference, "embedded removal incomplete");
 			}
-			catch (Exception exRemove)
-			{
-				// снос не удался: строить поверх нельзя — запросим ресинк здания
-				MpLog.Error(
-					$"RemovedEmbeddedTracks: снос {refs[i].AssetId}@{refs[i].X},{refs[i].Y},{refs[i].Z} failed: {exRemove.Message}");
-				BuildingResyncRequests.Request(refs[i], "embedded removal failed");
-			}
+		}
+		catch (Exception exRemove)
+		{
+			// снос не удался: строить поверх нельзя — запросим ресинк здания
+			MpLog.Error($"RemovedEmbeddedTracks: снос {key} failed: {exRemove.Message}");
+			BuildingResyncRequests.Request(reference, "embedded removal failed");
 		}
 	}
 
@@ -356,14 +318,7 @@ public static partial class BuildingExtraSync
 					MpLog.Error($"EnsureEmbeddedTracksBuilt: ref вне зоны здания — пропущен @{embedded.X},{embedded.Z}");
 					continue;
 				}
-				var standing = BuildCapture.FindByRef(new BuildingRefDto
-				{
-					AssetId = embedded.AssetId,
-					X = embedded.X,
-					Y = embedded.Y,
-					Z = embedded.Z,
-					Rotation = embedded.Rotation
-				});
+				var standing = TrackSync.FindSegment(embedded);
 				if (standing != null && IsSameShape(standing, embedded))
 				{
 					continue;
@@ -436,14 +391,7 @@ public static partial class BuildingExtraSync
 			{
 				foreach (var seg in toBuild)
 				{
-					var built = BuildCapture.FindByRef(new BuildingRefDto
-					{
-						AssetId = seg.AssetId,
-						X = seg.X,
-						Y = seg.Y,
-						Z = seg.Z,
-						Rotation = seg.Rotation
-					});
+					var built = TrackSync.FindSegment(seg);
 					if (built != null && built.Parent == null)
 					{
 						built.Parent = building;
@@ -498,6 +446,17 @@ public static partial class BuildingExtraSync
 		{
 			MpLog.Error($"BuildingExtraSync.SetExpectedEmbedded failed: {ex.Message}");
 			ClearExpectedEmbedded();
+		}
+	}
+
+	internal static void ExpectAlso(TrackSegmentDto[] pieces)
+	{
+		foreach (var piece in pieces ?? Array.Empty<TrackSegmentDto>())
+		{
+			if (piece != null)
+			{
+				_expectedEmbeddedKeys?.Add(EmbeddedKey(piece));
+			}
 		}
 	}
 

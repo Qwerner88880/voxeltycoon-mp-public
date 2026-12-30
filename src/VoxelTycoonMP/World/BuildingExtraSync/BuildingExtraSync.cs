@@ -21,10 +21,7 @@ public static partial class BuildingExtraSync
 	private static readonly PropertyInfo ToolRailHandlerProperty = typeof(BuilderTool).GetProperty("RailHandler",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
-	private static readonly MethodInfo StationSetLocationMethod = typeof(VehicleStation).GetMethod("SetLocation",
-		BindingFlags.Instance | BindingFlags.NonPublic);
-
-	private static readonly MethodInfo DepotSetLocationMethod = typeof(VehicleDepot).GetMethod("SetLocation",
+	private static readonly MethodInfo ResurrectLocationMethod = typeof(VehicleDestinationLocationManager).GetMethod("Resurrect",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
 	private static readonly MethodInfo StationGetRecipesMethod = typeof(VehicleStationBuilderTool).GetMethod("GetRecipes",
@@ -250,10 +247,12 @@ public static partial class BuildingExtraSync
 			var conveyorOperator = ghost as ConveyorOperator;
 			if (conveyorOperator != null)
 			{
-				return new BuildingExtraDto
+				var operatorExtra = new BuildingExtraDto
 				{
 					ConveyorSpawnConnections = RefsOfConnections(conveyorOperator.SpawnConnections)
 				};
+				CaptureOwnTracks(conveyorOperator, operatorExtra);
+				return operatorExtra;
 			}
 			var headquarters = ghost as Headquarters;
 			if (headquarters != null && headquarters.City != null)
@@ -352,11 +351,6 @@ public static partial class BuildingExtraSync
 							+ "game will silently fall back to SpawnConnection.InnerConnection, despawn point diverges from the builder's world");
 				}
 			}
-			var conveyorOperator = building as ConveyorOperator;
-			if (conveyorOperator != null && extra.ConveyorSpawnConnections != null)
-			{
-				conveyorOperator.SpawnConnections = ResolveConnections(extra.ConveyorSpawnConnections);
-			}
 			var station = building as VehicleStation;
 			if (station != null && extra.StationPlatforms != null)
 			{
@@ -369,68 +363,51 @@ public static partial class BuildingExtraSync
 		}
 	}
 
+	/// <summary>Место назначения новой станции или депо. Станцию снесли, а машины к ней ещё ходят — игра помнит
+	/// её место, и новая на нём принимает прежнее имя и маршруты. Иначе — своё, новое.</summary>
 	public static void ApplyLocation(Building building, BuildingExtraDto extra, bool generateNameIfMissing = false)
 	{
-		if (building == null)
-		{
-			return;
-		}
-		string locationName = extra?.LocationName;
 		try
 		{
-			var station = building as VehicleStation;
-			if (station != null && station.Location == null)
+			var manager = LazyManager<VehicleDestinationLocationManager>.Current;
+			string name = extra?.LocationName;
+			if (building is VehicleStation station && station.Location == null
+				&& !TakeOver(manager.FindOverlappingDeadLocation<VehicleStationLocation>(station, station.VehicleType), station)
+				&& NameOf(ref name, generateNameIfMissing, () => manager.GetNextName(station, station.SharedData.UseSimpleNames)))
 			{
-				if (StationSetLocationMethod == null)
-				{
-					// CreateLocation регистрирует локацию в менеджере (AddLocation) ещё до присваивания:
-					// без сеттера локация осталась бы сиротой в менеджере, а станция — без Location.
-					// Проверяем ДО создания (и до генерации имени) и отказываемся с логом, а не тихим «?.»
-					MpLog.Error(
-						$"ApplyLocation: VehicleStation.SetLocation не найден рефлексией (сменилась игра?) — локация не создана, станция {station.AssetId} остаётся без Location");
-					return;
-				}
-				if (string.IsNullOrEmpty(locationName))
-				{
-					if (!generateNameIfMissing)
-					{
-						return;
-					}
-					locationName = LazyManager<VehicleDestinationLocationManager>.Current.GetNextName(station,
-						station.SharedData.UseSimpleNames);
-				}
-				var location = LazyManager<VehicleDestinationLocationManager>.Current.CreateLocation(station,
-					locationName);
-				StationSetLocationMethod.Invoke(station, new object[] { location });
-				return;
+				manager.CreateLocation(station, name);
 			}
-			var depot = building as VehicleDepot;
-			if (depot == null || depot.Location != null)
+			else if (building is VehicleDepot depot && depot.Location == null
+				&& !TakeOver(manager.FindOverlappingDeadLocation<VehicleDepotLocation>(depot, depot.VehicleType), depot)
+				&& NameOf(ref name, generateNameIfMissing, () => manager.GetNextName(depot)))
 			{
-				return;
+				manager.CreateLocation(depot, name);
 			}
-			if (DepotSetLocationMethod == null)
-			{
-				// симметрично станционной ветке: не регистрировать в менеджере сироту без здания
-				MpLog.Error(
-					$"ApplyLocation: VehicleDepot.SetLocation не найден рефлексией (сменилась игра?) — локация не создана, депо {depot.AssetId} остаётся без Location");
-				return;
-			}
-			if (string.IsNullOrEmpty(locationName))
-			{
-				if (!generateNameIfMissing)
-				{
-					return;
-				}
-				locationName = LazyManager<VehicleDestinationLocationManager>.Current.GetNextName(depot);
-			}
-			var depotLocation = LazyManager<VehicleDestinationLocationManager>.Current.CreateLocation(depot, locationName);
-			DepotSetLocationMethod.Invoke(depot, new object[] { depotLocation });
 		}
 		catch (Exception ex)
 		{
-			MpLog.Error($"BuildingExtraSync.ApplyLocation failed: {ex.Message}");
+			MpLog.WorldFault("BuildingExtraSync.ApplyLocation", ex);
 		}
+	}
+
+	private static bool TakeOver(VehicleDestinationLocation remembered, Building building)
+	{
+		if (remembered == null)
+		{
+			return false;
+		}
+		ResurrectLocationMethod.Invoke(LazyManager<VehicleDestinationLocationManager>.Current, new object[] { remembered, building });
+		MpLog.Info($"LOCATION: {building.AssetId}@{building.Position} takes over '{remembered.Name}' with its routes");
+		return true;
+	}
+
+	private static bool NameOf(ref string name, bool generateIfMissing, Func<string> next)
+	{
+		if (string.IsNullOrEmpty(name) && generateIfMissing)
+		{
+			name = next();
+		}
+		return !string.IsNullOrEmpty(name);
 	}
 
 	private static PlatformDto[] CapturePlatforms(VehicleStation station)
