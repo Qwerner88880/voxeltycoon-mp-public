@@ -40,26 +40,34 @@ internal static class ModFieldSync
 
 	private static readonly GameRefs Refs = new();
 
-	// пак -> последний базлайн диффа: что хост разослал ВСЕМ пирам (путь -> значение).
-	// Продвигается только broadcast-рассылкой TickHost; SendFull одному пиру его не трогает
-	private static readonly Dictionary<string, Dictionary<string, string>> _sent = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		// пак -> последний базлайн диффа: что хост разослал ВСЕМ пирам (путь -> значение).
+		// Продвигается только broadcast-рассылкой TickHost; SendFull одному пиру его не трогает
+		internal readonly Dictionary<string, Dictionary<string, string>> Sent = new();
 
-	private static readonly HashSet<string> _failed = new();
+		internal readonly HashSet<string> Failed = new();
 
-	// паки, в снимке которых встречались записи сверх MaxEntryChars: Error печатается
-	// один раз за сессию (как _snapshotFailures, F7), дальше статус виден в Describe
-	private static readonly HashSet<string> _oversizedKeys = new();
+		// паки, в снимке которых встречались записи сверх MaxEntryChars: Error печатается
+		// один раз за сессию (как _snapshotFailures, F7), дальше статус виден в Describe
+		internal readonly HashSet<string> OversizedKeys = new();
 
-	// пак -> сколько раз съёмка полей не удалась (сбои TickHost/SendFull). Error пишется
-	// только первый раз за сессию: постоянно падающий пак (например, мод мутирует
-	// коллекцию из своего фонового потока — InvalidOperationException перечисления в
-	// Snapshot) иначе печатал бы MpLog.Error каждые IntervalSeconds до конца сессии —
-	// файл-журнал, консоль Unity и собеседник при ShareLogs, у Error троттлинга нет
-	// (F7). Каденс повторов при этом не трогаем (M-72). Накопленные повторы видны
-	// счётчиком в Describe
-	private static readonly Dictionary<string, int> _snapshotFailures = new();
+		// пак -> сколько раз съёмка полей не удалась (сбои TickHost/SendFull). Error пишется
+		// только первый раз за сессию: постоянно падающий пак (например, мод мутирует
+		// коллекцию из своего фонового потока — InvalidOperationException перечисления в
+		// Snapshot) иначе печатал бы MpLog.Error каждые IntervalSeconds до конца сессии —
+		// файл-журнал, консоль Unity и собеседник при ShareLogs, у Error троттлинга нет
+		// (F7). Каденс повторов при этом не трогаем (M-72). Накопленные повторы видны
+		// счётчиком в Describe
+		internal readonly Dictionary<string, int> SnapshotFailures = new();
 
-	private static float _lastTickAt;
+		internal float LastTickAt;
+
+		internal readonly double[] Diag = new double[7];
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	// Диагностика съёмки (MODFIELD-DIAG раз в 30 с): скан полей рефлексией был
 	// единственным периодическим обходом без замера — его цена растёт с числом
@@ -77,19 +85,7 @@ internal static class ModFieldSync
 	private const int DiagEntries = 5;
 	private const int DiagChanged = 6;
 
-	private static readonly double[] _diag = new double[7];
-
 	private static readonly Dictionary<Assembly, Type[]> _staticTypes = new();
-
-	public static void Reset()
-	{
-		_sent.Clear();
-		_failed.Clear();
-		_oversizedKeys.Clear();
-		_snapshotFailures.Clear();
-		_lastTickAt = 0f;
-		Array.Clear(_diag, 0, _diag.Length);
-	}
 
 	private sealed class GameRefs : IEntityRefs
 	{
@@ -321,7 +317,7 @@ internal static class ModFieldSync
 	// консоль (F7). Путь в сообщение идёт усечённым — сам он может быть размером в лимит
 	private static void NoteOversized((string Key, string Title, List<Mod> Mods) pack, string path, string what)
 	{
-		if (_oversizedKeys.Add(pack.Key))
+		if (Session.Current.OversizedKeys.Add(pack.Key))
 		{
 			string brief = path.Length <= 64 ? path : path.Substring(0, 64) + "...";
 			MpLog.Error($"MOD-FIELDS: запись {brief} пака {pack.Title} слишком велика ({what}; лимит {MaxEntryChars} символов, дальше тихо)");
@@ -345,16 +341,17 @@ internal static class ModFieldSync
 			return;
 		}
 		float now = UnityEngine.Time.unscaledTime;
-		if (now - _lastTickAt < IntervalSeconds)
+		var state = Session.Current;
+		if (now - state.LastTickAt < IntervalSeconds)
 		{
 			return;
 		}
-		_lastTickAt = now;
+		state.LastTickAt = now;
 		try
 		{
 			foreach (var pack in CodePacks())
 			{
-				if (_failed.Contains(pack.Key))
+				if (state.Failed.Contains(pack.Key))
 				{
 					continue;
 				}
@@ -364,21 +361,21 @@ internal static class ModFieldSync
 					var snapshot = Snapshot(pack);
 					snapshotWatch.Stop();
 					double snapshotMs = snapshotWatch.Elapsed.TotalMilliseconds;
-					_diag[DiagSnapshotSumMs] += snapshotMs;
-					if (snapshotMs > _diag[DiagSnapshotMaxMs])
+					state.Diag[DiagSnapshotSumMs] += snapshotMs;
+					if (snapshotMs > state.Diag[DiagSnapshotMaxMs])
 					{
-						_diag[DiagSnapshotMaxMs] = snapshotMs;
+						state.Diag[DiagSnapshotMaxMs] = snapshotMs;
 					}
-					_diag[DiagPacks]++;
-					if (_diag[DiagPacks] == 1)
+					state.Diag[DiagPacks]++;
+					if (state.Diag[DiagPacks] == 1)
 					{
-						_diag[DiagStartedAt] = now;
+						state.Diag[DiagStartedAt] = now;
 					}
-					_diag[DiagEntries] += snapshot.Count;
-					if (!_sent.TryGetValue(pack.Key, out var previous))
+					state.Diag[DiagEntries] += snapshot.Count;
+					if (!state.Sent.TryGetValue(pack.Key, out var previous))
 					{
 						previous = new Dictionary<string, string>(StringComparer.Ordinal);
-						_sent[pack.Key] = previous;
+						state.Sent[pack.Key] = previous;
 					}
 					var changed = new List<KeyValuePair<string, string>>();
 					bool collectionResized = false;
@@ -451,7 +448,7 @@ internal static class ModFieldSync
 					}
 					if (collectionResized)
 					{
-						_sent[pack.Key] = new Dictionary<string, string>(snapshot, StringComparer.Ordinal);
+						state.Sent[pack.Key] = new Dictionary<string, string>(snapshot, StringComparer.Ordinal);
 						// полный снимок не знает об исчезнувших ПОЛЯХ — дописываем записи-нули,
 						// иначе гость остался бы со старым значением и после полной пересылки (M-74);
 						// маркеры «#n» и элементы коллекций — исключение (см. выше): в полном
@@ -462,7 +459,7 @@ internal static class ModFieldSync
 						{
 							full.Add(new KeyValuePair<string, string>(field, ModFieldCodec.Null));
 						}
-						_diag[DiagChanged] += full.Count;
+						state.Diag[DiagChanged] += full.Count;
 						Send(pack.Key, full, peerKey: -1);
 						continue;
 					}
@@ -470,7 +467,7 @@ internal static class ModFieldSync
 					{
 						previous[pair.Key] = pair.Value;
 					}
-					_diag[DiagChanged] += changed.Count;
+					state.Diag[DiagChanged] += changed.Count;
 					Send(pack.Key, changed, peerKey: -1);
 				}
 				catch (Exception packError)
@@ -485,14 +482,14 @@ internal static class ModFieldSync
 			}
 			// Окно диагностики: печатаем раз в 30 с только если в нём была
 			// хоть одна съёмка — на сервере без модов с кодом строка не нужна.
-			if (_diag[DiagPacks] > 0)
+			if (state.Diag[DiagPacks] > 0)
 			{
-				_diag[DiagScans]++;
-				if (now - _diag[DiagStartedAt] >= 30f)
+				state.Diag[DiagScans]++;
+				if (now - state.Diag[DiagStartedAt] >= 30f)
 				{
-					MpLog.Info($"MODFIELD-DIAG: scans={_diag[DiagScans]:0} packs={_diag[DiagPacks]:0} snapshotAvg={_diag[DiagSnapshotSumMs] / _diag[DiagPacks]:0.0}ms snapshotMax={_diag[DiagSnapshotMaxMs]:0.0}ms entries={_diag[DiagEntries]:0} changed={_diag[DiagChanged]:0}");
-					Array.Clear(_diag, 0, _diag.Length);
-					_diag[DiagStartedAt] = now;
+					MpLog.Info($"MODFIELD-DIAG: scans={state.Diag[DiagScans]:0} packs={state.Diag[DiagPacks]:0} snapshotAvg={state.Diag[DiagSnapshotSumMs] / state.Diag[DiagPacks]:0.0}ms snapshotMax={state.Diag[DiagSnapshotMaxMs]:0.0}ms entries={state.Diag[DiagEntries]:0} changed={state.Diag[DiagChanged]:0}");
+					Array.Clear(state.Diag, 0, state.Diag.Length);
+					state.Diag[DiagStartedAt] = now;
 				}
 			}
 		}
@@ -514,7 +511,7 @@ internal static class ModFieldSync
 		{
 			foreach (var pack in CodePacks())
 			{
-				if (_failed.Contains(pack.Key))
+				if (Session.Current.Failed.Contains(pack.Key))
 				{
 					continue;
 				}
@@ -667,7 +664,7 @@ internal static class ModFieldSync
 		{
 			return;
 		}
-		if (_failed.Contains(msg.ModFieldPack))
+		if (Session.Current.Failed.Contains(msg.ModFieldPack))
 		{
 			return;
 		}
@@ -703,7 +700,7 @@ internal static class ModFieldSync
 		}
 		catch (Exception ex)
 		{
-			_failed.Add(msg.ModFieldPack);
+			Session.Current.Failed.Add(msg.ModFieldPack);
 			MpLog.Error($"MOD-FIELDS: применение полей мода не удалось, синхронизация пака отключена: {ex.Message}");
 		}
 		finally
@@ -719,8 +716,8 @@ internal static class ModFieldSync
 	/// CounterSyncHelper.LogReadFailureOnce.</summary>
 	private static void NoteSnapshotFailure(string key, string title, Exception error)
 	{
-		_snapshotFailures.TryGetValue(key, out int count);
-		_snapshotFailures[key] = count + 1;
+		Session.Current.SnapshotFailures.TryGetValue(key, out int count);
+		Session.Current.SnapshotFailures[key] = count + 1;
 		if (count == 0)
 		{
 			MpLog.Error($"MOD-FIELDS: съёмка полей пака {title} не удалась, будет повторена (дальше тихо): {error.Message}");
@@ -729,12 +726,12 @@ internal static class ModFieldSync
 
 	private static string SnapshotFailureNote(string key)
 	{
-		return _snapshotFailures.TryGetValue(key, out int count) ? $", сбоев съёмки: {count}" : "";
+		return Session.Current.SnapshotFailures.TryGetValue(key, out int count) ? $", сбоев съёмки: {count}" : "";
 	}
 
 	private static string OversizedNote(string key)
 	{
-		return _oversizedKeys.Contains(key) ? ", есть записи сверх лимита (идут как null/пропускаются)" : "";
+		return Session.Current.OversizedKeys.Contains(key) ? ", есть записи сверх лимита (идут как null/пропускаются)" : "";
 	}
 
 	/// <summary>Для отчёта сведений.</summary>
@@ -742,13 +739,14 @@ internal static class ModFieldSync
 	{
 		var text = new StringBuilder();
 		text.AppendLine($"  репликация полей: {(Enabled ? "включена" : "выключена в настройках")}");
-		foreach (var pair in _sent)
+		var state = Session.Current;
+		foreach (var pair in state.Sent)
 		{
-			text.AppendLine($"  {pair.Key}: {pair.Value.Count} полей{(_failed.Contains(pair.Key) ? ", ОТКЛЮЧЕНО после сбоя" : "")}{OversizedNote(pair.Key)}{SnapshotFailureNote(pair.Key)}");
+			text.AppendLine($"  {pair.Key}: {pair.Value.Count} полей{(state.Failed.Contains(pair.Key) ? ", ОТКЛЮЧЕНО после сбоя" : "")}{OversizedNote(pair.Key)}{SnapshotFailureNote(pair.Key)}");
 		}
-		foreach (string key in _failed)
+		foreach (string key in state.Failed)
 		{
-			if (!_sent.ContainsKey(key))
+			if (!state.Sent.ContainsKey(key))
 			{
 				text.AppendLine($"  {key}: ОТКЛЮЧЕНО после сбоя{SnapshotFailureNote(key)}");
 			}
@@ -756,16 +754,16 @@ internal static class ModFieldSync
 		// пак, чья съёмка ни разу не удалась: в _sent он не попадает (базлайн создаётся
 		// после успешного Snapshot), и без этого цикла тихие повторы были бы вовсе
 		// не видны — Error по ним печатается один раз за сессию (NoteSnapshotFailure)
-		foreach (string key in _snapshotFailures.Keys)
+		foreach (string key in state.SnapshotFailures.Keys)
 		{
-			if (!_sent.ContainsKey(key) && !_failed.Contains(key))
+			if (!state.Sent.ContainsKey(key) && !state.Failed.Contains(key))
 			{
-				text.AppendLine($"  {key}: сбоев съёмки: {_snapshotFailures[key]}");
+				text.AppendLine($"  {key}: сбоев съёмки: {state.SnapshotFailures[key]}");
 			}
 		}
-		if (_diag[DiagPacks] > 0)
+		if (state.Diag[DiagPacks] > 0)
 		{
-			text.AppendLine($"  съёмка полей модов (текущее окно MODFIELD-DIAG): снимков={_diag[DiagPacks]:0} avg={_diag[DiagSnapshotSumMs] / _diag[DiagPacks]:0.0}ms max={_diag[DiagSnapshotMaxMs]:0.0}ms");
+			text.AppendLine($"  съёмка полей модов (текущее окно MODFIELD-DIAG): снимков={state.Diag[DiagPacks]:0} avg={state.Diag[DiagSnapshotSumMs] / state.Diag[DiagPacks]:0.0}ms max={state.Diag[DiagSnapshotMaxMs]:0.0}ms");
 		}
 		return text.ToString();
 	}

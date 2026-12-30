@@ -67,10 +67,12 @@ internal static class EconUiLifecycleTests
                 raw.Count == 0 && mapped == calls,
                 $"mapped={mapped} raw files: {string.Join(", ", raw)}");
 
-            var mapField = typeof(CityIdMap).GetField("_localToHost", StaticPrivate);
-            var map = mapField?.GetValue(null) as Dictionary<int, int>;
-            Check("городские claim'ы: карта ToHost доступна", map != null);
             CityIdMap.Reset();
+            var holder = typeof(CityIdMap).GetField("Session", StaticPrivate)?.GetValue(null);
+            object state = holder?.GetType().GetProperty("Current").GetValue(holder);
+            var map = state?.GetType().GetField("LocalToHost", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(state) as Dictionary<int, int>;
+            Check("городские claim'ы: карта ToHost доступна", map != null);
             Check("городские claim'ы: на хосте (пустая карта) ToHost — identity", CityIdMap.ToHost(42) == 42);
             if (map != null)
             {
