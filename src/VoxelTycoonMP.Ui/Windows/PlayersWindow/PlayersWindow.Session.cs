@@ -119,7 +119,7 @@ public partial class PlayersWindow
 			hostNote.alignment = TextAnchor.MiddleRight;
 			hostNote.horizontalOverflow = HorizontalWrapMode.Overflow;
 			AddPartyButton(top.transform, "SaveNow", MpStrings.Get("mp_save_now"), PartyButtonKind.HeroPrimary,
-				() => ModEntry.HostSaveNow());
+				() => SaveRequests.HostSaveNow());
 		}
 
 		int interval = MpMeta.Current.AutosaveMinutes;
@@ -252,7 +252,7 @@ public partial class PlayersWindow
 		bool requests = MpMeta.Current.AcceptSaveRequests;
 		AddToggleRow(card.transform, MpStrings.Get("mp_accept_save_requests"), requests, () =>
 		{
-			ModEntry.SetAcceptSaveRequests(!requests);
+			SaveRequests.SetAcceptSaveRequests(!requests);
 			RebuildSession();
 		});
 		AddSeparator(card.transform);
@@ -633,9 +633,9 @@ public partial class PlayersWindow
 		label.horizontalOverflow = HorizontalWrapMode.Overflow;
 		label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
 		AddPartyButton(card.transform, "RequestSave", MpStrings.Get("mp_request_save"), PartyButtonKind.Secondary,
-			() => ModEntry.RequestHostSave());
+			() => SaveRequests.RequestHostSave());
 		AddPartyButton(card.transform, "DownloadSaveCopy", MpStrings.Get("mp_st_download_backup"), PartyButtonKind.Secondary,
-			() => ModEntry.RequestHostSave(freshCopy: true));
+			() => SaveRequests.RequestHostSave(freshCopy: true));
 	}
 
 	private void AddSessionFooter(Transform root)

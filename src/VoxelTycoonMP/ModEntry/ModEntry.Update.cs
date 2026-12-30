@@ -500,7 +500,7 @@ public partial class ModEntry
 	{
 		if (Net.IsHost)
 		{
-			CheckDisconnectEpisode();
+			_disconnectPause.CheckDisconnectEpisode();
 			SteamAuth.Tick();
 			StatsSync.TickHost();
 			WorldStateSync.TickHost();
@@ -632,7 +632,7 @@ public partial class ModEntry
 		WorldSyncClient.TickFleetChunkStall();
 		if (Net.IsHost && Net.HasAudience())
 		{
-			ContinueReplayFlush();
+			_guestCatchUp.ContinueReplayFlush();
 		}
 		if (Net != null && Net.IsActive && !Net.IsHost)
 		{
@@ -650,7 +650,7 @@ public partial class ModEntry
 	// переполнивших буфер повтора; истёкшие окна восстановления.
 	private void TickJoinHousekeeping()
 	{
-		if (_pausedForJoin && Net.IsHost && !Net.HasAudience())
+		if (_joinPause.IsActive && Net.IsHost && !Net.HasAudience())
 		{
 			// Стираем только хвосты сорвавшегося входа. Recovering-запись — окно
 			// реконнекта ДРУГОГО игрока (KeepForRecovery, 120 с): она не должна
@@ -667,14 +667,14 @@ public partial class ModEntry
 				HostPeerRegistry.Remove(peerKey);
 			}
 			MultiplayerState.JoinReplay = false;
-			ResumeIfPausedForJoin();
+			_joinPause.ResumeIfPausedForJoin();
 		}
 		var overflowedPeers = HostPeerRegistry.OverflowedPeers();
 		for (int i = 0; i < overflowedPeers.Count; i++)
 		{
 			MpLog.Error($"REPLAY-OVERFLOW: disconnecting peer {overflowedPeers[i]} for fresh baseline");
 			NetSession.DisconnectPeer(overflowedPeers[i], "replay overflow");
-			CloseJoinAttempt(overflowedPeers[i], success: false);
+			JoinPause.CloseJoinAttempt(overflowedPeers[i], success: false);
 		}
 		HostPeerRegistry.SweepExpiredRecovery();
 		// StreamInbox на хосте не имеет потребителя (см. DrainStreamInboxOnHost) —
@@ -693,7 +693,7 @@ public partial class ModEntry
 		if (Net.IsHost && Time.unscaledTime - _lastTimeSyncHeartbeat > 3f)
 		{
 			_lastTimeSyncHeartbeat = Time.unscaledTime;
-			SendRouteTombstones();
+			_guestCatchUp.SendRouteTombstones();
 			BroadcastTimeSyncIfHost();
 			_versionSyncCounter++;
 			if (_versionSyncCounter >= 7)
@@ -1605,7 +1605,7 @@ public partial class ModEntry
 				return;
 			}
 			_lastAutosaveAt = Time.unscaledTime;
-			HostSaveNow();
+			SaveRequests.HostSaveNow();
 		}
 	}
 

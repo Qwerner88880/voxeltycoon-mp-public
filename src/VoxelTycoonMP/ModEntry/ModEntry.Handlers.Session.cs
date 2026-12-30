@@ -431,7 +431,7 @@ public partial class ModEntry
 			var peer = HostPeerRegistry.Find(senderPeerKey);
 			string recoveryKey = peer?.RecoveryKey ?? "";
 			bool lateRecovery = !string.IsNullOrEmpty(recoveryKey)
-				&& _instance != null && _instance._disconnectWaiting.ContainsKey(recoveryKey);
+				&& _instance != null && _instance._disconnectPause.IsWaitingFor(recoveryKey);
 			string leavingName = string.IsNullOrEmpty(peer?.PlayerName) ? "?" : peer.PlayerName;
 			HostPeerRegistry.MarkIntentional(senderPeerKey);
 			MpLog.Info($"SESSION player leaving: peer {senderPeerKey}");
@@ -538,7 +538,7 @@ public partial class ModEntry
 	{
 		if (Net.IsHost)
 		{
-			HandleClientSaveRequest(msg, senderPeerKey);
+			SaveRequests.HandleClientSaveRequest(msg, senderPeerKey);
 		}
 	}
 
@@ -606,7 +606,7 @@ public partial class ModEntry
 				return;
 			}
 			PlayerRegistry.HostSetState(senderPeerKey, PlayerRegistry.PlayerState.Playing);
-			OnClientReady(senderPeerKey);
+			_guestCatchUp.OnClientReady(senderPeerKey);
 			try
 			{
 				StatsSync.SendFullSnapshotToPeer(senderPeerKey);

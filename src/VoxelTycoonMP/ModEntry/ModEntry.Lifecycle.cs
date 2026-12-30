@@ -222,9 +222,7 @@ public partial class ModEntry
 		BuildingRegistry.Initialize();
 		BuildingRegistry.Rebuild();
 		_lastVehicleRouteIds.Clear();
-		_saveRequestAt.Clear();
-		_saveRequestQueue.Clear();
-		_saveDialogFreshCopy.Clear();
+		SaveRequests.OnNewWorld();
 		RemovalFlow.ResetClient();
 		RemovalConfirmDialog.Reset();
 		OperationStreams.OnWorldStarted();
@@ -402,7 +400,7 @@ public partial class ModEntry
 			StartupStep("remember routes", RememberExistingRoutes);
 			if (Net.HasAudience())
 			{
-				StartupStep("on client ready", () => OnClientReady());
+				StartupStep("on client ready", () => _guestCatchUp.OnClientReady());
 			}
 			StartupStep("zombie cleanup", CleanupZombieVehicles);
 		}
@@ -499,10 +497,7 @@ public partial class ModEntry
 		};
 		_pausedHandler = _ =>
 		{
-			if (_pausedForJoin && !_applyingJoinPause)
-			{
-				_hostOverrodePause = true;
-			}
+			_joinPause.NoteHostPauseChange();
 			BroadcastTimeSyncIfHost();
 		};
 		timeManager.TimeScaleChanged += _timeScaleHandler;

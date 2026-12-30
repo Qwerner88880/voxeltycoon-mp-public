@@ -218,13 +218,6 @@ public partial class ModEntry
 		ResetOne("DeferredConfirmDepConnections", _deferredConfirmDepConnections.Clear);
 		ResetOne("DeferredConfirmFirstAt", _deferredConfirmFirstAt.Clear);
 		ResetOne("DeferredRecovery", _deferredRecovery.Clear);
-		ResetOne("SaveRequestAt", _saveRequestAt.Clear);
-		ResetOne("SaveDialogOpenFor", _saveDialogOpenFor.Clear);
-		ResetOne("SaveRequestQueue", () => _instance?._saveRequestQueue.Clear());
-		ResetOne("SaveDialogFreshCopy", () => _instance?._saveDialogFreshCopy.Clear());
-		// метки троттля join-запросов не переживают смену сессии: первая попытка того же
-		// игрока в новой партии — не «повтор в пределах 60 с» (и словарь не копится весь процесс)
-		ResetOne("JoinRequestShownAt", _joinRequestShownAt.Clear);
 		// хвосты прошлой партии — relay-призраки стройки, хеш флота
 		// (ложный мисматч с новым хостом), журнал сноса зависимостей
 		// (BindWorld перевязывает его по WorldId, но объект жил зря)
