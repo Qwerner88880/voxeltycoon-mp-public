@@ -425,10 +425,13 @@ internal static partial class PlayerBugTests
 		string shutdown = lifecycle.Substring(lifecycle.IndexOf("private static void ShutdownStaticSubsystems", StringComparison.Ordinal));
 		Check("возврат к поднятому хосту: номера построек и сносов забыты вместе с миром",
 			shutdown.Contains("ShutdownStep(TrackSync.ResetSessionState);") && shutdown.Contains("ShutdownStep(DemolitionSync.ResetSessionState);"));
-		var applied = (HashSet<long>)typeof(TrackSync).GetField("_appliedTrackOps", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-		applied.Add(1);
+		object holder = typeof(TrackSync).GetField("Session", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+		object AppliedState() => holder.GetType().GetProperty("Current").GetValue(holder);
+		HashSet<long> Applied() => (HashSet<long>)AppliedState().GetType()
+			.GetField("AppliedTrackOps", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(AppliedState());
+		Applied().Add(1);
 		TrackSync.ResetSessionState();
-		Check("возврат к поднятому хосту: первая постройка не считается повтором", !applied.Contains(1));
+		Check("возврат к поднятому хосту: первая постройка не считается повтором", !Applied().Contains(1));
 	}
 
 	// Гость в своей компании не мог снести ленту: игра снимала её с учёта раньше, чем мод останавливал снос

@@ -15,21 +15,27 @@ internal static class RailElectrification
 {
 	private const int MaxRemembered = 4096;
 
-	// Клетка снесённого рельса → возврат, начисленный за его электрификацию (0 — её не было)
-	private static readonly Dictionary<Xyz, double> _refunded = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		// Клетка снесённого рельса → возврат, начисленный за его электрификацию (0 — её не было)
+		internal readonly Dictionary<Xyz, double> Refunded = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	internal static void ResetSessionState()
 	{
-		_refunded.Clear();
+		Session.Reset();
 	}
 
 	internal static void NoteRefund(Rail rail, double amount)
 	{
-		if (_refunded.Count >= MaxRemembered)
+		if (Session.Current.Refunded.Count >= MaxRemembered)
 		{
-			_refunded.Clear();
+			Session.Current.Refunded.Clear();
 		}
-		_refunded[rail.Position] = amount;
+		Session.Current.Refunded[rail.Position] = amount;
 		Trace("refund", rail, amount);
 	}
 
@@ -43,8 +49,8 @@ internal static class RailElectrification
 		{
 			return 0.0;
 		}
-		bool demolishedHere = _refunded.TryGetValue(rail.Position, out double refunded);
-		_refunded.Remove(rail.Position);
+		bool demolishedHere = Session.Current.Refunded.TryGetValue(rail.Position, out double refunded);
+		Session.Current.Refunded.Remove(rail.Position);
 		double due = replacement && demolishedHere ? refunded
 			: rail.Electrified ? rail.ElectrificationPrice : 0.0;
 		Trace(replacement && demolishedHere ? "replacement" : "due", rail, due);

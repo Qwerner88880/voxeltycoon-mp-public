@@ -32,9 +32,9 @@ public static partial class TrackSync
 			// объект до конца сессии (снятие было только при успешной починке и в
 			// ResetSessionState). == null — fake-null после Destroy(gameObject),
 			// IsDestroyed — флаг игры, как в ModEntry.Dependencies
-			if (_repairFailLogged.Count > 0)
+			if (Session.Current.RepairFailLogged.Count > 0)
 			{
-				_repairFailLogged.RemoveWhere(depot => depot == null || depot.IsDestroyed);
+				Session.Current.RepairFailLogged.RemoveWhere(depot => depot == null || depot.IsDestroyed);
 			}
 		}
 		catch (Exception ex)
@@ -228,7 +228,7 @@ public static partial class TrackSync
 				replacement ??= FindNearbyDepotConnection(depot, spawnConnection);
 				if (replacement == null)
 				{
-					if (_repairFailLogged.Add(depot))
+					if (Session.Current.RepairFailLogged.Add(depot))
 					{
 						MpLog.Error(
 							$"RepairDepot: no {depotKind?.ToString() ?? "track"} to reconnect depot at {depot.Position} — постройте "
@@ -238,7 +238,7 @@ public static partial class TrackSync
 				}
 				depot.SpawnConnection = replacement;
 				spawnConnection = replacement;
-				_repairFailLogged.Remove(depot);
+				Session.Current.RepairFailLogged.Remove(depot);
 				MpLog.Info($"RepairDepot: depot {depot.Id} spawn connection rebound (no adoption)");
 			}
 			if (despawnBroken && IsSaneConnection(spawnConnection))
