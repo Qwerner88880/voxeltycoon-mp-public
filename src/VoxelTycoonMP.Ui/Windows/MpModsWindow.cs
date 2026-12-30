@@ -77,7 +77,7 @@ internal sealed class MpModsWindow : RichWindow
 		}
 		_initialized = true;
 		Title = MpStrings.Get(_report?.OnlyGameFiles == true ? "mp_files_window_title"
-			: _afterInstall && _report?.Ok == true ? "mp_mods_ready_title" : "mp_mods_window_title");
+			: MatchesHost ? "mp_mods_ready_title" : "mp_mods_window_title");
 		Draggable = false;
 		Width = Constraint.Fixed(MpUi.Scaled(360f));
 		Height = Constraint.FitContent(null);
@@ -214,7 +214,8 @@ internal sealed class MpModsWindow : RichWindow
 	// Справа в строке — ссылка на страницу мода и ход загрузки. Мод без номера хост поставил сам, не из Workshop
 	private void AddWorkshopState(string title, Text label, Transform row, bool missing)
 	{
-		var item = _report.Workshop.Find(known => known.Missing == missing && known.Title == title);
+		var item = _report.Workshop.Find(known => known.Missing == missing && known.Title == title
+			&& !_rows.Exists(shown => shown.Item == known));
 		var state = RefText(row, MpStrings.Get(item == null ? "mp_mods_not_in_workshop" : "mp_mods_workshop"), 12f,
 			item == null ? new Color32(0xa8, 0xa8, 0xa8, 0xff) : new Color32(0x2f, 0x8f, 0xd8, 0xff));
 		state.alignment = TextAnchor.MiddleRight;
@@ -249,13 +250,16 @@ internal sealed class MpModsWindow : RichWindow
 		lineLayout.flexibleWidth = 1f;
 	}
 
+	// список модов хоста известен не всегда (отказ уже при загрузке мира): тогда совпадение не проверено
+	private bool MatchesHost => _afterInstall && _report?.Ok == true && _report.HostManifest != null;
+
 	private string NoteKey()
 	{
 		if (_report.OnlyGameFiles)
 		{
 			return "mp_files_hint";
 		}
-		if (_afterInstall && _report.Ok)
+		if (MatchesHost)
 		{
 			return "mp_mods_ready_hint";
 		}
