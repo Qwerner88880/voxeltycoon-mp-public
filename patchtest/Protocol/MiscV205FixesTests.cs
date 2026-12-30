@@ -33,6 +33,7 @@ internal static class MiscV205FixesTests
             CheckPlannedVersionsBumped();
             CheckBoundedNames();
             CheckGuestDraftsAndStopOrders();
+            CheckLostStops();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -59,6 +60,14 @@ internal static class MiscV205FixesTests
         {
             Check($"задания остановки: {patch} подключён", Array.Exists(ModEntry.PatchClasses, type => type.Name == patch));
         }
+    }
+
+    // Остановка на снесённой станции идёт в сообщении одним местом, без ассета; живая станция за неё не принимается
+    private static void CheckLostStops()
+    {
+        Check("снесённая станция: ссылка без ассета узнаётся", LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { X = 5, Y = 2, Z = 7 } }));
+        Check("снесённая станция: живая и пустая ссылки за неё не принимаются",
+            !LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { AssetId = -107301227 } }) && !LostStops.Is(new RouteTaskDto()) && !LostStops.Is(null));
     }
 
     private static void CheckWorldScopedMetaReset()

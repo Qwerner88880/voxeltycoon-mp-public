@@ -749,6 +749,12 @@ public static class RouteEditSync
 			for (int i = 0; i < tasks.Length; i++)
 			{
 				var task = tasks[i] == null ? null : RouteSync.BuildTaskPublic(tasks[i], vehicle, buildings[i]);
+				if (task == null && !ModEntry.HostApplySide && LostStops.Is(tasks[i]))
+				{
+					// гость без этой остановки обойдётся до следующей рассылки маршрута; хост такую правку отклоняет,
+					// иначе остановка пропала бы у всех
+					continue;
+				}
 				if (task == null)
 				{
 					rootTasks = null;
@@ -801,11 +807,7 @@ public static class RouteEditSync
 				// подзадаче (TryCancelCurrentSubTask → Cancel). Терпимая чистка
 				// снимает такие подзадачи и не оставляет расписание полупустым.
 				MutationJournal.NoteUncovered("route schedule; not invertible");
-				RouteSync.CleanScheduleTolerant(vehicle);
-				foreach (var rebuiltTask in rootTasks)
-				{
-					vehicle.Schedule.AddTask(rebuiltTask, null);
-				}
+				RouteSync.ReplaceTasks(vehicle, rootTasks);
 				// мусорный int из сети отсечён прегейтом TasksResolvable — сюда доходит только значение enum'а
 				vehicle.Schedule.TraverseOrder = (VehicleScheduleTraverseOrder)dto.TraverseOrder;
 				RestoreTaskIndex(vehicle, taskIndex);
