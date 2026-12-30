@@ -236,9 +236,7 @@ public partial class ModEntry
 			}
 		});
 		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
-		ResetOne("WorldSync", ResetWorldSync);
 		ResetOne("RemovalJournal", () => _removalJournal = null);
-		ResetOne("TimeSyncState", TimeSyncState.Reset);
 		ResetOne("MpOpContext", MpOpContext.EndOp);
 		// порядок/граница/парковка не переживают смену сессии; метки касания по
 		// worldSeq — тоже: путь входа к новому хосту (сетевой сейв грузится мимо
@@ -316,6 +314,7 @@ public partial class ModEntry
 		ResetOne("CityGrowthSync", CityGrowthSync.Reset);
 	}
 
+	// конец сетевой игры эти данные забывают сами (WorldSessionData, SessionData) — здесь выгрузка мира и мода
 	private static void ResetWorldSync()
 	{
 		WorldSyncHost.Reset();

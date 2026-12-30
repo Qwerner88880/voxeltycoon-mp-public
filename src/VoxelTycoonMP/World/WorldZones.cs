@@ -181,74 +181,78 @@ internal static class WorldZones
 /// <summary>Счётчики и статус сверки мира: для итога в логе и строки в окне «Игроки».</summary>
 internal static class WorldSyncStats
 {
-	public static int BeatsSent;
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	internal sealed class State
+	{
+		internal int BeatsSent;
 
-	public static int BeatsReceived;
+		internal int BeatsReceived;
 
-	public static int Mismatches;
+		internal int Mismatches;
 
-	public static int VectorRequests;
+		internal int VectorRequests;
 
-	public static int ZoneKeyRequests;
+		internal int ZoneKeyRequests;
 
-	public static int ZonesReconciled;
+		internal int ZonesReconciled;
 
-	public static int Removed;
+		internal int Removed;
 
-	public static int MissingRequested;
+		internal int MissingRequested;
 
-	public static int FullFallbacks;
+		internal int FullFallbacks;
 
-	public static int Recoveries;
+		internal int Recoveries;
 
-	public static int DifferingZones;
+		internal int DifferingZones;
 
-	public static bool Diverged;
+		internal bool Diverged;
 
-	public static bool Stuck;
+		internal bool Stuck;
 
-	private static float _lastSummaryAt;
+		internal float LastSummaryAt;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	internal static State Current => Session.Current;
 
 	public static void Reset()
 	{
-		BeatsSent = BeatsReceived = Mismatches = VectorRequests = ZoneKeyRequests = 0;
-		ZonesReconciled = Removed = MissingRequested = FullFallbacks = Recoveries = DifferingZones = 0;
-		Diverged = false;
-		Stuck = false;
-		_lastSummaryAt = 0f;
+		Session.Reset();
 	}
 
 	public static string StatusText()
 	{
-		if (Stuck)
+		if (Current.Stuck)
 		{
-			return MpStrings.Get("mp_ws_stuck", DifferingZones.ToString());
+			return MpStrings.Get("mp_ws_stuck", Current.DifferingZones.ToString());
 		}
-		if (Diverged)
+		if (Current.Diverged)
 		{
-			return MpStrings.Get("mp_ws_fixing", DifferingZones.ToString());
+			return MpStrings.Get("mp_ws_fixing", Current.DifferingZones.ToString());
 		}
 		return MpStrings.Get("mp_ws_ok");
 	}
 
 	public static int StatusCode()
 	{
-		return Stuck ? 2 : (Diverged ? 1 : 0);
+		return Current.Stuck ? 2 : (Current.Diverged ? 1 : 0);
 	}
 
 	/// <summary>Раз в 5 минут — одна строка итога (хост и клиент).</summary>
 	public static void LogSummaryIfDue(float now, bool isHost)
 	{
-		if (now - _lastSummaryAt < 300f)
+		if (now - Current.LastSummaryAt < 300f)
 		{
 			return;
 		}
-		_lastSummaryAt = now;
+		Current.LastSummaryAt = now;
 		MpLog.Info(isHost
-			? $"WORLD-SYNC summary(host): beats={BeatsSent}"
-			: $"WORLD-SYNC summary(client): beats={BeatsReceived} mismatches={Mismatches} vectors={VectorRequests} "
-				+ $"zoneRequests={ZoneKeyRequests} zonesReconciled={ZonesReconciled} removed={Removed} "
-				+ $"missingRequested={MissingRequested} fullFallbacks={FullFallbacks} recoveries={Recoveries} "
-				+ $"state={(Stuck ? "STUCK" : Diverged ? "fixing" : "ok")}");
+			? $"WORLD-SYNC summary(host): beats={Current.BeatsSent}"
+			: $"WORLD-SYNC summary(client): beats={Current.BeatsReceived} mismatches={Current.Mismatches} vectors={Current.VectorRequests} "
+				+ $"zoneRequests={Current.ZoneKeyRequests} zonesReconciled={Current.ZonesReconciled} removed={Current.Removed} "
+				+ $"missingRequested={Current.MissingRequested} fullFallbacks={Current.FullFallbacks} recoveries={Current.Recoveries} "
+				+ $"state={(Current.Stuck ? "STUCK" : Current.Diverged ? "fixing" : "ok")}");
 	}
 }

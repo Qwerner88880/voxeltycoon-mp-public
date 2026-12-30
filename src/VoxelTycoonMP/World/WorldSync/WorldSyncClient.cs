@@ -88,7 +88,7 @@ internal static class WorldSyncClient
 		public float FleetFirstChunkMissAt = -999f;
 	}
 
-	private static readonly WorldData<State> World = new();
+	private static readonly WorldSessionData<State> World = new();
 
 	internal static void Reset()
 	{
@@ -113,7 +113,7 @@ internal static class WorldSyncClient
 	/// <summary>Приём сердцебиения хоста (короткая форма BuildingFleet).</summary>
 	private static void OnHostBeat(NetMessage msg)
 	{
-		WorldSyncStats.BeatsReceived++;
+		WorldSyncStats.Current.BeatsReceived++;
 		if (msg.ZoneRoot != World.Current.HostBeatRoot || msg.ChunkCount != World.Current.HostBeatCount)
 		{
 			World.Current.HostBeatChangedAt = Time.unscaledTime;
@@ -176,22 +176,22 @@ internal static class WorldSyncClient
 			{
 				if (World.Current.DivergentSince >= 0f)
 				{
-					WorldSyncStats.Recoveries++;
+					WorldSyncStats.Current.Recoveries++;
 					MpLog.Info($"WORLD-SYNC: in sync again after {now - World.Current.DivergentSince:0.#}s ({World.Current.LocalCount} buildings)");
 				}
 				World.Current.DivergentSince = -1f;
 				World.Current.SameDiffRounds = 0;
 				World.Current.BackoffSeconds = 5f;
 				World.Current.LastDiffSignature = null;
-				WorldSyncStats.Diverged = false;
-				WorldSyncStats.Stuck = false;
-				WorldSyncStats.DifferingZones = 0;
+				WorldSyncStats.Current.Diverged = false;
+				WorldSyncStats.Current.Stuck = false;
+				WorldSyncStats.Current.DifferingZones = 0;
 				return;
 			}
 			if (World.Current.DivergentSince < 0f)
 			{
 				World.Current.DivergentSince = now;
-				WorldSyncStats.Mismatches++;
+				WorldSyncStats.Current.Mismatches++;
 			}
 			// «в пути»: расхождение должно продержаться, а корень хоста — перестать меняться;
 			// собственные неподтверждённые стройки и отложенные подтверждения тоже ждём
@@ -203,13 +203,13 @@ internal static class WorldSyncClient
 			{
 				return;
 			}
-			WorldSyncStats.Diverged = true;
+			WorldSyncStats.Current.Diverged = true;
 			if (now - World.Current.LastVectorRequestAt < World.Current.BackoffSeconds)
 			{
 				return;
 			}
 			World.Current.LastVectorRequestAt = now;
-			WorldSyncStats.VectorRequests++;
+			WorldSyncStats.Current.VectorRequests++;
 			MpLog.Info($"WORLD-SYNC: diverged local={unchecked((long)World.Current.LocalRoot)}/{World.Current.LocalCount} host={World.Current.HostBeatRoot}/{World.Current.HostBeatCount} "
 				+ "- requesting zone vector");
 			net.SendToHost(MpJson.Serialize(new NetMessage
@@ -277,11 +277,11 @@ internal static class WorldSyncClient
 			}
 		}
 		differing.Sort();
-		WorldSyncStats.DifferingZones = differing.Count;
+		WorldSyncStats.Current.DifferingZones = differing.Count;
 		if (differing.Count == 0)
 		{
 			// корни разошлись между запросом и ответом — зоны уже совпали
-			WorldSyncStats.Diverged = false;
+			WorldSyncStats.Current.Diverged = false;
 			return;
 		}
 		string signature = string.Join(",", differing);
@@ -290,9 +290,9 @@ internal static class WorldSyncClient
 		if (World.Current.SameDiffRounds >= 3)
 		{
 			World.Current.BackoffSeconds = Math.Min(60f, World.Current.BackoffSeconds * 2f);
-			if (!WorldSyncStats.Stuck)
+			if (!WorldSyncStats.Current.Stuck)
 			{
-				WorldSyncStats.Stuck = true;
+				WorldSyncStats.Current.Stuck = true;
 				MpLog.Error($"WORLD-SYNC STUCK: zones [{DescribeZones(differing)}] differ after {World.Current.SameDiffRounds} reconcile rounds "
 					+ $"(retry every {World.Current.BackoffSeconds:0}s)");
 			}
@@ -304,7 +304,7 @@ internal static class WorldSyncClient
 			if (now - World.Current.LastFullFallbackAt >= 60f)
 			{
 				World.Current.LastFullFallbackAt = now;
-				WorldSyncStats.FullFallbacks++;
+				WorldSyncStats.Current.FullFallbacks++;
 				MpLog.Info($"WORLD-SYNC: too many zones differ ({differing.Count}) — requesting the full list");
 				ModEntry.Net.SendToHost(MpJson.Serialize(new NetMessage
 				{
@@ -337,7 +337,7 @@ internal static class WorldSyncClient
 		}
 		World.Current.LastKeysRequestAt = now;
 		var batch = zones.Count <= WorldSyncHost.MaxZonesPerRequest ? zones : zones.GetRange(0, WorldSyncHost.MaxZonesPerRequest);
-		WorldSyncStats.ZoneKeyRequests++;
+		WorldSyncStats.Current.ZoneKeyRequests++;
 		ModEntry.Net.SendToHost(MpJson.Serialize(new NetMessage
 		{
 			Type = MsgType.BuildingZonesRequest,
@@ -438,7 +438,7 @@ internal static class WorldSyncClient
 		{
 			World.Current.ExtraFirstSeenAt.Remove(key);
 		}
-		WorldSyncStats.ZonesReconciled += zones.Count;
+		WorldSyncStats.Current.ZonesReconciled += zones.Count;
 		int missing = 0;
 		foreach (string hostKey in hostKeys)
 		{
@@ -451,7 +451,7 @@ internal static class WorldSyncClient
 			+ $"missing={missing} extra={seenNow.Count} (remove now {toRemove.Count})");
 		if (toRemove.Count > 0)
 		{
-			WorldSyncStats.Removed += toRemove.Count;
+			WorldSyncStats.Current.Removed += toRemove.Count;
 			if (!RemoveBuildingsAbsentAtHost(toRemove, toRemoveKeys, localTotal, hostKeys.Count))
 			{
 				return;
@@ -459,7 +459,7 @@ internal static class WorldSyncClient
 		}
 		if (missing > 0)
 		{
-			WorldSyncStats.MissingRequested += missing;
+			WorldSyncStats.Current.MissingRequested += missing;
 		}
 		RequestMissingHostBuildings(hostKeys, localKeys);
 	}

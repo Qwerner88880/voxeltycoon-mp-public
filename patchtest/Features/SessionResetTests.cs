@@ -196,11 +196,13 @@ internal static partial class SessionResetTests
         }
         var party = new HashSet<string>();
         var session = new HashSet<string>();
+        var linked = new HashSet<string>();
         foreach (var pair in before)
         {
             Type kind = pair.Value.Key.GetType().GetGenericTypeDefinition();
             if (kind == typeof(PartyData<>)) party.Add(pair.Key);
             if (kind == typeof(SessionData<>)) session.Add(pair.Key);
+            if (kind == typeof(WorldSessionData<>)) linked.Add(pair.Key);
         }
         Check("WORLD: world data found (" + (before.Count - party.Count - session.Count) + ")", before.Count - party.Count - session.Count >= 7);
         Check("WORLD: party data found (" + party.Count + ")", party.Count >= 8);
@@ -235,6 +237,23 @@ internal static partial class SessionResetTests
                 !ReferenceEquals(before[name].Value, CurrentOf(before[name].Key)));
         }
         CheckSessionDataOutlivesWorld();
+        CheckWorldSessionData();
+        Check("WORLD: world data of the session found (" + linked.Count + ")", linked.Count >= 4);
+    }
+
+    private static readonly WorldSessionData<List<int>> LinkedProbe = new();
+
+    // Сверка мира живёт, пока живы и мир, и сеть: закрытие партии её не трогает
+    private static void CheckWorldSessionData()
+    {
+        LinkedProbe.Current.Add(1);
+        WorldData.CloseParty();
+        Check("WORLD+SESSION: a closed party keeps it", LinkedProbe.Current.Count == 1);
+        WorldData.StartNewWorld();
+        Check("WORLD+SESSION: a new world forgets it", LinkedProbe.Current.Count == 0);
+        LinkedProbe.Current.Add(1);
+        WorldData.EndSession();
+        Check("WORLD+SESSION: the end of the network game forgets it", LinkedProbe.Current.Count == 0);
     }
 
     // Вид данных решает, когда они забываются: перепутать виды — потерять очередь гостя при загрузке мира

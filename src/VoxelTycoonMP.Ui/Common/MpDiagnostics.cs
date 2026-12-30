@@ -165,13 +165,13 @@ public static class MpDiagnostics
 			}
 			if (active && !net.IsHost)
 			{
-				if (WorldSyncStats.Stuck)
+				if (WorldSyncStats.Current.Stuck)
 				{
-					problems.Add($"мир расходится с хостом ({WorldSyncStats.DifferingZones} зон) и не чинится");
+					problems.Add($"мир расходится с хостом ({WorldSyncStats.Current.DifferingZones} зон) и не чинится");
 				}
-				else if (WorldSyncStats.Diverged)
+				else if (WorldSyncStats.Current.Diverged)
 				{
-					problems.Add($"мир сверяется с хостом (зон: {WorldSyncStats.DifferingZones})");
+					problems.Add($"мир сверяется с хостом (зон: {WorldSyncStats.Current.DifferingZones})");
 				}
 				if (StateHeal.MismatchLasts)
 				{
@@ -195,9 +195,9 @@ public static class MpDiagnostics
 			sb.AppendLine("--- главное ---");
 			if (active && !net.IsHost)
 			{
-				sb.AppendLine($"Мир: {WorldSyncStats.StatusText()}; сверок получено={WorldSyncStats.BeatsReceived}, "
-					+ $"расхождений={WorldSyncStats.Mismatches}, полных пересылок={WorldSyncStats.FullFallbacks}, "
-					+ $"исправлено={WorldSyncStats.Recoveries}");
+				sb.AppendLine($"Мир: {WorldSyncStats.StatusText()}; сверок получено={WorldSyncStats.Current.BeatsReceived}, "
+					+ $"расхождений={WorldSyncStats.Current.Mismatches}, полных пересылок={WorldSyncStats.Current.FullFallbacks}, "
+					+ $"исправлено={WorldSyncStats.Current.Recoveries}");
 				sb.AppendLine($"Pump: parkOverflow={NetSession.ParkOverflowCount}, "
 					+ $"parkBudgetDropped={NetSession.ParkBudgetDropCount}, parkHandoff={NetSession.ParkHandoffCount}");
 				string stateText = StateHeal.LastCheckText;
