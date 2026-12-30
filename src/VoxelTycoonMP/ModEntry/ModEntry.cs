@@ -79,6 +79,15 @@ public partial class ModEntry : Mod
 
 	private readonly CargoBinaryBridge _cargoBridge = new();
 
+	private FrameWatch _frameWatchOrNull;
+
+	private FrameWatch _frameWatch => _frameWatchOrNull ??= new FrameWatch(() => _updatesSeen, _dependencyWaits,
+		_conveyorSync);
+
+	private RouteEvents _routeEventsOrNull;
+
+	private RouteEvents _routeEvents => _routeEventsOrNull ??= new RouteEvents(_knownRouteIds);
+
 	internal static bool IsRunning => _instance != null;
 
 	private static bool _sessionClosedByHost;

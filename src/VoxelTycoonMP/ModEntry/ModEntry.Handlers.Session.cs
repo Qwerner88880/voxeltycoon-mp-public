@@ -322,7 +322,7 @@ public partial class ModEntry
 	// MsgType.TimeSync
 	private void HandleCase_TimeSync(NetMessage msg, int senderPeerKey)
 	{
-		UnfreezeAfterHostReturn();
+		LostHostPause.UnfreezeAfterHostReturn(_instance?._reconnect);
 		MpLog.Dbg($"Client applying TimeSync: TimeScale={msg.TimeScale}, ForcedPause={msg.ForcedPause}");
 		if (!string.IsNullOrEmpty(msg.WorldInstanceId) && msg.WorldInstanceId != MultiplayerState.ClientWorldInstanceId)
 		{
