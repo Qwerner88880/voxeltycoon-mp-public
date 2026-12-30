@@ -87,7 +87,7 @@ public partial class SaveSync
 		if (HoldAtDoor(peerKey, playerName, hello, JoinPhase.WaitingHost, reason))
 		{
 			string watermark = hello?.ReleaseWatermark;
-			MultiplayerState.RunOnMainThread(() => ModEntry.ShowJoinRequest(steamId, playerName, watermark));
+			MultiplayerState.RunOnMainThread(() => JoinRequests.ShowJoinRequest(steamId, playerName, watermark));
 		}
 	}
 
