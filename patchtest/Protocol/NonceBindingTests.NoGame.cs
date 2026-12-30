@@ -29,7 +29,7 @@ internal static partial class NonceBindingTests
         string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
         string session = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Session.cs"));
         string streams = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "OperationStreams.cs"));
-        string recovery = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.DependencyRecovery.cs"));
+        string recovery = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Deferred", "ModEntry.DependencyRecovery.cs"));
         string removalHost = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "RemovalFlow", "RemovalFlow.Host.cs"));
         string removalStore = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "RemovalFlow", "RemovalPlanStore.cs"));
 

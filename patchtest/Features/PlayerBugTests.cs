@@ -356,7 +356,7 @@ internal static partial class PlayerBugTests
 		}
 		Check("обе точки применения называют автора правки",
 			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce)")
-			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs").Contains("BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce)"));
+			&& Source("src/VoxelTycoonMP/Core/Deferred/ModEntry.Dependencies.cs").Contains("BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce)"));
 	}
 
 	// Снос дороги гостем в раздельных компаниях: соседние куски перестраивал сам гость от чужого имени
