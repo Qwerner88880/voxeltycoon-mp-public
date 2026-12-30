@@ -1046,6 +1046,10 @@ public partial class ModEntry
 		ShutdownStep(StatsSync.ResetCache);
 		ShutdownStep(TaskStateSync.ResetCache);
 		ShutdownStep(StaleGuard.Reset);
+		// номера построек и сносов кончаются вместе с миром: поднятый после вылета хост начинает их заново,
+		// и вернувшийся гость принимал его первые операции за повторы
+		ShutdownStep(TrackSync.ResetSessionState);
+		ShutdownStep(DemolitionSync.ResetSessionState);
 		ShutdownStep(ModeMigration.Reset);
 		ShutdownStep(Chronicle.Reset);
 		ShutdownStep(MoneySync.Deinitialize);

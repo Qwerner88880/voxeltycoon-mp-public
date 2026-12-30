@@ -42,6 +42,7 @@ internal static class MiscV205FixesTests
             CheckNewRouteNumber();
             CheckOpenEditorDrafts();
             CheckReplayKeepsVehicleNumbers();
+            CheckHostRestartIsNotDuplicate();
             CheckLargestStationFits();
             return _failed == 0 ? 0 : 1;
         }
@@ -126,6 +127,21 @@ internal static class MiscV205FixesTests
         string root = FindRoot();
         Check("восстановление: машина получает записанный номер", File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Vehicles.cs"))
             .Contains("? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)"));
+    }
+
+    // Хост после вылета нумерует постройки и сносы с начала. Гость, вернувшийся сам, помнил номера прошлой партии
+    // и молча пропускал первые операции хоста
+    private static void CheckHostRestartIsNotDuplicate()
+    {
+        string root = FindRoot();
+        string lifecycle = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Lifecycle.cs"));
+        string shutdown = lifecycle.Substring(lifecycle.IndexOf("private static void ShutdownStaticSubsystems", StringComparison.Ordinal));
+        Check("возврат к поднятому хосту: номера построек и сносов забыты вместе с миром",
+            shutdown.Contains("ShutdownStep(TrackSync.ResetSessionState);") && shutdown.Contains("ShutdownStep(DemolitionSync.ResetSessionState);"));
+        var applied = (HashSet<long>)typeof(TrackSync).GetField("_appliedTrackOps", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+        applied.Add(1);
+        TrackSync.ResetSessionState();
+        Check("возврат к поднятому хосту: первая постройка не считается повтором", !applied.Contains(1));
     }
 
     // Станция игры — до 8 путей по 50 клеток с торцами: гость должен мочь её поставить, а раздутую заявку хост отклоняет
