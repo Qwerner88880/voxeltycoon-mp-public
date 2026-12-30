@@ -178,6 +178,16 @@ public partial class ModEntry : Mod
 		typeof(Vehicle_ExplodeUnits_Patch),
 		typeof(Vehicle_Wreck_Patch),
 		typeof(TowToDepotTool_OnPicked_Patch),
+		typeof(SendToDepotTool_OnPicked_Patch),
+		typeof(VehicleDepotHelper_TrySendToNearestDepot_Patch),
+		typeof(VehicleWindowHeaderView_TryCancelGoHome_Patch),
+		typeof(VehicleWindowHeaderView_SkipTask_Patch),
+		typeof(VehicleWindowHeaderView_ToggleFlip_Patch),
+		typeof(VehicleWindowHeaderView_ToggleIgnoreSignals_Patch),
+		typeof(VehicleWindowHeaderView_Remove_Patch),
+		typeof(FleetWindowPageFooter_CancelSendToDepot_Patch),
+		typeof(FleetWindowPageFooter_CancelReleaseVehicles_Patch),
+		typeof(VehicleWearServiceIntervalPickerContent_SetFrequency_Patch),
 		// VehicleWindow_ReadOnly_Patch удалён — окно чужой машины закрывает
 		// VehicleWindow_Initialize_Patch (Prefix-запрет), Postfix был недостижим
 		typeof(DepotWindowContent_ReadOnly_Patch),
@@ -405,6 +415,7 @@ public partial class ModEntry : Mod
 		typeof(VehicleDestinationLocationManager_UnregisterVehicleServiced_Patch),
 		typeof(VehicleDestinationLocation_SetName_Patch),
 		typeof(Lab_SetName_Patch),
+		typeof(VehicleWindowHeaderView_Rename_Patch),
 		typeof(TrackUnit_SelectPreviousConnection_Patch)
 	};
 

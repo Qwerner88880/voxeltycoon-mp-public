@@ -266,7 +266,7 @@ public static class PendingCommands
 			case MsgType.RouteUnlinkIntent:
 				return confirmationType == MsgType.RouteSyncMsg || confirmationType == MsgType.VehicleLifecycle;
 			case MsgType.VehicleSetEnabledIntent:
-				return confirmationType == MsgType.VehicleSetEnabledIntent;
+				return confirmationType == MsgType.VehicleSetEnabledIntent || confirmationType == MsgType.VehicleLifecycle;
 			case MsgType.RenameIntent:
 				return confirmationType == MsgType.Renamed;
 			case MsgType.SignalSyncMsg:

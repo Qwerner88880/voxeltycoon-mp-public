@@ -87,6 +87,38 @@ internal static class RenameSync
 		ModEntry.Net.Broadcast(json);
 	}
 
+	/// <summary>Имя машины. Событие игры меняет только заголовок своего окна, поэтому новое имя
+	/// уходит обычным сообщением о машине: гость — как правка с прежним составом, хост — всем.
+	/// false = гость сам имя не присваивает, его вернёт подтверждение</summary>
+	internal static bool SendVehicleIntent(Vehicle vehicle, string name)
+	{
+		if (!SessionController.CanSubmitCommands)
+		{
+			ModEntry.NotifyIntentBlocked();
+			return false;
+		}
+		if (Permissions.Check(Permissions.Vehicles, "mp_act_rename"))
+		{
+			var renamed = VehicleSync.CaptureVehicle(vehicle);
+			renamed.Name = Patches.VehicleNames.Canonicalize(CleanName(name));
+			ModEntry.Net.SendToHost(MpJson.Serialize(new NetMessage
+			{
+				Type = MsgType.VehicleEditIntent,
+				Vehicle = renamed
+			}));
+		}
+		return false;
+	}
+
+	/// <summary>Хост: в правке гостя сменилось только имя — это можно и вне депо.</summary>
+	internal static bool IsVehicleRename(Vehicle vehicle, VehicleDto edited)
+	{
+		var current = VehicleSync.CaptureVehicle(vehicle);
+		return current != null && !string.IsNullOrEmpty(edited.Name)
+			&& !string.Equals(current.Name, edited.Name, StringComparison.Ordinal)
+			&& VehicleSync.SameConsist(current.Consist, edited.Consist);
+	}
+
 	/// <summary>Хост и краш-реплей: намерение гостя. Живому хосту — проверки до изменения:
 	/// цель существует и переименовываема, актор может её менять, имя не пустое</summary>
 	internal static void ApplyIntent(NetMessage msg)

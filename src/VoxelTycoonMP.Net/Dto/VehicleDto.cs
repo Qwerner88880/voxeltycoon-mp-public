@@ -16,4 +16,7 @@ public class VehicleDto
 	public VehicleConsistItemDto[] Consist;
 
 	public float BuyTime;
+
+	// VehicleServiceFrequency игры: как часто машина заезжает на обслуживание
+	public byte ServiceFrequency;
 }
