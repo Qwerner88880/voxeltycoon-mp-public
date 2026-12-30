@@ -11,6 +11,9 @@ using VoxelTycoon.Buildings;
 using VoxelTycoon.Cities;
 using VoxelTycoon.Modding;
 using VoxelTycoon.Tools.Remover.Handlers;
+using VoxelTycoon.Tracks;
+using VoxelTycoon.Tracks.Rails;
+using VoxelTycoon.Tracks.Tasks;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Patches;
@@ -35,6 +38,9 @@ internal static partial class PlayerBugTests
 		CheckBrokenSaveOpens();
 		CheckDraftNumbers();
 		CheckLostStops();
+		CheckNewRouteNumber();
+		CheckOpenEditorDrafts();
+		CheckReplayKeepsVehicleNumbers();
 		CheckFrequentRemovalIsRetried();
 		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
@@ -362,6 +368,49 @@ internal static partial class PlayerBugTests
 		Check("замена расписания: новые задачи встают раньше, чем уходят старые", add > 0 && remove > add);
 		string edits = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs");
 		Check("снесённая станция: хост не принимает маршрут, из которого она выпала", edits.Contains("!ModEntry.HostApplySide && LostStops.Is(tasks[i])"));
+	}
+
+	// Хост продал последнюю машину маршрута, гость сохраняет свой новый: у хоста под тем же номером остался пустой
+	private static void CheckNewRouteNumber()
+	{
+		VehicleRoute Route(params Vehicle[] vehicles)
+		{
+			var route = (VehicleRoute)RuntimeHelpers.GetUninitializedObject(typeof(VehicleRoute));
+			EconRegionLabTests.SetInstanceField(typeof(VehicleRoute).GetField("_vehicles", BindingFlags.Instance | BindingFlags.NonPublic), route, new List<Vehicle>(vehicles));
+			return route;
+		}
+		var train = (Train)RuntimeHelpers.GetUninitializedObject(typeof(Train));
+		var created = new RouteDto { Id = 5, ClientCreated = true };
+		Check("новый маршрут гостя: номер пустого маршрута хоста занят", RouteEditSync.IsNumberTaken(created, Route(), train));
+		Check("новый маршрут гостя: свободный номер свободен", !RouteEditSync.IsNumberTaken(created, null, train));
+		Check("новый маршрут гостя: повторная правка попадает в тот же маршрут", !RouteEditSync.IsNumberTaken(created, Route(train), train));
+		Check("маршрут хоста: гость может посадить в пустой свою машину", !RouteEditSync.IsNumberTaken(new RouteDto { Id = 5 }, Route(), train));
+	}
+
+	// Машина в открытом окне гостя — черновик: груз ей меняют на месте, а сверка парка её не удаляет.
+	// У черновика правки время покупки настоящее, поэтому узнаётся он только по номеру
+	private static void CheckOpenEditorDrafts()
+	{
+		Check("черновик гостя: узнаётся по номеру", VehicleDrafts.IsGuestDraft(VehicleDrafts.GuestId(41)));
+		Check("черновик гостя: машина хоста за него не принимается", !VehicleDrafts.IsGuestDraft(41) && !VehicleDrafts.IsGuestDraft(0));
+		string client = Source("src/VoxelTycoonMP/Vehicles/VehicleSync/VehicleSync.Client.cs");
+		string depot = Source("src/VoxelTycoonMP.Patches/Vehicles/VehicleDepot_AddVehicle_Patch.cs");
+		Check("черновик гостя: сверка парка его пропускает", client.Contains("VehicleDrafts.IsGuestDraft(localVehicle.Id) || hostIdSet.Contains"));
+		Check("журнал хоста: заезд купленной машины в депо не записан покупкой", depot.Contains("vehicle.Units.Count > 0 && !vehicle.IsBought"));
+	}
+
+	// Машину, купленную после сохранения, остальной журнал знает по номеру хоста. Гость присылает номер черновика,
+	// а окна покупки занимают номера, которых в журнале нет, — при восстановлении маршруты доставались чужим машинам
+	private static void CheckReplayKeepsVehicleNumbers()
+	{
+		var purchase = new NetMessage { Type = MsgType.VehiclePurchaseIntent, Vehicle = new VehicleDto { Id = VehicleDrafts.GuestId(7), Name = "Train" } };
+		string received = MpJson.Serialize(purchase);
+		purchase.Vehicle.Id = 36;
+		var restored = MpJson.Deserialize<NetMessage>(OpJournal.TextOf(purchase, received));
+		Check("журнал хоста: у покупки гостя записан номер, который дал хост", restored.Vehicle.Id == 36 && restored.Vehicle.Name == "Train");
+		Check("журнал хоста: остальные команды записаны как пришли", OpJournal.TextOf(new NetMessage { Type = MsgType.VehicleEditIntent }, received) == received);
+		Check("восстановление: машина получает записанный номер", Source("src/VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs")
+			.Contains("? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)"));
 	}
 
 	// Черновик машины в окне покупки гостя не должен занимать номер, который хост выдаст следующей покупке
