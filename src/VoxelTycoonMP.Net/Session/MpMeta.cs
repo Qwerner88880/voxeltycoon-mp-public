@@ -386,7 +386,10 @@ public static class MpMeta
 	{
 		if (string.IsNullOrEmpty(saveFilename))
 		{
-			return false;
+			// новый мир ещё ни разу не сохранён, писать некуда: список живёт в памяти, и первый же
+			// сейв кладёт его в мету (MarkSaved) — как правила партии в Permissions.PersistToMeta.
+			// Раньше это считалось сбоем записи, и «Разрешить» в новом мире никогда не впускал гостя
+			return true;
 		}
 		// тот же захват ДО LoadOrCreate, что и в SaveCurrentRules: иначе при промахе кэша
 		// сохраняли бы уже затёртый файлом список, и правки Add/Remove/SetEnabled молча пропадали

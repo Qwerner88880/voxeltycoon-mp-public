@@ -68,6 +68,7 @@ internal static class Program
             ("--security-fixes", SecurityFixesTests.Run),
             ("--journal-repair", JournalRepairTests.Run),
             ("--misc-v205", MiscV205FixesTests.Run),
+            ("--player-bugs", PlayerBugTests.Run),
             ("--pump-handoff", PumpHandoffTests.Run),
             ("--rollback-taint", RollbackTaintTests.Run),
             ("--rollback-notes", RollbackNotesTests.Run),

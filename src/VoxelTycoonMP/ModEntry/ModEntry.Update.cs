@@ -1141,7 +1141,7 @@ public partial class ModEntry
 				// бампят заявленные ключи — иначе ExpectedKeys/needs-refresh для них
 				// были вакуумны. Свои NoteTouched остаются точнее и идут в тот же набор.
 				MpOpContext.NotePlannedTouchedAsActual();
-				ObjectVersions.BumpAll(MpOpContext.ActualTouched);
+				ObjectVersions.BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce);
 			}
 			if (applyResult == ApplyResult.Deferred)
 			{
@@ -1184,6 +1184,7 @@ public partial class ModEntry
 				operationApplied, out var appliedWorldSeq, operationReasonCode);
 			if (operationApplied)
 			{
+				json = OpJournal.TextOf(netMessage, json);
 				OpJournal.Append(appliedWorldSeq, json, journalActor);
 				// заглушки-замены, отложенные применением этой команды, — в журнал СТРОКОЙ после
 				// записи самой команды: иначе краш-реплей применял бы их до сноса на занятых клетках

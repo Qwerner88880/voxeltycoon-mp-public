@@ -23,6 +23,9 @@ public static partial class RemovalFlow
 		public int KnownAffectedRoutes;
 
 		public List<string> AffectedRouteNames = new();
+
+		// номера чужих объектов в запросе гостя: хост их пропустил, остальное снёс (или спросил)
+		public List<int> SkippedTargets = new();
 	}
 
 	private enum PendingOpState
@@ -30,7 +33,9 @@ public static partial class RemovalFlow
 		AwaitingAnalysis,
 		AwaitingDecision,
 		AwaitingOutcome,
-		UnknownOutcome
+		UnknownOutcome,
+		// хост отказал «слишком часто» — тот же запрос уйдёт снова через RetryInterval
+		WaitingRetry
 	}
 
 	private class PendingOp
@@ -46,6 +51,8 @@ public static partial class RemovalFlow
 		public long Stamp;
 
 		public int Polls;
+
+		public int Retries;
 	}
 
 	private static bool _dialogOpen;
@@ -218,8 +225,54 @@ public static partial class RemovalFlow
 			IsComplete = report.IsComplete,
 			IncompleteReasons = new List<string>(report.IncompleteReasons),
 			KnownAffectedRoutes = report.KnownAffectedRoutes,
-			AffectedRouteNames = new List<string>(report.AffectedRouteNames)
+			AffectedRouteNames = new List<string>(report.AffectedRouteNames),
+			SkippedTargets = new List<int>(report.SkippedTargets)
 		});
+	}
+
+	// Номера чужих целей. Своего в запросе нет совсем — пусто: пропускать нечего, это обычный отказ
+	internal static List<int> ForeignTargets<T>(T[] found, Func<T, bool> canModify) where T : class
+	{
+		var foreign = new List<int>();
+		bool anyOwn = false;
+		for (int i = 0; i < found.Length; i++)
+		{
+			if (found[i] == null)
+			{
+				continue;
+			}
+			if (canModify(found[i]))
+			{
+				anyOwn = true;
+			}
+			else
+			{
+				foreign.Add(i);
+			}
+		}
+		if (!anyOwn)
+		{
+			foreign.Clear();
+		}
+		return foreign;
+	}
+
+	internal static void DropTargets(NetMessage payload, List<int> skipped)
+	{
+		if (skipped.Count == 0 || payload?.Obstacles == null)
+		{
+			return;
+		}
+		var drop = new HashSet<int>(skipped);
+		var kept = new List<BuildingRefDto>(payload.Obstacles.Length);
+		for (int i = 0; i < payload.Obstacles.Length; i++)
+		{
+			if (!drop.Contains(i))
+			{
+				kept.Add(payload.Obstacles[i]);
+			}
+		}
+		payload.Obstacles = kept.ToArray();
 	}
 
 	// reason == null — «пустой» отчёт для RemovalPlan без отчёта (auto-applied,

@@ -236,10 +236,10 @@ public partial class ModEntry
 			RejectReasonCodes.CodeOf(reasonId));
 		if (applyResult == ApplyResult.Applied)
 		{
-			OpJournal.Append(worldSeq, cmd.Json, journalActor);
+			OpJournal.Append(worldSeq, OpJournal.TextOf(cmd.Msg, cmd.Json), journalActor);
 			// тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
 			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
-			ObjectVersions.BumpAll(MpOpContext.ActualTouched);
+			ObjectVersions.BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce);
 			NetSession.EndOpBuffer(flush: true, worldSeq);
 		}
 		else

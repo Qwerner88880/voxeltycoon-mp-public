@@ -35,6 +35,12 @@ public class ReconnectDriver
 	// закончившегося сбоем: каждое повторное Hello стоит хосту сохранения мира
 	private const float HelloRepeatSeconds = 15f;
 
+	// когда ушёл Hello, на который хост ещё не прислал оффер (0 — такого нет)
+	private float _helloSentAt;
+
+	// часы подменяются в тестах (patchtest --player-bugs): Time вне игры недоступен
+	internal Func<float> Clock = () => Time.realtimeSinceStartup;
+
 	// Сколько приём мира может стоять без движения (оффер, чанк), прежде чем вход
 	// бросается и попытка начинается заново. Выше терпения хоста: тот ждёт до минуты
 	// заполненный канал Steam на каждый чанк, и медленная, но живая передача не
@@ -52,6 +58,8 @@ public class ReconnectDriver
 
 	public void OnLinkLost(bool sessionClosedByHost, Action<string> onHostDisconnected)
 	{
+		// оффер по оборванному соединению уже не придёт
+		_helloSentAt = 0f;
 		if (sessionClosedByHost)
 		{
 			// полный teardown в меню: заморозку снимаем сами — HandleHostDisconnected флаг
@@ -88,6 +96,7 @@ public class ReconnectDriver
 			_deadlinePassed = false;
 			_attemptForced = false;
 			_joinShownSecond = -1;
+			_helloSentAt = 0f;
 			SessionController.Transition(SessionRole.Client, SessionState.Reconnecting, "link lost");
 			ReconnectOverlay.Open();
 			MpLog.Info("RECONNECT: window opened (120s)");
@@ -261,6 +270,11 @@ public class ReconnectDriver
 	// сменами передаётся тот же экземпляр — SetProgress сравнивает фазы быстро и без аллокаций
 	private void ShowWaiting(float now)
 	{
+		if (AwaitingOffer(now))
+		{
+			ReconnectOverlay.Current?.SetProgress((int)(now - _reconnectStartedAt), MpStrings.Get("mp_reconnect_rejoining"));
+			return;
+		}
 		int nextIn = (int)Math.Max(0f, _reconnectNextAttemptAt - now);
 		if (nextIn != _reconnectNextInSecond)
 		{
@@ -326,6 +340,7 @@ public class ReconnectDriver
 				JoinNonce = MultiplayerState.ClientJoinNonce,
 				JoinAttemptId = MultiplayerState.JoinAttemptId
 			}));
+			NoteHelloSent();
 		}
 		catch (Exception ex)
 		{
@@ -341,15 +356,34 @@ public class ReconnectDriver
 		_attemptForced = false;
 	}
 
-	// Кнопка «Переподключиться»: попытка начинается сразу — и тогда, когда вход уже
-	// идёт, но не двигается (такой вход бросается на следующем кадре)
-	public void RequestNow()
+	internal void NoteHelloSent()
 	{
-		_reconnectNextAttemptAt = Time.realtimeSinceStartup;
+		_helloSentAt = Clock();
+	}
+
+	// Хост получил Hello и сохраняет мир (большой — секунд семь): оффер ещё в пути
+	private bool AwaitingOffer(float now)
+	{
+		return _helloSentAt > 0f && !JoinInProgress && now - _helloSentAt < HelloRepeatSeconds;
+	}
+
+	// Кнопка «Переподключиться»: попытка начинается сразу — и тогда, когда вход уже
+	// идёт, но не двигается (такой вход бросается на следующем кадре). Пока хост готовит
+	// мир по прошлому Hello, кнопка его не повторяет: второй оффер приходил посреди
+	// скачивания, гость выбрасывал полученное, а повторный запрос мира хост отклонял
+	public bool RequestNow()
+	{
+		float now = Clock();
+		if (AwaitingOffer(now))
+		{
+			return false;
+		}
+		_reconnectNextAttemptAt = now;
 		if (JoinInProgress)
 		{
 			_attemptForced = true;
 		}
+		return true;
 	}
 
 	// Хост ожил без реджойна — TimeSync пришёл по живому соединению (обычно ложная

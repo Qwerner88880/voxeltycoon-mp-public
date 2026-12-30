@@ -118,6 +118,11 @@ public partial class VehicleSync
 				MpLog.Dbg($"VEHTRACE lifecycle ADD id={dto.Id}: the vehicle is the same, keeping it");
 				return;
 			}
+			if (found != null && SameExceptLabels(CaptureVehicle(found), dto))
+			{
+				ApplyLabels(found, dto);
+				return;
+			}
 			if (found != null)
 			{
 				RespawnExisting(dto, found);
@@ -143,17 +148,34 @@ public partial class VehicleSync
 	private static bool DescribesSameVehicle(Vehicle existing, VehicleDto dto)
 	{
 		var current = CaptureVehicle(existing);
+		return SameExceptLabels(current, dto) && string.Equals(current.Name, dto.Name, StringComparison.Ordinal)
+			&& current.ServiceFrequency == dto.ServiceFrequency;
+	}
+
+	// имя и частота обслуживания: ради них машину не пересоздают
+	private static void ApplyLabels(Vehicle vehicle, VehicleDto dto)
+	{
+		// VT205-25: имя из снапшота ограничено/очищено на входе
+		string name = NetText.CleanName(dto.Name ?? string.Empty);
+		if (name.Length > 0)
+		{
+			vehicle.Name = name;
+		}
+		vehicle.ServiceFrequency = (VehicleServiceFrequency)dto.ServiceFrequency;
+	}
+
+	private static bool SameExceptLabels(VehicleDto current, VehicleDto dto)
+	{
 		return current != null
 			&& current.IsTrain == dto.IsTrain
 			&& current.CompanyId == dto.CompanyId
-			&& string.Equals(current.Name, dto.Name, StringComparison.Ordinal)
 			&& Math.Abs(current.BuyTime - dto.BuyTime) <= SameBuyTimeSeconds
 			&& SameConsist(current.Consist, dto.Consist);
 	}
 
 	// составы равны, когда в них поровну мест и на каждом — тот же рецепт, ливрея, разворот
 	// и груз
-	private static bool SameConsist(VehicleConsistItemDto[] current, VehicleConsistItemDto[] incoming)
+	internal static bool SameConsist(VehicleConsistItemDto[] current, VehicleConsistItemDto[] incoming)
 	{
 		int count = current?.Length ?? 0;
 		if (count != (incoming?.Length ?? 0))
@@ -182,6 +204,8 @@ public partial class VehicleSync
 	{
 		VehiclePositionDto savedPosition = null;
 		VehicleDepot depot = null;
+		// маршрут и расписание живут в самой машине: хост после правки состава их не повторяет
+		var schedule = existing.Route != null ? RouteSync.CaptureRoute(existing.Route) : RouteEditSync.CaptureSchedule(existing);
 		try
 		{
 			depot = existing.Depot;
@@ -220,6 +244,10 @@ public partial class VehicleSync
 			ComplainOnce(dto.Id, "respawn failed — deferred, fleet-miss will resync");
 			MpOpContext.DeferApply($"respawn failed for {dto.Id}");
 			return;
+		}
+		if (schedule?.Tasks != null && schedule.Tasks.Length != 0)
+		{
+			RouteSync.ApplyRoute(schedule);
 		}
 		if (depot != null && savedPosition == null)
 		{
@@ -290,15 +318,7 @@ public partial class VehicleSync
 				MpLog.Error($"SpawnFresh driver assign failed: {ex.Message}");
 			}
 			vehicle.Company = CompanyResolver.Resolve(dto.CompanyId);
-			if (!string.IsNullOrEmpty(dto.Name))
-			{
-				// VT205-25: имя из снапшота ограничено/очищено на входе
-				string cleanName = NetText.CleanName(dto.Name);
-				if (cleanName.Length > 0)
-				{
-					vehicle.Name = cleanName;
-				}
-			}
+			ApplyLabels(vehicle, dto);
 			if (dto.BuyTime > 0f)
 			{
 				try
@@ -570,13 +590,14 @@ public partial class VehicleSync
 		onAttachedOrRestored?.Invoke(unit, null);
 	}
 
-	// Купленная машина, которой нет у хоста три сверки подряд, удаляется локально.
+	// Машина, которой нет у хоста три сверки подряд, удаляется локально. Черновика из открытого окна у хоста
+	// и не должно быть.
 	private void RemoveVehiclesAbsentAtHost(List<Vehicle> vehicles, HashSet<int> hostIdSet)
 	{
 		for (int i = 0; i < vehicles.Count; i++)
 		{
 			var localVehicle = vehicles[i];
-			if (!localVehicle.IsBought || hostIdSet.Contains(localVehicle.Id))
+			if (VehicleDrafts.IsGuestDraft(localVehicle.Id) || hostIdSet.Contains(localVehicle.Id))
 			{
 				_fleetMisses.Remove(localVehicle.Id);
 				continue;

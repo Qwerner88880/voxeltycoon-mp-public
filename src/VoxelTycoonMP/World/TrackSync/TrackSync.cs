@@ -281,7 +281,7 @@ public static partial class TrackSync
 			// сегмент делал GetAll() — полную копию списка зданий мира, на большой
 			// перекладке N+M копий одним кадром (GC-спайк в момент постройки)
 			var removedFound = msg.RemovedSegments != null
-				? BuildCapture.FindByRefs(RefsOfSegments(msg.RemovedSegments))
+				? FindSegments(msg.RemovedSegments)
 				: null;
 			var removed = new HashSet<Building>();
 			if (removedFound != null)
@@ -296,7 +296,7 @@ public static partial class TrackSync
 			}
 			var seen = new HashSet<Building>();
 			// индексы found параллельны TrackSegments (null-элемент — дыра = null)
-			var standingFound = BuildCapture.FindByRefs(RefsOfSegments(msg.TrackSegments));
+			var standingFound = FindSegments(msg.TrackSegments);
 			for (int s = 0; s < msg.TrackSegments.Length; s++)
 			{
 				var segment = msg.TrackSegments[s];
@@ -324,20 +324,7 @@ public static partial class TrackSync
 
 	private static TrackSegmentDto[] SegmentDtosOf(List<Building> buildings)
 	{
-		var dtos = new TrackSegmentDto[buildings.Count];
-		for (int i = 0; i < buildings.Count; i++)
-		{
-			var position = buildings[i].Position;
-			dtos[i] = new TrackSegmentDto
-			{
-				AssetId = buildings[i].AssetId,
-				X = position.X,
-				Y = position.Y,
-				Z = position.Z,
-				Rotation = (int)buildings[i].Rotation
-			};
-		}
-		return dtos;
+		return buildings.ConvertAll(building => (building is Track track ? SegmentDtoOf(track) : null) ?? SnapshotOf(building)).ToArray();
 	}
 
 	// Куски того же вида под всем габаритом сегмента, а не только под опорной клеткой:
@@ -354,7 +341,7 @@ public static partial class TrackSync
 			segment.X, segment.Y, segment.Z, segment.Rotation);
 		for (int i = 0; i < cells.Count; i++)
 		{
-			foreach (var piece in FindStackedTracks(cells[i], kind, segment.TrackType, removed, standing))
+			foreach (var piece in FindStackedTracks(cells[i], kind, segment, removed, standing))
 			{
 				if (seen.Add(piece))
 				{
@@ -366,36 +353,21 @@ public static partial class TrackSync
 	}
 
 	// Куски того же вида, уже стоящие в клетке сегмента (кроме сносимых и самого «стоящего»).
-	private static List<Building> FindStackedTracks(Xyz position, TrackKind kind, int trackType, HashSet<Building> removed,
+	private static List<Building> FindStackedTracks(Xyz position, TrackKind kind, TrackSegmentDto segment, HashSet<Building> removed,
 		Building standing)
 	{
 		var stacked = new List<Building>();
-		object atCell = Manager<WorldManager>.Current.GetBuildings(position);
-		if (atCell == null)
+		foreach (var occupant in BuildingsAt(position))
 		{
-			return stacked;
-		}
-		if (atCell is Building single)
-		{
-			if (IsTrackConflict(single, kind, trackType, removed, standing))
+			if (IsTrackConflict(occupant, kind, segment, removed, standing))
 			{
-				stacked.Add(single);
-			}
-		}
-		else if (atCell is List<Building> list)
-		{
-			for (int i = 0; i < list.Count; i++)
-			{
-				if (IsTrackConflict(list[i], kind, trackType, removed, standing))
-				{
-					stacked.Add(list[i]);
-				}
+				stacked.Add(occupant);
 			}
 		}
 		return stacked;
 	}
 
-	private static BuildingRefDto RefOfSegment(TrackSegmentDto segment)
+	internal static BuildingRefDto RefOfSegment(TrackSegmentDto segment)
 	{
 		return new BuildingRefDto
 		{
@@ -415,7 +387,7 @@ public static partial class TrackSync
 	// такие куски пропускало: новый сегмент ложился поверх чужого края — «рельсы друг
 	// на друге». Ре-проверки анкора по словарю не делает и сама игра при укладке
 	// (BuildingHelper.GetBuilding<T>, TrackBuilderTool.CanBuild).
-	private static bool IsTrackConflict(Building candidate, TrackKind kind, int trackType, HashSet<Building> removed,
+	private static bool IsTrackConflict(Building candidate, TrackKind kind, TrackSegmentDto segment, HashSet<Building> removed,
 		Building standing)
 	{
 		if (candidate == null || !candidate.IsBuilt || candidate == standing || removed.Contains(candidate))
@@ -428,8 +400,9 @@ public static partial class TrackSync
 				return candidate is Road;
 			case TrackKind.Rail:
 				// пересечение рельсов — не наложение: игра разрешает одним типам рельсов
-				// строиться поверх таких же (развязки и переезды)
-				return candidate is Rail rail && !(CanOverlap((RailType)trackType) && CanOverlap(rail.Type));
+				// строиться поверх таких же (развязки и переезды), а кускам одной линии — делить клетки
+				return candidate is Rail rail && !(CanOverlap((RailType)segment.TrackType) && CanOverlap(rail.Type))
+					&& LiesAcross(segment, rail);
 			case TrackKind.Conveyor:
 				return candidate is Conveyor;
 			case TrackKind.Pipe:
@@ -507,7 +480,7 @@ public static partial class TrackSync
 	{
 		// батч-резолв вместо FindByRef на каждый сегмент (полная копия списка
 		// зданий мира на вызов): индексы found параллельны RemovedSegments
-		var found = BuildCapture.FindByRefs(RefsOfSegments(msg.RemovedSegments));
+		var found = FindSegments(msg.RemovedSegments);
 		// каждая постройка — один раз: повтор в списке не удваивает ни проверки, ни возврат
 		var removedBuildings = new List<Building>();
 		var seen = new HashSet<Building>();
@@ -564,7 +537,7 @@ public static partial class TrackSync
 		{
 			return true;
 		}
-		var found = BuildCapture.FindByRefs(RefsOfSegments(msg.TrackSegments));
+		var found = FindSegments(msg.TrackSegments);
 		var mismatched = new List<Building>();
 		var seen = new HashSet<Building>();
 		for (int i = 0; i < found.Length; i++)
@@ -1064,7 +1037,7 @@ public static partial class TrackSync
 			{
 				// батч-резолв вместо FindByRef на каждый сегмент (полная копия списка
 				// зданий мира на вызов): индексы found параллельны TrackSegments
-				var found = BuildCapture.FindByRefs(RefsOfSegments(msg.TrackSegments));
+				var found = FindSegments(msg.TrackSegments);
 				for (int segIdx = 0; segIdx < msg.TrackSegments.Length; segIdx++)
 				{
 					var segment = msg.TrackSegments[segIdx];
@@ -1157,7 +1130,7 @@ public static partial class TrackSync
 		Building[] found;
 		try
 		{
-			found = BuildCapture.FindByRefs(RefsOfSegments(segments));
+			found = FindSegments(segments);
 		}
 		catch (Exception ex)
 		{
@@ -1266,7 +1239,7 @@ public static partial class TrackSync
 	{
 		var pieceRefs = PieceRefsOf(msg);
 		Building[] standing = BuildCapture.FindByRefs(pieceRefs);
-		var toRemove = new HashSet<Building>(BuildCapture.FindByRefs(SegmentRefsOf(msg.RemovedSegments)));
+		var toRemove = new HashSet<Building>(FindSegments(msg.RemovedSegments ?? Array.Empty<TrackSegmentDto>()));
 		var built = new List<BuildingRefDto>();
 		for (int i = 0; i < pieceRefs.Count; i++)
 		{

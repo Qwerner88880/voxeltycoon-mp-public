@@ -266,7 +266,7 @@ public static class PendingCommands
 			case MsgType.RouteUnlinkIntent:
 				return confirmationType == MsgType.RouteSyncMsg || confirmationType == MsgType.VehicleLifecycle;
 			case MsgType.VehicleSetEnabledIntent:
-				return confirmationType == MsgType.VehicleSetEnabledIntent;
+				return confirmationType == MsgType.VehicleSetEnabledIntent || confirmationType == MsgType.VehicleLifecycle;
 			case MsgType.RenameIntent:
 				return confirmationType == MsgType.Renamed;
 			case MsgType.SignalSyncMsg:
@@ -302,6 +302,8 @@ public static class PendingCommands
 		bool raiseUnknownOutcomes = false;
 		string toastText = null;
 		string demolitionJson = null;
+		string removalJson = null;
+		string removalReasonId = null;
 		List<string> optimisticRejectJsons = null;
 		lock (_gate)
 		{
@@ -338,6 +340,10 @@ public static class PendingCommands
 				pending.AppliedWorldSeq = 0;
 			}
 			clearBuildPreview = pending.Kind == MsgType.BuildIntent;
+			if (resultCode == NetSession.OpResultCodes.NeedsRefresh && RefreshExhausted(pending.Retries))
+			{
+				resultCode = NetSession.OpResultCodes.StaleVersion;
+			}
 			switch (resultCode)
 			{
 				case NetSession.OpResultCodes.Ok:
@@ -389,6 +395,11 @@ public static class PendingCommands
 					{
 						demolitionJson = pending.Json;
 					}
+					if (IsRemovalRequest(pending.Kind))
+					{
+						removalJson = pending.Json;
+						removalReasonId = RejectReasonCodes.IdOf(rejectReason) ?? string.Empty;
+					}
 					// прямой reject TrackBuildConfirmed: оптимистично построенное на клиенте
 					// никто не откатывал — высоты/мосты оставались локально навсегда
 					// (fleet убирал здания, рельеф — никогда)
@@ -411,6 +422,15 @@ public static class PendingCommands
 		if (clearBuildPreview)
 		{
 			ClearBuildPreviewSafely("OnAck");
+		}
+		if (!string.IsNullOrEmpty(removalJson))
+		{
+			int attempt = RejectRemovalRequest(removalJson, removalReasonId);
+			if (attempt > 0)
+			{
+				// запрос повторится сам — «действие отклонено» было бы неправдой
+				toastText = attempt == 1 ? MpStrings.Get("mp_removal_queued") : null;
+			}
 		}
 		if (toastText != null)
 		{
@@ -553,6 +573,7 @@ public static class PendingCommands
 	{
 		if (pending.State != State.Rejected)
 		{
+			MpLog.Info($"PENDING seq={seq} resolved by summary -> Rejected (outcome {outcome})");
 			if (pending.Kind == MsgType.DemolishConfirmed && !string.IsNullOrEmpty(pending.Json))
 			{
 				(demolitionJsons ??= new List<string>()).Add(pending.Json);
@@ -561,7 +582,7 @@ public static class PendingCommands
 			{
 				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
 			}
-			if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent)
+			if ((pending.Kind == MsgType.RouteEditIntent || pending.Kind == MsgType.RouteUnlinkIntent || IsRemovalRequest(pending.Kind))
 				&& !string.IsNullOrEmpty(pending.Json))
 			{
 				(trackRejectJsons ??= new List<string>()).Add(pending.Json);
@@ -578,7 +599,6 @@ public static class PendingCommands
 			_ => NetSession.OpResultCodes.Rejected,
 		};
 		pending.ResolvedAt = Time.unscaledTime;
-		MpLog.Info($"PENDING seq={seq} resolved by summary -> Rejected (outcome {outcome})");
 	}
 
 	/// <summary>Закрытие превью «ждёт подтверждения»: ClearMine делает сетевую отправку
@@ -642,6 +662,24 @@ public static class PendingCommands
 		}
 	}
 
+	private static bool IsRemovalRequest(MsgType kind)
+	{
+		return kind is MsgType.RemovalAnalysisRequest or MsgType.RemovalConfirm;
+	}
+
+	private static int RejectRemovalRequest(string json, string reasonId)
+	{
+		try
+		{
+			return RemovalFlow.OnRequestRejected(MpJson.Deserialize<NetMessage>(json), reasonId);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"PendingCommands: rejected removal request: {ex.Message}");
+			return 0;
+		}
+	}
+
 	private static void RollbackRejectedTrack(string json, string where)
 	{
 		try
@@ -650,6 +688,11 @@ public static class PendingCommands
 			if (message != null && (message.Type == MsgType.RouteEditIntent || message.Type == MsgType.RouteUnlinkIntent))
 			{
 				RollbackRejectedRoute(message, where);
+				return;
+			}
+			if (message != null && IsRemovalRequest(message.Type))
+			{
+				RemovalFlow.OnRequestRejected(message, null);
 				return;
 			}
 			RemovalFlow.OnDirectTrackRejected(json);
@@ -711,6 +754,15 @@ public static class PendingCommands
 		return state == State.Sent || state == State.Unknown;
 	}
 
+	private const int MaxRefreshRetries = 3;
+
+	// Повторы со свежими версиями кончились. Хост такую команду не применил и не запомнил, спрашивать
+	// об исходе некого: это отказ с обычным откатом, а не «исход неизвестен» с запросом каждые 5 с
+	internal static bool RefreshExhausted(int retries)
+	{
+		return retries >= MaxRefreshRetries;
+	}
+
 	public static void OnVersionsArrived()
 	{
 		List<Entry> entries = null;
@@ -722,7 +774,7 @@ public static class PendingCommands
 				// ретраёв needs-refresh было ровно 1: третья подряд
 				// стройка в одной зоне оставалась Unknown навсегда (OutcomeQuery каждые
 				// 5с до конца сессии). 3 ретрая покрывают цепочку быстрых правок.
-				if (pending.ResultCode == NetSession.OpResultCodes.NeedsRefresh && WaitingForVersions(pending.State) && pending.Retries < 3 && !string.IsNullOrEmpty(pending.Json))
+				if (pending.ResultCode == NetSession.OpResultCodes.NeedsRefresh && WaitingForVersions(pending.State) && !RefreshExhausted(pending.Retries) && !string.IsNullOrEmpty(pending.Json))
 				{
 					entries ??= new List<Entry>();
 					entries.Add(pending);
@@ -758,7 +810,7 @@ public static class PendingCommands
 						wasSent = _pending.TryGetValue(pendingEntry.OpSeq, out var live)
 							&& ReferenceEquals(live, pendingEntry)
 							&& WaitingForVersions(live.State)
-							&& live.Retries < 3
+							&& !RefreshExhausted(live.Retries)
 							&& live.ResultCode == NetSession.OpResultCodes.NeedsRefresh;
 						if (wasSent)
 						{

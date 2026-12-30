@@ -317,6 +317,7 @@ public partial class ModEntry
 		// try/catch на всё тело позволял сбою середины (мета партии, MoneySync) молча
 		// пропустить SubscribeGameEvents/AnnounceClientReady — сессия жила
 		// наполовину инициализированной при одной строке лога
+		StartupStep("conveyor repair", BuildingExtraSync.RepairLostConnections);
 		StartupStep("building registry", BuildingRegistry.Rebuild);
 		StartupStep("ext apply", WorldExtension.ApplyOnGameStarted);
 		StartupStep("ownership reset", OwnershipPolicy.ResetAll);
@@ -622,6 +623,9 @@ public partial class ModEntry
 	// Клиент: мир загружен — сообщить хосту и перевести сессию в Ready.
 	private void AnnounceClientReady()
 	{
+		// большой мир грузится дольше 30 с; без этого первый же кадр принимал законное молчание хоста
+		// за обрыв: гость сам рвал связь и качал весь сейв второй раз
+		NetSession.RestartHostSilence();
 		Net.SendToHost(MpJson.Serialize(new NetMessage
 		{
 			Type = MsgType.ClientReady
@@ -1045,6 +1049,10 @@ public partial class ModEntry
 		ShutdownStep(StatsSync.ResetCache);
 		ShutdownStep(TaskStateSync.ResetCache);
 		ShutdownStep(StaleGuard.Reset);
+		// номера построек и сносов кончаются вместе с миром: поднятый после вылета хост начинает их заново,
+		// и вернувшийся гость принимал его первые операции за повторы
+		ShutdownStep(TrackSync.ResetSessionState);
+		ShutdownStep(DemolitionSync.ResetSessionState);
 		ShutdownStep(ModeMigration.Reset);
 		ShutdownStep(Chronicle.Reset);
 		ShutdownStep(MoneySync.Deinitialize);

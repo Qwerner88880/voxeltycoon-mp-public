@@ -27,6 +27,17 @@ public static partial class RemovalFlow
 	// отдельное пространство id внутри общей << 40 схемы DemolitionSync (см. ClientTick)
 	private const long BatchIdNamespace = 1L << 32;
 
+	private static long PlanOperationId(int playerId, long counter)
+	{
+		return ((long)playerId << 40) | BatchIdNamespace | (uint)counter;
+	}
+
+	/// <summary>Снос бульдозером по плану хоста, а не попутный снос инструмента стройки.</summary>
+	internal static bool IsPlanOperation(long operationId)
+	{
+		return (operationId & BatchIdNamespace) != 0;
+	}
+
 	private static int _nextRequestId;
 
 	// TTL плана на хосте — из единого источника RemovalPlanStore, чтобы таймаут
@@ -36,6 +47,12 @@ public static partial class RemovalFlow
 	private static readonly long ResponseGrace = TimeSpan.FromSeconds(30.0).Ticks / 10000000 * Stopwatch.Frequency;
 
 	private static readonly long StatusPollInterval = TimeSpan.FromSeconds(10.0).Ticks / 10000000 * Stopwatch.Frequency;
+
+	// Хост принимает анализ сноса раз в 10 с, подтверждение — раз в 5 с. Точный остаток окна
+	// гостю неизвестен, поэтому спрашиваем каждые 3 с; попыток хватает с запасом на оба окна
+	private static readonly long RetryInterval = 3L * Stopwatch.Frequency;
+
+	internal const int MaxRequestRetries = 6;
 
 	private static long NowStamp => Stopwatch.GetTimestamp();
 
@@ -77,6 +94,12 @@ public static partial class RemovalFlow
 						if (nowStamp - op.Stamp > HostPlanTtl)
 						{
 							(timedOutRequestIds ??= new List<int>()).Add(pendingRequest.Key);
+						}
+						break;
+					case PendingOpState.WaitingRetry:
+						if (nowStamp - op.Stamp > RetryInterval && CanSendToHost(net))
+						{
+							ResendRequest(net, pendingRequest.Key, op);
 						}
 						break;
 					case PendingOpState.UnknownOutcome:
@@ -363,8 +386,7 @@ public static partial class RemovalFlow
 				// батч-счётчика: дедуп общий с прямыми сносами того же игрока,
 				// равные значения двух независимых счётчиков не должны склеивать
 				// чужие операции
-				OperationId = ((long)MultiplayerState.MyPlayerId << 40) | BatchIdNamespace
-					| (uint)Interlocked.Increment(ref _demolishPlanOpCounter)
+				OperationId = PlanOperationId(MultiplayerState.MyPlayerId, Interlocked.Increment(ref _demolishPlanOpCounter))
 			};
 			if (!SendAnalysis(net, 0, MpJson.Serialize(message)))
 			{
@@ -478,21 +500,15 @@ public static partial class RemovalFlow
 				return false;
 			}
 			int requestId = ++_nextRequestId;
-			PendingOps[requestId] = new PendingOp
+			var op = new PendingOp
 			{
 				Kind = kind,
 				PayloadJson = payloadJson,
 				State = PendingOpState.AwaitingAnalysis,
 				Stamp = NowStamp
 			};
-			net.SendToHost(MpJson.Serialize(new NetMessage
-			{
-				Type = MsgType.RemovalAnalysisRequest,
-				RemovalKind = kind,
-				PayloadJson = payloadJson,
-				RequestId = requestId,
-				JoinNonce = MultiplayerState.ClientJoinNonce
-			}));
+			PendingOps[requestId] = op;
+			SendAnalysisRequest(net, requestId, op);
 			return true;
 		}
 	}
@@ -548,6 +564,10 @@ public static partial class RemovalFlow
 			{
 				pendingRequestFound = msg.RequestId != 0 && PendingOps.TryGetValue(msg.RequestId, out op);
 			}
+			if (pendingRequestFound)
+			{
+				NoteSkippedTargets(op, report);
+			}
 			if (msg.AutoApplied)
 			{
 				if (pendingRequestFound)
@@ -598,31 +618,7 @@ public static partial class RemovalFlow
 				{
 					PendingOps.Remove(msg.RequestId);
 				}
-				if (op.Kind == RemovalPlanStore.KindTrackRebuild && !string.IsNullOrEmpty(op.PayloadJson))
-				{
-					RollbackLocalTrackRebuild(op.PayloadJson);
-				}
-				// coop-снос оптимистичен — объект уже удалён локально, хост
-				// запретил (поезд на пути и т.п.): без восстановления клиент жил без
-				// объекта до сверки флота. Запрашиваем адресный ресинк целей
-				if (op.Kind == RemovalPlanStore.KindDemolish && !string.IsNullOrEmpty(op.PayloadJson))
-				{
-					try
-					{
-						var inner = MpJson.Deserialize<NetMessage>(op.PayloadJson);
-						if (inner != null && inner.Obstacles != null)
-						{
-							for (int oi = 0; oi < inner.Obstacles.Length; oi++)
-							{
-								ModEntry.RequestBuildingResync(inner.Obstacles[oi], "coop removal rejected");
-							}
-						}
-					}
-					catch (Exception exResync)
-					{
-						MpLog.Dbg($"RemovalFlow coop-restore: {exResync.Message}");
-					}
-				}
+				RestoreAfterDenial(op);
 			}
 			_dialogOpen = true;
 			var targetSummary = TargetSummaryOf(op);
@@ -633,6 +629,124 @@ public static partial class RemovalFlow
 			MpLog.Error($"OnRemovalPlan failed: {ex.Message}");
 			_dialogOpen = false;
 		}
+	}
+
+	// Чужое хост пропустил: дальше (окно подтверждения, восстановление) операция — только о своём.
+	// Повтор уже полученного плана (PlanId задан) приходит с теми же номерами — второй раз не вычитать
+	private static void NoteSkippedTargets(PendingOp op, ReportView report)
+	{
+		if (op.PlanId != 0 || op.Kind != RemovalPlanStore.KindDemolish || report.SkippedTargets == null || report.SkippedTargets.Count == 0)
+		{
+			return;
+		}
+		var payload = DeserializePayload(op.PayloadJson);
+		if (payload != null)
+		{
+			DropTargets(payload, report.SkippedTargets);
+			op.PayloadJson = MpJson.Serialize(payload);
+		}
+		MpLog.Info($"REMOVAL-SKIP: host kept {report.SkippedTargets.Count} target(s) of others");
+		if (!report.IsForbidden)
+		{
+			ModEntry.NotifyStatic(MpStrings.Get("mp_removal_skipped", report.SkippedTargets.Count));
+		}
+	}
+
+	// Хост запретил операцию: вернуть локальный мир к виду до неё
+	private static void RestoreAfterDenial(PendingOp op)
+	{
+		if (op.Kind == RemovalPlanStore.KindTrackRebuild && !string.IsNullOrEmpty(op.PayloadJson))
+		{
+			RollbackLocalTrackRebuild(op.PayloadJson);
+		}
+		// coop-снос оптимистичен — объект уже удалён локально, хост
+		// запретил (поезд на пути и т.п.): без восстановления клиент жил без
+		// объекта до сверки флота. Запрашиваем адресный ресинк целей
+		if (op.Kind == RemovalPlanStore.KindDemolish && !string.IsNullOrEmpty(op.PayloadJson))
+		{
+			try
+			{
+				var inner = MpJson.Deserialize<NetMessage>(op.PayloadJson);
+				if (inner != null && inner.Obstacles != null)
+				{
+					for (int oi = 0; oi < inner.Obstacles.Length; oi++)
+					{
+						ModEntry.RequestBuildingResync(inner.Obstacles[oi], "coop removal rejected");
+					}
+				}
+			}
+			catch (Exception exResync)
+			{
+				MpLog.Error($"RemovalFlow: refused removal not restored: {exResync.Message}");
+			}
+		}
+	}
+
+	/// <summary>Хост отверг сам запрос (анализ или подтверждение), плана в ответ не будет.
+	/// «Слишком часто» — не вердикт: тот же запрос повторяется, пока у хоста не откроется окно.
+	/// Любой другой отказ снимает операцию с откатом. Раньше отказ не доходил сюда вовсе:
+	/// операция ждала план 150 с, и все следующие сносы гостя стояли за ней.
+	/// Возвращает номер назначенного повтора; 0 = повтора не будет.</summary>
+	internal static int OnRequestRejected(NetMessage request, string reasonId)
+	{
+		PendingOp op;
+		bool retry;
+		lock (PendingOps)
+		{
+			if (request == null || !PendingOps.TryGetValue(request.RequestId, out op))
+			{
+				return 0;
+			}
+			var awaited = request.Type == MsgType.RemovalConfirm ? PendingOpState.AwaitingOutcome : PendingOpState.AwaitingAnalysis;
+			if (op.State != awaited)
+			{
+				return 0;
+			}
+			// сводка исходов причины не несёт (null): повтор получит отказ уже с причиной
+			retry = (reasonId == null || reasonId == "removal_rate_limited") && op.Retries < MaxRequestRetries;
+			if (retry)
+			{
+				op.Retries++;
+				op.State = PendingOpState.WaitingRetry;
+				op.Stamp = NowStamp;
+			}
+			else
+			{
+				PendingOps.Remove(request.RequestId);
+			}
+		}
+		if (retry)
+		{
+			MpLog.Info($"REMOVAL-RETRY: request {request.RequestId} refused as too frequent, attempt {op.Retries}/{MaxRequestRetries}");
+			return op.Retries;
+		}
+		MpLog.Info($"REMOVAL-REJECTED: request {request.RequestId} ({reasonId ?? "no reason"}) — removed from the queue");
+		RestoreAfterDenial(op);
+		return 0;
+	}
+
+	private static void ResendRequest(NetSession net, int requestId, PendingOp op)
+	{
+		if (op.PlanId != 0)
+		{
+			ConfirmPlan(op.PlanId, requestId);
+			return;
+		}
+		op.State = PendingOpState.AwaitingAnalysis;
+		op.Stamp = NowStamp;
+		SendAnalysisRequest(net, requestId, op);
+	}
+
+	private static void SendAnalysisRequest(NetSession net, int requestId, PendingOp op)
+	{
+		net.SendToHost(MpJson.Serialize(new NetMessage
+		{
+			Type = MsgType.RemovalAnalysisRequest,
+			RemovalKind = op.Kind,
+			PayloadJson = op.PayloadJson,
+			RequestId = requestId,
+			JoinNonce = MultiplayerState.ClientJoinNonce
+		}));
 	}
 
 	public static void DialogClosed()

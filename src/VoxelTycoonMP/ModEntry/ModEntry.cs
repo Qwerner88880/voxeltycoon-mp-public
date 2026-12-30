@@ -175,9 +175,24 @@ public partial class ModEntry : Mod
 	public static readonly Type[] PatchClasses = new Type[]
 	{
 		typeof(Building_Remove_Patch),
+		typeof(Conveyor_Remove_Patch),
 		typeof(Vehicle_ExplodeUnits_Patch),
 		typeof(Vehicle_Wreck_Patch),
+		typeof(Car_Spawn_Patch),
+		typeof(Train_Spawn_Patch),
+		typeof(VehicleStationDestination_Read_Patch),
+		typeof(VehicleDepotDestination_Read_Patch),
 		typeof(TowToDepotTool_OnPicked_Patch),
+		typeof(SendToDepotTool_OnPicked_Patch),
+		typeof(VehicleDepotHelper_TrySendToNearestDepot_Patch),
+		typeof(VehicleWindowHeaderView_TryCancelGoHome_Patch),
+		typeof(VehicleWindowHeaderView_SkipTask_Patch),
+		typeof(VehicleWindowHeaderView_ToggleFlip_Patch),
+		typeof(VehicleWindowHeaderView_ToggleIgnoreSignals_Patch),
+		typeof(VehicleWindowHeaderView_Remove_Patch),
+		typeof(FleetWindowPageFooter_CancelSendToDepot_Patch),
+		typeof(FleetWindowPageFooter_CancelReleaseVehicles_Patch),
+		typeof(VehicleWearServiceIntervalPickerContent_SetFrequency_Patch),
 		// VehicleWindow_ReadOnly_Patch удалён — окно чужой машины закрывает
 		// VehicleWindow_Initialize_Patch (Prefix-запрет), Postfix был недостижим
 		typeof(DepotWindowContent_ReadOnly_Patch),
@@ -192,6 +207,7 @@ public partial class ModEntry : Mod
 		typeof(VehicleRoutePickerItem_OwnFilter_Patch),
 		typeof(VehicleRouteFilterPickerItem_OwnFilter_Patch),
 		typeof(BuilderTool_BuildGhost_Patch),
+		typeof(BuilderTool_OnBuildingGhost_Patch),
 		typeof(BuilderTool_RemoveObstacles_Patch),
 		typeof(BuilderTool_OnUpdate_Patch),
 		typeof(WorldManager_FlattenHeight_Patch),
@@ -300,6 +316,9 @@ public partial class ModEntry : Mod
 		typeof(WaitTask_Delay_Patch),
 		typeof(RefitTask_Item_Patch),
 		typeof(VehicleStationTask_Behavior_Patch),
+		typeof(VehicleStationTask_AddSubTask_Patch),
+		typeof(VehicleStationTask_MoveSubTask_Patch),
+		typeof(VehicleStationTask_RemoveSubTask_Patch),
 		typeof(VehicleDepotTask_Behavior_Patch),
 		typeof(VehicleSchedule_CurrentTask_Setter_Patch),
 		typeof(VehicleStationTask_CurrentSubTask_Setter_Patch),
@@ -347,6 +366,7 @@ public partial class ModEntry : Mod
 		typeof(Research_GetLockedParentResearches_Patch),
 		typeof(StorageNetworkManager_RegisterNode_Patch),
 		typeof(StorageNetworkManager_RegisterStorage_Patch),
+		typeof(VehicleStation_Start_Patch),
 		typeof(RoadBuilderTool_OnUpdate_Preview_Patch),
 		typeof(RailBuilderTool_OnUpdate_Preview_Patch),
 		typeof(ConveyorBuilderTool_OnUpdate_Preview_Patch),
@@ -404,6 +424,7 @@ public partial class ModEntry : Mod
 		typeof(VehicleDestinationLocationManager_UnregisterVehicleServiced_Patch),
 		typeof(VehicleDestinationLocation_SetName_Patch),
 		typeof(Lab_SetName_Patch),
+		typeof(VehicleWindowHeaderView_Rename_Patch),
 		typeof(TrackUnit_SelectPreviousConnection_Patch)
 	};
 
