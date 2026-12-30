@@ -31,7 +31,7 @@ public static partial class TrackSync
 			// может: без чистки _repairFailLogged держал бы сильную ссылку на уничтоженный
 			// объект до конца сессии (снятие было только при успешной починке и в
 			// ResetSessionState). == null — fake-null после Destroy(gameObject),
-			// IsDestroyed — флаг игры, как в ModEntry.Dependencies
+			// IsDestroyed — флаг игры, как в LiveBuildings
 			if (Session.Current.RepairFailLogged.Count > 0)
 			{
 				Session.Current.RepairFailLogged.RemoveWhere(depot => depot == null || depot.IsDestroyed);

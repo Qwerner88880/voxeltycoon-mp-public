@@ -28,6 +28,11 @@
 
 T-13 добавляет в тот же шаг явные сбросы `PlayerRegistry.Clear`, `HostPeerRegistry.Clear`, `OperationStreams.OnWorldStarted` (проверяется тестом `--session-reset`).
 
+Отложенная работа вынесена из `ModEntry` в `src/VoxelTycoonMP/Core/Deferred/`: очереди и пометки — в `SessionData`
+(`HostDeferredCommands`, `GuestConfirmations`, `JoinGateBuffer`, `ResyncDependencies`, `HostDependencyAnswers`), реестр и
+планировщик — в экземпляре `DependencyWaits` (их содержимое по-прежнему сбрасывается шагами `ResetOne`). Счётчики и
+паузы этой работы остались статикой `ModEntry` (`ModEntry.Deferred.cs`): они переживают сессию.
+
 ## Данные мира: `WorldData<T>`
 
 Поля, принадлежащие одному миру, тип держит во вложенном классе и хранит через `WorldData<T>`

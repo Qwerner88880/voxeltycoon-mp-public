@@ -138,13 +138,13 @@ internal static partial class PermissionTests
     private static void CheckDeferredRetryGate()
     {
         Check("DEFERRED: tainted host does not retry",
-            !ModEntry.ShouldRunDeferredRetry(commandsBlocked: true, pendingCount: 1, now: 100f, lastRetryAt: 0f));
+            !DeferredPolicy.ShouldRunRetry(commandsBlocked: true, pendingCount: 1, now: 100f, lastRetryAt: 0f));
         Check("DEFERRED: empty queue does not retry",
-            !ModEntry.ShouldRunDeferredRetry(commandsBlocked: false, pendingCount: 0, now: 100f, lastRetryAt: 0f));
+            !DeferredPolicy.ShouldRunRetry(commandsBlocked: false, pendingCount: 0, now: 100f, lastRetryAt: 0f));
         Check("DEFERRED: retry interval still applies",
-            !ModEntry.ShouldRunDeferredRetry(commandsBlocked: false, pendingCount: 1, now: 100f, lastRetryAt: 95f));
+            !DeferredPolicy.ShouldRunRetry(commandsBlocked: false, pendingCount: 1, now: 100f, lastRetryAt: 95f));
         Check("DEFERRED: due retry is allowed when not tainted",
-            ModEntry.ShouldRunDeferredRetry(commandsBlocked: false, pendingCount: 1, now: 100f, lastRetryAt: 90f));
+            DeferredPolicy.ShouldRunRetry(commandsBlocked: false, pendingCount: 1, now: 100f, lastRetryAt: 90f));
     }
 
     private static void CheckDeferredRevocation()
@@ -152,15 +152,13 @@ internal static partial class PermissionTests
         const int peerKey = 88001;
         const string nonce = "permissions-revoke-test";
         const long seq = 1;
-        FieldInfo listField = typeof(ModEntry).GetField("_deferredCommands",
-            BindingFlags.NonPublic | BindingFlags.Static);
         FieldInfo buildings = typeof(Permissions).GetField("Buildings", BindingFlags.Public | BindingFlags.Static);
-        Check("DEFERRED: private queue field found", listField != null && buildings != null);
-        if (listField == null || buildings == null)
+        Check("DEFERRED: permission field found", buildings != null);
+        if (buildings == null)
         {
             return;
         }
-        var list = (IList)listField.GetValue(null);
+        var list = (IList)HostDeferredCommands.Queue;
         var saved = new ArrayList();
         foreach (object item in list)
         {
@@ -181,7 +179,7 @@ internal static partial class PermissionTests
             OperationStreams.Defer(peerKey, nonce, seq);
             Check("DEFERRED: test operation is deferred", OperationStreams.IsDeferred(peerKey, nonce, seq));
 
-            Type cmdType = typeof(ModEntry).GetNestedType("DeferredCommand", BindingFlags.NonPublic);
+            Type cmdType = typeof(DeferredCommand);
             object cmd = cmdType == null ? null : Activator.CreateInstance(cmdType, true);
             Check("DEFERRED: DeferredCommand instance created", cmd != null);
             if (cmd == null)

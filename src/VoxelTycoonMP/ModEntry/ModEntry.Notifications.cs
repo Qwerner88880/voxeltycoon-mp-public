@@ -22,13 +22,13 @@ public partial class ModEntry
 		}
 		try
 		{
-			var registry = _dependencyRegistry;
+			var registry = _dependencyWaits.Registry;
 			if (registry == null)
 			{
 				return;
 			}
 			int id = b.Id;
-			registry.NotifyKeyReady(DependencyKeyOf(b.AssetId, b.Position.X, b.Position.Y, b.Position.Z), id);
+			registry.NotifyKeyReady(DependencyKeys.Of(b.AssetId, b.Position.X, b.Position.Y, b.Position.Z), id);
 			if (b is not Track)
 			{
 				return;
@@ -40,14 +40,14 @@ public partial class ModEntry
 			{
 				for (int i = 0; i < trackPositions.Count; i++)
 				{
-					registry.NotifyKeyReady(DependencyKeyOf(b.AssetId, trackPositions[i].X, b.Position.Y, trackPositions[i].Z),
+					registry.NotifyKeyReady(DependencyKeys.Of(b.AssetId, trackPositions[i].X, b.Position.Y, trackPositions[i].Z),
 						id);
 				}
-				string trackKey = DependencyKeyOf(b.AssetId, b.Position.X, b.Position.Y, b.Position.Z);
+				string trackKey = DependencyKeys.Of(b.AssetId, b.Position.X, b.Position.Y, b.Position.Z);
 				int woken = _conveyorSync.WakeParkedByKey(trackKey);
 				for (int i = 0; woken == 0 && i < trackPositions.Count; i++)
 				{
-					woken = _conveyorSync.WakeParkedByKey(DependencyKeyOf(b.AssetId,
+					woken = _conveyorSync.WakeParkedByKey(DependencyKeys.Of(b.AssetId,
 						trackPositions[i].X, b.Position.Y, trackPositions[i].Z));
 				}
 			}
@@ -114,7 +114,7 @@ public partial class ModEntry
 				{
 					continue;
 				}
-				owners.Add((DependencyKeyOf(building.AssetId, building.Position.X, building.Position.Y, building.Position.Z), building.Id));
+				owners.Add((DependencyKeys.Of(building.AssetId, building.Position.X, building.Position.Y, building.Position.Z), building.Id));
 				if (building is not Track)
 				{
 					continue;
@@ -124,7 +124,7 @@ public partial class ModEntry
 				{
 					for (int i = 0; i < trackPositions.Count; i++)
 					{
-						owners.Add((DependencyKeyOf(building.AssetId, trackPositions[i].X, building.Position.Y,
+						owners.Add((DependencyKeys.Of(building.AssetId, trackPositions[i].X, building.Position.Y,
 							trackPositions[i].Z), building.Id));
 					}
 				}
@@ -149,14 +149,12 @@ public partial class ModEntry
 			if (net != null && net.IsActive && net.IsHost && owners != null)
 			{
 				float now = Time.unscaledTime;
-				_removalJournal ??= new DependencyRemovalJournal();
-				_removalJournal.BindWorld(MultiplayerState.WorldInstanceId, now);
 				var ownerKeys = new List<string>(owners.Count);
 				foreach (var owner in owners)
 				{
 					ownerKeys.Add(owner.key);
 				}
-				_removalJournal.Record(ownerKeys, OperationStreams.WorldSeq, now);
+				HostDependencyAnswers.NoteRemoved(ownerKeys, OperationStreams.WorldSeq, now);
 			}
 		}
 		catch (Exception ex)
@@ -169,7 +167,7 @@ public partial class ModEntry
 		}
 		try
 		{
-			var registry = _dependencyRegistry;
+			var registry = _dependencyWaits.Registry;
 			if (registry == null)
 			{
 				return;

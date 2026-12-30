@@ -42,7 +42,7 @@ internal static class DeferredQuotaTests
             JoinNonce = "deferred-quota-" + peerKey,
             OpSeq = seq
         };
-        return ModEntry.EnqueueDeferredCommand("{\"quota\":" + seq + "}", msg, peerKey, at);
+        return HostDeferredCommands.Enqueue("{\"quota\":" + seq + "}", msg, peerKey, at);
     }
 
     private static int CountFor(IList list, int peerKey)
@@ -64,14 +64,7 @@ internal static class DeferredQuotaTests
     {
         const int peerA = 88011;
         const int peerB = 88012;
-        FieldInfo listField = typeof(ModEntry).GetField("_deferredCommands",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Check("QUOTA: deferred queue field found", listField != null);
-        if (listField == null)
-        {
-            return;
-        }
-        var list = (IList)listField.GetValue(null);
+        var list = (IList)HostDeferredCommands.Queue;
         var saved = new ArrayList();
         foreach (object item in list)
         {
@@ -81,26 +74,26 @@ internal static class DeferredQuotaTests
         {
             list.Clear();
             Check("QUOTA: per-peer cap is 16 (within 8..16)",
-                ModEntry.DeferredCommandPeerCap == 16);
-            for (int i = 0; i < ModEntry.DeferredCommandPeerCap; i++)
+                DeferredPolicy.CommandPeerCap == 16);
+            for (int i = 0; i < DeferredPolicy.CommandPeerCap; i++)
             {
                 Check("QUOTA: peer A command " + (i + 1) + " accepted",
                     Enqueue(peerA, 1000 + i, 10f + i));
             }
             Check("QUOTA: peer A filled exactly its quota",
-                list.Count == ModEntry.DeferredCommandPeerCap
-                && CountFor(list, peerA) == ModEntry.DeferredCommandPeerCap);
+                list.Count == DeferredPolicy.CommandPeerCap
+                && CountFor(list, peerA) == DeferredPolicy.CommandPeerCap);
 
             Check("QUOTA: next command from full peer A is rejected",
                 !Enqueue(peerA, 1100, 30f));
             Check("QUOTA: rejected command did not enter queue",
-                list.Count == ModEntry.DeferredCommandPeerCap
-                && CountFor(list, peerA) == ModEntry.DeferredCommandPeerCap);
+                list.Count == DeferredPolicy.CommandPeerCap
+                && CountFor(list, peerA) == DeferredPolicy.CommandPeerCap);
 
             Check("QUOTA: peer B is still accepted while A is full",
                 Enqueue(peerB, 2000, 31f));
             Check("QUOTA: B has its own slot",
-                list.Count == ModEntry.DeferredCommandPeerCap + 1
+                list.Count == DeferredPolicy.CommandPeerCap + 1
                 && CountFor(list, peerB) == 1);
 
             // Завершение/TTL/ретрай удаляют запись из того же списка; после
@@ -125,8 +118,8 @@ internal static class DeferredQuotaTests
             Check("QUOTA: completed/expired A entry freed a slot",
                 Enqueue(peerA, 1200, 40f));
             Check("QUOTA: A is at cap again and B still has its own entry",
-                list.Count == ModEntry.DeferredCommandPeerCap + 1
-                && CountFor(list, peerA) == ModEntry.DeferredCommandPeerCap
+                list.Count == DeferredPolicy.CommandPeerCap + 1
+                && CountFor(list, peerA) == DeferredPolicy.CommandPeerCap
                 && CountFor(list, peerB) == 1);
         }
         finally

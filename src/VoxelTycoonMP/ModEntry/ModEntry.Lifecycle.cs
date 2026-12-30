@@ -1001,8 +1001,8 @@ public partial class ModEntry
 						+ $"heap={GC.GetTotalMemory(forceFullCollection: false) / 1048576}MB"
 					: $"no-GC (gen0/1/2 deltas 0), heap={GC.GetTotalMemory(forceFullCollection: false) / 1048576}MB";
 				string stateLine =
-					$"posPending={NetSession.PositionInbox?.Count ?? 0} deferredPending={_deferredConfirmations.Count} "
-						+ $"registryWaiting={_dependencyRegistry?.WaitingCount ?? 0} cargoBacklog={_conveyorSync.BacklogCount} "
+					$"posPending={NetSession.PositionInbox?.Count ?? 0} deferredPending={GuestConfirmations.PendingCount} "
+						+ $"registryWaiting={_dependencyWaits.Registry?.WaitingCount ?? 0} cargoBacklog={_conveyorSync.BacklogCount} "
 						+ $"loadingNetSave={SaveSync.LoadingNetSave} state={SessionController.State}";
 				// замер, а не ошибка мода: Error забивал «последние ошибки» диагностики
 				MpLog.Info(

@@ -434,7 +434,7 @@ public partial class ConveyorSync
 				var cargoConnection = msg.CargoConnection;
 				if (cargoConnection != null)
 				{
-					_parkedKeyOf[msg.CargoSeqId] = ModEntry.DependencyKeyOf(cargoConnection.AssetId, cargoConnection.X,
+					_parkedKeyOf[msg.CargoSeqId] = DependencyKeys.Of(cargoConnection.AssetId, cargoConnection.X,
 						cargoConnection.Y, cargoConnection.Z);
 				}
 			}

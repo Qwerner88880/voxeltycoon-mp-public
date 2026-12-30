@@ -206,18 +206,6 @@ public partial class ModEntry
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
 		ResetOne("LogShareNextAt", () => _nextLogShareAt = 0f);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
-		ResetOne("ResyncPendingRefs", () => _resyncPendingRefs = null);
-		ResetOne("UnrestorableAssets", _unrestorableAssets.Clear);
-		ResetOne("LostResyncObjects", _lostResyncObjects.Clear);
-		ResetOne("JoinGateBuffer", _joinGateBuffer.Clear);
-		ResetOne("DeferredCommands", _deferredCommands.Clear);
-		ResetOne("DeferredConfirmations", _deferredConfirmations.Clear);
-		ResetOne("DeferredConfirmWorldIds", _deferredConfirmWorldIds.Clear);
-		ResetOne("DeferredConfirmRefs", _deferredConfirmRefs.Clear);
-		ResetOne("DeferredConfirmDepKinds", _deferredConfirmDepKinds.Clear);
-		ResetOne("DeferredConfirmDepConnections", _deferredConfirmDepConnections.Clear);
-		ResetOne("DeferredConfirmFirstAt", _deferredConfirmFirstAt.Clear);
-		ResetOne("DeferredRecovery", _deferredRecovery.Clear);
 		ResetOne("SaveRequestAt", _saveRequestAt.Clear);
 		ResetOne("SaveDialogOpenFor", _saveDialogOpenFor.Clear);
 		ResetOne("SaveRequestQueue", () => _instance?._saveRequestQueue.Clear());
@@ -226,8 +214,7 @@ public partial class ModEntry
 		// игрока в новой партии — не «повтор в пределах 60 с» (и словарь не копится весь процесс)
 		ResetOne("JoinRequestShownAt", _joinRequestShownAt.Clear);
 		// хвосты прошлой партии — relay-призраки стройки, хеш флота
-		// (ложный мисматч с новым хостом), журнал сноса зависимостей
-		// (BindWorld перевязывает его по WorldId, но объект жил зря)
+		// (ложный мисматч с новым хостом)
 		ResetOne("GhostRelay", () =>
 		{
 			lock (_ghostRelayLock)
@@ -236,7 +223,6 @@ public partial class ModEntry
 			}
 		});
 		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
-		ResetOne("RemovalJournal", () => _removalJournal = null);
 		ResetOne("MpOpContext", MpOpContext.EndOp);
 		// порядок/граница/парковка не переживают смену сессии; метки касания по
 		// worldSeq — тоже: путь входа к новому хосту (сетевой сейв грузится мимо
@@ -287,17 +273,17 @@ public partial class ModEntry
 		ResetOne("TerrainSync", TerrainSync.ResetInstance);
 		ResetOne("VehicleSync", () => _instance?._vehicleSync?.Reset());
 		ResetOne("RemovalFlow", RemovalFlow.OnSessionLost);
-		ResetOne("DependencyRegistry", () => _instance?._dependencyRegistry?.Reset());
+		ResetOne("DependencyRegistry", () => _instance?._dependencyWaits?.ResetRegistry());
 		// планировщик запросов зависимостей в сброс не входил: in-flight старой сессии
 		// (до 32 ключей + worldId) переживал переподключение — до 10 с блокировал новые
 		// запросы, затем штрафовал ключи бэкоффом как NoAnswer
-		ResetOne("DependencyQueryScheduler", () => _instance?._depQueryScheduler?.Reset());
+		ResetOne("DependencyQueryScheduler", () => _instance?._dependencyWaits?.ResetScheduler());
 		// отметка мира отложенной очереди лежит в SharedState: сама она не забудется
 		ResetOne("ProductionSync", ProductionSync.ClearDeferredStorageEntries);
 	}
 
 	// конец сетевой игры эти данные забывают сами (WorldSessionData, SessionData) — здесь выгрузка мира и мода
-	private static void ResetWorldSync()
+	internal static void ResetWorldSync()
 	{
 		WorldSyncHost.Reset();
 		WorldSyncClient.Reset();

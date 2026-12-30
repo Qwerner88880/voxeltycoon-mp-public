@@ -1224,7 +1224,7 @@ public partial class ModEntry
 		}
 		// буфер гейта входа пира не должен переживать его дисконнект (L-135):
 		// оставшаяся запись держала чужие кадры до конца сессии
-		_joinGateBuffer.Remove(peerKey);
+		JoinGateBuffer.Drop(peerKey);
 		try
 		{
 			SteamAuth.OnPeerDisconnected(peerKey);

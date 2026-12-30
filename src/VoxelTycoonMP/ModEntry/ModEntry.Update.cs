@@ -595,14 +595,10 @@ public partial class ModEntry
 		}
 		CheckPeerLiveness();
 		LogPosHealthClient();
-		LogDeferredHealth();
+		GuestConfirmations.LogHealth(ref _lastDeferredHealthLogAt);
 		BuildingResyncRequests.Flush();
 		PendingCommands.Scan();
-		MigrateDependencyWakeupsFlagIfNeeded();
-		ProcessDependencyReadyQueue();
-		RetryDeferredConfirmations();
-		DependencyBackgroundSweep();
-		DependencyRecoveryTick();
+		TickGuestDeferred();
 	}
 
 	private void TickWorldSyncs()
@@ -784,7 +780,7 @@ public partial class ModEntry
 				|| message.Type == MsgType.BuildConfirmed
 				|| message.Type == MsgType.VehicleLifecycle))
 		{
-			PokeDeferredConfirmations();
+			GuestConfirmations.Poke();
 			if (message.Type == MsgType.TrackBuildConfirmed)
 			{
 				try
@@ -993,7 +989,7 @@ public partial class ModEntry
 		}
 		if (SessionController.CanSubmitCommands && peer != null && peer.Phase == HostPeerPhase.WaitingReady)
 		{
-			if (BufferJoinGateCommand(peerKey, json))
+			if (JoinGateBuffer.TryAdd(peerKey, json))
 			{
 				MpLog.Info(
 					$"JOIN-GATE: command {netMessage.Type} seq={netMessage.OpSeq} from peer {peerKey} "
@@ -1184,7 +1180,7 @@ public partial class ModEntry
 				NetSession.EndOpBuffer(flush: false, 0);
 				MpOpContext.EndOp();
 				OperationStreams.Defer(peerKey, netMessage.JoinNonce, netMessage.OpSeq);
-				if (!EnqueueDeferredCommand(json, netMessage, peerKey))
+				if (!HostDeferredCommands.Enqueue(json, netMessage, peerKey, Time.unscaledTime))
 				{
 					OperationStreams.Complete(peerKey, netMessage.JoinNonce, netMessage.OpSeq, applied: false, out var rejectedWorldSeq,
 						RejectReasonCodes.CodeOf(MpOpContext.RejectReason ?? MpOpContext.PartialReason));
@@ -1323,7 +1319,7 @@ public partial class ModEntry
 		}
 		if (!MpOpContext.RejectedThisOp && !MpOpContext.ApplyDeferred && !MpOpContext.PartialApply && !WorldRecovery.ClientApplyBroken)
 		{
-			PokeDeferredConfirmations();
+			GuestConfirmations.Poke();
 			if (PendingCommands.IsOwnConfirmation(netMessage, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
 			{
 				PendingCommands.OnConfirmed(netMessage.OpSeq, netMessage.Type);
@@ -1336,7 +1332,7 @@ public partial class ModEntry
 		else if (!Net.IsHost && MpOpContext.ApplyDeferred)
 		{
 			MpLog.Dbg($"PENDING apply deferred ({netMessage.Type} seq={netMessage.OpSeq}): {MpOpContext.DeferReason}");
-			EnqueueDeferredConfirmation(json);
+			GuestConfirmations.Enqueue(json);
 		}
 	}
 

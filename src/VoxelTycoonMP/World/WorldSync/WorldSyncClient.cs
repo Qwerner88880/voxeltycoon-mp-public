@@ -199,7 +199,7 @@ internal static class WorldSyncClient
 			{
 				return;
 			}
-			if (ModEntry._deferredConfirmations.Count > 0 || PendingCommands.HasPendingBuildKeys())
+			if (GuestConfirmations.PendingCount > 0 || PendingCommands.HasPendingBuildKeys())
 			{
 				return;
 			}
@@ -796,7 +796,7 @@ internal static class WorldSyncClient
 				int separator = hostKey.IndexOf('@');
 				if (separator <= 0
 					|| !int.TryParse(hostKey.Substring(0, separator), out var hostId)
-					|| !ModEntry._unrestorableAssets.Contains(hostId))
+					|| !ResyncDependencies.IsUnrestorable(hostId))
 				{
 					missingCount++;
 					(missing ??= new List<string>()).Add(hostKey);
@@ -813,12 +813,7 @@ internal static class WorldSyncClient
 			MpLog.Info($"BuildingFleet: {missingCount} host building(s) missing locally — requesting state DTOs");
 			if (WorldRecovery.ClientApplyBroken)
 			{
-				ModEntry._resyncPendingRefs ??= new HashSet<string>();
-				foreach (string missingKey in missing)
-				{
-					int rotationComma = missingKey.LastIndexOf(',');
-					ModEntry._resyncPendingRefs.Add(rotationComma > 0 ? missingKey.Substring(0, rotationComma) : missingKey);
-				}
+				ResyncDependencies.Expect(missing);
 			}
 			ModEntry.Net.SendToHost(MpJson.Serialize(new NetMessage
 			{

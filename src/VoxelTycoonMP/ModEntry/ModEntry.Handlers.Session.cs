@@ -205,7 +205,7 @@ public partial class ModEntry
 			ulong verifiedSteamId = SteamIdentityRegistry.SteamIdOf(peerKey);
 			DeduplicateRecoveringPeersForHello(resolvedIdentityGuid, verifiedSteamId, msg.PlayerName);
 			PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, resolvedIdentityGuid);
-			SendOperationSummary(peerKey);
+			OperationOutcomes.SendSummary(peerKey);
 			try
 			{
 				var cursorSync = _instance?._cursorSync;
@@ -547,14 +547,14 @@ public partial class ModEntry
 	{
 		if (Net.IsHost)
 		{
-			HandleDependencyQuery(msg, senderPeerKey);
+			HostDependencyAnswers.Answer(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.DependencyStatus
 	private void HandleCase_DependencyStatus(NetMessage msg, int senderPeerKey)
 	{
-		HandleDependencyStatus(msg);
+		DependencyWaits.HandleStatus(msg);
 	}
 
 	// MsgType.OutcomeQuery
@@ -580,7 +580,7 @@ public partial class ModEntry
 				MpLog.Info($"OUTCOME-QUERY from peer {senderPeerKey} carried a foreign nonce — using canonical peer nonce");
 			}
 			MpLog.Info($"OUTCOME-QUERY from peer {senderPeerKey}");
-			SendOperationSummary(senderPeerKey);
+			OperationOutcomes.SendSummary(senderPeerKey);
 		}
 	}
 
