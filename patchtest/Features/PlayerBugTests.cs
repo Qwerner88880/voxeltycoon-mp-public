@@ -32,6 +32,7 @@ internal static partial class PlayerBugTests
 		CheckOwnEditsAreNotStale();
 		CheckRemovalWaitsForHost();
 		CheckScheduleEditsAreNoticed();
+		CheckBrokenSaveOpens();
 		CheckDraftNumbers();
 		CheckLostStops();
 		CheckFrequentRemovalIsRetried();
