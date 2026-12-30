@@ -289,10 +289,10 @@ public static partial class BuildingExtraSync
 			}
 			List<TrackSegmentDto> toBuild = null;
 			var embeddedTracks = extra.EmbeddedTracks;
-			if (embeddedTracks.Length > 64)
+			if (embeddedTracks.Length > CommandPayloadLimits.MaxTracksPerBuild)
 			{
-				MpLog.Error($"EnsureEmbeddedTracksBuilt: EmbeddedTracks {embeddedTracks.Length} > 64 — обрезано (подозрительная заявка)");
-				Array.Resize(ref embeddedTracks, 64);
+				MpLog.Error($"EnsureEmbeddedTracksBuilt: EmbeddedTracks {embeddedTracks.Length} — обрезано (подозрительная заявка)");
+				Array.Resize(ref embeddedTracks, CommandPayloadLimits.MaxTracksPerBuild);
 			}
 			foreach (var embedded in embeddedTracks)
 			{

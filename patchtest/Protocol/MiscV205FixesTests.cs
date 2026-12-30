@@ -32,6 +32,7 @@ internal static class MiscV205FixesTests
             CheckWorldSeqSanitized();
             CheckPlannedVersionsBumped();
             CheckBoundedNames();
+            CheckLargestStationFits();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -46,6 +47,14 @@ internal static class MiscV205FixesTests
             ObjectVersions.Clear();
             MpMeta.ResetRulesToDefaults();
         }
+    }
+
+    // Станция игры — до 8 путей по 50 клеток с торцами: гость должен мочь её поставить, а раздутую заявку хост отклоняет
+    private static void CheckLargestStationFits()
+    {
+        NetMessage Station(int tracks) => new() { Type = MsgType.BuildIntent, Extra = new BuildingExtraDto { EmbeddedTracks = new TrackSegmentDto[tracks], RemovedEmbeddedTracks = new TrackSegmentDto[tracks] } };
+        Check("станция: самая большая в игре проходит", !CommandPayloadLimits.BuildIntentPayloadOverCap(Station(8 * 52)));
+        Check("станция: раздутый список рельсов отклоняется", CommandPayloadLimits.BuildIntentPayloadOverCap(Station(5000)));
     }
 
     private static void CheckWorldScopedMetaReset()

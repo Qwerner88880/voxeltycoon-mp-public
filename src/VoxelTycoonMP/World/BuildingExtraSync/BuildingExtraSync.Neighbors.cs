@@ -363,13 +363,12 @@ public static partial class BuildingExtraSync
 		var neighborTracks = extra.NeighborTracks;
 		// Кап здесь — только анти-фриз (каждый кусок — линейный скан зданий FindByRef),
 		// а не предел игры: легитимный дифф хоста ничем не ограничен, рельсовая станция
-		// перестраивает соседей до MaxLength=50 (RailStationSharedData). Кап 16 обрезал
-		// легитимный дифф и оставлял клиентов без кусков до зонной сверки; 64 — как у
-		// EmbeddedTracks/connections
-		if (neighborTracks.Length > 64)
+		// перестраивает соседей до MaxLength=50 на каждом пути (RailStationSharedData), и обрезанный
+		// дифф оставлял клиентов без кусков до зонной сверки
+		if (neighborTracks.Length > CommandPayloadLimits.MaxTracksPerBuild)
 		{
-			MpLog.Error($"EnsureNeighborTracksBuilt: NeighborTracks {neighborTracks.Length} > 64 — обрезано (подозрительная заявка)");
-			Array.Resize(ref neighborTracks, 64);
+			MpLog.Error($"EnsureNeighborTracksBuilt: NeighborTracks {neighborTracks.Length} — обрезано (подозрительная заявка)");
+			Array.Resize(ref neighborTracks, CommandPayloadLimits.MaxTracksPerBuild);
 		}
 		bool suppressSend = DemolitionSync.SuppressSend;
 		DemolitionSync.SuppressSend = true;
