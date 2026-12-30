@@ -32,8 +32,15 @@ public static class MainMenuFrame_AddMenuItems_Patch
 		return null;
 	}
 
+#if GAME_089
+	private static void Postfix(MainMenuFrame __instance)
+	{
+		// в 0.89 пункты добавляет само окно меню, контейнер не передаётся
+		MainMenuFrame items = __instance;
+#else
 	private static void Postfix(MainMenuFrame __instance, Transform items)
 	{
+#endif
 		ModEntry.ResumeMenuBuilt();
 		try
 		{
@@ -42,7 +49,11 @@ public static class MainMenuFrame_AddMenuItems_Patch
 				MpLog.Error("MainMenuFrame.AddMenuItems: контейнер items не передан — пункты мультиплеера недоступны");
 				return;
 			}
+#if GAME_089
+			var menuItem = items.Add(MpStrings.Get("mp_title"), ShowNetworkScreen);
+#else
 			var menuItem = MainMenuItem.Create(items, MpStrings.Get("mp_title"), ShowNetworkScreen);
+#endif
 			if (menuItem != null)
 			{
 				menuItem.transform.SetSiblingIndex(menuItem.transform.GetSiblingIndex() - 1);
@@ -70,7 +81,11 @@ public static class MainMenuFrame_AddMenuItems_Patch
 				// файл партии пропал, но копии есть: тот же пункт меню ведёт к ним
 				if (!lost || PartyBackups.ListFor(MpWorldSave.BackupsDirectory, resumeSlot).Count > 0)
 				{
+#if GAME_089
+					var hostMenuItem = items.Add(MpStrings.Get("mp_resume_title"),
+#else
 					var hostMenuItem = MainMenuItem.Create(items, MpStrings.Get("mp_resume_title"),
+#endif
 						lost ? () => MpConfirmDialogs.ShowLanHostWarning(() => PartyBackupsWindow.Open(resumeSlot))
 							: () => MpConfirmDialogs.ShowLanHostWarning(ModEntry.ResumeParty));
 					if (hostMenuItem != null)
@@ -96,7 +111,11 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			string reconnectMenuHost = MultiplayerState.ReconnectMenuHost;
 			if (!string.IsNullOrEmpty(reconnectMenuHost) && Time.realtimeSinceStartup < MultiplayerState.ReconnectMenuUntil)
 			{
+#if GAME_089
+				var reconnectMenuItem = items.Add(MpStrings.Get("mp_reconnect_now"), () =>
+#else
 				var reconnectMenuItem = MainMenuItem.Create(items, MpStrings.Get("mp_reconnect_now"), () =>
+#endif
 				{
 					string reconnectHost = MultiplayerState.ReconnectMenuHost;
 					if (!string.IsNullOrEmpty(reconnectHost))

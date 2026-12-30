@@ -77,7 +77,7 @@ internal sealed class WorldCheck
 				{
 					var point = new Xz(x * Step, z * Step);
 					var cover = world.GetOriginalCoverColor(point);
-					land[index++] = unchecked((int)PositionBinary.Fnv1a(world.GetBiome(point).AssetUri));
+					land[index++] = unchecked((int)PositionBinary.Fnv1a(GameBiomes.Uri(world.GetBiome(point))));
 					land[index++] = world.GetOriginalHeight(point);
 					land[index++] = cover.r | (cover.g << 8) | (cover.b << 16);
 				}

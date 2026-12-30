@@ -36,7 +36,10 @@ internal static partial class EconRegionLabTests
         Console.WriteLine("== ECON REGION/LAB: E-09 + E-10 ==");
         Guard("Region_EmptyAreaZeroPrice", Region_EmptyAreaZeroPrice);
         Guard("Region_HiddenRejectedBeforeChargeOrUnlock", Region_HiddenRejectedBeforeChargeOrUnlock);
+#if !GAME_089
+        // в 0.89 открыть можно любой видимый регион, соседство не проверяется
         Guard("Region_NonAdjacentRejectedBeforeCharge", Region_NonAdjacentRejectedBeforeCharge);
+#endif
         Guard("Region_VisiblePathStillCharges", Region_VisiblePathStillCharges);
         Guard("Region_SecondLicensePathUnaffected", Region_SecondLicensePathUnaffected);
         Guard("Region_SourceGuardOrder", Region_SourceGuardOrder);

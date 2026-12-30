@@ -38,7 +38,10 @@ public static class Device_Update_Patch
 			// выключенное устройство игра держит в Working с замороженным временем — не двигаем
 			// С 25.12 затопленное устройство хост держит в Working, но с _updateState=null:
 			// прогресс и анимация стоят. Клиент не должен дорисовывать движение сам.
-			if (!device.IsBuilt || !device.IsEnabled || device.IsFlooded
+			if (!device.IsBuilt || !device.IsEnabled
+#if !GAME_089
+				|| device.IsFlooded
+#endif
 				|| device.Recipe == null || device.State != DeviceState.Working)
 			{
 				return;

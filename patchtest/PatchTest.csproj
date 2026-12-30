@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="..\GameLine.props" />
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <AssemblyName>PatchTest</AssemblyName>
-    <GameDir>$(MSBuildThisFileDirectory)..\..</GameDir>
-    <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="VoxelTycoonMP" HintPath="..\src\bin\Release\VoxelTycoonMP.dll" />
+    <Reference Include="VoxelTycoonMP" HintPath="..\src\bin\$(MpLineDir)Release\VoxelTycoonMP.dll" />
     <Reference Include="VoxelTycoon" HintPath="$(ManagedDir)\VoxelTycoon.dll" />
     <Reference Include="0Harmony" HintPath="$(ManagedDir)\0Harmony.dll" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" />
@@ -21,6 +21,12 @@
     <Reference Include="K4os.Compression.LZ4.Streams" HintPath="$(ManagedDir)\K4os.Compression.LZ4.Streams.dll" />
     <Reference Include="Newtonsoft.Json" HintPath="$(ManagedDir)\Newtonsoft.Json.dll" />
     <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(ManagedDir)\com.rlabrecque.steamworks.net.dll" />
+  </ItemGroup>
+
+  <!-- проверки обновлений игры 25.12 и 0.90.0.1: типов этих версий в 0.89 нет -->
+  <ItemGroup Condition="'$(GameLine)' == '0.89'">
+    <Compile Remove="Features\UpdateCompatTests.cs" />
+    <Compile Remove="Features\UpdateCompat0901Tests.cs" />
   </ItemGroup>
 
   <ItemGroup>

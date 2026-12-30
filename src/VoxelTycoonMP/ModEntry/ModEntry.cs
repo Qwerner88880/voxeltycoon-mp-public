@@ -192,15 +192,19 @@ public partial class ModEntry : Mod
 		typeof(BuilderTool_RemoveObstacles_Patch),
 		typeof(BuilderTool_OnUpdate_Patch),
 		typeof(WorldManager_FlattenHeight_Patch),
+#if !GAME_089
 		typeof(WorldManager_DrainWater_Patch),
 		typeof(WorldManager_FillWater_Patch),
 		typeof(WorldManager_MarkTunnelWaterDirty_Patch),
 		typeof(WorldManager_SolidifyLava_Patch),
 		typeof(WaterFillSimulation_ClientSkip_Patch),
 		typeof(LavaCoolingSimulation_ClientSkip_Patch),
+#endif
 		typeof(TimeManager_SetTimeScale_Patch),
+#if !GAME_089
 		typeof(LightingManager_SetTimeOfDay_Patch),
 		typeof(LightingManager_HoldTime_Patch),
+#endif
 		typeof(TimeManager_SetForcedPause_Patch),
 		typeof(City_Grow_Patch),
 		typeof(RoadBuilderTool_BuildGhosts_Patch),
@@ -292,9 +296,13 @@ public partial class ModEntry : Mod
 		typeof(ConveyorFlipperTool_FlipAll_Patch),
 		typeof(FlattenTool_OnUpdate_Patch),
 		typeof(TNT_Explode_Patch),
+#if !GAME_089
 		typeof(TNTTool_Detonate_Patch),
+#endif
 		typeof(TNTTool_RadiusLimit_Patch),
+#if !GAME_089
 		typeof(TNT_EjectaDeposit_Patch),
+#endif
 		typeof(Mine_Update_Patch),
 		typeof(Lab_Update_Patch),
 		typeof(StorageNetworkManager_Move_Patch),
@@ -330,7 +338,11 @@ public partial class ModEntry : Mod
 		typeof(SettingsWindow_OnClose_Patch),
 		typeof(SettingsWindow_ReloadGame_Patch),
 		typeof(MainMenuLoadedPackTracker_Patch),
+#if GAME_089
+		typeof(InGameMenuPopup_AddItems_Patch),
+#else
 		typeof(InGameMenuFrame_InitializeFrame_Patch),
+#endif
 		// MainMenuFrame_Update_Patch — логика меню-сессии: игровой Harmony не живёт в сцене
 		// меню (032-F1), обновление пункта реконнекта зовётся из MainMenuEntry.OnUpdate
 		typeof(UIManager_SetTool_Patch),
@@ -399,8 +411,10 @@ public partial class ModEntry : Mod
 		typeof(Company_UpdateBankruptcy_Patch),
 		typeof(HeadquartersIndicator_InvalidateContent_Patch),
 		typeof(LabIndicator_InvalidateContent_Patch),
+#if !GAME_089
 		typeof(HeadquartersIndicator_WorldMap_Patch),
 		typeof(LabIndicator_WorldMap_Patch),
+#endif
 		typeof(VehicleReplacementManager_SetMoneyThreshold_Patch),
 		typeof(VehicleReplacementManager_Create_Patch),
 		typeof(VehicleReplacementManager_IsPendingReplace_Patch),
@@ -412,7 +426,11 @@ public partial class ModEntry : Mod
 		typeof(BuilderTool_ValidateGhost_Permission_Patch),
 		typeof(RailBuilderTool_Validate_Deposit_Patch),
 		typeof(RoadBuilderTool_Validate_Deposit_Patch),
+#if GAME_089
+		typeof(LabelIndicator_OnClick_Deposit_Patch),
+#else
 		typeof(GameUIHelper_ShowDepositWindow_Patch),
+#endif
 		typeof(Warehouse_TryAcceptTransaction_Foreign_Patch),
 		typeof(ItemStorage_TryAcceptTransaction_Contract_Patch),
 		typeof(VehicleDestinationLocationManager_UnregisterVehicleServiced_Patch),

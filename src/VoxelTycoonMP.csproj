@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="..\GameLine.props" />
+
   <PropertyGroup>
     <AssemblyName>VoxelTycoonMP</AssemblyName>
     <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
@@ -8,8 +10,6 @@
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
     <RootNamespace>VoxelTycoonMP</RootNamespace>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <GameDir>$(MSBuildThisFileDirectory)..\..</GameDir>
-    <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
     <DebugType>none</DebugType>
   </PropertyGroup>
 
@@ -21,9 +21,28 @@
     <DefineConstants>$(DefineConstants);VTMP_LIVETEST</DefineConstants>
     <MpLiveTestDefine>%3BVTMP_LIVETEST</MpLiveTestDefine>
     <MpSkipDeploy>true</MpSkipDeploy>
-    <IntermediateOutputPath>obj\livetest\</IntermediateOutputPath>
-    <OutDir>bin\LiveTest\</OutDir>
+    <IntermediateOutputPath>obj\$(MpLineDir)livetest\</IntermediateOutputPath>
+    <OutDir>bin\$(MpLineDir)LiveTest\</OutDir>
   </PropertyGroup>
+
+  <!-- Места, где 0.89 нужен другой код: вариант 0.89 лежит в VoxelTycoonMP\Compat\089,
+       а файл 0.90, который он заменяет, здесь же исключается из сборки 0.89. -->
+  <ItemGroup Condition="'$(GameLine)' != '0.89'">
+    <Compile Remove="VoxelTycoonMP\Compat\089\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(GameLine)' == '0.89'">
+    <Compile Remove="VoxelTycoonMP.Patches\Windows\Common\InGameMenuFrame_InitializeFrame_Patch.cs" />
+    <Compile Remove="VoxelTycoonMP.Patches\Windows\Research\GameUIHelper_ShowDepositWindow_Patch.cs" />
+    <Compile Remove="VoxelTycoonMP.Ui\Map\MapOverlayController\MapOverlayController.Input.cs" />
+    <Compile Remove="VoxelTycoonMP.Patches\Economy\Time\LightingManager_HostAuthority_Patch.cs" />
+    <!-- TNTTool.Detonate (платный взрыв) и выброса обломков в 0.89 нет -->
+    <Compile Remove="VoxelTycoonMP.Patches\Build\TNTTool_Detonate_Patch.cs" />
+    <Compile Remove="VoxelTycoonMP.Patches\Build\TNT_EjectaDeposit_Patch.cs" />
+    <!-- воды, лавы и туннельного затопления в 0.89 нет -->
+    <Compile Remove="VoxelTycoonMP.Patches\World\WaterSimulationPatches.cs" />
+    <Compile Remove="VoxelTycoonMP.Patches\Build\WorldManager_DrainWater_Patch.cs" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(MpLiveTest)' != 'true'">
     <Compile Remove="VoxelTycoonMP\LiveTest\**\*.cs" />

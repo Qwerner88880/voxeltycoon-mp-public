@@ -107,6 +107,11 @@ public static class MpStrings
 		["mp_mode_coop"] = "Режим: совместная игра",
 		["mp_mode_separate"] = "Режим: раздельные предприятия",
 		["mp_act_unsupported_tool"] = "Этот инструмент пока недоступен в мультиплеере",
+#if GAME_089
+		["mp_set_mini_rotate"] = "Мини-карта по направлению камеры",
+		["mp_set_map_schematic"] = "Схематичная карта (выкл — снимок камерой)",
+		["mp_minimap_toggle"] = "Мини-карта",
+#endif
 		["mp_mode_locked"] = "Режим можно менять только без подключённых игроков",
 		["mp_export_saved"] = "Копия мира сохранена: {0} (в списке сохранений; загрузить можно только в одиночной игре)",
 		["mp_export_busy"] = "Дождитесь окончания текущей загрузки.",
@@ -918,6 +923,11 @@ public static class MpStrings
 		["mp_mode_coop"] = "Mode: shared company",
 		["mp_mode_separate"] = "Mode: separate companies",
 		["mp_act_unsupported_tool"] = "This tool is not available in multiplayer yet",
+#if GAME_089
+		["mp_set_mini_rotate"] = "Rotate minimap with camera",
+		["mp_set_map_schematic"] = "Schematic map (off — camera snapshot)",
+		["mp_minimap_toggle"] = "Minimap",
+#endif
 		["mp_mode_locked"] = "Mode can only be changed with no players connected",
 		["mp_export_saved"] = "World copy saved: {0} (in your saves list; loadable in single player only)",
 		["mp_export_busy"] = "Wait for the current download to finish.",
