@@ -203,13 +203,6 @@ public partial class ModEntry
 		ResetOne("SessionWhitelistAdmitted", SessionWhitelist.ClearAdmitted);
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
-		ResetOne("SaveRequestAt", _saveRequestAt.Clear);
-		ResetOne("SaveDialogOpenFor", _saveDialogOpenFor.Clear);
-		ResetOne("SaveRequestQueue", () => _instance?._saveRequestQueue.Clear());
-		ResetOne("SaveDialogFreshCopy", () => _instance?._saveDialogFreshCopy.Clear());
-		// метки троттля join-запросов не переживают смену сессии: первая попытка того же
-		// игрока в новой партии — не «повтор в пределах 60 с» (и словарь не копится весь процесс)
-		ResetOne("JoinRequestShownAt", _joinRequestShownAt.Clear);
 		// хвосты прошлой партии — relay-призраки стройки, хеш флота
 		// (ложный мисматч с новым хостом)
 		ResetOne("GhostRelay", () =>

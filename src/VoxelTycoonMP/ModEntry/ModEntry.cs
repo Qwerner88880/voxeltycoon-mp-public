@@ -52,17 +52,22 @@ public partial class ModEntry : Mod
 
 	/// <summary>Пауза ожидания отключившегося игрока — для UI-сигнатур (кнопка
 	/// «продолжить без игрока» в PlayersWindow должна перестраивать окно).</summary>
-	internal static bool PausedForDisconnect => _instance != null && _instance._pausedForDisconnect;
+	internal static bool PausedForDisconnect => _instance != null && _instance._disconnectPause.IsActive;
 
-	private bool _pausedForJoin;
+	private readonly JoinPause _joinPause = new();
+
+	private readonly DisconnectPause _disconnectPause = new();
+
+	private GuestCatchUp _guestCatchUpOrNull;
+
+	private GuestCatchUp _guestCatchUp => _guestCatchUpOrNull ??= new GuestCatchUp(_productionSync, _conveyorSync,
+		_knownRouteIds, _joinPause, _disconnectPause, () => _liveTestScript, FlushJoinGateBuffer, BroadcastPartyState);
+
+	internal static bool IsRunning => _instance != null;
 
 	private static bool _sessionClosedByHost;
 
 	private readonly HashSet<int> _knownRouteIds = new();
-
-	private bool _hostOverrodePause;
-
-	private bool _applyingJoinPause;
 
 	private static readonly object _ghostRelayLock = new();
 
@@ -72,9 +77,6 @@ public partial class ModEntry : Mod
 
 	private static float _hostPumpMaxMs;
 
-	private static readonly Dictionary<int, (float SaveAt, float CopyAt)> _saveRequestAt = new();
-
-	private static readonly HashSet<int> _saveDialogOpenFor = new();
 
 	internal static int _resyncRequestSeq;
 
