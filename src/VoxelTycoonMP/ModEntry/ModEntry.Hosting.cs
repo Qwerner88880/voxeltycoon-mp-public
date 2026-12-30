@@ -457,7 +457,7 @@ public partial class ModEntry
 			var partyState = PlayerRegistry.HostToMessage(peerKey);
 			try
 			{
-				AppendPlayerAttempts(partyState);
+				_cursorSync.AppendPlayerAttempts(partyState);
 			}
 			catch (Exception attemptsError)
 			{
