@@ -277,11 +277,11 @@ internal static class OutboxSecurityTests
             ChatText = poison,
             ContractActorGuid = "0123456789abcdef0123456789abcdef"
         };
-        string lookJson = ModEntry.SerializeSocialRelay(look);
+        string lookJson = SocialRelay.SerializeSocialRelay(look);
         Check("RELAY-08: LookHere canonical json produced", !string.IsNullOrEmpty(lookJson));
         Check("RELAY-08: LookHere json is small (< 512KB, <= cap)",
-            lookJson != null && Encoding.UTF8.GetByteCount(lookJson) <= ModEntry.SocialRelayMaxBytes
-            && ModEntry.SocialRelayMaxBytes < 512 * 1024);
+            lookJson != null && Encoding.UTF8.GetByteCount(lookJson) <= SocialRelay.SocialRelayMaxBytes
+            && SocialRelay.SocialRelayMaxBytes < 512 * 1024);
         Check("RELAY-08: LookHere extra fields dropped from wire",
             lookJson != null && !lookJson.Contains("RenameName") && !lookJson.Contains("LogText")
             && !lookJson.Contains("ChatText") && !lookJson.Contains("ContractActorGuid") && !lookJson.Contains(poison));
@@ -305,14 +305,14 @@ internal static class OutboxSecurityTests
             FlattenTargets = new[] { 1, 2, 3 },
             TrackSegments = new[] { new TrackSegmentDto { X = 1 } }
         };
-        string cameraJson = ModEntry.SerializeSocialRelay(camera);
+        string cameraJson = SocialRelay.SerializeSocialRelay(camera);
         NetMessage parsedCamera = cameraJson != null ? MpJson.Deserialize<NetMessage>(cameraJson) : null;
         Check("RELAY-08: CameraPosition canonical json has only allow-list",
             parsedCamera != null && parsedCamera.Type == MsgType.CameraPosition && parsedCamera.ActorPlayerId == 9
             && parsedCamera.JoinAttemptId == "attempt-1" && parsedCamera.ActionX == 10f && parsedCamera.ActionY == 20f
             && parsedCamera.ActionZ == 30f && parsedCamera.CameraDistance == 120f
             && parsedCamera.RenameName == null && parsedCamera.FlattenTargets == null && parsedCamera.TrackSegments == null);
-        Check("RELAY-08: CameraPosition json small", cameraJson != null && cameraJson.Length <= ModEntry.SocialRelayMaxBytes);
+        Check("RELAY-08: CameraPosition json small", cameraJson != null && cameraJson.Length <= SocialRelay.SocialRelayMaxBytes);
 
         var leaving = new NetMessage
         {
@@ -324,7 +324,7 @@ internal static class OutboxSecurityTests
             Reason = poison,
             ActionX = 999f
         };
-        string leavingJson = ModEntry.SerializeSocialRelay(leaving);
+        string leavingJson = SocialRelay.SerializeSocialRelay(leaving);
         NetMessage parsedLeaving = leavingJson != null ? MpJson.Deserialize<NetMessage>(leavingJson) : null;
         Check("RELAY-08: PlayerLeaving canonical fields only",
             parsedLeaving != null && parsedLeaving.Type == MsgType.PlayerLeaving && parsedLeaving.ActorPlayerId == 11
@@ -332,12 +332,12 @@ internal static class OutboxSecurityTests
             && parsedLeaving.Reason == null && parsedLeaving.ActionX == 0f);
 
         Check("RELAY-08: byte cap rejects oversized canonical frame",
-            ModEntry.SerializeSocialRelay(look, 16) == null && ModEntry.SerializeSocialRelay(look, 100000) != null);
+            SocialRelay.SerializeSocialRelay(look, 16) == null && SocialRelay.SerializeSocialRelay(look, 100000) != null);
         Check("RELAY-08: non-social type is not canonicalized",
-            !ModEntry.IsSocialRelayType(MsgType.BuildIntent) && ModEntry.CanonicalSocialRelay(new NetMessage { Type = MsgType.BuildIntent }) == null);
+            !SocialRelay.IsSocialRelayType(MsgType.BuildIntent) && SocialRelay.CanonicalSocialRelay(new NetMessage { Type = MsgType.BuildIntent }) == null);
 
         var longName = new NetMessage { Type = MsgType.LookHere, ActorPlayerId = 7, PlayerName = new string('N', 100000) };
-        NetMessage clipped = ModEntry.CanonicalSocialRelay(longName);
+        NetMessage clipped = SocialRelay.CanonicalSocialRelay(longName);
         Check("RELAY-08: overlong PlayerName clipped on canonicalization",
             clipped != null && clipped.PlayerName != null && clipped.PlayerName.Length <= 64);
     }

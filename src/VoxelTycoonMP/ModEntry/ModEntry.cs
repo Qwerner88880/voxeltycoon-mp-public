@@ -74,7 +74,7 @@ public partial class ModEntry : Mod
 
 	private MultiplayerUiTick _uiTickOrNull;
 
-	private MultiplayerUiTick _uiTick => _uiTickOrNull ??= new MultiplayerUiTick(AppendPlayerAttempts,
+	private MultiplayerUiTick _uiTick => _uiTickOrNull ??= new MultiplayerUiTick(roster => _cursorSync.AppendPlayerAttempts(roster),
 		TryConvergedClientCacheSave);
 
 	private readonly CargoBinaryBridge _cargoBridge = new();
