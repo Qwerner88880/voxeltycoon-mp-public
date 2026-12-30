@@ -115,7 +115,6 @@ public partial class ModEntry : Mod
 
 	internal static float _lastHostHealthLogAt;
 
-
 	internal static int _resyncRequestSeq;
 
 	private readonly RemoteBuild _remoteBuild = new();
