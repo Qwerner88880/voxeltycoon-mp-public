@@ -661,8 +661,7 @@ public class RouteSync
 				existing = null;
 			}
 			stage = "create route";
-			var route = existing;
-			route ??= routeManager.Create(string.IsNullOrEmpty(dto.Name) ? $"Route #{dto.Id}" : dto.Name, vehicle);
+			var route = existing ?? CreateFor(vehicle, string.IsNullOrEmpty(dto.Name) ? $"Route #{dto.Id}" : dto.Name, routeManager);
 			TryAssignRouteIdAndColor(route, dto);
 			stage = "attach template vehicle";
 			if (route.Vehicles.Count == 0)
@@ -1228,6 +1227,14 @@ public class RouteSync
 			MpLog.Swallowed("RouteSync.FindRoute: manager.FindById", swallowed);
 			return null;
 		}
+	}
+
+	// Новый маршрут машину из прежнего не вычёркивает: она оставалась в списках обоих, и удаление прежнего
+	// отвязывало её от нового
+	internal static VehicleRoute CreateFor(Vehicle vehicle, string name, VehicleRouteManager manager)
+	{
+		vehicle.Route?.Unset(vehicle);
+		return manager.Create(name, vehicle);
 	}
 
 	private static void RemoveRouteClean(VehicleRoute route, VehicleRouteManager manager)
