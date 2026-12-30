@@ -191,15 +191,18 @@ internal static partial class SessionResetTests
                 if (!typeof(WorldData).IsAssignableFrom(field.FieldType)) continue;
                 Check("WORLD: " + type.Name + "." + field.Name + " is readonly", field.IsInitOnly);
                 object holder = field.GetValue(null);
-                before[type.Name] = new KeyValuePair<object, object>(holder, CurrentOf(holder));
+                before[type.Name + "." + field.Name] = new KeyValuePair<object, object>(holder, CurrentOf(holder));
             }
         }
         var party = new HashSet<string>();
+        var session = new HashSet<string>();
         foreach (var pair in before)
         {
-            if (pair.Value.Key.GetType().GetGenericTypeDefinition() == typeof(PartyData<>)) party.Add(pair.Key);
+            Type kind = pair.Value.Key.GetType().GetGenericTypeDefinition();
+            if (kind == typeof(PartyData<>)) party.Add(pair.Key);
+            if (kind == typeof(SessionData<>)) session.Add(pair.Key);
         }
-        Check("WORLD: world data found (" + (before.Count - party.Count) + ")", before.Count - party.Count >= 7);
+        Check("WORLD: world data found (" + (before.Count - party.Count - session.Count) + ")", before.Count - party.Count - session.Count >= 7);
         Check("WORLD: party data found (" + party.Count + ")", party.Count >= 8);
         StartWorld(start);
         foreach (var pair in before)
@@ -208,6 +211,10 @@ internal static partial class SessionResetTests
             if (party.Contains(pair.Key))
             {
                 Check("WORLD: " + pair.Key + " got from the host survives the start of the world", !replaced);
+            }
+            else if (session.Contains(pair.Key))
+            {
+                Check("WORLD: " + pair.Key + " of the network session survives the start of the world", !replaced);
             }
             else
             {
@@ -220,6 +227,27 @@ internal static partial class SessionResetTests
             Check("WORLD: " + name + " is forgotten when the world closes",
                 !ReferenceEquals(before[name].Value, CurrentOf(before[name].Key)));
         }
+        typeof(ModEntry).GetMethod("ResetStaticSessionState", BindingFlags.NonPublic | BindingFlags.Static)
+            .Invoke(null, new object[] { false });
+        foreach (string name in session)
+        {
+            Check("WORLD: " + name + " is forgotten when the network session ends",
+                !ReferenceEquals(before[name].Value, CurrentOf(before[name].Key)));
+        }
+        CheckSessionDataOutlivesWorld();
+    }
+
+    // Вид данных решает, когда они забываются: перепутать виды — потерять очередь гостя при загрузке мира
+    private static readonly SessionData<List<int>> Probe = new();
+
+    private static void CheckSessionDataOutlivesWorld()
+    {
+        Probe.Current.Add(1);
+        WorldData.StartNewWorld();
+        WorldData.CloseParty();
+        Check("SESSION: a new world and a closed party keep the network data", Probe.Current.Count == 1);
+        WorldData.EndSession();
+        Check("SESSION: the end of the network game forgets it", Probe.Current.Count == 0);
     }
 
     private static void CloseWorld(bool endSession)

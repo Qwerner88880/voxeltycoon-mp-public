@@ -193,6 +193,8 @@ public partial class ModEntry
 
 	private static void ResetStaticSessionState(bool preserveWorldIdentity = false)
 	{
+		// данные в SessionData очищаются сами; ниже — только то, что так хранить нельзя
+		RunResetStep("SessionData", WorldData.EndSession);
 		// карта номеров городов принадлежит миру конкретного хоста: при заходе к другому хосту без перезапуска
 		// игры старые привязки уводили города нового мира в чужие локальные
 		ResetOne("CityIdMap", CityIdMap.Reset);
