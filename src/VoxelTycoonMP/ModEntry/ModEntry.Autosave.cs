@@ -18,11 +18,11 @@ public partial class ModEntry
 	{
 		get
 		{
-			if (_instance == null || MpMeta.Current.AutosaveMinutes <= 0 || _instance._lastAutosaveAt <= 0f)
+			if (_instance == null || MpMeta.Current.AutosaveMinutes <= 0 || _instance._uiTick.LastAutosaveAt <= 0f)
 			{
 				return 0f;
 			}
-			return Math.Max(0f, Time.unscaledTime - _instance._lastAutosaveAt);
+			return Math.Max(0f, Time.unscaledTime - _instance._uiTick.LastAutosaveAt);
 		}
 	}
 

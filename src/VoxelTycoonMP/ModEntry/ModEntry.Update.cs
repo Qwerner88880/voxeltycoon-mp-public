@@ -8,14 +8,7 @@ using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
-internal enum HostCommandGateVerdict
-{
-	Allowed,
-	PayloadOverCap,
-	ForeignWorld
-}
-
-// Кадровый насос: OnUpdate (drain inbox'ов), health-логи, побочные тики (UI/автосейв/хоткеи), бинарный груз.
+// Кадровый насос: порядок тиков кадра и разбор входящих сообщений.
 public partial class ModEntry
 {
 	private readonly CitySync _citySync = new();
@@ -28,52 +21,6 @@ public partial class ModEntry
 	private bool _tempNetSaveCleaned;
 
 	private static int _versionSyncCounter;
-
-	private static float _lastPosHealthLogAt;
-
-	private static int _hcG0;
-
-	private static int _hcG1;
-
-	private static int _hcG2;
-
-	// кадры окна HOST HEALTH (FPS хоста ограничивает частоту отправки позиций:
-	// UpdateHost зовётся раз в кадр) и прошлая отметка счётчика пакетов позиций
-	private static int _hostHealthFrames;
-
-	private static long _hcPosQueuedLast;
-
-	private static int _hostPumpMaxBatch;
-
-	private static float _lastHostHealthLogAt;
-
-	// переиспользуемые буферы FlushGhostRelay (хост, 10 Гц, только главный поток —
-	// метод зовётся из OnUpdate): без них каждый флеш аллоцировал бы свежую копию
-	// словаря-призраков и List<string> на каждого пира — мелкий мусор в кадровом пути
-	private static readonly List<KeyValuePair<int, string>> _ghostRelayFlushBatch = new();
-
-	private static readonly List<string> _ghostRelayPeerGhosts = new();
-
-	// переиспользуемое сообщение мостика бинарного груза (клиент, только главный
-	// поток — HandleCargoBinary зовётся из TickClientStreams): без него каждый
-	// бинарный пакет груза собирал бы свежий NetMessage с 6–9 массивами, а батчи
-	// идут почти каждым кадром хоста (FlushHost без частотного гейта)
-	private static NetMessage _cargoBatchMessage;
-
-	private float _nextPlayersSync;
-
-	private float _nextHostPingProbe;
-
-	private float _nextAutosaveCheck;
-
-	private float _lastAutosaveAt;
-
-	private sealed class LogShareState
-	{
-		public float NextAt;
-	}
-
-	private static readonly SessionData<LogShareState> LogShare = new();
 
 	// Кадр мода приходил хотя бы раз после загрузки этого мира (см. ModManagerGuard)
 	private bool _updatesSeen;
@@ -141,10 +88,10 @@ public partial class ModEntry
 		}
 		else
 		{
-			LogPosHealthHost();
+			_healthLog.LogPosHealthHost();
 			CheckPeerLiveness();
 			RetryDeferredCommands();
-			FlushGhostRelay();
+			GhostRelay.FlushGhostRelay();
 		}
 		if (Net == null)
 		{
@@ -163,7 +110,7 @@ public partial class ModEntry
 		TickHostHeartbeat();
 		float pumpStartedAt = Time.realtimeSinceStartup;
 		int inboxMessagesProcessed = PumpInbox();
-		LogHostHealth(pumpStartedAt, inboxMessagesProcessed);
+		_healthLog.LogHostHealth(pumpStartedAt, inboxMessagesProcessed);
 	}
 
 	// Работает и без сессии: карта, уборка временного сейва, кнопка тулбара, статусы передачи.
@@ -279,54 +226,10 @@ public partial class ModEntry
 		SteamSnsTransport.Tick();
 		_cursorSync.Update(Net);
 		DrainCursorPackets();
-		TickMultiplayerUi();
+		_uiTick.TickMultiplayerUi();
 		_citySync.Update(Net);
 		RouteEditSync.Update(Net);
-		TickLogShare();
-	}
-
-	// Общий лог: строки Info/Error обеих сторон складываются в один файл shared-*.log у каждого игрока
-	// (свои строки — с пометкой роли, чужие приходят сообщением LogShare). Объём мал: без VERBOSE.
-	private void TickLogShare()
-	{
-		try
-		{
-			// LiveTest нуждается в постоянных LogShare-чанках даже при opt-in=false;
-			// это только рантайм-флаг, MpSettings.Save() его не меняет.
-			bool enabled = (MpSettings.Data.ShareLogs || LiveTest.Active) && Net != null && Net.IsActive;
-			MpLog.ShareEnabled = enabled;
-			if (!enabled || !Net.HasAudience() || Time.unscaledTime < LogShare.Current.NextAt)
-			{
-				return;
-			}
-			LogShare.Current.NextAt = Time.unscaledTime + 1.5f;
-			string chunk = MpLog.TakeShareLines(300, 40000);
-			if (string.IsNullOrEmpty(chunk))
-			{
-				return;
-			}
-			string label = Net.IsHost ? "host" : "guest";
-			chunk = MpLog.RedactSharedText(chunk);
-			MpLog.AppendShared(label + " (me)", chunk);
-			string json = MpJson.Serialize(new NetMessage
-			{
-				Type = MsgType.LogShare,
-				LogText = chunk,
-				LogFrom = label
-			});
-			if (Net.IsHost)
-			{
-				Net.BroadcastLow(json);
-			}
-			else
-			{
-				Net.SendToHost(json);
-			}
-		}
-		catch (Exception ex)
-		{
-			MpLog.Swallowed("ModEntry.TickLogShare", ex);
-		}
+		LogShareRelay.TickLogShare();
 	}
 
 	// Клиент: поток позиций/груза (не больше 64 пакетов за кадр) и очереди отложенного применения.
@@ -349,7 +252,7 @@ public partial class ModEntry
 			while (positionMessagesProcessed < 64 && NetSession.CargoBinInbox.TryDequeue(out positionBytes))
 			{
 				positionMessagesProcessed++;
-				HandleCargoBinary(positionBytes);
+				_cargoBridge.HandleCargoBinary(positionBytes);
 			}
 			_vehicleSync.Positions.UpdateClient(VehicleSync.FindVehiclePublic);
 		}
@@ -358,7 +261,7 @@ public partial class ModEntry
 			MpLog.Error($"PositionStream client update failed: {ex.Message}");
 		}
 		CheckPeerLiveness();
-		LogPosHealthClient();
+		_healthLog.LogPosHealthClient();
 		GuestConfirmations.LogHealth(ref _lastDeferredHealthLogAt);
 		BuildingResyncRequests.Flush();
 		PendingCommands.Scan();
@@ -1098,376 +1001,5 @@ public partial class ModEntry
 			MpLog.Dbg($"PENDING apply deferred ({netMessage.Type} seq={netMessage.OpSeq}): {MpOpContext.DeferReason}");
 			GuestConfirmations.Enqueue(json);
 		}
-	}
-
-	private void LogHostHealth(float pumpStartedAt, int inboxMessagesProcessed)
-	{
-		if (Net == null || !Net.IsHost)
-		{
-			return;
-		}
-		float hostPumpMs = (Time.realtimeSinceStartup - pumpStartedAt) * 1000f;
-		if (hostPumpMs > _hostPumpMaxMs)
-		{
-			_hostPumpMaxMs = hostPumpMs;
-		}
-		if (inboxMessagesProcessed > _hostPumpMaxBatch)
-		{
-			_hostPumpMaxBatch = inboxMessagesProcessed;
-		}
-		float now = Time.unscaledTime;
-		_hostHealthFrames++;
-		if (now - _lastHostHealthLogAt > 30f)
-		{
-			float windowSeconds = Math.Max(0.01f, now - _lastHostHealthLogAt);
-			_lastHostHealthLogAt = now;
-			// FPS хоста и темп позиционного потока: отправка позиций учащается со скоростью
-			// игры (HostSendIntervalSeconds), но не чаще кадров — ниже FPS темп и ниже
-			float hostFps = _hostHealthFrames / windowSeconds;
-			long posQueued = _vehicleSync.Positions.HostSnapshotsQueued;
-			float posPacketsPerSecond = (posQueued - _hcPosQueuedLast) / windowSeconds;
-			_hcPosQueuedLast = posQueued;
-			_hostHealthFrames = 0;
-			MpLog.Info(
-				$"HOST HEALTH: gc gen0/30s={GC.CollectionCount(0) - _hcG0} gen1/30s={GC.CollectionCount(1) - _hcG1} "
-					+ $"gen2/30s={GC.CollectionCount(2) - _hcG2} heap={GC.GetTotalMemory(forceFullCollection: false) / 1048576}MB");
-			_hcG0 = GC.CollectionCount(0);
-			_hcG1 = GC.CollectionCount(1);
-			_hcG2 = GC.CollectionCount(2);
-			MpLog.Info(
-				$"HOST HEALTH: fps={hostFps:0.0} posPkt/s={posPacketsPerSecond:0.0} inboxLeft={Net.Inbox.Count} maxBatch={_hostPumpMaxBatch}/100 maxPumpMs={_hostPumpMaxMs:0} "
-					+ $"outbox={NetSession.DescribeOutboxHealth() ?? "?"} tx30s={NetSession.DescribeTraffic()}");
-			_hostPumpMaxMs = 0f;
-			_hostPumpMaxBatch = 0;
-		}
-	}
-
-	// треки-подтверждение касается всех сегментов кадра
-	private static void NoteWorldTouchedTracks(NetMessage msg)
-	{
-		if (msg == null || msg.TrackSegments == null || msg.WorldSeq <= 0)
-		{
-			return;
-		}
-		for (int i = 0; i < msg.TrackSegments.Length; i++)
-		{
-			var seg = msg.TrackSegments[i];
-			if (seg != null)
-			{
-				NoteWorldTouched($"{seg.AssetId}@{seg.X},{seg.Y},{seg.Z}", msg.WorldSeq);
-			}
-		}
-	}
-
-	// служебные типы World-полосы, не являющиеся подтверждениями мира
-	private static bool IsServiceWorldType(MsgType t)
-	{
-		// ack-кадры НЕсут текущий WorldSeq хоста — сразу после джойна
-		// он равен S, и граница входа молча ДРОПАЛА отказы/needs-refresh/join-gate:
-		// игрок не видел причину, ретрай needs-refresh не случался. Подтверждения
-		// мира (BuildConfirmed и пр.) дропаются границей как раньше — они в сейве.
-		return t is MsgType.DependencyStatus
-			or MsgType.DependencyQuery
-			or MsgType.OperationSummary
-			or MsgType.VersionSync
-			or MsgType.PermissionSync
-			or MsgType.PartyRules
-			or MsgType.OperationResult
-			or MsgType.ActionDenied;
-	}
-
-	private static void FlushGhostRelay()
-	{
-		if (Time.unscaledTime - _lastGhostRelayFlush < 0.1f)
-		{
-			return;
-		}
-		_lastGhostRelayFlush = Time.unscaledTime;
-		lock (_ghostRelayLock)
-		{
-			if (_ghostRelayLatest.Count == 0)
-			{
-				return;
-			}
-			// снимок в переиспользуемый буфер под локом (как раньше — свежей копией):
-			// хендлеры ждут, пока словарь не очищен; буфер живёт только до конца флеша
-			_ghostRelayFlushBatch.Clear();
-			_ghostRelayFlushBatch.AddRange(_ghostRelayLatest);
-			_ghostRelayLatest.Clear();
-		}
-		foreach (var peerObject in NetSession.PeerObjects)
-		{
-			// призраки стройки — только допущенному соединению (после Hello)
-			if (!NetSession.AcceptsSessionState(peerObject.Key))
-			{
-				continue;
-			}
-			_ghostRelayPeerGhosts.Clear();
-			foreach (var queued in _ghostRelayFlushBatch)
-			{
-				if (queued.Key != peerObject.Key)
-				{
-					_ghostRelayPeerGhosts.Add(queued.Value);
-				}
-			}
-			if (_ghostRelayPeerGhosts.Count == 1)
-			{
-				NetSession.SendToPeerKey(peerObject.Key, _ghostRelayPeerGhosts[0]);
-				continue;
-			}
-			if (_ghostRelayPeerGhosts.Count > 1)
-			{
-				NetSession.SendToPeerKey(peerObject.Key, MpJson.Serialize(new NetMessage
-				{
-					Type = MsgType.BuildGhostSync,
-					GhostJsonBatch = _ghostRelayPeerGhosts.ToArray()
-				}));
-			}
-		}
-		// ссылки на чужие ghost-JSON не переживают флеш (ёмкость списков остаётся
-		// для переиспользования — аллокаций на следующем флеше нет)
-		_ghostRelayFlushBatch.Clear();
-		_ghostRelayPeerGhosts.Clear();
-	}
-
-	private void LogPosHealthHost()
-	{
-		float now = Time.unscaledTime;
-		if (now - _lastPosHealthLogAt < 30f)
-		{
-			return;
-		}
-		_lastPosHealthLogAt = now;
-		try
-		{
-			var positions = _vehicleSync.Positions;
-			MpLog.Info(
-				$"POS HEALTH(host): queued={positions.HostSnapshotsQueued} estBytesQueued={positions.HostBytesQueued} | "
-					+ $"materialized={NetSession.PositionPacketsMaterialized} sentBytes={NetSession.PositionBytesSent} "
-					+ $"vehiclesSum={NetSession.PositionPacketVehicleSum} droppedByCollapse={NetSession.PositionSnapshotsDropped} "
-					+ $"outbox={NetSession.DescribeOutboxHealth() ?? "?"} tx30s={NetSession.DescribeTraffic()} | interest: "
-					+ $"{positions.HostInterestSummary ?? ""}");
-		}
-		catch (Exception ex)
-		{
-			MpLog.Dbg($"LogPosHealthHost failed: {ex.Message}");
-		}
-	}
-
-	private void LogPosHealthClient()
-	{
-		float now = Time.unscaledTime;
-		if (now - _lastPosHealthLogAt < 30f)
-		{
-			return;
-		}
-		_lastPosHealthLogAt = now;
-		try
-		{
-			var positions = _vehicleSync.Positions;
-			MpLog.Info(
-				$"POS HEALTH(client): rx={positions.ClientPacketsReceived} empty={positions.ClientEmptyPackets} staleDiscarded={positions.ClientStaleDiscarded} "
-					+ $"foreignWorld={positions.ClientForeignWorldDiscarded} interpolated={positions.ClientInterpolated} "
-					+ $"extrapolated={positions.ClientExtrapolated} chainFallbacks={positions.ClientChainFallbacks} tail={positions.ClientTailBad}/{positions.ClientTailChecks}:{positions.ClientTailWorst:0.0} headBad={positions.ClientHeadBad} headWorst={positions.ClientHeadWorst:0.0} headMean={positions.ClientHeadMean:0.00} catchups={positions.ClientCatchups}/{positions.ClientAheadHolds} "
-					+ $"forkStops={positions.ClientForkStops} hardCorrections={positions.ClientHardCorrections} "
-				+ $"reversalHolds={positions.ClientReversalHolds} jumps={positions.ClientJumps} maxJump={positions.ClientMaxJump:0.0}m "
-					+ $"renderDelay={positions.ClientRenderDelayMs}ms clockOffset={positions.ClientClockOffsetMs}ms "
-					+ $"arrivalMedian={positions.ClientMedianArrivalGapMs:0}ms "
-					+ $"lastProc={positions.ClientLastProcessingMs:0.0}ms inboxPending={NetSession.PositionInbox.Count}");
-		}
-		catch (Exception ex)
-		{
-			MpLog.Dbg($"LogPosHealthClient failed: {ex.Message}");
-		}
-	}
-
-	private void TickMultiplayerUi()
-	{
-		try
-		{
-			SessionHud.Ensure();
-			PresenceMarkers.Ensure();
-			if (!Net.IsHost)
-			{
-				ActionIndicators.Ensure();
-				WorldRecovery.Tick();
-				// клиентский кэш выключен (ClientCacheEnabled = false) — компилятор вырезает
-				// вызов целиком, траты на клиент-кадр нет; перевключение одним const
-				// оживит ветку без правок здесь (контракт — SaveManager_Save_Patch)
-				if (MultiplayerState.ClientCacheEnabled)
-				{
-					TryConvergedClientCacheSave();
-				}
-				PingSync.UpdateClient(Net);
-				StatsSync.ClientRequestFullIfNeeded();
-			}
-			else
-			{
-				if (Time.unscaledTime >= _nextPlayersSync)
-				{
-					_nextPlayersSync = Time.unscaledTime + 1f;
-					PlayerRegistry.SetSelf(MpSettings.DisplayName, $"#{ColorUtility.ToHtmlStringRGB(MpSettings.PlayerColorOrAuto)}");
-					if (Time.unscaledTime >= _nextHostPingProbe)
-					{
-						_nextHostPingProbe = Time.unscaledTime + 2f;
-						PingSync.HostTickProbes(Net, PlayerRegistry.PeerKeys());
-					}
-					if (Net.HasAudience())
-					{
-						foreach (int peerKey in PlayerRegistry.PeerKeys())
-						{
-							// per-peer: настоящий GUID личности в ростере виден только
-							// самому владельцу записи (см. PlayerRegistry.HostToMessage)
-							var partyState = PlayerRegistry.HostToMessage(peerKey);
-							try
-							{
-								AppendPlayerAttempts(partyState);
-							}
-							catch (Exception ex)
-							{
-								MpLog.Dbg($"ModEntry.TickMultiplayerUi: AppendPlayerAttempts failed: {ex.Message}");
-							}
-							partyState.PlayerId = PlayerRegistry.PlayerIdOfPeer(peerKey);
-							NetSession.SendToPeerKey(peerKey, MpJson.Serialize(partyState));
-						}
-					}
-					else
-					{
-						PlayerRegistry.HostBuildSnapshot();
-					}
-				}
-				TickAutosave();
-			}
-			TickHotkeys();
-		}
-		catch (Exception uiError)
-		{
-			MpLog.Dbg($"TickMultiplayerUi failed: {uiError.Message}");
-		}
-	}
-
-	private void TickAutosave()
-	{
-		int autosaveMinutes = MpMeta.Current.AutosaveMinutes;
-		// Хост-автосейв мода работает и без аудитории: пока раздача включена,
-		// ванильный TryAutosave подавлен, и иначе одиночное ожидание гостя
-		// осталось бы вообще без автосейва.
-		if (autosaveMinutes <= 0 || MpTaint.Active || Net == null || !Net.IsActive || !Net.IsHost || Time.unscaledTime < _nextAutosaveCheck)
-		{
-			return;
-		}
-		_nextAutosaveCheck = Time.unscaledTime + 30f;
-		if (_lastAutosaveAt <= 0f || Time.unscaledTime - _lastAutosaveAt >= autosaveMinutes * 60f)
-		{
-			if (_lastAutosaveAt <= 0f)
-			{
-				_lastAutosaveAt = Time.unscaledTime;
-				return;
-			}
-			_lastAutosaveAt = Time.unscaledTime;
-			SaveRequests.HostSaveNow();
-		}
-	}
-
-	private void TickHotkeys()
-	{
-		if (MpUi.IsTyping)
-		{
-			return;
-		}
-		try
-		{
-			if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
-			{
-				if (MpSettings.Data.ShowChat)
-				{
-					ChatWindow.Toggle();
-				}
-			}
-			else if (Input.GetKeyDown(KeyCode.Tab) && Input.GetKey(KeyCode.LeftControl))
-			{
-				PlayersWindow.Open();
-			}
-			else if (Input.GetKeyDown(KeyCode.Q) && Input.GetKey(KeyCode.LeftAlt))
-			{
-				PresenceMarkers.SendLookHere();
-			}
-		}
-		catch (Exception ex)
-		{
-			MpLog.Dbg($"TickHotkeys failed: {ex.Message}");
-		}
-	}
-
-	// Мостик бинарного пакета груза в обычный хендлер. Сообщение и «широкие» массивы
-	// (все, кроме массивов id) переиспользуются между пакетами: батчи идут почти
-	// каждым кадром хоста (FlushHost без частотного гейта), и свежие 6–9 массивов
-	// на пакет — постоянный мусор в кадровом пути. Массивы id обязаны быть точной
-	// длины — с них читатель батча (ConveyorSync.HandleCargoBatch) берёт счётчик
-	// (Length/foreach); остальные массивы он адресует только индексами ниже счётчика
-	// под защитой «i < Length» (тот же контракт, что у JSON-батча с отсутствующими
-	// массивами), поэтому им достаточно ёмкости, а не точного размера.
-	internal static void HandleCargoBinary(byte[] payload)
-	{
-		try
-		{
-			if (!CargoBatchBinary.TryUnpack(payload, out var spawns, out var despawns))
-			{
-				MpLog.Error($"CargoBin: unpack failed ({payload.Length}B)");
-				return;
-			}
-			_cargoBatchMessage ??= new NetMessage
-			{
-				Type = MsgType.ConveyorCargoBatch
-			};
-			var message = _cargoBatchMessage;
-			int spawnCount = spawns?.Length ?? 0;
-			int despawnCount = despawns?.Length ?? 0;
-			message.CargoBatchSeqIds = spawnCount > 0 ? new int[spawnCount] : null;
-			message.CargoBatchDespawnIds = despawnCount > 0 ? new int[despawnCount] : null;
-			message.CargoBatchItemIds = GrowCargoBuffer(message.CargoBatchItemIds, spawnCount);
-			message.CargoBatchPositions = GrowCargoBuffer(message.CargoBatchPositions, spawnCount);
-			message.CargoBatchConnections = GrowCargoBuffer(message.CargoBatchConnections, spawnCount);
-			message.CargoBatchRevs = GrowCargoBuffer(message.CargoBatchRevs, spawnCount);
-			message.CargoBatchKeys = GrowCargoBuffer(message.CargoBatchKeys, spawnCount);
-			message.CargoBatchDespawnKeys = GrowCargoBuffer(message.CargoBatchDespawnKeys, despawnCount);
-			message.CargoBatchDespawnRevs = GrowCargoBuffer(message.CargoBatchDespawnRevs, despawnCount);
-			for (int i = 0; i < spawnCount; i++)
-			{
-				message.CargoBatchSeqIds[i] = spawns[i].SeqId;
-				message.CargoBatchItemIds[i] = spawns[i].ItemId;
-				message.CargoBatchPositions[i] = spawns[i].Position;
-				message.CargoBatchConnections[i] = spawns[i].Connection;
-				message.CargoBatchRevs[i] = spawns[i].Rev;
-				message.CargoBatchKeys[i] = spawns[i].SegmentKey;
-			}
-			for (int i = 0; i < despawnCount; i++)
-			{
-				message.CargoBatchDespawnIds[i] = despawns[i].SeqId;
-				message.CargoBatchDespawnKeys[i] = despawns[i].SegmentKey;
-				message.CargoBatchDespawnRevs[i] = despawns[i].Rev;
-			}
-			Conveyor?.Handle(message);
-		}
-		catch (Exception ex)
-		{
-			MpLog.Error($"HandleCargoBinary failed: {ex.Message}");
-		}
-	}
-
-	// Ёмкость переиспользуемого массива мостика груза: растёт с запасом (х2 от
-	// текущей), пустая пачка (size=0) буфер не трогает — читатель его не адресует.
-	// После выхода на самую крупную пачку (128 спавнов / 256 деспавнов) аллокаций нет
-	private static T[] GrowCargoBuffer<T>(T[] current, int size)
-	{
-		if (size <= 0)
-		{
-			return current;
-		}
-		if (current != null && current.Length >= size)
-		{
-			return current;
-		}
-		return new T[Math.Max(size, (current?.Length ?? 0) * 2)];
 	}
 }
