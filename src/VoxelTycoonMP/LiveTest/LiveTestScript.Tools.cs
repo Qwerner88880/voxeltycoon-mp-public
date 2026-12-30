@@ -236,6 +236,11 @@ public sealed partial class LiveTestScript
 
 	private static bool ShowGameMenu(bool show, out string reason)
 	{
+#if GAME_089
+		// окно меню 0.89 создаётся заново при каждом открытии, своего поля у него нет
+		reason = "unsupported_game";
+		return false;
+#else
 		var menu = ToolField(typeof(VoxelTycoon.Game.GameUI), "_inGameMenu")?.GetValue(VoxelTycoon.Game.GameUI.Current) as InGameMenuFrame;
 		reason = menu != null ? "ok" : "menu_missing";
 		if (menu == null)
@@ -250,6 +255,7 @@ public sealed partial class LiveTestScript
 		menu.Show();
 		LogMenuItems("pause", menu);
 		return true;
+#endif
 	}
 
 	// Пункты меню сверху вниз: подпись, вторая строка и выравнивание

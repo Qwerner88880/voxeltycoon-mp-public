@@ -11,7 +11,7 @@ internal static class MissingIn089
 	public static bool CanUnlock(this RegionManager regions, Region region) => true;
 
 	// воды нет, высота грунта и есть высота колонки
-	public static int GetGroundHeight(this WorldManager world, Xz xz, bool preview) => world.GetHeight(xz, preview);
+	public static int GetGroundHeight(this WorldManager world, Xz xz, bool preview = false) => world.GetHeight(xz, preview);
 
 	public static void DrainWater(this WorldManager world, Xz xz, bool preview)
 	{
