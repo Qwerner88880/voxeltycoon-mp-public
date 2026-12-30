@@ -261,8 +261,6 @@ public partial class ModEntry
 		// (сброс был только в HandleHostDisconnected): следующий хост с OperationId 1..N
 		// прошлого сеанса получал «duplicate, skipping» — его стройки/сносы молча терялись
 		ResetOne("MultiplayerState", MultiplayerState.ResetIdentity);
-		ResetOne("PingSync", PingSync.Reset);
-		ResetOne("PendingCommands", PendingCommands.Reset);
 		// каждый сброс — в своём try: раньше цепочка в одном catch молча пропускала
 		// девять остальных после первого же исключения — состояние прошлой сессии
 		// протекало в следующую (тот самый класс бага, против которого блок стоит)
@@ -270,7 +268,6 @@ public partial class ModEntry
 		{
 			RunResetStep(name, reset);
 		}
-		ResetOne("MutationJournal", MutationJournal.Reset);
 		// кольцо летописи принадлежит партии: между партиями дизайном выживает только
 		// хвост 120 из меты сейва (MpMeta Save) — без сброса здесь события мира X
 		// уезжали новым клиентам полным снимком (Hosting.SendChronicleSnapshot)

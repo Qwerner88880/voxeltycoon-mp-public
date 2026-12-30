@@ -63,13 +63,39 @@ public static class MutationJournal
 		public int VehicleId;
 	}
 
-	private static readonly List<Inverse> _entries = new();
+	// разрыв сессии посреди операции: записи отката не должны переживать в следующую
+	private sealed class State
+	{
+		public readonly List<Inverse> Entries = new();
 
-	private static bool _open;
+		public bool IsOpen;
 
-	private static bool _incomplete;
+		public bool IsIncomplete;
 
-	private static string _incompleteReason;
+		public string IncompleteReason;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	private static List<Inverse> _entries => Session.Current.Entries;
+
+	private static bool _open
+	{
+		get => Session.Current.IsOpen;
+		set => Session.Current.IsOpen = value;
+	}
+
+	private static bool _incomplete
+	{
+		get => Session.Current.IsIncomplete;
+		set => Session.Current.IsIncomplete = value;
+	}
+
+	private static string _incompleteReason
+	{
+		get => Session.Current.IncompleteReason;
+		set => Session.Current.IncompleteReason = value;
+	}
 
 	public static bool Usable
 	{
@@ -99,12 +125,7 @@ public static class MutationJournal
 		_entries.Clear();
 	}
 
-	/// <summary>разрыв сессии посреди операции — stale Inverse-записи не должны
-	/// переживать в следующую сессию того же процесса.</summary>
-	public static void Reset()
-	{
-		Close();
-	}
+	public static void Reset() => Session.Reset();
 
 	public static void MarkIncomplete(string reason)
 	{
@@ -362,9 +383,10 @@ public static class MutationJournal
 			// ключ (companyId<<8)|budgetItem: возврат в той же статье бюджета
 			var refunds = new Dictionary<int, double>();
 			int skipped = 0;
-			for (int index = _entries.Count - 1; index >= 0; index--)
+			var entries = _entries;
+			for (int index = entries.Count - 1; index >= 0; index--)
 			{
-				var inverse = _entries[index];
+				var inverse = entries[index];
 				try
 				{
 					MpLog.Info($"MUTATION-JOURNAL inverse {inverse.Kind} #{index}");
@@ -381,7 +403,7 @@ public static class MutationJournal
 			}
 			if (skipped > 0)
 			{
-				MpLog.Error($"MUTATION-JOURNAL rollback INCOMPLETE: {skipped}/{_entries.Count} inverses failed — tainted");
+				MpLog.Error($"MUTATION-JOURNAL rollback INCOMPLETE: {skipped}/{entries.Count} inverses failed — tainted");
 				return false;
 			}
 			foreach (var refund in refunds)
@@ -397,7 +419,7 @@ public static class MutationJournal
 					moneyCompany.AddMoney(refund.Value, (BudgetItem)(refund.Key & 0xFF), false);
 				}
 			}
-			MpLog.Info($"MUTATION-JOURNAL rollback OK: {_entries.Count} inverse(s) applied");
+			MpLog.Info($"MUTATION-JOURNAL rollback OK: {entries.Count} inverse(s) applied");
 			return true;
 		}
 		catch (Exception ex)
