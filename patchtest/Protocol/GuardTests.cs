@@ -307,33 +307,33 @@ internal static class GuardTests
     private static void PayloadCaps()
     {
         Console.WriteLine("-- РїРѕС‚РѕР»РєРё РјР°СЃСЃРёРІРѕРІ РєРѕРјР°РЅРґС‹ --");
-        int wires = ModEntry.MaxWirePairsPerCommand;
-        int flips = ModEntry.MaxFlipStatesPerIntent;
-        int routeTasks = ModEntry.MaxRouteTasksPerIntent;
+        int wires = CommandPayloadLimits.MaxWirePairsPerCommand;
+        int flips = CommandPayloadLimits.MaxFlipStatesPerIntent;
+        int routeTasks = CommandPayloadLimits.MaxRouteTasksPerIntent;
         var wiresAtCap = new NetMessage { Type = MsgType.WireSyncMsg, WireA = new BuildingRefDto[wires], WireB = new BuildingRefDto[wires] };
-        Check("Рљ1 РїСЂРѕРІРѕРґР° РІ РїСЂРµРґРµР»Р°С… РїРѕС‚РѕР»РєР° РїСЂРѕС…РѕРґСЏС‚", !ModEntry.ReferencePayloadOverCap(wiresAtCap));
-        Check("Рљ2 РїРµСЂРІС‹Р№ РјР°СЃСЃРёРІ РїСЂРѕРІРѕРґРѕРІ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅС‘РЅ", ModEntry.ReferencePayloadOverCap(
+        Check("Рљ1 РїСЂРѕРІРѕРґР° РІ РїСЂРµРґРµР»Р°С… РїРѕС‚РѕР»РєР° РїСЂРѕС…РѕРґСЏС‚", !CommandPayloadLimits.ReferencePayloadOverCap(wiresAtCap));
+        Check("Рљ2 РїРµСЂРІС‹Р№ РјР°СЃСЃРёРІ РїСЂРѕРІРѕРґРѕРІ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅС‘РЅ", CommandPayloadLimits.ReferencePayloadOverCap(
             new NetMessage { Type = MsgType.WireSyncMsg, WireA = new BuildingRefDto[wires + 1], WireB = new BuildingRefDto[wires] }));
-        Check("Рљ3 РІС‚РѕСЂРѕР№ РјР°СЃСЃРёРІ РїСЂРѕРІРѕРґРѕРІ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅС‘РЅ", ModEntry.ReferencePayloadOverCap(
+        Check("Рљ3 РІС‚РѕСЂРѕР№ РјР°СЃСЃРёРІ РїСЂРѕРІРѕРґРѕРІ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅС‘РЅ", CommandPayloadLimits.ReferencePayloadOverCap(
             new NetMessage { Type = MsgType.WireSyncMsg, WireA = new BuildingRefDto[wires], WireB = new BuildingRefDto[wires + 1] }));
-        Check("Рљ4 СЂР°Р·РІРѕСЂРѕС‚ РєРѕРЅРІРµР№РµСЂРѕРІ РІ РїСЂРµРґРµР»Р°С… РїРѕС‚РѕР»РєР° РїСЂРѕС…РѕРґРёС‚", !ModEntry.ReferencePayloadOverCap(
+        Check("Рљ4 СЂР°Р·РІРѕСЂРѕС‚ РєРѕРЅРІРµР№РµСЂРѕРІ РІ РїСЂРµРґРµР»Р°С… РїРѕС‚РѕР»РєР° РїСЂРѕС…РѕРґРёС‚", !CommandPayloadLimits.ReferencePayloadOverCap(
             new NetMessage { Type = MsgType.ConveyorFlipIntent, FlipStates = new FlipStateDto[flips] }));
-        Check("Рљ5 СЂР°Р·РІРѕСЂРѕС‚ РєРѕРЅРІРµР№РµСЂРѕРІ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅС‘РЅ", ModEntry.ReferencePayloadOverCap(
+        Check("Рљ5 СЂР°Р·РІРѕСЂРѕС‚ РєРѕРЅРІРµР№РµСЂРѕРІ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅС‘РЅ", CommandPayloadLimits.ReferencePayloadOverCap(
             new NetMessage { Type = MsgType.ConveyorFlipIntent, FlipStates = new FlipStateDto[flips + 1] }));
-        Check("Рљ6 СЃРѕРѕР±С‰РµРЅРёРµ Р±РµР· РјР°СЃСЃРёРІРѕРІ РїСЂРѕС…РѕРґРёС‚", !ModEntry.ReferencePayloadOverCap(new NetMessage { Type = MsgType.ConveyorFlipIntent })
-            && !ModEntry.ReferencePayloadOverCap(null));
-        Check("Рљ7 С‚РёРї РєРѕРјР°РЅРґС‹ Р±РµР· РїРѕС‚РѕР»РєР° СЃСЃС‹Р»РѕРє РЅРµ Р·Р°С‚СЂРѕРЅСѓС‚", !ModEntry.ReferencePayloadOverCap(
+        Check("Рљ6 СЃРѕРѕР±С‰РµРЅРёРµ Р±РµР· РјР°СЃСЃРёРІРѕРІ РїСЂРѕС…РѕРґРёС‚", !CommandPayloadLimits.ReferencePayloadOverCap(new NetMessage { Type = MsgType.ConveyorFlipIntent })
+            && !CommandPayloadLimits.ReferencePayloadOverCap(null));
+        Check("Рљ7 С‚РёРї РєРѕРјР°РЅРґС‹ Р±РµР· РїРѕС‚РѕР»РєР° СЃСЃС‹Р»РѕРє РЅРµ Р·Р°С‚СЂРѕРЅСѓС‚", !CommandPayloadLimits.ReferencePayloadOverCap(
             new NetMessage { Type = MsgType.BuildIntent, Obstacles = new BuildingRefDto[wires + 1] }));
-        Check("Рљ8 Р·Р°РґР°С‡Рё СЂР°СЃРїРёСЃР°РЅРёСЏ РІ РїСЂРµРґРµР»Р°С… РїРѕС‚РѕР»РєР° РїСЂРѕС…РѕРґСЏС‚", !ModEntry.ReferencePayloadOverCap(
+        Check("Рљ8 Р·Р°РґР°С‡Рё СЂР°СЃРїРёСЃР°РЅРёСЏ РІ РїСЂРµРґРµР»Р°С… РїРѕС‚РѕР»РєР° РїСЂРѕС…РѕРґСЏС‚", !CommandPayloadLimits.ReferencePayloadOverCap(
             new NetMessage { Type = MsgType.RouteEditIntent, Route = new RouteDto { Tasks = new RouteTaskDto[routeTasks] } }));
-        Check("Рљ9 Р·Р°РґР°С‡Рё СЂР°СЃРїРёСЃР°РЅРёСЏ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅРµРЅС‹", ModEntry.ReferencePayloadOverCap(
+        Check("Рљ9 Р·Р°РґР°С‡Рё СЂР°СЃРїРёСЃР°РЅРёСЏ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅРµРЅС‹", CommandPayloadLimits.ReferencePayloadOverCap(
             new NetMessage { Type = MsgType.RouteEditIntent, Route = new RouteDto { Tasks = new RouteTaskDto[routeTasks + 1] } }));
-        Check("Рљ10 РёРЅС‚РµРЅС‚ РјР°СЂС€СЂСѓС‚Р° Р±РµР· СЂР°СЃРїРёСЃР°РЅРёСЏ РїСЂРѕС…РѕРґРёС‚", !ModEntry.ReferencePayloadOverCap(new NetMessage { Type = MsgType.RouteEditIntent }));
-        int demolitionObstacles = ModEntry.MaxObstaclesPerDemolition;
+        Check("Рљ10 РёРЅС‚РµРЅС‚ РјР°СЂС€СЂСѓС‚Р° Р±РµР· СЂР°СЃРїРёСЃР°РЅРёСЏ РїСЂРѕС…РѕРґРёС‚", !CommandPayloadLimits.ReferencePayloadOverCap(new NetMessage { Type = MsgType.RouteEditIntent }));
+        int demolitionObstacles = CommandPayloadLimits.MaxObstaclesPerDemolition;
         Check("Рљ11 СЃРЅРѕСЃ РІ РїСЂРµРґРµР»Р°С… РїРѕС‚РѕР»РєР° РїСЂРѕС…РѕРґРёС‚",
-            !ModEntry.ReferencePayloadOverCap(new NetMessage { Type = MsgType.DemolishConfirmed, Obstacles = new BuildingRefDto[demolitionObstacles] }));
+            !CommandPayloadLimits.ReferencePayloadOverCap(new NetMessage { Type = MsgType.DemolishConfirmed, Obstacles = new BuildingRefDto[demolitionObstacles] }));
         Check("Рљ12 СЃРЅРѕСЃ РЅР°Рґ РїРѕС‚РѕР»РєРѕРј РѕС‚РєР»РѕРЅС‘РЅ",
-            ModEntry.ReferencePayloadOverCap(new NetMessage { Type = MsgType.DemolishConfirmed, Obstacles = new BuildingRefDto[demolitionObstacles + 1] }));
+            CommandPayloadLimits.ReferencePayloadOverCap(new NetMessage { Type = MsgType.DemolishConfirmed, Obstacles = new BuildingRefDto[demolitionObstacles + 1] }));
     }
 
     // Р РµРµСЃС‚СЂ РєРѕРјРїР°РЅРёР№, РїСЂРёС€РµРґС€РёР№ РѕР±С‰РёРј СЃРЅРёРјРєРѕРј (РЅРѕРІРѕРјСѓ РёРіСЂРѕРєСѓ РІС‹РґР°Р»Рё РєРѕРјРїР°РЅРёСЋ): Р·Р°РїРёСЃРё

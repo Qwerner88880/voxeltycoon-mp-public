@@ -511,13 +511,13 @@ public partial class ModEntry
 		{
 			return;
 		}
-		if (!TryApplyRemoteBuild(msg, out var built))
+		if (!_remoteBuild.TryApplyRemoteBuild(msg, out var built))
 		{
 			MpLog.Error($"BuildIntent rejected (apply failed): {msg.AssetId} @ {msg.X},{msg.Y},{msg.Z}");
 			// Отказ до каких-либо изменений мира остаётся отказом со своей причиной:
 			// NotePartialApply поверх него показывал игроку «ошибку применения с откатом»
 			// вместо причины (нет лицензии, правило месторождения, не хватает денег)
-			bool cleanReject = MpOpContext.RejectedThisOp && !_lastBuildTouchedWorld;
+			bool cleanReject = MpOpContext.RejectedThisOp && !_remoteBuild.LastBuildTouchedWorld;
 			if (!MpOpContext.ApplyDeferred && !cleanReject)
 			{
 				MpOpContext.NotePartialApply($"build_apply_failed: asset {msg.AssetId} @ {msg.X},{msg.Y},{msg.Z}");
@@ -562,7 +562,7 @@ public partial class ModEntry
 		{
 			return;
 		}
-		RecordBuildInChronicle(msg, _lastBuildWasDuplicate);
+		RecordBuildInChronicle(msg, _remoteBuild.LastBuildWasDuplicate);
 	}
 
 	// Всё, что постройка снесёт (препятствия и заменяемые встроенные пути), должно быть
@@ -730,7 +730,7 @@ public partial class ModEntry
 	// MsgType.BuildConfirmed
 	private void HandleCase_BuildConfirmed(NetMessage msg, int senderPeerKey)
 	{
-		bool buildApplied = TryApplyRemoteBuild(msg, out var built);
+		bool buildApplied = _remoteBuild.TryApplyRemoteBuild(msg, out var built);
 		if (buildApplied)
 		{
 			NotifyBuildingApplied(built);
@@ -762,5 +762,26 @@ public partial class ModEntry
 				MpLog.Info("CLIENT-APPLY restored: last requested dependency applied");
 			}
 		}
+	}
+
+	private static NetMessage BuildConfirmationFrom(NetMessage intent)
+	{
+		return new NetMessage
+		{
+			OpSeq = intent.OpSeq,
+			JoinNonce = intent.JoinNonce,
+			OperationId = intent.OperationId,
+			ActorPlayerId = intent.ActorPlayerId,
+			Type = MsgType.BuildConfirmed,
+			AssetId = intent.AssetId,
+			X = intent.X,
+			Y = intent.Y,
+			Z = intent.Z,
+			Rotation = intent.Rotation,
+			CompanyId = intent.CompanyId,
+			FlattenTargets = intent.FlattenTargets,
+			Obstacles = intent.Obstacles,
+			Extra = intent.Extra
+		};
 	}
 }

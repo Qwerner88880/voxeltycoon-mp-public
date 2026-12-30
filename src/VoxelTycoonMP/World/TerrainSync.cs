@@ -218,9 +218,9 @@ public class TerrainSync
 			else
 			{
 				int total = _ops.Count;
-				for (int offset = 0; offset < total; offset += ModEntry.MaxTerrainFlattenInts)
+				for (int offset = 0; offset < total; offset += CommandPayloadLimits.MaxTerrainFlattenInts)
 				{
-					int take = Math.Min(ModEntry.MaxTerrainFlattenInts, total - offset);
+					int take = Math.Min(CommandPayloadLimits.MaxTerrainFlattenInts, total - offset);
 					var chunk = new int[take];
 					_ops.CopyTo(offset, chunk, 0, take);
 					// Большой мазок режется на command-чанки, чтобы не превышать общий

@@ -13,396 +13,35 @@ using VoxelTycoonMP.Patches;
 
 namespace VoxelTycoonMP;
 
-// Применение чужих строек на клиенте: TryApplyRemoteBuild, цена/подтверждение, резолв ссылок.
-public partial class ModEntry
+/// <summary>Применение чужой постройки: рецепт, проверки места, цена, размещение и откат.
+/// Хост исполняет намерение гостя, гость — подтверждённую хостом постройку. Экземпляр один на
+/// ModEntry и помнит итог последнего применения.</summary>
+internal sealed class RemoteBuild
 {
-	// Порядок: рецепт -> компания -> дубликат -> лицензия региона -> зависимости коннектора ->
-	// цена (хост) -> подготовка площадки -> Extra -> Place/Build -> проверки после постройки -> списание.
-	// Любой отказ после Instantiate убирает здание; после подготовки площадки — ещё и возвращает рельеф.
 	// последняя постройка уже стояла на месте (повтор намерения: игрок кликал снова, пока подтверждение ехало)
-	private bool _lastBuildWasDuplicate;
+	internal bool LastBuildWasDuplicate { get; private set; }
 
 	// применение дошло до изменений мира (препятствия, рельеф, сама постройка): отказ после
 	// этого обязан уходить в откат, а не выдавать себя за чистый отказ с причиной
-	private bool _lastBuildTouchedWorld;
+	internal bool LastBuildTouchedWorld { get; private set; }
 
-	// Потолки клиентских массивов BuildIntent (класс M-90: каждый элемент препятствий —
-	// линейный поиск по всем зданиям в BuildObstaclesAllowed/ObstaclesInsideFootprint/
-	// HostPriceOfRemoteBuild/TryReparentEmbeddedTracks, каждая тройка FlattenTargets —
-	// чтение высоты и FlattenHeight). Кадр до 32 МБ вмещает сотни тысяч ссылок: без
-	// потолка одно сообщение от гостя замораживало главный поток хоста на минуты.
-	// Легитимный продюсер (BuilderTool) ограничен футпринтом постройки; потолки взяты
-	// с многократным запасом (платформы и конвейерные коннекторы капятся в 64).
-	private const int MaxObstaclesPerBuild = 256;
+	private int[] _lastBuildFlattenUndo;
 
-	private const int MaxRemovedEmbeddedTracksPerBuild = 128;
+	private double _lastBuildHostPrice;
 
-	private const int MaxEmbeddedTracksPerBuild = 64;
+	private double _lastBuildObstacleCost;
 
-	private const int MaxFlattenCellsPerBuild = 1024;
-
-	// Потолки остальных команд с массивами ссылок: каждая ссылка — работа хоста и
-	// запись в журнале, а длину массива задаёт отправитель. Легитимный продюсер шлёт
-	// один провод на сообщение (снимок проводов гостю идёт от хоста и воротами команды
-	// не проходит), выбранные одним росчерком конвейеры и расписание из десятков задач
-	internal const int MaxWirePairsPerCommand = 256;
-
-	public const int MaxFlipStatesPerIntent = 1024;
-
-	internal const int MaxRouteTasksPerIntent = 512;
-
-	internal const int MaxTerrainFlattenInts = 3072;
-
-	internal const int MaxRailRefsPerIntent = 4096;
-
-	internal const int MaxTrackPayloadArraySum = 8192;
-
-	internal const int MaxTrackFlattenInts = 8192;
-
-	// T-18 nested DTO arrays: верхние массивы уже ограничены выше, но вложенные
-	// массивы DTO (Flipped, SectionCounts, Tasks.SubTasks/UnitIndexes,
-	// PathFlips, Extra.*) тоже должны иметь явный потолок.
-	private const int MaxTrackFlipFlagsPerSegment = 64;
-
-	private const int MaxTrackFlipFlagsTotal = 32768;
-
-	private const int MaxVehicleSectionCountsPerItem = 256;
-
-	private const int MaxVehicleSectionCountsTotal = 4096;
-
-	private const int MaxRouteVehicleIdsPerIntent = 1024;
-
-	private const int MaxRouteNestedArrayElements = 65536;
-
-	private const int MaxFlipPathFlagsPerState = 1024;
-
-	private const int MaxFlipPathFlagsTotal = 32768;
-
-	private const int MaxConveyorSpawnConnectionsPerBuild = 256;
-
-	private const int MaxStationPlatformsPerBuild = 64;
-
-	private const int MaxPlatformTracksPerPlatform = 256;
-
-	private const int MaxPlatformTracksTotalPerBuild = 4096;
-
-	private const int MaxNeighborTracksPerBuild = 1024;
-
-	// снос: план сноса раздельного режима ограничен тремя тысячами целей — потолок выше
-	internal const int MaxObstaclesPerDemolition = 4096;
-
-	// true = полезная нагрузка BuildIntent за потолком (crafted-вход), исполнять нельзя.
-	// Зовётся воротами хоста (HostCommandAdmitted) ДО хендлера: первый линейный проход
-	// (BuildObstaclesAllowed) идёт раньше TryApplyRemoteBuild, кап внутри применяющих
-	// методов опаздывал бы.
-	internal static bool BuildIntentPayloadOverCap(NetMessage msg)
-	{
-		if (msg == null || msg.Type != MsgType.BuildIntent)
-		{
-			return false;
-		}
-		if (msg.Obstacles != null && msg.Obstacles.Length > MaxObstaclesPerBuild)
-		{
-			return true;
-		}
-		if (msg.FlattenTargets != null && msg.FlattenTargets.Length > MaxFlattenCellsPerBuild * 3)
-		{
-			return true;
-		}
-		if (msg.Extra != null)
-		{
-			if (msg.Extra.EmbeddedTracks != null && msg.Extra.EmbeddedTracks.Length > MaxEmbeddedTracksPerBuild)
-			{
-				return true;
-			}
-			if (msg.Extra.RemovedEmbeddedTracks != null
-				&& msg.Extra.RemovedEmbeddedTracks.Length > MaxRemovedEmbeddedTracksPerBuild)
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	// true = массив ссылок команды за потолком (crafted-вход), исполнять нельзя.
-	// Стоит в тех же воротах хоста, что и BuildIntentPayloadOverCap
-	internal static bool ReferencePayloadOverCap(NetMessage msg)
-	{
-		if (msg == null)
-		{
-			return false;
-		}
-		if (msg.Type == MsgType.ConveyorFlipIntent)
-		{
-			return msg.FlipStates != null && msg.FlipStates.Length > MaxFlipStatesPerIntent;
-		}
-		if (msg.Type == MsgType.RouteEditIntent)
-		{
-			return msg.Route != null && msg.Route.Tasks != null && msg.Route.Tasks.Length > MaxRouteTasksPerIntent;
-		}
-		if (msg.Type == MsgType.DemolishConfirmed)
-		{
-			return msg.Obstacles != null && msg.Obstacles.Length > MaxObstaclesPerDemolition;
-		}
-		if (msg.Type != MsgType.WireSyncMsg)
-		{
-			return false;
-		}
-		return (msg.WireA != null && msg.WireA.Length > MaxWirePairsPerCommand)
-			|| (msg.WireB != null && msg.WireB.Length > MaxWirePairsPerCommand);
-	}
-
-	// T-18: структурные массивы остальных command-типов. Проверка вызывается из
-	// CheckHostCommandGate, поэтому действует и на первом входе, и на deferred-повторе.
-	internal static bool CommandPayloadOverCap(NetMessage msg)
-	{
-		if (msg == null)
-		{
-			return false;
-		}
-		switch (msg.Type)
-		{
-			case MsgType.TerrainEditIntent:
-				return msg.FlattenTargets != null
-					&& (msg.FlattenTargets.Length > MaxTerrainFlattenInts || msg.FlattenTargets.Length % 4 != 0);
-			case MsgType.RailElectrificationIntent:
-				return msg.RailRefs != null && msg.RailRefs.Length > MaxRailRefsPerIntent;
-			case MsgType.TrackBuildConfirmed:
-				return TrackBuildPayloadOverCap(msg);
-			case MsgType.BuildIntent:
-				return BuildExtraNestedOverCap(msg.Extra);
-			case MsgType.RouteEditIntent:
-				return RouteEditNestedOverCap(msg.Route);
-			case MsgType.ConveyorFlipIntent:
-				return ConveyorFlipNestedOverCap(msg.FlipStates);
-			case MsgType.VehiclePurchaseIntent:
-			case MsgType.VehicleEditIntent:
-				return VehicleConsistNestedOverCap(msg.Vehicle);
-			default:
-				return false;
-		}
-	}
-
-	private static bool TrackBuildPayloadOverCap(NetMessage msg)
-	{
-		if (msg.FlattenTargets != null && msg.FlattenTargets.Length > MaxTrackFlattenInts)
-		{
-			return true;
-		}
-		long total = (msg.TrackSegments?.Length ?? 0) + (msg.RemovedSegments?.Length ?? 0)
-			+ (msg.Bridges?.Length ?? 0) + (msg.ParentLinks?.Length ?? 0);
-		if (total > MaxTrackPayloadArraySum)
-		{
-			return true;
-		}
-		long flipTotal = 0;
-		return TrackFlipFlagsOver(msg.TrackSegments, ref flipTotal)
-			|| TrackFlipFlagsOver(msg.RemovedSegments, ref flipTotal);
-	}
-
-	private static bool TrackFlipFlagsOver(TrackSegmentDto[] segments, ref long total)
-	{
-		if (segments == null)
-		{
-			return false;
-		}
-		for (int i = 0; i < segments.Length; i++)
-		{
-			bool[] flips = segments[i]?.Flipped;
-			if (flips == null)
-			{
-				continue;
-			}
-			if (flips.Length > MaxTrackFlipFlagsPerSegment)
-			{
-				return true;
-			}
-			total += flips.Length;
-			if (total > MaxTrackFlipFlagsTotal)
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static bool BuildExtraNestedOverCap(BuildingExtraDto extra)
-	{
-		if (extra == null)
-		{
-			return false;
-		}
-		if (extra.ConveyorSpawnConnections != null
-			&& extra.ConveyorSpawnConnections.Length > MaxConveyorSpawnConnectionsPerBuild)
-		{
-			return true;
-		}
-		if (extra.StationPlatforms != null)
-		{
-			if (extra.StationPlatforms.Length > MaxStationPlatformsPerBuild)
-			{
-				return true;
-			}
-			long tracksTotal = 0;
-			for (int i = 0; i < extra.StationPlatforms.Length; i++)
-			{
-				BuildingRefDto[] tracks = extra.StationPlatforms[i]?.Tracks;
-				if (tracks == null)
-				{
-					continue;
-				}
-				if (tracks.Length > MaxPlatformTracksPerPlatform)
-				{
-					return true;
-				}
-				tracksTotal += tracks.Length;
-				if (tracksTotal > MaxPlatformTracksTotalPerBuild)
-				{
-					return true;
-				}
-			}
-		}
-		if (extra.NeighborTracks != null && extra.NeighborTracks.Length > MaxNeighborTracksPerBuild)
-		{
-			return true;
-		}
-		long flipTotal = 0;
-		return TrackFlipFlagsOver(extra.EmbeddedTracks, ref flipTotal)
-			|| TrackFlipFlagsOver(extra.RemovedEmbeddedTracks, ref flipTotal)
-			|| TrackFlipFlagsOver(extra.NeighborTracks, ref flipTotal);
-	}
-
-	private static bool RouteEditNestedOverCap(RouteDto route)
-	{
-		if (route == null)
-		{
-			return false;
-		}
-		if (route.VehicleIds != null && route.VehicleIds.Length > MaxRouteVehicleIdsPerIntent)
-		{
-			return true;
-		}
-		if (route.Tasks == null)
-		{
-			return false;
-		}
-		if (route.Tasks.Length > MaxRouteTasksPerIntent)
-		{
-			return true;
-		}
-		long nested = 0;
-		for (int i = 0; i < route.Tasks.Length; i++)
-		{
-			RouteTaskDto task = route.Tasks[i];
-			if (task == null)
-			{
-				continue;
-			}
-			if (task.PlatformIndexes != null)
-			{
-				nested += task.PlatformIndexes.Length;
-				if (nested > MaxRouteNestedArrayElements)
-				{
-					return true;
-				}
-			}
-			if (task.SubTasks == null)
-			{
-				continue;
-			}
-			nested += task.SubTasks.Length;
-			if (nested > MaxRouteNestedArrayElements)
-			{
-				return true;
-			}
-			for (int j = 0; j < task.SubTasks.Length; j++)
-			{
-				int[] units = task.SubTasks[j]?.UnitIndexes;
-				if (units == null)
-				{
-					continue;
-				}
-				nested += units.Length;
-				if (nested > MaxRouteNestedArrayElements)
-				{
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-
-	private static bool ConveyorFlipNestedOverCap(FlipStateDto[] states)
-	{
-		if (states == null)
-		{
-			return false;
-		}
-		if (states.Length > MaxFlipStatesPerIntent)
-		{
-			return true;
-		}
-		long total = 0;
-		for (int i = 0; i < states.Length; i++)
-		{
-			bool[] flips = states[i]?.PathFlips;
-			if (flips == null)
-			{
-				continue;
-			}
-			if (flips.Length > MaxFlipPathFlagsPerState)
-			{
-				return true;
-			}
-			total += flips.Length;
-			if (total > MaxFlipPathFlagsTotal)
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static bool VehicleConsistNestedOverCap(VehicleDto vehicle)
-	{
-		VehicleConsistItemDto[] consist = vehicle?.Consist;
-		if (consist == null)
-		{
-			return false;
-		}
-		if (consist.Length > 64)
-		{
-			return true;
-		}
-		long total = 0;
-		for (int i = 0; i < consist.Length; i++)
-		{
-			int[] counts = consist[i]?.SectionCounts;
-			if (counts == null)
-			{
-				continue;
-			}
-			if (counts.Length > MaxVehicleSectionCountsPerItem)
-			{
-				return true;
-			}
-			total += counts.Length;
-			if (total > MaxVehicleSectionCountsTotal)
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private bool TryApplyRemoteBuild(NetMessage msg, out Building built)
+	// Порядок: рецепт -> компания -> дубликат -> лицензия региона -> зависимости коннектора ->
+	// цена (хост) -> подготовка площадки -> Extra -> Place/Build -> проверки после постройки -> списание.
+	// Любой отказ после Instantiate убирает здание; после подготовки площадки — ещё и возвращает рельеф.
+	internal bool TryApplyRemoteBuild(NetMessage msg, out Building built)
 	{
 		built = null;
-		_lastBuildWasDuplicate = false;
-		_lastBuildTouchedWorld = false;
+		LastBuildWasDuplicate = false;
+		LastBuildTouchedWorld = false;
 		// HostApplySide (не Net.IsHost): краш-реплей применяется по-хозяйски —
 		// цена, CanAfford и списание обязаны работать и в нём
-		bool isHostApply = HostApplySide;
+		bool isHostApply = ModEntry.HostApplySide;
 		Building buildingToRollback = null;
 		int[] flattenUndo = null;
 		_lastBuildFlattenUndo = null;
@@ -416,7 +55,7 @@ public partial class ModEntry
 				return false;
 			}
 			var actorCompany = isHostApply
-				? CompanyOfActorOrFallback(msg.CompanyId)
+				? ModEntry.CompanyOfActorOrFallback(msg.CompanyId)
 				: ClientCompanyOfRemoteBuild(msg.CompanyId);
 			if (actorCompany == null)
 			{
@@ -424,12 +63,12 @@ public partial class ModEntry
 				MpOpContext.Reject("no_company_context");
 				return false;
 			}
-			var standing = ResolveBuildingRefMsg(msg);
+			var standing = ModEntry.ResolveBuildingRefMsg(msg);
 			if (standing != null)
 			{
 				MpLog.Dbg($"Remote build: already exists at {msg.X},{msg.Y},{msg.Z}, skipping (duplicate)");
 				built = standing;
-				_lastBuildWasDuplicate = true;
+				LastBuildWasDuplicate = true;
 				return true;
 			}
 			// Лицензия региона и препятствия — барьер ХОСТА против чужих намерений. Клиент
@@ -458,7 +97,7 @@ public partial class ModEntry
 		if (isHostApply)
 			{
 				totalBuildPrice = HostPriceOfRemoteBuild(msg, newBuilding, actorCompany);
-				if (!CanAfford(actorCompany, totalBuildPrice))
+				if (!ModEntry.CanAfford(actorCompany, totalBuildPrice))
 				{
 					MpLog.Info($"BUILD-DENIED: host price {totalBuildPrice:F0} unaffordable (client claimed {msg.BuildPrice:F0})");
 					MpOpContext.Reject("not_enough_money");
@@ -467,7 +106,7 @@ public partial class ModEntry
 				}
 				MpLog.Info($"BUILD-PRICE host={totalBuildPrice:F0} client_claimed={msg.BuildPrice:F0} asset={msg.AssetId}");
 			}
-			_lastBuildTouchedWorld = true;
+			LastBuildTouchedWorld = true;
 		if (!BuildCapture.ApplySideEffects(msg, out flattenUndo))
 			{
 				MpOpContext.RejectApply("prep_incomplete");
@@ -504,7 +143,7 @@ public partial class ModEntry
 			catch (Exception restoreFlattenError)
 			{
 				// откат выравнивания после сбоя постройки не удался: операция уже отвергается наружным catch, остаток рельефа останется у хоста
-				MpLog.WorldFault("ModEntry.TryApplyRemoteBuild: RestoreFlatten", restoreFlattenError);
+				MpLog.WorldFault("RemoteBuild.TryApplyRemoteBuild: RestoreFlatten", restoreFlattenError);
 			}
 			try
 			{
@@ -555,7 +194,7 @@ public partial class ModEntry
 	// VT205-15: ссылки Extra (DepotSpawn/DepotDespawn, StationPlatforms.Stop1/Stop2/Tracks,
 	// ConveyorSpawnConnections) — только свои/рецептные пути ДО мутаций Extra. Иначе гость
 	// привязывал станцию/депо/конвейер к чужому пути и портил маршруты/собственность жертвы.
-	if (HostApplySide && !ReplayingJournal && !ValidateRemoteBuildExtraOrReject(msg, newBuilding, buildRecipe))
+	if (ModEntry.HostApplySide && !ModEntry.ReplayingJournal && !ValidateRemoteBuildExtraOrReject(msg, newBuilding, buildRecipe))
 	{
 		return false;
 	}
@@ -656,13 +295,7 @@ public partial class ModEntry
 			return null;
 		}
 		MpLog.Error($"Remote build: unknown asset {msg.AssetId}");
-		_unrestorableAssets.Add(msg.AssetId);
-		string pendingRefKey = $"{msg.AssetId}@{msg.X},{msg.Y},{msg.Z}";
-		if (_resyncPendingRefs != null && _resyncPendingRefs.Remove(pendingRefKey))
-		{
-			_lostResyncObjects.Add($"{pendingRefKey} (asset {msg.AssetId} unavailable)");
-			ResolveResyncDependenciesIfSettled();
-		}
+		ModEntry.NoteUnrestorableBuild(msg);
 		return null;
 	}
 
@@ -695,7 +328,7 @@ public partial class ModEntry
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"ModEntry.RemoteBuildFootprint failed: {ex.Message}");
+			MpLog.Dbg($"RemoteBuild.RemoteBuildFootprint failed: {ex.Message}");
 		}
 		return footprintCells;
 	}
@@ -759,7 +392,7 @@ public partial class ModEntry
 			return true;
 		}
 		// реплей доверяет журналу: валидация прошла до краха, геометрия с тех пор могла измениться
-		if (ReplayingJournal)
+		if (ModEntry.ReplayingJournal)
 		{
 			return true;
 		}
@@ -882,7 +515,7 @@ public partial class ModEntry
 		}
 		// реплей доверяет журналу: операция прошла валидацию до краша, а повторная
 		// геометрическая проверка отвергла бы запись при изменившемся футпринте
-		if (ReplayingJournal)
+		if (ModEntry.ReplayingJournal)
 		{
 			return true;
 		}
@@ -941,7 +574,7 @@ public partial class ModEntry
 						+ $"{hostBoundStorage.X},{hostBoundStorage.Z}) — deferring");
 				MpOpContext.DeferApply("connector storage missing on client", new BuildingRefDto[] { hostBoundStorage },
 					new DependencyRegistry.DepKind[1], new int[1]);
-				RequestBuildingResync(new BuildingRefDto
+				ModEntry.RequestBuildingResync(new BuildingRefDto
 				{
 					AssetId = hostBoundStorage.AssetId,
 					X = hostBoundStorage.X,
@@ -1021,7 +654,7 @@ public partial class ModEntry
 				MpLog.Info(
 					$"Remote build: connector conveyor dependency missing (asset {conveyorRef.AssetId} @ "
 						+ $"{conveyorRef.X},{conveyorRef.Y},{conveyorRef.Z}) — deferring + requesting segments");
-				RequestBuildingResync(new BuildingRefDto
+				ModEntry.RequestBuildingResync(new BuildingRefDto
 				{
 					AssetId = conveyorRef.AssetId,
 					X = conveyorRef.X,
@@ -1029,7 +662,7 @@ public partial class ModEntry
 					Z = conveyorRef.Z,
 					Rotation = conveyorRef.Rotation
 				}, "connector conveyor missing");
-				MissingRefsOf(spawnConnections, embeddedTracks, out var refs, out var kinds, out var connections);
+				ModEntry.MissingRefsOf(spawnConnections, embeddedTracks, out var refs, out var kinds, out var connections);
 				MpOpContext.DeferApply("connector conveyor missing", refs, kinds, connections);
 				return false;
 			}
@@ -1280,43 +913,6 @@ public partial class ModEntry
 		return references;
 	}
 
-	private static Company CompanyOfActorOrFallback(byte dtoCompanyId)
-	{
-		try
-		{
-			var actor = MpOpContext.ActorCompany();
-			if (actor != null)
-			{
-				var registeredCompany = CompanyRegistry.GameCompany(actor);
-				if (registeredCompany != null)
-				{
-					return registeredCompany;
-				}
-			}
-			// Краш-реплей без доверенного актора из заголовка журнала — fail-closed:
-			// CompanyId/Vehicle.CompanyId из клиентского JSON плательщика не называют.
-			if (ReplayingJournal)
-			{
-				return null;
-			}
-			// separate — fail-closed: актор неизвестен, компании не будет. История
-			// (FIX_LOG): фолбэк на Company.Current превращал все проверки val==null
-			// выше по потоку в мёртвые, а доверие dtoCompanyId вне реплея брало
-			// компанию из сообщения клиента. Отдельного реплейного фолбэка на
-			// Resolve(dtoCompanyId) больше нет: реплей берёт компанию только из заголовка.
-			if (CompanyRegistry.IsSeparate)
-			{
-				return null;
-			}
-			return CompanyResolver.Resolve(dtoCompanyId) ?? Company.Current;
-		}
-		catch (Exception swallowed)
-		{
-			MpLog.Swallowed("ModEntry.CompanyOfActorOrFallback", swallowed);
-			return null;
-		}
-	}
-
 	// Компания чужой постройки на клиенте. В separate-режиме фолбэк на Company.Current
 	// приписывал локальной компании постройку компании, созданной уже ПОСЛЕ захода клиента
 	// (новые компании регистрируются только в CompanyManager хоста, CompanyAssignment
@@ -1333,7 +929,7 @@ public partial class ModEntry
 
 	private static void ChargeHostForRemoteBuild(Company company, Building building, double exactPrice = 0.0)
 	{
-		if (!HostApplySide || building == null)
+		if (!ModEntry.HostApplySide || building == null)
 		{
 			return;
 		}
@@ -1342,7 +938,7 @@ public partial class ModEntry
 			double chargeAmount = (double.IsNaN(exactPrice) || double.IsInfinity(exactPrice)) ? building.Price : exactPrice;
 			if (chargeAmount != 0.0)
 			{
-				long eventId = ((long)NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
+				long eventId = ((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
 				string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
 				if (!EconomyRouter.Post(eventId, companyGuid, EconomyRouter.Category.Build, 0.0 - chargeAmount, "build opseq"))
 				{
@@ -1357,72 +953,5 @@ public partial class ModEntry
 		{
 			MpLog.Error($"ChargeHostForRemoteBuild failed: {ex.Message}");
 		}
-	}
-
-	private static Building ResolveBuildingRefMsg(NetMessage msg)
-	{
-		if (msg == null)
-		{
-			return null;
-		}
-		return BuildCapture.FindByRef(new BuildingRefDto
-		{
-			AssetId = msg.AssetId,
-			X = msg.X,
-			Y = msg.Y,
-			Z = msg.Z,
-			Rotation = msg.Rotation
-		});
-	}
-
-	// Lookup предмета по числовому AssetId для cargo/demand-интентов из
-	// ModEntry.Intents (фильтры конвейеров, склады, фондирование городов) —
-	// build-путь этого файла его не зовёт. Тот же игровой словарь _assets
-	// (O(1), без List-аллокации на вызов), что и в копиях StatsSync /
-	// WorldStateSync; TryGet развязывает и легаси-id (RegisterBinding);
-	// по отсутствующему id — null, прежний контракт.
-	private static Item FindItemById(int assetId)
-	{
-		try
-		{
-			return Manager<AssetLibrary>.Current.TryGet<Item>(assetId, out var item) ? item : null;
-		}
-		catch (Exception ex)
-		{
-			MpLog.Dbg($"ModEntry.FindItemById failed: {ex.Message}");
-		}
-		return null;
-	}
-
-	// В краш-реплее цена не проверяется: операция уже прошла проверку до краха,
-	// а баланс сейва старее заработанного после него дохода
-	private static bool CanAfford(Company company, double price)
-	{
-		if (!BalanceChecked || company == null || price <= 0.0)
-		{
-			return true;
-		}
-		return company.Money >= price;
-	}
-
-	private static NetMessage BuildConfirmationFrom(NetMessage intent)
-	{
-		return new NetMessage
-		{
-			OpSeq = intent.OpSeq,
-			JoinNonce = intent.JoinNonce,
-			OperationId = intent.OperationId,
-			ActorPlayerId = intent.ActorPlayerId,
-			Type = MsgType.BuildConfirmed,
-			AssetId = intent.AssetId,
-			X = intent.X,
-			Y = intent.Y,
-			Z = intent.Z,
-			Rotation = intent.Rotation,
-			CompanyId = intent.CompanyId,
-			FlattenTargets = intent.FlattenTargets,
-			Obstacles = intent.Obstacles,
-			Extra = intent.Extra
-		};
 	}
 }
