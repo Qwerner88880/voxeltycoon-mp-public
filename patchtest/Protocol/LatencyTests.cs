@@ -111,22 +111,24 @@ internal static class LatencyTests
         NetSession.PeerSenders.TryRemove(peerPos, out _);
 
         // ---- Т4: ключ зависимости един (индекс ↔ предпроверка) ----
-        var index = new HashSet<string> { ModEntry.DependencyKeyOf(77, 1, 2, 3) };
+        var index = new HashSet<string> { DependencyKeys.Of(77, 1, 2, 3) };
         Check("dependency key: track opposite-rotation cell resolves via footprint key",
-            ModEntry.AllRefsLive(new[]
+            DependencyKeys.AllRefsLive(new[]
             {
                 new BuildingRefDto { AssetId = 77, X = 1, Y = 2, Z = 3, Rotation = 2 },
             }, index));
         Check("dependency key mismatch (other asset) is detected",
-            !ModEntry.AllRefsLive(new[]
+            !DependencyKeys.AllRefsLive(new[]
             {
                 new BuildingRefDto { AssetId = 78, X = 1, Y = 2, Z = 3, Rotation = 0 },
             }, index));
 
         // ---- Т4b: TTL отложенных — граница 300с ----
-        Check("deferred TTL: 299s not expired", !ModEntry.ShouldExpireDeferred(0f, 299f));
-        Check("deferred TTL: 300s expired (honest reject)", ModEntry.ShouldExpireDeferred(0f, 300f));
-        Check("deferred TTL constant is 300s", Math.Abs(ModEntry.DeferredTtlSeconds - 300f) < 0.001f);
+        Check("deferred TTL: 299s not expired", !DeferredPolicy.ShouldExpire(0f, 299f));
+        Check("deferred TTL: 300s expired (honest reject)", DeferredPolicy.ShouldExpire(0f, 300f));
+        Check("deferred TTL constant is 300s", Math.Abs(DeferredPolicy.TtlSeconds - 300f) < 0.001f);
+
+        CheckDeferredRules();
 
         // ---- Т4c: Д1 — чужой отказ НЕ отклоняет свою операцию (nonce+actor-гард, VT205-06) ----
         int savedMyPlayerId = MultiplayerState.MyPlayerId;
@@ -134,14 +136,14 @@ internal static class LatencyTests
         var ownNonceOp = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "my-nonce", ActorPlayerId = 7 };
         var foreignSameSeq = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "other-nonce", ActorPlayerId = 7 };
         var foreignActorSameNonce = new VoxelTycoonMP.Net.NetMessage { OpSeq = 42, JoinNonce = "my-nonce", ActorPlayerId = 8 };
-        Check("own op recognized by nonce", ModEntry.IsOwnDeferredOp(ownNonceOp, "my-nonce"));
+        Check("own op recognized by nonce", GuestConfirmations.IsOwnOp(ownNonceOp, "my-nonce"));
         Check("FOREIGN op with SAME OpSeq is NOT ours (no local reject)",
-            !ModEntry.IsOwnDeferredOp(foreignSameSeq, "my-nonce"));
+            !GuestConfirmations.IsOwnOp(foreignSameSeq, "my-nonce"));
         Check("FOREIGN actor with SAME nonce+OpSeq is NOT ours (nonce is public)",
-            !ModEntry.IsOwnDeferredOp(foreignActorSameNonce, "my-nonce"));
-        Check("zero OpSeq never own", !ModEntry.IsOwnDeferredOp(
+            !GuestConfirmations.IsOwnOp(foreignActorSameNonce, "my-nonce"));
+        Check("zero OpSeq never own", !GuestConfirmations.IsOwnOp(
             new VoxelTycoonMP.Net.NetMessage { OpSeq = 0, JoinNonce = "my-nonce" }, "my-nonce"));
-        Check("empty local nonce never own", !ModEntry.IsOwnDeferredOp(ownNonceOp, ""));
+        Check("empty local nonce never own", !GuestConfirmations.IsOwnOp(ownNonceOp, ""));
         MultiplayerState.MyPlayerId = savedMyPlayerId;
 
         // ---- Т4d: Д2 — ротация парковки: застрявшая голова не держит готовый хвост ----
@@ -202,6 +204,41 @@ internal static class LatencyTests
             Thread.Sleep(10);
         }
         return condition();
+    }
+
+    // разбор ключа, границы повтора, гейт входа и то, что конец сессии забывает отложенное
+    private static void CheckDeferredRules()
+    {
+        Check("dependency key: parses back to the same cell, rotation is not part of it",
+            DependencyKeys.TryParse(DependencyKeys.Of(5, -1, 2, 3), out var parsed)
+            && parsed.AssetId == 5 && parsed.X == -1 && parsed.Y == 2 && parsed.Z == 3 && parsed.Rotation == 0);
+        Check("dependency key: malformed keys are rejected",
+            !DependencyKeys.TryParse(null, out _) && !DependencyKeys.TryParse("|1,2,3", out _)
+            && !DependencyKeys.TryParse("5|1,2", out _) && !DependencyKeys.TryParse("x|1,2,3", out _)
+            && !DependencyKeys.TryParse("5|1,y,3", out _));
+        Check("deferred retry: not before the interval, never while blocked or empty",
+            !DeferredPolicy.ShouldRunRetry(false, 1, 9.9f, 0f) && DeferredPolicy.ShouldRunRetry(false, 1, 10f, 0f)
+            && !DeferredPolicy.ShouldRunRetry(true, 1, 10f, 0f) && !DeferredPolicy.ShouldRunRetry(false, 0, 10f, 0f));
+
+        WorldData.EndSession();
+        int accepted = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            if (JoinGateBuffer.TryAdd(88100, "{}"))
+            {
+                accepted++;
+            }
+        }
+        Check("join gate: at most 32 commands per peer", accepted == 32);
+        Check("join gate: buffer is taken once",
+            JoinGateBuffer.TryTake(88100, out var taken) && taken.Count == 32 && !JoinGateBuffer.TryTake(88100, out _));
+
+        ResyncDependencies.Expect(new List<string> { "7@1,2,3,1" });
+        JoinGateBuffer.TryAdd(88100, "{}");
+        Check("resync: expected building is pending", ResyncDependencies.HasPending);
+        WorldData.EndSession();
+        Check("session end: pending resync and join gate are forgotten",
+            !ResyncDependencies.HasPending && !JoinGateBuffer.TryTake(88100, out _));
     }
 
     private static void Check(string name, bool passed)

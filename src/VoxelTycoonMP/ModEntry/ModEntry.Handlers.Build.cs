@@ -270,46 +270,12 @@ public partial class ModEntry
 		// успешное применение путей тоже снимает ClientApplyBroken — раньше
 		// флаг держался до первого успешного BuildConfirmed (здания), и пока игроки
 		// строили только пути, клиент не подтверждал операции
-		if (WorldRecovery.ClientApplyBroken && !HasResyncPending)
+		if (WorldRecovery.ClientApplyBroken && !ResyncDependencies.HasPending)
 		{
 			WorldRecovery.OnBuildConfirmedSuccess();
 			MpLog.Info("CLIENT-APPLY restored: TrackBuildConfirmed applied, no pending resync");
 		}
-		if (!WorldRecovery.ClientApplyBroken || _resyncPendingRefs == null || msg.TrackSegments == null)
-		{
-			return;
-		}
-		bool trackPresent = true;
-		var trackSegments = msg.TrackSegments;
-		foreach (var segment in trackSegments)
-		{
-			if (segment == null)
-			{
-				continue;
-			}
-			string pendingRefKey = $"{segment.AssetId}@{segment.X},{segment.Y},{segment.Z}";
-			if (_resyncPendingRefs.Contains(pendingRefKey))
-			{
-				if (BuildCapture.FindByRef(new BuildingRefDto
-				{
-					AssetId = segment.AssetId,
-					X = segment.X,
-					Y = segment.Y,
-					Z = segment.Z,
-					Rotation = segment.Rotation
-				}) != null)
-				{
-					_resyncPendingRefs.Remove(pendingRefKey);
-					continue;
-				}
-				trackPresent = false;
-				MpLog.Dbg($"RESYNC-DEP: track segment not applied yet, dependency kept: {pendingRefKey}");
-			}
-		}
-		if (trackPresent)
-		{
-			ResolveResyncDependenciesIfSettled();
-		}
+		ResyncDependencies.OnTrackApplied(msg);
 	}
 
 	// Фактическое применение кадра путей по миру: после чистого прохождения
@@ -759,22 +725,7 @@ public partial class ModEntry
 		}
 		MpLog.Info($"CLIENT BUILD OK asset={msg.AssetId} @ {msg.X},{msg.Y},{msg.Z}");
 		NoteWorldTouched($"{msg.AssetId}@{msg.X},{msg.Y},{msg.Z}", msg.WorldSeq);
-		if (WorldRecovery.ClientApplyBroken)
-		{
-			string confirmKey = $"{msg.AssetId}@{msg.X},{msg.Y},{msg.Z}";
-			if (_resyncPendingRefs == null || _resyncPendingRefs.Count == 0)
-			{
-				WorldRecovery.OnBuildConfirmedSuccess();
-				_resyncPendingRefs = null;
-				MpLog.Info("CLIENT-APPLY restored: BuildConfirmed applied successfully");
-			}
-			else if (_resyncPendingRefs.Remove(confirmKey) && _resyncPendingRefs.Count == 0)
-			{
-				WorldRecovery.OnBuildConfirmedSuccess();
-				_resyncPendingRefs = null;
-				MpLog.Info("CLIENT-APPLY restored: last requested dependency applied");
-			}
-		}
+		ResyncDependencies.OnBuildApplied(msg);
 	}
 
 	private static NetMessage BuildConfirmationFrom(NetMessage intent)

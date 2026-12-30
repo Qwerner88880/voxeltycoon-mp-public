@@ -40,7 +40,7 @@ public static class SignalSync
 		// TrackBuildConfirmed, resync). Существование сигналов не входит ни в одну сверку —
 		// без повтора нерезолв терял сигнал у клиента до реконнекта. TTL — общий с
 		// deferred-очередью подтверждений (ждём ровно столько же, сколько сама стройка),
-		// cap — как DeferredCap у неё же
+		// cap — как DeferredPolicy.Cap
 		public readonly List<(NetMessage Msg, float EnqueuedAt)> PendingClientSignals = new();
 	}
 
@@ -598,7 +598,7 @@ public static class SignalSync
 		float now = Time.unscaledTime;
 		foreach (var pending in snapshot)
 		{
-			if (now - pending.EnqueuedAt >= ModEntry.DeferredTtlSeconds)
+			if (now - pending.EnqueuedAt >= DeferredPolicy.TtlSeconds)
 			{
 				// путь не приехал за TTL deferred-очереди (стройка клиента сама истекла
 				// или путь снесли у хоста) — ждать дальше бессмысленно

@@ -15,21 +15,6 @@ namespace VoxelTycoonMP;
 // перенос делает tools/localize_fields.py.
 public partial class ModEntry : Mod
 {
-	internal sealed class DeferredCommand
-	{
-		public string Json;
-
-		public NetMessage Msg;
-
-		public int PeerKey;
-
-		public string Hash;
-
-		public float QueuedAt;
-
-		public long Bytes;
-	}
-
 	public enum ClientIntentDecision
 	{
 		RunOriginal,
@@ -87,69 +72,13 @@ public partial class ModEntry : Mod
 
 	private static float _hostPumpMaxMs;
 
-	internal static HashSet<string> _resyncPendingRefs;
-
-	internal static readonly HashSet<int> _unrestorableAssets = new();
-
-	private static readonly List<string> _lostResyncObjects = new();
-
 	private static readonly Dictionary<int, (float SaveAt, float CopyAt)> _saveRequestAt = new();
 
 	private static readonly HashSet<int> _saveDialogOpenFor = new();
 
 	internal static int _resyncRequestSeq;
 
-	private static readonly List<DeferredCommand> _deferredCommands = new();
-
-	private const float DeferredRetrySeconds = 10f;
-
-	// TTL отложенных команд/подтверждений (300 с); internal — читается патчтестом (LatencyTests, T4b)
-	internal const float DeferredTtlSeconds = 300f;
-
-	private const int DeferredCap = 64;
-
-	// Один гость не должен занимать всю общую очередь: при 16 на пира
-	// четыре пира всё ещё могут заполнить глобальный cap, но не один.
-	internal const int DeferredCommandPeerCap = 16;
-
-	private const long DeferredCommandByteLimit = 8L * 1024 * 1024;
-
-	private const long DeferredCommandPeerByteLimit = 4L * 1024 * 1024;
-
-	internal static readonly List<string> _deferredConfirmations = new();
-
-	private static readonly Dictionary<string, string> _deferredConfirmWorldIds = new();
-
-	private DependencyRegistry _dependencyRegistry;
-
-	private static readonly Dictionary<string, BuildingRefDto[]> _deferredConfirmRefs = new();
-
-	private static readonly HashSet<string> _deferredRecovery = new();
-
-	private static DependencyRemovalJournal _removalJournal;
-
-	private static readonly Dictionary<string, DependencyRegistry.DepKind[]> _deferredConfirmDepKinds =
-		new();
-
-	private static readonly Dictionary<string, int[]> _deferredConfirmDepConnections = new();
-
-	private static readonly Dictionary<string, float> _deferredConfirmFirstAt = new();
-
-	private static float _deferredLastPassMs;
-
-	private static float _deferredMaxOpMs;
-
-	private const int DeferredSliceMaxOps = 8;
-
-	private const float DeferredSliceBudgetSeconds = 0.004f;
-
 	private readonly RemoteBuild _remoteBuild = new();
-
-	private static readonly Dictionary<int, List<string>> _joinGateBuffer = new();
-
-	private const int JoinGateBufferLimit = 32;
-
-	private const long JoinGateBufferByteLimit = 8L * 1024 * 1024;
 
 	public static readonly List<Type> AppliedPatches = new();
 
@@ -493,8 +422,6 @@ public partial class ModEntry : Mod
 	internal static ProductionSync Production => _instance?._productionSync;
 
 	public static ConveyorSync Conveyor => _instance?._conveyorSync;
-
-	internal static bool HasResyncPending => _resyncPendingRefs?.Count > 0;
 
 	private void TryApplyPatch(Type patchClass)
 	{

@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using VoxelTycoonMP.Net;
+
+namespace VoxelTycoonMP;
+
+// Команда гостя, которую хост пока не может выполнить: разобранное сообщение и всё для повтора.
+internal sealed class DeferredCommand
+{
+	public string Json;
+
+	public NetMessage Msg;
+
+	public int PeerKey;
+
+	public string Hash;
+
+	public float QueuedAt;
+
+	public long Bytes;
+}
+
+// Хост: очередь отложенных команд гостей — квоты, повтор, истечение, отзыв прав.
+internal static class HostDeferredCommands
+{
+	private sealed class State
+	{
+		public readonly List<DeferredCommand> Queue = new();
+	}
+
+	private static readonly SessionData<State> World = new();
+
+	internal static List<DeferredCommand> Queue => World.Current.Queue;
+
+	internal static bool Enqueue(string json, NetMessage msg, int peerKey, float queuedAt)
+	{
+		if (Queue.Count >= DeferredPolicy.Cap)
+		{
+			MpLog.Info($"DEFERRED-CMD queue full ({DeferredPolicy.Cap}) — final reject");
+			return false;
+		}
+		// Json и распарсенный Msg живут до TTL/повтора: одного count-cap мало.
+		// Двойная цена строки — грубая оценка обеих копий; без повторной сериализации.
+		long bytes = NetSession.RetainedJsonCost(json) * 2L;
+		long totalBytes = 0;
+		long peerBytes = 0;
+		int peerCount = 0;
+		for (int i = 0; i < Queue.Count; i++)
+		{
+			DeferredCommand queued = Queue[i];
+			totalBytes += queued.Bytes;
+			if (queued.PeerKey == peerKey)
+			{
+				peerCount++;
+				peerBytes += queued.Bytes;
+			}
+		}
+		if (peerCount >= DeferredPolicy.CommandPeerCap)
+		{
+			// false возвращает управление в CompleteHostOperation: он закроет
+			// операцию как Rejected и отправит терминальный ack.
+			MpLog.Info($"DEFERRED-CMD peer quota full ({peerCount}/{DeferredPolicy.CommandPeerCap}) — final reject");
+			return false;
+		}
+		if (totalBytes + bytes > DeferredPolicy.CommandByteLimit || peerBytes + bytes > DeferredPolicy.CommandPeerByteLimit)
+		{
+			MpLog.Info($"DEFERRED-CMD byte budget exceeded (total={totalBytes + bytes}, peer={peerBytes + bytes}) — final reject");
+			return false;
+		}
+		Queue.Add(new DeferredCommand
+		{
+			Json = json,
+			Msg = msg,
+			PeerKey = peerKey,
+			Hash = OperationStreams.HashOf(json),
+			QueuedAt = queuedAt,
+			Bytes = bytes
+		});
+		MpLog.Info($"DEFERRED-CMD queued: {msg.Type} seq={msg.OpSeq} (queue={Queue.Count})");
+		return true;
+	}
+
+	private static void RejectAtGate(DeferredCommand cmd, string reason)
+	{
+		Queue.Remove(cmd);
+		OperationStreams.Complete(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq, false, out long worldSeq, 0);
+		CommandPipeline.SendAck(ModEntry.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.Rejected, worldSeq);
+		MpLog.Info($"DEFERRED-GATE: {cmd.Msg.Type} seq={cmd.Msg.OpSeq} rejected ({reason}) — terminal ack sent");
+	}
+
+	internal static void Retry(float now, ref float lastRetryAt, Action<DeferredCommand> retryCore)
+	{
+		if (!DeferredPolicy.ShouldRunRetry(MpTaint.CommandsBlocked, Queue.Count, now, lastRetryAt))
+		{
+			return;
+		}
+		lastRetryAt = now;
+		var pending = Queue.ToArray();
+		foreach (var deferred in pending)
+		{
+			if (now - deferred.QueuedAt > DeferredPolicy.TtlSeconds)
+			{
+				Queue.Remove(deferred);
+				if (OperationStreams.IsDeferred(deferred.PeerKey, deferred.Msg.JoinNonce, deferred.Msg.OpSeq))
+				{
+					OperationStreams.CompleteExpired(deferred.PeerKey, deferred.Msg.JoinNonce, deferred.Msg.OpSeq);
+					CommandPipeline.SendAck(ModEntry.Net, deferred.PeerKey, deferred.Msg, NetSession.OpResultCodes.DeferredExpired, OperationStreams.WorldSeq);
+					MpLog.Info($"DEFERRED-CMD expired: {deferred.Msg.Type} seq={deferred.Msg.OpSeq} — final ack sent");
+				}
+			}
+			else if (!DeferredPolicy.ShouldRetryInContext(SessionController.CanSubmitCommands,
+				HostPeerRegistry.Find(deferred.PeerKey)?.Phase))
+			{
+				RejectAtGate(deferred, "session or peer not ready");
+			}
+			else if (!OperationStreams.RetryDeferred(deferred.PeerKey,
+				deferred.Msg.JoinNonce, deferred.Msg.OpSeq, deferred.Hash))
+			{
+				Queue.Remove(deferred);
+			}
+			else
+			{
+				ExecuteGatedRetry(deferred, retryCore);
+			}
+		}
+	}
+
+	private static void ExecuteGatedRetry(DeferredCommand cmd, Action<DeferredCommand> retryCore)
+	{
+		HostCommandGateVerdict gate = ModEntry.CheckHostCommandGate(cmd.Msg);
+		if (gate != HostCommandGateVerdict.Allowed)
+		{
+			RejectAtGate(cmd, gate == HostCommandGateVerdict.PayloadOverCap ? "payload over cap" : "foreign world");
+			return;
+		}
+		long assignedWorldSeq = 0;
+		MpOpContext.BeginOp(cmd.Msg.OpSeq, cmd.PeerKey, OperationStreams.PlayerIdOf(cmd.PeerKey), cmd.Msg.JoinNonce, assignedWorldSeq);
+		try
+		{
+			retryCore(cmd);
+		}
+		finally
+		{
+			MpOpContext.EndOp();
+		}
+	}
+
+	internal static void RetryCore(DeferredCommand cmd)
+	{
+		var touched = ObjectVersions.PlannedTouchedOf(cmd.Msg);
+		string conflictKey = CommandPipeline.FindVersionMismatch(touched, cmd.Msg);
+		if (conflictKey != null)
+		{
+			MpLog.Info($"GatedRetry version conflict on {conflictKey} — final needs-refresh (seq={cmd.Msg.OpSeq})");
+			Queue.Remove(cmd);
+			// контекст открыла обёртка ExecuteGatedRetry — EndOp обязателен; буфер исходящих
+			// и журнал мутаций эта ветка не открывала (их Begin — ниже, после return),
+			// закрывать здесь нечего — тот же контракт, что в конфликт-ветке BeginHostOperation
+			MpOpContext.EndOp();
+			OperationStreams.ForgetOp(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq);
+			CommandPipeline.SendVersionSync(ModEntry.Net, cmd.PeerKey, touched);
+			CommandPipeline.SendAck(ModEntry.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.NeedsRefresh, OperationStreams.WorldSeq);
+			return;
+		}
+		MpOpContext.SetPlannedTouched(touched);
+		NetSession.BeginOpBuffer();
+		MutationJournal.Open();
+		bool handledOk = true;
+		try
+		{
+			ModEntry.ReplayDeferred(cmd.Msg, cmd.PeerKey);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"Deferred retry Handle({cmd.Msg.Type}) failed: {ex}");
+			handledOk = false;
+		}
+		var applyResult = MpOpContext.ResolveResult(handledOk);
+		if (applyResult == ApplyResult.Deferred)
+		{
+			NetSession.EndOpBuffer(flush: false, 0);
+			MpOpContext.EndOp();
+			OperationStreams.Defer(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq);
+			// повторная попытка снова отложена: заглушки её попытки откатываются вместе с ней
+			VoxelTycoonMP.Patches.TrackBuildSync.DiscardDeferredRebuildJournals();
+			MutationJournal.Close();
+			return;
+		}
+		Queue.Remove(cmd);
+		string reasonId = applyResult == ApplyResult.Applied ? null : (MpOpContext.PartialReason ?? MpOpContext.RejectReason);
+		var journalActor = MpOpContext.CaptureJournalActor();
+		if (applyResult == ApplyResult.Applied)
+		{
+			MpOpContext.NotePlannedTouchedAsActual();
+		}
+		MpOpContext.EndOp();
+		OperationStreams.Complete(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq, applyResult == ApplyResult.Applied, out var worldSeq,
+			RejectReasonCodes.CodeOf(reasonId));
+		if (applyResult == ApplyResult.Applied)
+		{
+			OpJournal.Append(worldSeq, OpJournal.TextOf(cmd.Msg, cmd.Json), journalActor);
+			// тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
+			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
+			ObjectVersions.BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce);
+			NetSession.EndOpBuffer(flush: true, worldSeq);
+		}
+		else
+		{
+			NetSession.EndOpBuffer(flush: false, 0);
+			// отказ отложенной команды: её заглушки в журнал не идут
+			VoxelTycoonMP.Patches.TrackBuildSync.DiscardDeferredRebuildJournals();
+			if (applyResult == ApplyResult.Failed)
+			{
+				if (MutationJournal.Rollback())
+				{
+					MpLog.Info($"DEFERRED-CMD seq={cmd.Msg.OpSeq} rolled back — honest failure");
+				}
+				else
+				{
+					MpTaint.Begin($"отложенная операция {cmd.Msg.Type} seq={cmd.Msg.OpSeq} изменила мир и упала, откат не удался");
+				}
+			}
+		}
+		MutationJournal.Close();
+		CommandPipeline.SendAck(ModEntry.Net, cmd.PeerKey, cmd.Msg,
+			applyResult != ApplyResult.Applied ? NetSession.OpResultCodes.Rejected : NetSession.OpResultCodes.Ok, worldSeq, reasonId);
+	}
+
+	/// <summary>смена прав на хосте обязана перепроверить ОЖИДАЮЩЕЕ — иначе
+	/// отложенная команда (ждала зависимость) применилась бы уже после отзыва права.
+	/// Требуемое право берётся из MessageClassification (единая таблица).
+	/// Вызывается из всех точек broadcast PermissionSync на хосте.</summary>
+	/// <summary>смена прав на хосте обязана перепроверить ОЖИДАЮЩЕЕ — иначе
+	/// отложенная команда (ждала зависимость) применилась бы уже после отзыва права.
+	/// Требуемое право берётся из MessageClassification (единая таблица).
+	/// Вызывается из всех точек broadcast PermissionSync на хосте.</summary>
+	internal static void Revalidate(Func<MsgType, string> deniedReasonOf)
+	{
+		try
+		{
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive || !net.IsHost || Queue.Count == 0)
+			{
+				return;
+			}
+			// reasonId детерминирован типом команды: между сбором и разбором списка
+			// права синхронно измениться не могут — считаем один раз и несём с командой
+			List<(DeferredCommand Cmd, string ReasonId)> rejected = null;
+			var snapshot = Queue.ToArray();
+			foreach (var cmd in snapshot)
+			{
+				string reasonId = deniedReasonOf(cmd.Msg.Type);
+				if (reasonId != null)
+				{
+					rejected ??= new List<(DeferredCommand, string)>();
+					rejected.Add((cmd, reasonId));
+				}
+			}
+			if (rejected == null)
+			{
+				return;
+			}
+			foreach (var (cmd, reasonId) in rejected)
+			{
+				Queue.Remove(cmd);
+				if (OperationStreams.IsDeferred(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq))
+				{
+					OperationStreams.CompleteExpired(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq);
+					CommandPipeline.SendAck(net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, reasonId);
+					MpLog.Info($"PERM-REVALIDATE: отложенная {cmd.Msg.Type} seq={cmd.Msg.OpSeq} отклонена — право отозвано ({reasonId})");
+				}
+				else
+				{
+					// IsDeferred=false: запись уже закрыта ретраем (Complete пройден, исход
+					// отправлен клиенту своим ack) — второго ack не шлём, а «отклонена» лгала бы
+					MpLog.Info($"PERM-REVALIDATE: отложенная {cmd.Msg.Type} seq={cmd.Msg.OpSeq} уже закрыта ретраем — ack не отправлялся ({reasonId})");
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"RevalidateDeferredAgainstPermissions failed: {ex.Message}");
+		}
+	}
+}
