@@ -777,18 +777,20 @@ public class RouteSync
 	{
 		var schedule = vehicle.Schedule;
 		var previous = schedule.GetTasks().ToList();
+		var known = LazyManager<VehicleDestinationLocationManager>.Current.GetAll();
 		for (int i = 0; replacement != null && i < replacement.Count; i++)
 		{
-			schedule.AddTask(replacement[i], null);
+			// место, забытое игрой, пока задачи ждали, в маршрут не возвращается: сохранение с ним не открыть
+			if (known.Contains(replacement[i].Destination.Location))
+			{
+				// копия записывает машину на станцию заново: с тех пор как задачи собраны, машина могла с неё уйти
+				schedule.AddTask(replacement[i].Clone(vehicle), null);
+			}
 		}
+		ForgetUnstartedSubTasks(previous);
 		for (int i = 0; i < previous.Count; i++)
 		{
 			var task = previous[i];
-			// Подзадача, которую гостю записал TaskStateSync.ApplySubTask, ещё не стартовала — на ней снятие рвётся
-			if (task is VehicleStationTask stationTask)
-			{
-				TaskStateSync.ClearUnstartedCurrentSubTask(stationTask);
-			}
 			try
 			{
 				schedule.RemoveTask(task);
@@ -800,6 +802,18 @@ public class RouteSync
 		}
 		// место машины в новом расписании ставит вызывающий; без него — с начала, как после игрового Clean
 		schedule.CopyTaskIndexFrom(0);
+	}
+
+	// Подзадача, которую гостю записал TaskStateSync.ApplySubTask, ещё не стартовала — на ней снятие рвётся
+	private static void ForgetUnstartedSubTasks(List<RootTask> tasks)
+	{
+		for (int i = 0; i < tasks.Count; i++)
+		{
+			if (tasks[i] is VehicleStationTask stationTask)
+			{
+				TaskStateSync.ClearUnstartedCurrentSubTask(stationTask);
+			}
+		}
 	}
 
 	private static void DetachVehiclesNotIn(VehicleRoute vehicleRoute, int[] vehicleIds)
@@ -863,12 +877,25 @@ public class RouteSync
 			{
 				vehicles.Add(vehicleRoute.Vehicles[idx]);
 			}
+			if (IsInOrder(vehicles, orderedIds))
+			{
+				return;
+			}
 			for (int teardownIndex = vehicles.Count - 1; teardownIndex >= 0; teardownIndex--)
 			{
 				var attached = vehicles[teardownIndex];
 				if (attached != null && attached.Route == vehicleRoute)
 				{
-					CleanScheduleTolerant(attached);
+					if (teardownIndex > 0)
+					{
+						CleanScheduleTolerant(attached);
+					}
+					else
+					{
+						// последняя уходит с расписанием: игра запоминает его в маршруте. Пустой маршрут забыл бы
+						// остановку на снесённой станции, а с ней и место, где ждут новую
+						ForgetUnstartedSubTasks(attached.Schedule.GetTasks().ToList());
+					}
 					VehicleRoute.Set(attached, null);
 				}
 			}
@@ -887,6 +914,24 @@ public class RouteSync
 			// клиент: порядок машин на маршруте; следующий снимок маршрутов перепривяжет
 			MpLog.Swallowed("RouteSync.RebuildVehicleOrder", exOrder);
 		}
+	}
+
+	private static bool IsInOrder(List<Vehicle> vehicles, int[] orderedIds)
+	{
+		int next = 0;
+		foreach (int id in orderedIds)
+		{
+			if (FindVehicle(id) == null)
+			{
+				continue;
+			}
+			if (next == vehicles.Count || vehicles[next]?.Id != id)
+			{
+				return false;
+			}
+			next++;
+		}
+		return next == vehicles.Count;
 	}
 
 	// Свежее расписание записано только в Vehicles[0], а RebuildVehicleOrder раздал
