@@ -48,7 +48,7 @@ internal static class WorldSyncHost
 		public string BeatFingerprint;
 	}
 
-	private static readonly WorldData<State> World = new();
+	private static readonly WorldSessionData<State> World = new();
 
 	internal static void Reset()
 	{
@@ -116,7 +116,7 @@ internal static class WorldSyncHost
 			World.Current.BeatFingerprint = fingerprint;
 			World.Current.LastWorldBeatSentAt = now;
 			net.BroadcastLow(MpJson.Serialize(BuildBeat(fingerprint)));
-			WorldSyncStats.BeatsSent++;
+			WorldSyncStats.Current.BeatsSent++;
 			MpLog.Dbg($"WORLD-BEAT: root={World.Current.HostZoneRoot} count={World.Current.HostZoneCount} seq={OperationStreams.WorldSeq} state=[{fingerprint}]");
 		}
 		catch (Exception ex)

@@ -195,16 +195,10 @@ public partial class ModEntry
 	{
 		// данные в SessionData очищаются сами; ниже — только то, что так хранить нельзя
 		RunResetStep("SessionData", WorldData.EndSession);
-		// карта номеров городов принадлежит миру конкретного хоста: при заходе к другому хосту без перезапуска
-		// игры старые привязки уводили города нового мира в чужие локальные
-		ResetOne("CityIdMap", CityIdMap.Reset);
-		ResetOne("ResearchManagerExtensions", ResearchManagerExtensions.InvalidateCache);
-		ResetOne("BuildingExtraSync", BuildingExtraSync.ResetMissingCities);
 		// живые куски чужих превью путей взяты из пула игры и стоят в мире: после конца сессии их больше
 		// некому вернуть
 		ResetOne("BuildPreview", () => _instance?._buildPreview?.Dispose());
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
-		ResetOne("TrackFloodGuard", TrackFloodGuard.Reset);
 		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
 		ResetOne("TransferPrivacy", TransferPrivacy.Reset);
 		ResetOne("SteamAuth.BeginOverride", () => SteamAuth.BeginOverride = null);
@@ -212,8 +206,6 @@ public partial class ModEntry
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
 		ResetOne("LogShareNextAt", () => _nextLogShareAt = 0f);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
-		ResetOne("ModStateSync", ModStateSync.Reset);
-		ResetOne("ModFieldSync", ModFieldSync.Reset);
 		ResetOne("ResyncPendingRefs", () => _resyncPendingRefs = null);
 		ResetOne("UnrestorableAssets", _unrestorableAssets.Clear);
 		ResetOne("LostResyncObjects", _lostResyncObjects.Clear);
@@ -244,9 +236,7 @@ public partial class ModEntry
 			}
 		});
 		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
-		ResetOne("WorldSync", ResetWorldSync);
 		ResetOne("RemovalJournal", () => _removalJournal = null);
-		ResetOne("TimeSyncState", TimeSyncState.Reset);
 		ResetOne("MpOpContext", MpOpContext.EndOp);
 		// порядок/граница/парковка не переживают смену сессии; метки касания по
 		// worldSeq — тоже: путь входа к новому хосту (сетевой сейв грузится мимо
@@ -294,19 +284,7 @@ public partial class ModEntry
 		ResetOne("TrackBuildSync", TrackBuildSync.ResetSessionState);
 		ResetOne("Permissions", Permissions.Reset);
 		ResetOne("RemovalConfirmDialog", RemovalConfirmDialog.Reset);
-		ResetOne("TrackSync", TrackSync.ResetSessionState);
-		ResetOne("DemolitionSync", DemolitionSync.ResetSessionState);
-		ResetOne("SignalSync", SignalSync.Reset);
-		// DisabledForSession/итоги урезания-сверки не переживают сессию: один
-		// TerrainTrimFailed выключал урезание до перезапуска процесса
-		ResetOne("TerrainTrim", TerrainTrim.ResetSessionState);
-		ResetOne("RouteEditSync", RouteEditSync.Reset);
 		ResetOne("TerrainSync", TerrainSync.ResetInstance);
-		ResetOne("WorldRecovery", WorldRecovery.Reset);
-		ResetOne("RouteSync", RouteSync.Reset);
-		// per-id словари машин и статика TaskStateSync жили до Deinitialize: stale-записи
-		// прошлого мира гасили CurrentTask/членство депо машин нового мира до первого флита
-		ResetOne("TaskStateSync", TaskStateSync.ResetCache);
 		ResetOne("VehicleSync", () => _instance?._vehicleSync?.Reset());
 		ResetOne("RemovalFlow", RemovalFlow.OnSessionLost);
 		ResetOne("DependencyRegistry", () => _instance?._dependencyRegistry?.Reset());
@@ -314,16 +292,11 @@ public partial class ModEntry
 		// (до 32 ключей + worldId) переживал переподключение — до 10 с блокировал новые
 		// запросы, затем штрафовал ключи бэкоффом как NoAnswer
 		ResetOne("DependencyQueryScheduler", () => _instance?._depQueryScheduler?.Reset());
-		// кэши состояний устройств/троттлы ресинков и дедуп-ключи статистики тоже
-		// привязаны к миру: без сброса id зданий/городов нового мира совпадали
-		// со старыми и дельты терялись/дублировались
-		ResetOne("ProductionSync", ProductionSync.ResetSessionState);
-		ResetOne("StatsSync", StatsSync.ResetCache);
-		// отложенные дороги роста городов не переживают сессию: ссылки на Road прошлого
-		// мира держались до первого тика нового хостинга (снимались бы как destroyed)
-		ResetOne("CityGrowthSync", CityGrowthSync.Reset);
+		// отметка мира отложенной очереди лежит в SharedState: сама она не забудется
+		ResetOne("ProductionSync", ProductionSync.ClearDeferredStorageEntries);
 	}
 
+	// конец сетевой игры эти данные забывают сами (WorldSessionData, SessionData) — здесь выгрузка мира и мода
 	private static void ResetWorldSync()
 	{
 		WorldSyncHost.Reset();

@@ -257,7 +257,7 @@ public partial class PlayersWindow : TabbedRichWindow
 			signature.Append(MpMeta.SavedAtLocalShort() ?? "").Append('|');
 			signature.Append(net.IsHost ? 1 : 0).Append(net.IsConnected ? 1 : 0).Append('|');
 			signature.Append(PlayerRegistry.Players.Count).Append('|');
-			signature.Append(WorldSyncStats.StatusCode()).Append('|').Append(WorldSyncStats.DifferingZones).Append('|');
+			signature.Append(WorldSyncStats.StatusCode()).Append('|').Append(WorldSyncStats.Current.DifferingZones).Append('|');
 			signature.Append(CompanyRegistry.Mode).Append('|');
 			// Count без аллокаций: Snapshot() ради одного числа копировал бы весь список под локом
 			signature.Append(SessionWhitelist.Enabled ? 1 : 0).Append(':').Append(SessionWhitelist.Count);

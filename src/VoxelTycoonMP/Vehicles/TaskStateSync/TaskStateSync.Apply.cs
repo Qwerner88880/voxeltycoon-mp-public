@@ -26,7 +26,7 @@ public static partial class TaskStateSync
 			var taskState = msg.VehicleTaskStates[i];
 			try
 			{
-				_latest[taskState.VehicleId] = taskState;
+				Session.Current.Latest[taskState.VehicleId] = taskState;
 				var vehicle = VehicleSync.FindByIdSafe(taskState.VehicleId);
 				if (vehicle != null)
 				{
@@ -98,7 +98,7 @@ public static partial class TaskStateSync
 			ApplySubTask(vehicle, stationTask, dto.SubTaskIndex, dto.SubTaskState, dto.SubTaskEndTime);
 		}
 		byte appliedFlags = (byte)(FlagSeen | (dto.HasCurrent ? FlagHasCurrent : 0) | (dto.IsOverride ? FlagIsOverride : 0));
-		_appliedFlags[vehicle.Id] = appliedFlags;
+		Session.Current.AppliedFlags[vehicle.Id] = appliedFlags;
 		// пер-машинная трассировка — только verbose: Dbg пишет в файл всегда (MpLog.WriteFile),
 		// а применений по числу машин на батч — без гейта файл заливает трейс и фллушит его
 		// на каждой строке (AutoFlush); интерполяция тоже не должна вычисляться впустую
@@ -119,7 +119,7 @@ public static partial class TaskStateSync
 		string overrideRefKey = dto.IsOverride ? RefKeyOf(dto.OverrideDepot) : null;
 		if (dto.IsOverride)
 		{
-			_overrideKey.TryGetValue(vehicle.Id, out var lastKey);
+			Session.Current.OverrideKey.TryGetValue(vehicle.Id, out var lastKey);
 			if (overrideTask == null || lastKey != overrideRefKey)
 			{
 				object replacementOverrideTask = CreateOverrideTask(vehicle, dto.OverrideDepot);
@@ -134,7 +134,7 @@ public static partial class TaskStateSync
 						ScheduleOverrideTaskProp.SetValue(schedule, replacementOverrideTask, null);
 					}
 					overrideTask = replacementOverrideTask;
-					_overrideKey[vehicle.Id] = overrideRefKey;
+					Session.Current.OverrideKey[vehicle.Id] = overrideRefKey;
 				}
 			}
 		}
@@ -145,7 +145,7 @@ public static partial class TaskStateSync
 				schedule.RemoveOverrideTask();
 			}
 			overrideTask = null;
-			_overrideKey.Remove(vehicle.Id);
+			Session.Current.OverrideKey.Remove(vehicle.Id);
 		}
 		return overrideTask;
 	}
@@ -374,7 +374,7 @@ public static partial class TaskStateSync
 			{
 				return;
 			}
-			_appliedFlags.TryGetValue(vehicle.Id, out var flags);
+			Session.Current.AppliedFlags.TryGetValue(vehicle.Id, out var flags);
 			object currentTask = ScheduleCurrentTaskProp.GetValue(schedule, null);
 			if ((flags & FlagSeen) == 0)
 			{

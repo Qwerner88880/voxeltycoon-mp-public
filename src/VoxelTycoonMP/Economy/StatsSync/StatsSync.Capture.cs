@@ -54,11 +54,11 @@ public static partial class StatsSync
 		string budgetSignature = signature.ToString();
 		if (!_bypassDedup)
 		{
-			if (_lastBudgetKey.TryGetValue(budgetKey, out var lastKey) && lastKey == budgetSignature)
+			if (Session.Current.LastBudgetKey.TryGetValue(budgetKey, out var lastKey) && lastKey == budgetSignature)
 			{
 				return;
 			}
-			_lastBudgetKey[budgetKey] = budgetSignature;
+			Session.Current.LastBudgetKey[budgetKey] = budgetSignature;
 		}
 		dto.Budgets.Add(budget);
 	}
@@ -100,22 +100,22 @@ public static partial class StatsSync
 	private static bool BaselineDue()
 	{
 		float now = Time.unscaledTime;
-		if (now - _lastFullBaselineAt >= 60f)
+		if (now - Session.Current.LastFullBaselineAt >= 60f)
 		{
-			_lastFullBaselineAt = now;
+			Session.Current.LastFullBaselineAt = now;
 			bool includeCold = now - _lastColdBaselineAt >= ColdBaselineSeconds;
 			if (includeCold)
 			{
 				_lastColdBaselineAt = now;
 			}
-			_lastBudgetKey.Clear();
-			_lastProdCounterKey.Clear();
-			ClearCityKeys(_lastDemandKey, includeCold, key =>
+			Session.Current.LastBudgetKey.Clear();
+			Session.Current.LastProdCounterKey.Clear();
+			ClearCityKeys(Session.Current.LastDemandKey, includeCold, key =>
 			{
 				int colon = key.IndexOf(':');
 				return colon > 0 && int.TryParse(key.Substring(0, colon), out int id) ? id : -1;
 			});
-			ClearCityKeys(_lastCityCountersKey, includeCold, id => id);
+			ClearCityKeys(Session.Current.LastCityCountersKey, includeCold, id => id);
 			return true;
 		}
 		return false;
@@ -262,7 +262,7 @@ public static partial class StatsSync
 					{
 						string key = $"{city.Id}:{demand.Item.AssetId}";
 						string demandSignature = DemandSignature(demand);
-						if (_bypassDedup || !_lastDemandKey.TryGetValue(key, out var lastKey) || !(lastKey == demandSignature))
+						if (_bypassDedup || !Session.Current.LastDemandKey.TryGetValue(key, out var lastKey) || !(lastKey == demandSignature))
 						{
 							// сигнатуру фиксируем только после успешной сборки DTO: null от
 							// CaptureDemandOne не должен глушить изменение спроса до следующей
@@ -273,7 +273,7 @@ public static partial class StatsSync
 								dto.CityDemands.Add(demandDto);
 								if (!_bypassDedup)
 								{
-									_lastDemandKey[key] = demandSignature;
+									Session.Current.LastDemandKey[key] = demandSignature;
 								}
 							}
 							// здесь стоял второй
@@ -322,11 +322,11 @@ public static partial class StatsSync
 				string productionSignature = ProductionSignature(building);
 				if (!_bypassDedup)
 				{
-					if (_lastProdCounterKey.TryGetValue(key, out var lastKey) && lastKey == productionSignature)
+					if (Session.Current.LastProdCounterKey.TryGetValue(key, out var lastKey) && lastKey == productionSignature)
 					{
 						continue;
 					}
-					_lastProdCounterKey[key] = productionSignature;
+					Session.Current.LastProdCounterKey[key] = productionSignature;
 				}
 				// Типовая цепочка Device/Mine/Lab/Warehouse — единая точка правды: та же
 				// сборка, что и в адресных снимках (SendFullSnapshotToPeer/SendTargeted);
@@ -493,7 +493,7 @@ public static partial class StatsSync
 				try
 				{
 					string counterKey = CounterKeyOf(city);
-					if (_bypassDedup || !_lastCityCountersKey.TryGetValue(city.Id, out var lastKey) || !(lastKey == counterKey))
+					if (_bypassDedup || !Session.Current.LastCityCountersKey.TryGetValue(city.Id, out var lastKey) || !(lastKey == counterKey))
 					{
 						// сигнатуру фиксируем только после успешной сборки DTO — как в
 						// CaptureCityDemands: null от CaptureCityCountersOne не должен глушить
@@ -504,7 +504,7 @@ public static partial class StatsSync
 							dto.CityCounters.Add(countersDto);
 							if (!_bypassDedup)
 							{
-								_lastCityCountersKey[city.Id] = counterKey;
+								Session.Current.LastCityCountersKey[city.Id] = counterKey;
 							}
 						}
 					}

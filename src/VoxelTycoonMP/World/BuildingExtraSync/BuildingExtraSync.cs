@@ -506,14 +506,15 @@ public static partial class BuildingExtraSync
 		SetPlatforms(station, platforms);
 	}
 
-	// города хоста, которых нет в этом мире: пишем ОДИН раз на номер, а не на каждое здание
-	// (в логе 15.10 — 6300 ошибок «key not present» подряд)
-	private static readonly HashSet<int> _missingCityIds = new();
-
-	public static void ResetMissingCities()
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
 	{
-		_missingCityIds.Clear();
+		// города хоста, которых нет в этом мире: пишем ОДИН раз на номер, а не на каждое здание
+		// (в логе 15.10 — 6300 ошибок «key not present» подряд)
+		public readonly HashSet<int> MissingCityIds = new();
 	}
+
+	private static readonly SessionData<State> Session = new();
 
 	public static void SetCityForSync(Building building, int cityId)
 	{
@@ -526,7 +527,7 @@ public static partial class BuildingExtraSync
 				return;
 			}
 			// карта городов может узнать этот номер позже (CitySync с координатами) — поэтому не кэшируем отказ, только лог
-			if (_missingCityIds.Add(cityId))
+			if (Session.Current.MissingCityIds.Add(cityId))
 			{
 				MpLog.Info($"SetCityForSync: города {cityId} нет в этом мире — здания этого города остаются без привязки (лог один раз)");
 			}

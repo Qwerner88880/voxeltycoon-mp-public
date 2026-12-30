@@ -17,23 +17,33 @@ namespace VoxelTycoonMP;
 // Применение операции стройки путей: проверки хоста, снос, постройка, оплата, рассылка.
 public static partial class TrackSync
 {
-	private static readonly HashSet<long> _appliedTrackOps = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		public readonly HashSet<long> AppliedTrackOps = new();
 
-	// порядок вставки для точечной эвикции старейших id
-	private static readonly Queue<long> _appliedTrackOpsOrder = new();
+		// порядок вставки для точечной эвикции старейших id
+		public readonly Queue<long> AppliedTrackOpsOrder = new();
+
+		public readonly HashSet<VehicleDepot> RepairFailLogged = new();
+
+		// Счётчики аудита за сессию (сброс — TrackSync.ResetSessionState): одиночный
+		// near-miss — рядовая диагностика одной постройки, а вот серия аномалий
+		// подряд — похоже на систематику (гость регулярно недополучает сегменты),
+		// её эскалация видна в логе без чтения сотен строк аудита
+		public int AuditTotalPieces;
+
+		public int AuditAnomalyStreak;
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	// как MaxTrackedOps в DemolitionSync: ограниченная память дедупа
 	private const int MaxTrackedTrackOps = 1000;
 
-	private static readonly HashSet<VehicleDepot> _repairFailLogged = new();
-
 	internal static void ResetSessionState()
 	{
-		_appliedTrackOps.Clear();
-		_appliedTrackOpsOrder.Clear();
-		_repairFailLogged.Clear();
-		_auditTotalPieces = 0;
-		_auditAnomalyStreak = 0;
+		Session.Reset();
 	}
 
 	private static string AuthorOfCurrentOp()
@@ -445,7 +455,7 @@ public static partial class TrackSync
 			MpOpContext.Reject("apply_error: operation id of another player");
 			return false;
 		}
-		if (!_appliedTrackOps.Add(operationId))
+		if (!Session.Current.AppliedTrackOps.Add(operationId))
 		{
 			return false;
 		}
@@ -453,10 +463,10 @@ public static partial class TrackSync
 		// сброс на 1001-й операции открывал окно повторного применения «всей
 		// последней тысячи разом» — двойной Remove/Build/flatten. В DemolitionSync
 		// аналогичное давно решено очередью с эвикцией старейших
-		_appliedTrackOpsOrder.Enqueue(operationId);
-		while (_appliedTrackOps.Count > MaxTrackedTrackOps && _appliedTrackOpsOrder.Count > 0)
+		Session.Current.AppliedTrackOpsOrder.Enqueue(operationId);
+		while (Session.Current.AppliedTrackOps.Count > MaxTrackedTrackOps && Session.Current.AppliedTrackOpsOrder.Count > 0)
 		{
-			_appliedTrackOps.Remove(_appliedTrackOpsOrder.Dequeue());
+			Session.Current.AppliedTrackOps.Remove(Session.Current.AppliedTrackOpsOrder.Dequeue());
 		}
 		return true;
 	}
@@ -467,17 +477,17 @@ public static partial class TrackSync
 	// времени (в DemolitionSync.ForgetAppliedOp та же перевалка очереди).
 	private static void ForgetAppliedTrackOp(long operationId)
 	{
-		if (!_appliedTrackOps.Remove(operationId))
+		if (!Session.Current.AppliedTrackOps.Remove(operationId))
 		{
 			return;
 		}
-		int count = _appliedTrackOpsOrder.Count;
+		int count = Session.Current.AppliedTrackOpsOrder.Count;
 		for (int i = 0; i < count; i++)
 		{
-			long queuedOp = _appliedTrackOpsOrder.Dequeue();
+			long queuedOp = Session.Current.AppliedTrackOpsOrder.Dequeue();
 			if (queuedOp != operationId)
 			{
-				_appliedTrackOpsOrder.Enqueue(queuedOp);
+				Session.Current.AppliedTrackOpsOrder.Enqueue(queuedOp);
 			}
 		}
 	}

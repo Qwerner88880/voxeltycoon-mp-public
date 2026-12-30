@@ -12,22 +12,6 @@ namespace VoxelTycoonMP;
 // Вагоны: отложенные склады до спавна, запросы ресинка, восстановление хранилищ.
 public partial class ProductionSync
 {
-	private static float _lastDeferredAttempt;
-
-	private static readonly HashSet<int> _failedRestoreTargets = new();
-
-	private static readonly Dictionary<string, int> DeferredRetryCounts = new();
-
-	private static readonly Dictionary<string, float> _deferredFirstSeenAt = new();
-
-	private static float _lastResyncRequest;
-
-	private static readonly Dictionary<int, float> _lastVehicleResyncAt = new();
-
-	// момент первой откладки складов машины: машины, не заспавнившиеся на клиенте
-	// (проданы/удалены до спавна), иначе держали бы свою очередь до конца сессии
-	private static readonly Dictionary<int, float> _pendingVehicleSeenAt = new();
-
 	// мир, к которому относятся отложенные записи: здания/машины разных миров
 	// совпадают по координатам и id, поэтому хвосты прошлого мира нельзя
 	// продолжать в новом (ре-хостинг, вход к другому хосту). Слот AppDomain,
@@ -37,8 +21,6 @@ public partial class ProductionSync
 		get => SharedState.Get<string>("VTMP.ProdDeferredWorldId");
 		set => SharedState.Set("VTMP.ProdDeferredWorldId", value);
 	}
-
-	private static float _lastPendingVehiclePrune;
 
 	public void ForgetVehicle(int vehicleId)
 	{
@@ -77,12 +59,12 @@ public partial class ProductionSync
 	{
 		try
 		{
-			_pendingVehicleSeenAt.Remove(vehicleId);
-			if (!_pendingByVehicle.TryGetValue(vehicleId, out var pending))
+			Session.Current.PendingVehicleSeenAt.Remove(vehicleId);
+			if (!Session.Current.PendingByVehicle.TryGetValue(vehicleId, out var pending))
 			{
 				return;
 			}
-			_pendingByVehicle.Remove(vehicleId);
+			Session.Current.PendingByVehicle.Remove(vehicleId);
 			foreach (var storage in pending)
 			{
 				ApplyEntry(storage);
@@ -128,9 +110,9 @@ public partial class ProductionSync
 			}
 			if (sharedData == null)
 			{
-				if (!_failedRestoreTargets.Contains(entry.StorageTargetId))
+				if (!Session.Current.FailedRestoreTargets.Contains(entry.StorageTargetId))
 				{
-					_failedRestoreTargets.Add(entry.StorageTargetId);
+					Session.Current.FailedRestoreTargets.Add(entry.StorageTargetId);
 					MpLog.Error($"PROD-STORAGE restore: SharedData {entry.StorageTargetId} not found");
 				}
 				return null;
@@ -170,7 +152,7 @@ public partial class ProductionSync
 		var net = ModEntry.Net;
 		if (net == null || !net.IsActive || net.IsHost)
 		{
-			if (DeferredStorageEntries.Count != 0 || _pendingByVehicle.Count != 0)
+			if (Session.Current.DeferredStorageEntries.Count != 0 || Session.Current.PendingByVehicle.Count != 0)
 			{
 				ClearDeferredStorageEntries();
 				MpLog.Info("PROD-STORAGE: отложенные записи отброшены вне клиентской сессии (хвост прошлой сессии)");
@@ -180,17 +162,17 @@ public partial class ProductionSync
 		// мир сменился (ре-хостинг, вход к другому хосту) — записи адресованы
 		// зданиям/машинам прошлого мира и в новом продолжаться не могут
 		string worldId = MultiplayerState.WorldInstanceId;
-		if ((DeferredStorageEntries.Count != 0 || _pendingByVehicle.Count != 0) && DeferredWorldId != worldId)
+		if ((Session.Current.DeferredStorageEntries.Count != 0 || Session.Current.PendingByVehicle.Count != 0) && DeferredWorldId != worldId)
 		{
 			ClearDeferredStorageEntries();
 			MpLog.Info("PROD-STORAGE: отложенные записи прошлого мира отброшены");
 		}
 		float now = Time.unscaledTime;
-		if (DeferredStorageEntries.Count != 0)
+		if (Session.Current.DeferredStorageEntries.Count != 0)
 		{
-			if (now - _lastDeferredAttempt >= 2f)
+			if (now - Session.Current.LastDeferredAttempt >= 2f)
 			{
-				_lastDeferredAttempt = now;
+				Session.Current.LastDeferredAttempt = now;
 				TryApplyDeferred(null);
 			}
 		}
@@ -203,14 +185,14 @@ public partial class ProductionSync
 	// складов регулярным полным срезом (раз в 20с).
 	private static void PruneStalePendingVehicles(float now)
 	{
-		if (_pendingByVehicle.Count == 0 || now - _lastPendingVehiclePrune < 2f)
+		if (Session.Current.PendingByVehicle.Count == 0 || now - Session.Current.LastPendingVehiclePrune < 2f)
 		{
 			return;
 		}
-		_lastPendingVehiclePrune = now;
+		Session.Current.LastPendingVehiclePrune = now;
 		List<int> spawnedVehicles = null;
 		List<int> staleVehicles = null;
-		foreach (var pendingVehicle in _pendingByVehicle)
+		foreach (var pendingVehicle in Session.Current.PendingByVehicle)
 		{
 			if (VehicleSync.FindByIdSafe(pendingVehicle.Key) != null)
 			{
@@ -225,9 +207,9 @@ public partial class ProductionSync
 				(spawnedVehicles ??= new List<int>()).Add(pendingVehicle.Key);
 				continue;
 			}
-			if (!_pendingVehicleSeenAt.TryGetValue(pendingVehicle.Key, out var seenAt))
+			if (!Session.Current.PendingVehicleSeenAt.TryGetValue(pendingVehicle.Key, out var seenAt))
 			{
-				_pendingVehicleSeenAt[pendingVehicle.Key] = now;
+				Session.Current.PendingVehicleSeenAt[pendingVehicle.Key] = now;
 				continue;
 			}
 			if (now - seenAt > 60f)
@@ -250,15 +232,15 @@ public partial class ProductionSync
 		}
 		foreach (int staleVehicle in staleVehicles)
 		{
-			_pendingByVehicle.Remove(staleVehicle);
-			_pendingVehicleSeenAt.Remove(staleVehicle);
+			Session.Current.PendingByVehicle.Remove(staleVehicle);
+			Session.Current.PendingVehicleSeenAt.Remove(staleVehicle);
 			MpLog.Info($"PROD-STORAGE: отложенные склады машины {staleVehicle} отброшены — не заспавнилась за 60с");
 		}
 	}
 
 	public static void OnVehicleSpawned(int vehicleId)
 	{
-		if (DeferredStorageEntries.Count != 0)
+		if (Session.Current.DeferredStorageEntries.Count != 0)
 		{
 			TryApplyDeferred($"dv:{vehicleId}:");
 		}
@@ -269,7 +251,7 @@ public partial class ProductionSync
 	// она выбрасывается и запрашивается ресинк.
 	private static void TryApplyDeferred(string keyPrefix)
 	{
-		var snapshot = new List<KeyValuePair<string, StorageEntryDto>>(DeferredStorageEntries);
+		var snapshot = new List<KeyValuePair<string, StorageEntryDto>>(Session.Current.DeferredStorageEntries);
 		int appliedCount = 0;
 		foreach (var pair in snapshot)
 		{
@@ -281,17 +263,17 @@ public partial class ProductionSync
 			var storage = pair.Value;
 			if (keyPrefix != null)
 			{
-				DeferredRetryCounts.Remove(key);
+				Session.Current.DeferredRetryCounts.Remove(key);
 			}
-			DeferredRetryCounts.TryGetValue(key, out var attempts);
+			Session.Current.DeferredRetryCounts.TryGetValue(key, out var attempts);
 			bool isVehicleEntry = storage.VehicleId != 0;
 			bool giveUp;
 			if (isVehicleEntry)
 			{
-				if (!_deferredFirstSeenAt.TryGetValue(key, out var firstSeenAt))
+				if (!Session.Current.DeferredFirstSeenAt.TryGetValue(key, out var firstSeenAt))
 				{
 					firstSeenAt = Time.unscaledTime;
-					_deferredFirstSeenAt[key] = firstSeenAt;
+					Session.Current.DeferredFirstSeenAt[key] = firstSeenAt;
 				}
 				giveUp = Time.unscaledTime - firstSeenAt > 60f;
 			}
@@ -306,7 +288,7 @@ public partial class ProductionSync
 				GiveUpOnDeferred(key, storage, attempts, isVehicleEntry);
 				continue;
 			}
-			DeferredRetryCounts[key] = attempts + 1;
+			Session.Current.DeferredRetryCounts[key] = attempts + 1;
 			try
 			{
 				if (ApplyDeferredEntry(key, storage))
@@ -321,7 +303,7 @@ public partial class ProductionSync
 		}
 		if (appliedCount > 0)
 		{
-			MpLog.Info($"PROD-STORAGE deferred: applied {appliedCount}, remaining {DeferredStorageEntries.Count}");
+			MpLog.Info($"PROD-STORAGE deferred: applied {appliedCount}, remaining {Session.Current.DeferredStorageEntries.Count}");
 		}
 	}
 
@@ -334,9 +316,9 @@ public partial class ProductionSync
 			$"PROD-STORAGE deferred: giving up on {key}{(isVehicleEntry ? " after 60s" : $" after {attempts} attempts")} "
 				+ $"(target={entry.StorageTargetId} item={entry.ItemId} count={entry.Count} bldg={storageOwner})");
 		int vehicleId = entry.VehicleId;
-		DeferredStorageEntries.Remove(key);
-		DeferredRetryCounts.Remove(key);
-		_deferredFirstSeenAt.Remove(key);
+		Session.Current.DeferredStorageEntries.Remove(key);
+		Session.Current.DeferredRetryCounts.Remove(key);
+		Session.Current.DeferredFirstSeenAt.Remove(key);
 		if (isVehicleEntry)
 		{
 			RequestVehicleResync(vehicleId);
@@ -415,39 +397,23 @@ public partial class ProductionSync
 	// того же ключа получал мгновенный give-up по протухшей метке вместо 60-с окна
 	private static void ForgetDeferredEntry(string key)
 	{
-		DeferredStorageEntries.Remove(key);
-		DeferredRetryCounts.Remove(key);
-		_deferredFirstSeenAt.Remove(key);
+		Session.Current.DeferredStorageEntries.Remove(key);
+		Session.Current.DeferredRetryCounts.Remove(key);
+		Session.Current.DeferredFirstSeenAt.Remove(key);
 	}
 
 	public static void ClearDeferredStorageEntries()
 	{
-		DeferredStorageEntries.Clear();
-		DeferredRetryCounts.Clear();
-		_deferredFirstSeenAt.Clear();
-		_failedRestoreTargets.Clear();
-		_pendingByVehicle.Clear();
+		Session.Current.DeferredStorageEntries.Clear();
+		Session.Current.DeferredRetryCounts.Clear();
+		Session.Current.DeferredFirstSeenAt.Clear();
+		Session.Current.FailedRestoreTargets.Clear();
+		Session.Current.PendingByVehicle.Clear();
 		// bookkeeping отложенных машин тоже сессионный: без чистки метка seenAt
 		// прошлого мира переживает Deinitialize и даёт новому миру мгновенный 60-с prune
-		_pendingVehicleSeenAt.Clear();
+		Session.Current.PendingVehicleSeenAt.Clear();
 		// маркер мира очереди: следующая отложенная запись зафиксирует его заново
 		DeferredWorldId = null;
-	}
-
-	// Полный сброс статического состояния сессии (инвариант 5): вызывается из
-	// ModEntry.ResetStaticSessionState при LeaveSession/HandleHostDisconnected/
-	// EndHosting/смене мира клиентом. Отличается от ClearDeferredStorageEntries
-	// (только очередь деферов, путь Deinitialize) тем, что чистит и остальную
-	// сессионную статику: кэш состояний устройств (id зданий разных миров
-	// совпадают), троттлы ресинков и метки времени.
-	public static void ResetSessionState()
-	{
-		ClearDeferredStorageEntries();
-		_lastDeviceStates.Clear();
-		_lastVehicleResyncAt.Clear();
-		_lastResyncRequest = 0f;
-		_lastDeferredAttempt = 0f;
-		_lastPendingVehiclePrune = 0f;
 	}
 
 	private static void RequestProductionResync(int vehicleId = 0, bool targeted = false)
@@ -458,9 +424,9 @@ public partial class ProductionSync
 			// точечный запрос уже прошёл свой per-vehicle троттл (10 с) и не ждёт
 			// общий (5 с): глобальное окно постоянно обновляется дефер-путём, и склад
 			// машины оставался рассинхронизированным до изменения состояния на хосте
-			if (targeted || now - _lastResyncRequest >= 5f)
+			if (targeted || now - Session.Current.LastResyncRequest >= 5f)
 			{
-				_lastResyncRequest = now;
+				Session.Current.LastResyncRequest = now;
 				var net = ModEntry.Net;
 				if (net != null && net.IsActive && !net.IsHost)
 				{
@@ -487,9 +453,9 @@ public partial class ProductionSync
 		try
 		{
 			float now = Time.unscaledTime;
-			if (!_lastVehicleResyncAt.TryGetValue(vehicleId, out var lastAt) || now - lastAt >= 10f)
+			if (!Session.Current.LastVehicleResyncAt.TryGetValue(vehicleId, out var lastAt) || now - lastAt >= 10f)
 			{
-				_lastVehicleResyncAt[vehicleId] = now;
+				Session.Current.LastVehicleResyncAt[vehicleId] = now;
 				MpLog.Info($"PROD-STORAGE: точечный ресинк машины {vehicleId} (запись сдалась)");
 				RequestProductionResync(vehicleId, targeted: true);
 			}

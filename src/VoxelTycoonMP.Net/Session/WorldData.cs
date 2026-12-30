@@ -49,6 +49,9 @@ public abstract class WorldData
 		ResetAll(Lifetime.Session);
 	}
 
+	// данные мира, которые не должны пережить и конец сетевой игры в том же мире
+	private protected virtual bool AlsoEndsWithSession => false;
+
 	private static void ResetAll(Lifetime lifetime)
 	{
 		WorldData[] all;
@@ -59,7 +62,7 @@ public abstract class WorldData
 		// вне лока: Reset берёт замок типа, а под ним может создаваться новый WorldData
 		foreach (var data in all)
 		{
-			if (data._lifetime == lifetime)
+			if (data._lifetime == lifetime || (lifetime == Lifetime.Session && data.AlsoEndsWithSession))
 			{
 				data.Reset();
 			}
@@ -114,6 +117,17 @@ public sealed class PartyData<T> : WorldData<T> where T : class, new()
 public sealed class SessionData<T> : WorldData<T> where T : class, new()
 {
 	public SessionData(object gate = null) : base(Lifetime.Session, gate)
+	{
+	}
+}
+
+/// <summary>Данные мира, связанные с сетевой игрой: забываются и на старте нового мира, и когда игра
+/// по сети закончилась, а мир остался открытым (сверка мира с хостом).</summary>
+public sealed class WorldSessionData<T> : WorldData<T> where T : class, new()
+{
+	private protected override bool AlsoEndsWithSession => true;
+
+	public WorldSessionData(object gate = null) : base(Lifetime.World, gate)
 	{
 	}
 }

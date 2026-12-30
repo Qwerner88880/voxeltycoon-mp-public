@@ -14,23 +14,25 @@ public static class CityGrowthSync
 {
 	public static bool SuppressRestore;
 
-	// (road, момент добавления): дедлайн считается от добавления КОНКРЕТНОЙ дороги,
-	// иначе дорога, добавленная в t=4,9с, дропалась в t=5,1с по чужой метке
-	private static readonly List<(Road road, float since)> _pendingRoads = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		// (road, момент добавления): дедлайн считается от добавления КОНКРЕТНОЙ дороги,
+		// иначе дорога, добавленная в t=4,9с, дропалась в t=5,1с по чужой метке
+		public readonly List<(Road road, float since)> PendingRoads = new();
 
-	// номер города хоста -> (building, момент добавления), старые первыми: привязка, не нашедшая город в карте
-	// (и здание из CityBuildingBuilt, и дорога из CityTrackBuilt). Оба идут полосой World и могут
-	// обогнать CitySync-батч с координатами нового города (полоса Bulk, порядок между полосами
-	// не гарантируется) — дожидаемся Learn на ретрае
-	private static readonly Dictionary<int, List<(Building building, float since)>> _pendingCityBindings = new();
+		// номер города хоста -> (building, момент добавления), старые первыми: привязка, не нашедшая город в карте
+		// (и здание из CityBuildingBuilt, и дорога из CityTrackBuilt). Оба идут полосой World и могут
+		// обогнать CitySync-батч с координатами нового города (полоса Bulk, порядок между полосами
+		// не гарантируется) — дожидаемся Learn на ретрае
+		public readonly Dictionary<int, List<(Building building, float since)>> PendingCityBindings = new();
+	}
 
-	// конец сессии/смена мира: ждущие позиции дороги прошлого мира уже не разрешатся (мир выгружен),
-	// без сброса список держал уничтоженные Road до первого тика следующего хостинга;
-	// отложенные привязки ждут города прошлого хоста — сбрасываем по той же причине
+	private static readonly SessionData<State> Session = new();
+
 	public static void Reset()
 	{
-		_pendingRoads.Clear();
-		_pendingCityBindings.Clear();
+		Session.Reset();
 	}
 
 	public static void OnBuildingBuilt(Building building)
@@ -72,9 +74,9 @@ public static class CityGrowthSync
 				else
 				{
 					bool alreadyPending = false;
-					for (int pendingIndex = 0; pendingIndex < _pendingRoads.Count; pendingIndex++)
+					for (int pendingIndex = 0; pendingIndex < Session.Current.PendingRoads.Count; pendingIndex++)
 					{
-						if (_pendingRoads[pendingIndex].road == road)
+						if (Session.Current.PendingRoads[pendingIndex].road == road)
 						{
 							alreadyPending = true;
 							break;
@@ -82,7 +84,7 @@ public static class CityGrowthSync
 					}
 					if (!alreadyPending)
 					{
-						_pendingRoads.Add((road, Time.unscaledTime));
+						Session.Current.PendingRoads.Add((road, Time.unscaledTime));
 					}
 				}
 			}
@@ -120,14 +122,14 @@ public static class CityGrowthSync
 
 	public static void Tick()
 	{
-		if (_pendingRoads.Count == 0)
+		if (Session.Current.PendingRoads.Count == 0)
 		{
 			return;
 		}
-		for (int index = _pendingRoads.Count - 1; index >= 0; index--)
+		for (int index = Session.Current.PendingRoads.Count - 1; index >= 0; index--)
 		{
-			var road = _pendingRoads[index].road;
-			bool timedOut = Time.unscaledTime - _pendingRoads[index].since > 5f;
+			var road = Session.Current.PendingRoads[index].road;
+			bool timedOut = Time.unscaledTime - Session.Current.PendingRoads[index].since > 5f;
 			bool resolved = false;
 			try
 			{
@@ -153,7 +155,7 @@ public static class CityGrowthSync
 				{
 					MpLog.Info($"CityTrack: дорога без позиции дольше 5с — дроп (asset {(road != null ? road.AssetId.ToString() : "?")})");
 				}
-				_pendingRoads.RemoveAt(index);
+				Session.Current.PendingRoads.RemoveAt(index);
 			}
 		}
 	}
@@ -324,9 +326,9 @@ public static class CityGrowthSync
 			return;
 		}
 		MpLog.Dbg($"CityGrowth: город {cityId} ещё не в карте — привязка отложена (asset {building.AssetId})");
-		if (!_pendingCityBindings.TryGetValue(cityId, out var waiting))
+		if (!Session.Current.PendingCityBindings.TryGetValue(cityId, out var waiting))
 		{
-			_pendingCityBindings[cityId] = waiting = new List<(Building building, float since)>();
+			Session.Current.PendingCityBindings[cityId] = waiting = new List<(Building building, float since)>();
 		}
 		waiting.Add((building, Time.unscaledTime));
 	}
@@ -338,12 +340,12 @@ public static class CityGrowthSync
 	// сообщение проверяются города, а не все ждущие постройки.
 	internal static void RetryPendingCityBindings()
 	{
-		if (_pendingCityBindings.Count == 0)
+		if (Session.Current.PendingCityBindings.Count == 0)
 		{
 			return;
 		}
 		List<int> finished = null;
-		foreach (var pair in _pendingCityBindings)
+		foreach (var pair in Session.Current.PendingCityBindings)
 		{
 			if (CityIdMap.Find(pair.Key) != null)
 			{
@@ -366,7 +368,7 @@ public static class CityGrowthSync
 		{
 			foreach (int cityId in finished)
 			{
-				_pendingCityBindings.Remove(cityId);
+				Session.Current.PendingCityBindings.Remove(cityId);
 			}
 		}
 	}

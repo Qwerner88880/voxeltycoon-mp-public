@@ -425,10 +425,13 @@ internal static partial class PlayerBugTests
 		string shutdown = lifecycle.Substring(lifecycle.IndexOf("private static void ShutdownStaticSubsystems", StringComparison.Ordinal));
 		Check("возврат к поднятому хосту: номера построек и сносов забыты вместе с миром",
 			shutdown.Contains("ShutdownStep(TrackSync.ResetSessionState);") && shutdown.Contains("ShutdownStep(DemolitionSync.ResetSessionState);"));
-		var applied = (HashSet<long>)typeof(TrackSync).GetField("_appliedTrackOps", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-		applied.Add(1);
+		object holder = typeof(TrackSync).GetField("Session", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+		object AppliedState() => holder.GetType().GetProperty("Current").GetValue(holder);
+		HashSet<long> Applied() => (HashSet<long>)AppliedState().GetType()
+			.GetField("AppliedTrackOps", BindingFlags.Instance | BindingFlags.Public).GetValue(AppliedState());
+		Applied().Add(1);
 		TrackSync.ResetSessionState();
-		Check("возврат к поднятому хосту: первая постройка не считается повтором", !applied.Contains(1));
+		Check("возврат к поднятому хосту: первая постройка не считается повтором", !Applied().Contains(1));
 	}
 
 	// Гость в своей компании не мог снести ленту: игра снимала её с учёта раньше, чем мод останавливал снос
@@ -742,11 +745,16 @@ internal static partial class PlayerBugTests
 		string map = Source("src/VoxelTycoonMP/Economy/CityIdMap.cs");
 		Check("поиск неизвестного города не бросает исключений", !map.Contains("manager.FindById("));
 
-		var pendingField = typeof(CityGrowthSync).GetField("_pendingCityBindings", Any);
-		var pending = (Dictionary<int, List<(VoxelTycoon.Buildings.Building, float)>>)pendingField.GetValue(null);
-		pending[37] = new List<(VoxelTycoon.Buildings.Building, float)>();
+		object growth = typeof(CityGrowthSync).GetField("Session", Any).GetValue(null);
+		Dictionary<int, List<(VoxelTycoon.Buildings.Building, float)>> Pending()
+		{
+			object state = growth.GetType().GetProperty("Current").GetValue(growth);
+			return (Dictionary<int, List<(VoxelTycoon.Buildings.Building, float)>>)state.GetType()
+				.GetField("PendingCityBindings", Any).GetValue(state);
+		}
+		Pending()[37] = new List<(VoxelTycoon.Buildings.Building, float)>();
 		CityGrowthSync.Reset();
-		Check("ждущие города сгруппированы по номеру и забываются со сменой мира", pending.Count == 0);
+		Check("ждущие города сгруппированы по номеру и забываются со сменой мира", Pending().Count == 0);
 
 		bool before = RegionOpening.Active;
 		RegionOpening.Enter();

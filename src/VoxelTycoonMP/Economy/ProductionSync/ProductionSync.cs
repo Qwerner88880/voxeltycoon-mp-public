@@ -15,7 +15,35 @@ public partial class ProductionSync
 	internal static readonly FieldInfo DeviceElapsedTimeField = typeof(Device).GetField("_elapsedTime",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
-	private static readonly Dictionary<int, DeviceState> _lastDeviceStates = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		public readonly Dictionary<int, DeviceState> LastDeviceStates = new();
+
+		public readonly Dictionary<int, List<StorageEntryDto>> PendingByVehicle = new();
+
+		public readonly Dictionary<string, StorageEntryDto> DeferredStorageEntries = new();
+
+		public readonly Dictionary<string, int> DeferredRetryCounts = new();
+
+		public readonly Dictionary<string, float> DeferredFirstSeenAt = new();
+
+		public readonly HashSet<int> FailedRestoreTargets = new();
+
+		// момент первой откладки складов машины: машины, не заспавнившиеся на клиенте
+		// (проданы/удалены до спавна), иначе держали бы свою очередь до конца сессии
+		public readonly Dictionary<int, float> PendingVehicleSeenAt = new();
+
+		public float LastDeferredAttempt;
+
+		public float LastResyncRequest;
+
+		public readonly Dictionary<int, float> LastVehicleResyncAt = new();
+
+		public float LastPendingVehiclePrune;
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	private static readonly FieldInfo DeviceInputBuffersField = typeof(Device).GetField("_inputBuffers",
 		BindingFlags.Instance | BindingFlags.NonPublic);
@@ -25,7 +53,4 @@ public partial class ProductionSync
 
 	private static FieldInfo _cargoesField;
 
-	private static readonly Dictionary<int, List<StorageEntryDto>> _pendingByVehicle = new();
-
-	private static readonly Dictionary<string, StorageEntryDto> DeferredStorageEntries = new();
 }

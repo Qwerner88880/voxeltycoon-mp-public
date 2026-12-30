@@ -47,7 +47,7 @@ public partial class PlayersWindow
 		{
 			AddSessionCaption(root, MpStrings.Get("mp_link_lost"));
 		}
-		else if (!net.IsHost && WorldSyncStats.Diverged)
+		else if (!net.IsHost && WorldSyncStats.Current.Diverged)
 		{
 			AddSessionCaption(root, MpStrings.Get("mp_ws_status", WorldSyncStats.StatusText()));
 		}

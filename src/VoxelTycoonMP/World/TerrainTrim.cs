@@ -35,27 +35,40 @@ internal static class TerrainTrim
 
 	public static bool Active { get; private set; }
 
-	/// <summary>Клиент сообщил о расхождении рельефа: до конца сессии отдаём полный сейв.</summary>
-	public static bool DisabledForSession { get; private set; }
-
-	/// <summary>Последний итог урезания (хост) и сверки (клиент) — для отчёта здоровья.</summary>
-	public static string LastTrimSummary { get; private set; }
-
-	public static string LastVerifySummary { get; private set; }
-
-	/// <summary>Конец сессии/смена мира: «до конца сессии» не должно переживать саму сессию,
-	/// иначе один TerrainTrimFailed выключает урезание до перезапуска процесса. Итоги
-	/// урезания/сверки принадлежат миру ушедшей партии — в отчёте здоровья следующей
-	/// сессии им делать нечего (несброшенный «НЕ СОВПАЛ» числился бы проблемой).</summary>
-	internal static void ResetSessionState()
+	// забывается вместе с сетевой игрой: один TerrainTrimFailed не должен выключать урезание до перезапуска
+	private sealed class State
 	{
-		DisabledForSession = false;
-		LastTrimSummary = null;
-		LastVerifySummary = null;
+		/// <summary>Клиент сообщил о расхождении рельефа: до конца сессии отдаём полный сейв.</summary>
+		public bool DisabledForSession;
+
+		/// <summary>Последний итог урезания (хост) и сверки (клиент) — для отчёта здоровья.</summary>
+		public string LastTrimSummary;
+
+		public string LastVerifySummary;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	public static bool DisabledForSession
+	{
+		get => Session.Current.DisabledForSession;
+		private set => Session.Current.DisabledForSession = value;
+	}
+
+	public static string LastTrimSummary
+	{
+		get => Session.Current.LastTrimSummary;
+		private set => Session.Current.LastTrimSummary = value;
+	}
+
+	public static string LastVerifySummary
+	{
+		get => Session.Current.LastVerifySummary;
+		private set => Session.Current.LastVerifySummary = value;
 	}
 
 	/// <summary>Хост: рапорт клиента о расхождении рельефа подтверждён — до конца сессии
-	/// отдаём полный сейв (сбрасывается только ResetSessionState).</summary>
+	/// отдаём полный сейв (забывается только с концом сетевой игры).</summary>
 	internal static void DisableForSession()
 	{
 		DisabledForSession = true;

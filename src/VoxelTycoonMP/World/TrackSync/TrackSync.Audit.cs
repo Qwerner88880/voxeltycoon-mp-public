@@ -19,14 +19,6 @@ public static partial class TrackSync
 
 	private const int MaxAuditLines = 8;
 
-	// Счётчики аудита за сессию (сброс — TrackSync.ResetSessionState): одиночный
-	// near-miss — рядовая диагностика одной постройки, а вот серия аномалий
-	// подряд — похоже на систематику (гость регулярно недополучает сегменты),
-	// её эскалация видна в логе без чтения сотен строк аудита
-	private static int _auditTotalPieces;
-
-	private static int _auditAnomalyStreak;
-
 	internal static void AuditJoints(NetMessage msg, string side)
 	{
 		try
@@ -79,21 +71,21 @@ public static partial class TrackSync
 					}
 				}
 			}
-			_auditTotalPieces += pieces;
+			Session.Current.AuditTotalPieces += pieces;
 			if (missing > 0 || nearMisses > 0)
 			{
 				MpLog.Info($"TRACK-AUDIT[{side}]: pieces={pieces} missing={missing} freeEnds={freeEnds} nearMisses={nearMisses}"
 					+ (lines.Count > 0 ? " :: " + string.Join(" | ", lines) : ""));
-				_auditAnomalyStreak++;
-				if (_auditAnomalyStreak >= 5)
+				Session.Current.AuditAnomalyStreak++;
+				if (Session.Current.AuditAnomalyStreak >= 5)
 				{
-					MpLog.Error($"TRACK-AUDIT-ESCALATION[{side}]: 5 аудитов подряд с missing/nearMisses — похоже на систематику; кусков просмотрено за сессию: {_auditTotalPieces}");
-					_auditAnomalyStreak = 0;
+					MpLog.Error($"TRACK-AUDIT-ESCALATION[{side}]: 5 аудитов подряд с missing/nearMisses — похоже на систематику; кусков просмотрено за сессию: {Session.Current.AuditTotalPieces}");
+					Session.Current.AuditAnomalyStreak = 0;
 				}
 			}
 			else
 			{
-				_auditAnomalyStreak = 0;
+				Session.Current.AuditAnomalyStreak = 0;
 				MpLog.Dbg($"TRACK-AUDIT[{side}]: pieces={pieces} freeEnds={freeEnds} ok");
 			}
 		}
