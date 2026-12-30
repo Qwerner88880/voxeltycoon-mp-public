@@ -203,16 +203,6 @@ public partial class ModEntry
 		ResetOne("SessionWhitelistAdmitted", SessionWhitelist.ClearAdmitted);
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
-		// хвосты прошлой партии — relay-призраки стройки, хеш флота
-		// (ложный мисматч с новым хостом)
-		ResetOne("GhostRelay", () =>
-		{
-			lock (_ghostRelayLock)
-			{
-				_ghostRelayLatest.Clear();
-			}
-		});
-		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
 		ResetOne("MpOpContext", MpOpContext.EndOp);
 		// граница сейва и парковка не переживают смену сессии
 		ResetOne("NetOrderState", NetSession.ResetOrderState);
@@ -308,7 +298,7 @@ public partial class ModEntry
 		ReconnectOverlay.CloseOverlay();
 		try
 		{
-			CleanupTempNetSave();
+			NetSaveCleanup.CleanupTempNetSave();
 		}
 		catch (Exception ex)
 		{

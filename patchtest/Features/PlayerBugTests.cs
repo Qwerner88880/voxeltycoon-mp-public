@@ -679,7 +679,7 @@ internal static partial class PlayerBugTests
 		}
 		Check("кадров нет — оживляем один раз после ожидания", revivals == 1 && waited == ModManagerGuard.FramesToWait);
 		Check("проверка запускается на каждой загрузке мира",
-			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
+			Source("src/VoxelTycoonMP/Core/Session/FrameWatch.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
 			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("_updatesSeen = true;"));
 	}
 

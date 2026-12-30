@@ -62,7 +62,31 @@ public partial class ModEntry : Mod
 
 	private GuestCatchUp _guestCatchUp => _guestCatchUpOrNull ??= new GuestCatchUp(_productionSync, _conveyorSync,
 		_knownRouteIds, _joinPause, _disconnectPause)
-		.Bind(() => _liveTestScript, FlushJoinGateBuffer, BroadcastPartyState);
+		.Bind(() => _liveTest.Script, FlushJoinGateBuffer, BroadcastPartyState);
+
+	private LiveTestWorld _liveTestOrNull;
+
+	private LiveTestWorld _liveTest => _liveTestOrNull ??= new LiveTestWorld(_reconnect);
+
+	private HealthLog _healthLogOrNull;
+
+	private HealthLog _healthLog => _healthLogOrNull ??= new HealthLog(_vehicleSync);
+
+	private MultiplayerUiTick _uiTickOrNull;
+
+	private MultiplayerUiTick _uiTick => _uiTickOrNull ??= new MultiplayerUiTick(AppendPlayerAttempts,
+		TryConvergedClientCacheSave);
+
+	private readonly CargoBinaryBridge _cargoBridge = new();
+
+	private FrameWatch _frameWatchOrNull;
+
+	private FrameWatch _frameWatch => _frameWatchOrNull ??= new FrameWatch(() => _updatesSeen, _dependencyWaits,
+		_conveyorSync);
+
+	private RouteEvents _routeEventsOrNull;
+
+	private RouteEvents _routeEvents => _routeEventsOrNull ??= new RouteEvents(_knownRouteIds);
 
 	internal static bool IsRunning => _instance != null;
 
@@ -70,17 +94,63 @@ public partial class ModEntry : Mod
 
 	private readonly HashSet<int> _knownRouteIds = new();
 
-	private static readonly object _ghostRelayLock = new();
+	internal static float _hostPumpMaxMs;
 
-	private static readonly Dictionary<int, string> _ghostRelayLatest = new();
+	internal static float _lastPosHealthLogAt;
 
-	private static float _lastGhostRelayFlush;
+	internal static int _hcG0;
 
-	private static float _hostPumpMaxMs;
+	internal static int _hcG1;
+
+	internal static int _hcG2;
+
+	// кадры окна HOST HEALTH (FPS хоста ограничивает частоту отправки позиций:
+	// UpdateHost зовётся раз в кадр) и прошлая отметка счётчика пакетов позиций
+	internal static int _hostHealthFrames;
+
+	internal static long _hcPosQueuedLast;
+
+	internal static int _hostPumpMaxBatch;
+
+	internal static float _lastHostHealthLogAt;
 
 	internal static int _resyncRequestSeq;
 
 	private readonly RemoteBuild _remoteBuild = new();
+
+	// треки-подтверждение касается всех сегментов кадра
+	private static void NoteWorldTouchedTracks(NetMessage msg)
+	{
+		if (msg == null || msg.TrackSegments == null || msg.WorldSeq <= 0)
+		{
+			return;
+		}
+		for (int i = 0; i < msg.TrackSegments.Length; i++)
+		{
+			var seg = msg.TrackSegments[i];
+			if (seg != null)
+			{
+				NoteWorldTouched($"{seg.AssetId}@{seg.X},{seg.Y},{seg.Z}", msg.WorldSeq);
+			}
+		}
+	}
+
+	// служебные типы World-полосы, не являющиеся подтверждениями мира
+	private static bool IsServiceWorldType(MsgType t)
+	{
+		// ack-кадры НЕсут текущий WorldSeq хоста — сразу после джойна
+		// он равен S, и граница входа молча ДРОПАЛА отказы/needs-refresh/join-gate:
+		// игрок не видел причину, ретрай needs-refresh не случался. Подтверждения
+		// мира (BuildConfirmed и пр.) дропаются границей как раньше — они в сейве.
+		return t is MsgType.DependencyStatus
+			or MsgType.DependencyQuery
+			or MsgType.OperationSummary
+			or MsgType.VersionSync
+			or MsgType.PermissionSync
+			or MsgType.PartyRules
+			or MsgType.OperationResult
+			or MsgType.ActionDenied;
+	}
 
 	public static readonly List<Type> AppliedPatches = new();
 
