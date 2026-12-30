@@ -317,6 +317,7 @@ public partial class ModEntry
 		// try/catch на всё тело позволял сбою середины (мета партии, MoneySync) молча
 		// пропустить SubscribeGameEvents/AnnounceClientReady — сессия жила
 		// наполовину инициализированной при одной строке лога
+		StartupStep("conveyor repair", BuildingExtraSync.RepairLostConnections);
 		StartupStep("building registry", BuildingRegistry.Rebuild);
 		StartupStep("ext apply", WorldExtension.ApplyOnGameStarted);
 		StartupStep("ownership reset", OwnershipPolicy.ResetAll);

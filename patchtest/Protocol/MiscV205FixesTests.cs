@@ -147,7 +147,7 @@ internal static class MiscV205FixesTests
             && validation.Contains("RecipeEmbeddedKeys = recipeTracks ?? new HashSet<string>()")
             && validation.Contains("platformTrackKeys.Contains(TrackRefKey(stop))"));
         Check("VT205-15: host validates BEFORE ApplyExtra and rejects",
-            buildApply.Contains("BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out var extraProblem)")
+            buildApply.Contains("BuildingExtraSync.ValidateRequestedExtra(msg, newBuilding, buildRecipe, out extraProblem)")
             && buildApply.IndexOf("ValidateRequestedExtra", StringComparison.Ordinal)
                 < buildApply.IndexOf("if (!ApplyExtra(msg, newBuilding, out var recipeTracks))", StringComparison.Ordinal)
             && buildApply.Contains("MpOpContext.Reject(extraProblem ?? \"apply_error\");"));

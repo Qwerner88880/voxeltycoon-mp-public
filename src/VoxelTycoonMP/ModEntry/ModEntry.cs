@@ -192,6 +192,7 @@ public partial class ModEntry : Mod
 		typeof(VehicleRoutePickerItem_OwnFilter_Patch),
 		typeof(VehicleRouteFilterPickerItem_OwnFilter_Patch),
 		typeof(BuilderTool_BuildGhost_Patch),
+		typeof(BuilderTool_OnBuildingGhost_Patch),
 		typeof(BuilderTool_RemoveObstacles_Patch),
 		typeof(BuilderTool_OnUpdate_Patch),
 		typeof(WorldManager_FlattenHeight_Patch),

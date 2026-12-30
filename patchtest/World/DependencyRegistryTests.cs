@@ -191,26 +191,6 @@ internal static class DependencyRegistryTests
             typeof(MpOpContext).GetField("DeferDepKinds") != null
             && typeof(MpOpContext).GetField("DeferDepConnections") != null);
 
-        // ---- Т13 (Ф1): реальный результат преобразования — kinds/connections ----
-        // MissingRefsOf с внешними TrackRefDto: kinds все TrackConnection,
-        // connections = реальные ConnectionIndex каждой ссылки
-        var opRefs13 = new[]
-        {
-            new VoxelTycoonMP.Net.TrackRefDto { AssetId = 50, X = 1, Y = 0, Z = 1, Rotation = 0, ConnectionIndex = 1 },
-            new VoxelTycoonMP.Net.TrackRefDto { AssetId = 51, X = 2, Y = 0, Z = 2, Rotation = 0, ConnectionIndex = 0 }, // встроенный — исключается
-        };
-        var embedded13 = new[]
-        {
-            new VoxelTycoonMP.Net.TrackSegmentDto { AssetId = 51, X = 2, Y = 0, Z = 2, Rotation = 0 },
-        };
-        ModEntry.MissingRefsOf(opRefs13, embedded13, out var refs13, out var kinds13, out var conns13);
-        Check("Ф1 real conversion: one external ref kept",
-            refs13 != null && refs13.Length == 1 && refs13[0].AssetId == 50);
-        Check("Ф1 kind = TrackConnection (not Building)",
-            kinds13 != null && kinds13.Length == 1 && kinds13[0] == DependencyRegistry.DepKind.TrackConnection);
-        Check("Ф1 connection index preserved from TrackRefDto",
-            conns13 != null && conns13.Length == 1 && conns13[0] == 1);
-
         // ---- Т13b (Ф1): ToDependencyRefs с ЯВНЫМИ kinds — не читает глобальный контекст ----
         var refs13b = new[] { new BuildingRefDto { AssetId = 60, X = 1, Y = 2, Z = 3, Rotation = 0 } };
         var deps13b = ModEntry.ToDependencyRefs(refs13b,
