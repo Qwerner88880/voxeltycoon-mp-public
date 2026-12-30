@@ -41,6 +41,7 @@ internal static partial class PlayerBugTests
 		CheckNewRouteNumber();
 		CheckOpenEditorDrafts();
 		CheckReplayKeepsVehicleNumbers();
+		CheckHostRestartIsNotDuplicate();
 		CheckFrequentRemovalIsRetried();
 		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
@@ -411,6 +412,20 @@ internal static partial class PlayerBugTests
 		Check("журнал хоста: остальные команды записаны как пришли", OpJournal.TextOf(new NetMessage { Type = MsgType.VehicleEditIntent }, received) == received);
 		Check("восстановление: машина получает записанный номер", Source("src/VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs")
 			.Contains("? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)"));
+	}
+
+	// Хост после вылета нумерует постройки и сносы с начала. Гость, вернувшийся сам, помнил номера прошлой партии
+	// и молча пропускал первые операции хоста
+	private static void CheckHostRestartIsNotDuplicate()
+	{
+		string lifecycle = Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs");
+		string shutdown = lifecycle.Substring(lifecycle.IndexOf("private static void ShutdownStaticSubsystems", StringComparison.Ordinal));
+		Check("возврат к поднятому хосту: номера построек и сносов забыты вместе с миром",
+			shutdown.Contains("ShutdownStep(TrackSync.ResetSessionState);") && shutdown.Contains("ShutdownStep(DemolitionSync.ResetSessionState);"));
+		var applied = (HashSet<long>)typeof(TrackSync).GetField("_appliedTrackOps", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+		applied.Add(1);
+		TrackSync.ResetSessionState();
+		Check("возврат к поднятому хосту: первая постройка не считается повтором", !applied.Contains(1));
 	}
 
 	// Черновик машины в окне покупки гостя не должен занимать номер, который хост выдаст следующей покупке
