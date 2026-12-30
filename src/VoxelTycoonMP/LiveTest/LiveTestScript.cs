@@ -225,6 +225,7 @@ public sealed partial class LiveTestScript
 			}
 			MpLog.Info($"LIVETEST-CENSUS: t={elapsed:0} buildings={tracked + city + nature + other} tracked={tracked} city={city} nature={nature} other={other} "
 				+ $"roads={DescribeTypeCounts(roads)} rails={DescribeTypeCounts(rails)} trackCells={trackCells.Count} sharedTrackCells={shared}");
+			DumpOpenedRegions();
 		}
 		catch (Exception ex)
 		{
