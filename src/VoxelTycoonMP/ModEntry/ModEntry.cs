@@ -350,6 +350,7 @@ public partial class ModEntry : Mod
 		typeof(Research_GetLockedParentResearches_Patch),
 		typeof(StorageNetworkManager_RegisterNode_Patch),
 		typeof(StorageNetworkManager_RegisterStorage_Patch),
+		typeof(VehicleStation_Start_Patch),
 		typeof(RoadBuilderTool_OnUpdate_Preview_Patch),
 		typeof(RailBuilderTool_OnUpdate_Preview_Patch),
 		typeof(ConveyorBuilderTool_OnUpdate_Preview_Patch),
