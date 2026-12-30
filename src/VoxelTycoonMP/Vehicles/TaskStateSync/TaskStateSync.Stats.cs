@@ -57,9 +57,9 @@ public static partial class TaskStateSync
 								vehicle.MoneyEarnedCounter.Sum(0), vehicle.MoneyEarnedCounter.Lifetime, 0, 0);
 							string vehicleStatsKey =
 								$"{transferKey}/{vehicle.RunningCostsCounter.Lifetime:0.##}/{(double)vehicle.WorldTraveledDistanceCounter.Lifetime:0.##}";
-							if (!_lastStatsKey.TryGetValue(key, out var lastKey) || !(lastKey == vehicleStatsKey))
+							if (!Session.Current.LastStatsKey.TryGetValue(key, out var lastKey) || !(lastKey == vehicleStatsKey))
 							{
-								_lastStatsKey[key] = vehicleStatsKey;
+								Session.Current.LastStatsKey[key] = vehicleStatsKey;
 								vehicleStats ??= new List<VehicleStatsDto>();
 								vehicleStats.Add(new VehicleStatsDto
 								{
@@ -86,9 +86,9 @@ public static partial class TaskStateSync
 							station.ItemsProcessedCounter.Lifetime, station.MoneyEarnedCounter.Sum(0),
 							station.MoneyEarnedCounter.Lifetime, station.VehiclesServicedCounter.Sum(0),
 							station.VehiclesServicedCounter.Lifetime);
-						if (!_lastStatsKey.TryGetValue(stationKey, out var previousStationKey) || !(previousStationKey == stationStatsKey))
+						if (!Session.Current.LastStatsKey.TryGetValue(stationKey, out var previousStationKey) || !(previousStationKey == stationStatsKey))
 						{
-							_lastStatsKey[stationKey] = stationStatsKey;
+							Session.Current.LastStatsKey[stationKey] = stationStatsKey;
 							stationStats ??= new List<StationStatsDto>();
 							stationStats.Add(new StationStatsDto
 							{
@@ -102,10 +102,10 @@ public static partial class TaskStateSync
 				}
 				// хостовая чистка: OnVehicleRemoved вызывается только на клиенте —
 				// записи удалённых машин/станций иначе жили бы здесь до ResetCache
-				if (liveStatsKeys != null && _lastStatsKey.Count > 0)
+				if (liveStatsKeys != null && Session.Current.LastStatsKey.Count > 0)
 				{
 					List<string> staleStatsKeys = null;
-					foreach (var statsKey in _lastStatsKey.Keys)
+					foreach (var statsKey in Session.Current.LastStatsKey.Keys)
 					{
 						if (!liveStatsKeys.Contains(statsKey))
 						{
@@ -116,7 +116,7 @@ public static partial class TaskStateSync
 					{
 						for (int i = 0; i < staleStatsKeys.Count; i++)
 						{
-							_lastStatsKey.Remove(staleStatsKeys[i]);
+							Session.Current.LastStatsKey.Remove(staleStatsKeys[i]);
 						}
 					}
 				}

@@ -20,17 +20,23 @@ public static partial class TaskStateSync
 
 	private const float StatsIntervalSeconds = 8f;
 
-	private static readonly HashSet<int> _dirtyVehicles = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		internal readonly HashSet<int> DirtyVehicles = new();
 
-	private static readonly Dictionary<int, string> _lastStateKey = new();
+		internal readonly Dictionary<int, string> LastStateKey = new();
 
-	private static readonly Dictionary<string, string> _lastStatsKey = new();
+		internal readonly Dictionary<string, string> LastStatsKey = new();
 
-	private static readonly Dictionary<int, VehicleTaskStateDto> _latest = new();
+		internal readonly Dictionary<int, VehicleTaskStateDto> Latest = new();
 
-	private static readonly Dictionary<int, string> _overrideKey = new();
+		internal readonly Dictionary<int, string> OverrideKey = new();
 
-	private static readonly Dictionary<int, byte> _appliedFlags = new();
+		internal readonly Dictionary<int, byte> AppliedFlags = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	// биты _appliedFlags: что последнее применённое состояние задач сказало о машине
 	private const byte FlagHasCurrent = 1;
@@ -90,7 +96,7 @@ public static partial class TaskStateSync
 			var net = ModEntry.Net;
 			if (net != null && net.IsActive && net.IsHost && net.HasAudience() && vehicle != null)
 			{
-				_dirtyVehicles.Add(vehicle.Id);
+				Session.Current.DirtyVehicles.Add(vehicle.Id);
 			}
 		}
 		catch (Exception ex)
@@ -103,11 +109,11 @@ public static partial class TaskStateSync
 	{
 		try
 		{
-			_lastStateKey.Remove(vehicleId);
+			Session.Current.LastStateKey.Remove(vehicleId);
 			var net = ModEntry.Net;
 			if (net != null && net.IsActive && net.IsHost && net.HasAudience())
 			{
-				_dirtyVehicles.Add(vehicleId);
+				Session.Current.DirtyVehicles.Add(vehicleId);
 			}
 		}
 		catch (Exception ex)
@@ -120,7 +126,7 @@ public static partial class TaskStateSync
 	{
 		try
 		{
-			if (_latest.TryGetValue(vehicleId, out var taskState))
+			if (Session.Current.Latest.TryGetValue(vehicleId, out var taskState))
 			{
 				var vehicle = VehicleSync.FindByIdSafe(vehicleId);
 				if (vehicle != null)
@@ -139,7 +145,7 @@ public static partial class TaskStateSync
 	{
 		try
 		{
-			if (vehicle != null && _latest.TryGetValue(vehicle.Id, out var taskState))
+			if (vehicle != null && Session.Current.Latest.TryGetValue(vehicle.Id, out var taskState))
 			{
 				ApplyOne(vehicle, taskState);
 			}
@@ -152,10 +158,10 @@ public static partial class TaskStateSync
 
 	public static void OnVehicleRemoved(int vehicleId)
 	{
-		_appliedFlags.Remove(vehicleId);
-		_latest.Remove(vehicleId);
-		_overrideKey.Remove(vehicleId);
-		_lastStateKey.Remove(vehicleId);
+		Session.Current.AppliedFlags.Remove(vehicleId);
+		Session.Current.Latest.Remove(vehicleId);
+		Session.Current.OverrideKey.Remove(vehicleId);
+		Session.Current.LastStateKey.Remove(vehicleId);
 	}
 
 	public static void UpdateHostFast(NetSession net)
@@ -163,7 +169,7 @@ public static partial class TaskStateSync
 		if (net != null && net.IsActive && net.IsHost && net.HasAudience())
 		{
 			float now = Time.unscaledTime;
-			if (_dirtyVehicles.Count > 0 && now - _lastDirtySend >= DirtyMinIntervalSeconds)
+			if (Session.Current.DirtyVehicles.Count > 0 && now - _lastDirtySend >= DirtyMinIntervalSeconds)
 			{
 				_lastDirtySend = now;
 				SendStates(net, ResolveDirty(), force: true);
@@ -198,7 +204,7 @@ public static partial class TaskStateSync
 	private static List<Vehicle> ResolveDirty()
 	{
 		List<Vehicle> dirtyVehicles = null;
-		foreach (int dirtyVehicle in _dirtyVehicles)
+		foreach (int dirtyVehicle in Session.Current.DirtyVehicles)
 		{
 			var vehicle = VehicleSync.FindByIdSafe(dirtyVehicle);
 			if (vehicle != null)
@@ -207,7 +213,7 @@ public static partial class TaskStateSync
 				dirtyVehicles.Add(vehicle);
 			}
 		}
-		_dirtyVehicles.Clear();
+		Session.Current.DirtyVehicles.Clear();
 		return dirtyVehicles;
 	}
 
@@ -217,7 +223,7 @@ public static partial class TaskStateSync
 	/// список живых машин от UpdateHostSlow, НЕ дельта ResolveDirty.</summary>
 	private static void PruneStateKeys(List<Vehicle> all)
 	{
-		if (_lastStateKey.Count == 0)
+		if (Session.Current.LastStateKey.Count == 0)
 		{
 			return;
 		}
@@ -231,7 +237,7 @@ public static partial class TaskStateSync
 			return;
 		}
 		List<int> staleIds = null;
-		foreach (var pair in _lastStateKey)
+		foreach (var pair in Session.Current.LastStateKey)
 		{
 			if (!liveIds.Contains(pair.Key))
 			{
@@ -242,7 +248,7 @@ public static partial class TaskStateSync
 		{
 			for (int i = 0; i < staleIds.Count; i++)
 			{
-				_lastStateKey.Remove(staleIds[i]);
+				Session.Current.LastStateKey.Remove(staleIds[i]);
 			}
 		}
 	}
@@ -263,9 +269,9 @@ public static partial class TaskStateSync
 				if (taskState != null)
 				{
 					string stateKey = StateKey(taskState);
-					if (force || !_lastStateKey.TryGetValue(vehicle.Id, out var lastKey) || !(lastKey == stateKey))
+					if (force || !Session.Current.LastStateKey.TryGetValue(vehicle.Id, out var lastKey) || !(lastKey == stateKey))
 					{
-						_lastStateKey[vehicle.Id] = stateKey;
+						Session.Current.LastStateKey[vehicle.Id] = stateKey;
 						pendingStates ??= new List<VehicleTaskStateDto>();
 						pendingStates.Add(taskState);
 					}
@@ -490,12 +496,7 @@ public static partial class TaskStateSync
 
 	public static void ResetCache()
 	{
-		_lastStateKey.Clear();
-		_lastStatsKey.Clear();
-		_latest.Clear();
-		_appliedFlags.Clear();
-		_overrideKey.Clear();
-		_dirtyVehicles.Clear();
+		Session.Reset();
 	}
 
 	private static string StageName(int stage)

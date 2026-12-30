@@ -285,9 +285,6 @@ public partial class ModEntry
 		ResetOne("Permissions", Permissions.Reset);
 		ResetOne("RemovalConfirmDialog", RemovalConfirmDialog.Reset);
 		ResetOne("TerrainSync", TerrainSync.ResetInstance);
-		// per-id словари машин и статика TaskStateSync жили до Deinitialize: stale-записи
-		// прошлого мира гасили CurrentTask/членство депо машин нового мира до первого флита
-		ResetOne("TaskStateSync", TaskStateSync.ResetCache);
 		ResetOne("VehicleSync", () => _instance?._vehicleSync?.Reset());
 		ResetOne("RemovalFlow", RemovalFlow.OnSessionLost);
 		ResetOne("DependencyRegistry", () => _instance?._dependencyRegistry?.Reset());
@@ -295,14 +292,8 @@ public partial class ModEntry
 		// (до 32 ключей + worldId) переживал переподключение — до 10 с блокировал новые
 		// запросы, затем штрафовал ключи бэкоффом как NoAnswer
 		ResetOne("DependencyQueryScheduler", () => _instance?._depQueryScheduler?.Reset());
-		// кэши состояний устройств/троттлы ресинков и дедуп-ключи статистики тоже
-		// привязаны к миру: без сброса id зданий/городов нового мира совпадали
-		// со старыми и дельты терялись/дублировались
-		ResetOne("ProductionSync", ProductionSync.ResetSessionState);
-		ResetOne("StatsSync", StatsSync.ResetCache);
-		// отложенные дороги роста городов не переживают сессию: ссылки на Road прошлого
-		// мира держались до первого тика нового хостинга (снимались бы как destroyed)
-		ResetOne("CityGrowthSync", CityGrowthSync.Reset);
+		// отметка мира отложенной очереди лежит в SharedState: сама она не забудется
+		ResetOne("ProductionSync", ProductionSync.ClearDeferredStorageEntries);
 	}
 
 	// конец сетевой игры эти данные забывают сами (WorldSessionData, SessionData) — здесь выгрузка мира и мода
