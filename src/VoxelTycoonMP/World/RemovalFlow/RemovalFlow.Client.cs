@@ -251,6 +251,10 @@ public static partial class RemovalFlow
 			{
 				return false;
 			}
+			if (RegionOpening.Active)
+			{
+				return true;
+			}
 			if (TNT_Explode_Patch.Applying)
 			{
 				return false;

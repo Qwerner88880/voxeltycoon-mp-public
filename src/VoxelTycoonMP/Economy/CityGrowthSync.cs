@@ -18,11 +18,11 @@ public static class CityGrowthSync
 	// иначе дорога, добавленная в t=4,9с, дропалась в t=5,1с по чужой метке
 	private static readonly List<(Road road, float since)> _pendingRoads = new();
 
-	// (building, номер города хоста, момент добавления): привязка, не нашедшая город в карте
+	// номер города хоста -> (building, момент добавления), старые первыми: привязка, не нашедшая город в карте
 	// (и здание из CityBuildingBuilt, и дорога из CityTrackBuilt). Оба идут полосой World и могут
 	// обогнать CitySync-батч с координатами нового города (полоса Bulk, порядок между полосами
 	// не гарантируется) — дожидаемся Learn на ретрае
-	private static readonly List<(Building building, int cityId, float since)> _pendingCityBindings = new();
+	private static readonly Dictionary<int, List<(Building building, float since)>> _pendingCityBindings = new();
 
 	// конец сессии/смена мира: ждущие позиции дороги прошлого мира уже не разрешатся (мир выгружен),
 	// без сброса список держал уничтоженные Road до первого тика следующего хостинга;
@@ -306,52 +306,79 @@ public static class CityGrowthSync
 			return;
 		}
 		MpLog.Dbg($"CityGrowth: город {cityId} ещё не в карте — привязка отложена (asset {building.AssetId})");
-		_pendingCityBindings.Add((building, cityId, Time.unscaledTime));
+		if (!_pendingCityBindings.TryGetValue(cityId, out var waiting))
+		{
+			_pendingCityBindings[cityId] = waiting = new List<(Building building, float since)>();
+		}
+		waiting.Add((building, Time.unscaledTime));
 	}
 
-	// Клиент: перепривязать здания, ждущие город в карте (образец — Tick над _pendingRoads:
-	// обход с конца, решённые снимаются, сбой одного не роняет остальные). Дёргают входящие
-	// сообщения роста (ApplyCityBuilding/ApplyCityTrack) и CitySync.ApplyBatch сразу после Learn —
-	// сам момент, когда карта выучивает номер, а не ближайшее сообщение роста. Карта учит города
-	// батчами CitySync (каждые 5с), поэтому дедлайн 60с — несколько периодов батча.
+	// Клиент: перепривязать здания, ждущие город в карте; сбой одного не роняет остальные. Дёргают входящие
+	// сообщения роста (ApplyCityBuilding/ApplyCityTrack) и CitySync.ApplyBatch сразу после Learn — сам момент,
+	// когда карта выучивает номер. Карта учит города батчами CitySync (каждые 5с), поэтому дедлайн 60с —
+	// несколько периодов батча. Открытие региона присылает тысячи построек раньше их городов: на каждое
+	// сообщение проверяются города, а не все ждущие постройки.
 	internal static void RetryPendingCityBindings()
 	{
 		if (_pendingCityBindings.Count == 0)
 		{
 			return;
 		}
-		for (int index = _pendingCityBindings.Count - 1; index >= 0; index--)
+		List<int> finished = null;
+		foreach (var pair in _pendingCityBindings)
 		{
-			var pending = _pendingCityBindings[index];
-			bool resolved = false;
-			try
+			if (CityIdMap.Find(pair.Key) != null)
 			{
-				if (pending.building == null || pending.building.IsDestroyed)
+				foreach (var pending in pair.Value)
 				{
-					resolved = true;
+					BindPending(pending.building, pair.Key);
 				}
-				else if (CityIdMap.Find(pending.cityId) != null)
-				{
-					BuildingExtraSync.SetCityForSync(pending.building, pending.cityId);
-					resolved = true;
-				}
+				pair.Value.Clear();
 			}
-			catch (Exception swallowed)
+			else
 			{
-				MpLog.WorldFault("CityGrowthSync.RetryPendingCityBindings", swallowed);
-				resolved = true;
+				DropExpired(pair.Key, pair.Value);
 			}
-			bool timedOut = Time.unscaledTime - pending.since > 60f;
-			if (resolved || timedOut)
+			if (pair.Value.Count == 0)
 			{
-				if (timedOut && !resolved)
-				{
-					MpLog.Info(
-						$"CityGrowth: город {pending.cityId} не появился в карте за 60с — привязка сброшена "
-							+ $"(asset {(pending.building != null ? pending.building.AssetId.ToString() : "?")})");
-				}
-				_pendingCityBindings.RemoveAt(index);
+				(finished ??= new List<int>()).Add(pair.Key);
 			}
+		}
+		if (finished != null)
+		{
+			foreach (int cityId in finished)
+			{
+				_pendingCityBindings.Remove(cityId);
+			}
+		}
+	}
+
+	private static void BindPending(Building building, int cityId)
+	{
+		try
+		{
+			if (building != null && !building.IsDestroyed)
+			{
+				BuildingExtraSync.SetCityForSync(building, cityId);
+			}
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.WorldFault("CityGrowthSync.BindPending", swallowed);
+		}
+	}
+
+	private static void DropExpired(int cityId, List<(Building building, float since)> waiting)
+	{
+		int expired = 0;
+		while (expired < waiting.Count && Time.unscaledTime - waiting[expired].since > 60f)
+		{
+			expired++;
+		}
+		if (expired > 0)
+		{
+			waiting.RemoveRange(0, expired);
+			MpLog.Info($"CityGrowth: город {cityId} не появился в карте за 60с — привязка сброшена (построек {expired})");
 		}
 	}
 

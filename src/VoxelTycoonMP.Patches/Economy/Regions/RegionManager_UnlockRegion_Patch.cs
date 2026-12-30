@@ -14,11 +14,17 @@ public static class RegionManager_UnlockRegion_Patch
 	// ApplyIntent/реплей отсекаются Eligible (CurrentOpSeq != 0).
 	private static void Prefix(Region region)
 	{
+		RegionOpening.Enter();
 		if (region == null || EconomyIntents.Applying || ModEntry.ReplayingJournal || !HostLocalJournal.Eligible)
 		{
 			return;
 		}
 		MpOpContext.NoteJournalOpPrice(region.Price);
+	}
+
+	private static void Finalizer()
+	{
+		RegionOpening.Exit();
 	}
 
 	private static void Postfix(Region region)

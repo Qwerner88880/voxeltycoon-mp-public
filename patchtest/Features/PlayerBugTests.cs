@@ -36,6 +36,7 @@ internal static partial class PlayerBugTests
 		CheckModManagerRevival();
 		CheckPreviousCopyIsDropped();
 		CheckRetriesEndInRejection();
+		CheckRegionOpening();
 		CheckAllowInUnsavedWorld();
 		CheckReconnectButtonDoesNotRepeatHello();
 		CheckHeadquartersPerCompany();
@@ -547,6 +548,41 @@ internal static partial class PlayerBugTests
 		Check("проверка запускается на каждой загрузке мира",
 			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
 			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("_updatesSeen = true;"));
+	}
+
+	// Гость покупает регион: города приходят раньше, чем он узнаёт их номера; игра гостя сама расчищает месторождения
+	private static void CheckRegionOpening()
+	{
+		string map = Source("src/VoxelTycoonMP/Economy/CityIdMap.cs");
+		Check("поиск неизвестного города не бросает исключений", !map.Contains("manager.FindById("));
+
+		var pendingField = typeof(CityGrowthSync).GetField("_pendingCityBindings", Any);
+		var pending = (Dictionary<int, List<(VoxelTycoon.Buildings.Building, float)>>)pendingField.GetValue(null);
+		pending[37] = new List<(VoxelTycoon.Buildings.Building, float)>();
+		CityGrowthSync.Reset();
+		Check("ждущие города сгруппированы по номеру и забываются со сменой мира", pending.Count == 0);
+
+		bool before = RegionOpening.Active;
+		RegionOpening.Enter();
+		RegionOpening.Enter();
+		RegionOpening.Exit();
+		bool nested = RegionOpening.Active;
+		RegionOpening.Exit();
+		bool after = RegionOpening.Active;
+		RegionOpening.Exit();
+		RegionOpening.Enter();
+		Check("открытие региона: вложенность и лишний выход", !before && nested && !after && RegionOpening.Active);
+		WorldData.StartNewWorld();
+		Check("новый мир не считает регион открываемым", !RegionOpening.Active);
+
+		string removal = Source("src/VoxelTycoonMP/World/RemovalFlow/RemovalFlow.Client.cs");
+		int gate = removal.IndexOf("if (RegionOpening.Active)", StringComparison.Ordinal);
+		Check("расчистка при открытии региона не уходит хосту сносом",
+			gate > 0 && gate < removal.IndexOf("PendingRemovals.Add(building)", StringComparison.Ordinal));
+		Check("создание города не пишется в летопись",
+			Source("src/VoxelTycoonMP/World/DemolitionSync.cs").Contains("if (!RegionOpening.Active)"));
+		string patch = Source("src/VoxelTycoonMP.Patches/Economy/Regions/RegionManager_UnlockRegion_Patch.cs");
+		Check("признак снимается и при сбое игры", patch.Contains("RegionOpening.Enter();") && patch.Contains("void Finalizer()"));
 	}
 
 	// Команда с кончившимися повторами оставалась «исход неизвестен», гость спрашивал хоста каждые 5 с
