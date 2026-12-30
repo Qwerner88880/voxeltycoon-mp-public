@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="..\GameLine.props" />
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <AssemblyName>PatchTest</AssemblyName>
-    <GameDir>$(MSBuildThisFileDirectory)..\..</GameDir>
-    <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="VoxelTycoonMP" HintPath="..\src\bin\Release\VoxelTycoonMP.dll" />
+    <Reference Include="VoxelTycoonMP" HintPath="..\src\bin\$(MpLineDir)Release\VoxelTycoonMP.dll" />
     <Reference Include="VoxelTycoon" HintPath="$(ManagedDir)\VoxelTycoon.dll" />
     <Reference Include="0Harmony" HintPath="$(ManagedDir)\0Harmony.dll" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" />
