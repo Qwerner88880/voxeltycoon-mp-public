@@ -508,14 +508,12 @@ public partial class ModEntry
 		timeManager.PausedChanged += _pausedHandler;
 		_buildingRemovedHandler = building =>
 		{
-			BuildingIndex.Remove(building);
 			_demolitionSync.OnBuildingRemoved(building);
 			_productionSync.Forget(building);
 		};
 		LazyManager<BuildingManager>.Current.BuildingRemoved += _buildingRemovedHandler;
 		_buildingBuiltHandler = building =>
 		{
-			BuildingIndex.Add(building);
 			CityGrowthSync.OnBuildingBuilt(building);
 		};
 		LazyManager<BuildingManager>.Current.BuildingBuilt += _buildingBuiltHandler;

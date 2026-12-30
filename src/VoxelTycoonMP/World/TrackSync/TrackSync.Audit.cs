@@ -44,7 +44,7 @@ public static partial class TrackSync
 			// один батч-резолв вместо FindByRef на каждый сегмент: одиночный зовёт
 			// BuildingManager.GetAll() — полную копию списка зданий мира, на большой
 			// стройке сотни копий одним кадром (GC-спайк в момент постройки)
-			var found = BuildCapture.FindByRefs(RefsOfSegments(msg.TrackSegments));
+			var found = FindSegments(msg.TrackSegments);
 			for (int s = 0; s < msg.TrackSegments.Length; s++)
 			{
 				var segment = msg.TrackSegments[s];
@@ -117,7 +117,7 @@ public static partial class TrackSync
 			var missing = new List<TrackSegmentDto>();
 			// батч-резолв вместо FindByRef на каждый сегмент (полная копия списка
 			// зданий мира на вызов): индексы found параллельны TrackSegments
-			var found = BuildCapture.FindByRefs(RefsOfSegments(msg.TrackSegments));
+			var found = FindSegments(msg.TrackSegments);
 			for (int s = 0; s < msg.TrackSegments.Length; s++)
 			{
 				var segment = msg.TrackSegments[s];
@@ -137,7 +137,7 @@ public static partial class TrackSync
 			}
 			BuildSegments(missing.ToArray(), msg.TrackKind, company, charge: false);
 			// повторная сверка — отдельным батчем ПОСЛЕ BuildSegments: мир изменился
-			var repaired = BuildCapture.FindByRefs(RefsOfSegments(missing));
+			var repaired = FindSegments(missing);
 			int stillMissing = 0;
 			for (int s = 0; s < missing.Count; s++)
 			{

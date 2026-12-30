@@ -305,14 +305,15 @@ public static class OperationImpact
 		{
 			return BlockState.NotReserved;
 		}
-		// Block проверяется до GetBlockValue: при Block == null тот внутри себя делает MarkDirty+Invalidate
-		// менеджера блоков (RailConnection.GetBlockValue), а результат всё равно не используется.
+		// Снос соседнего рельса сбрасывает блок до конца кадра. GetBlockValue собирает его сразу, тем же
+		// расчётом, что и в конце кадра: без этого второй из двух рельсов, снесённых подряд, получал отказ.
+		int value = c.GetBlockValue();
 		if (c.Block == null)
 		{
 			accumulated = BlockState.Unknown;
 			return BlockState.Unknown;
 		}
-		if (c.GetBlockValue() > 0)
+		if (value > 0)
 		{
 			return BlockState.Reserved;
 		}
