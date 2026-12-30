@@ -28,7 +28,7 @@ public static class MpLog
 	// 39: вход переделан — JoinStatus (хост держит гостя у двери и сообщает, что готовит мир)
 	public const int Version = 39;
 
-	public static readonly string ModVersion = "v213";
+	public static readonly string ModVersion = "v214";
 
 	public static readonly string BuildId = ComputeBuildId();
 
