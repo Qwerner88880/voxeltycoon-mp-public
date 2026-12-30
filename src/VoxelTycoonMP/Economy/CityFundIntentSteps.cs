@@ -41,7 +41,7 @@ internal static class CityFundIntentSteps
 			}
 			catch (Exception swallowed)
 			{
-				MpLog.Swallowed("CityFundIntentSteps.ChargeAndFund: payingCompany.AddMoney", swallowed);
+				MpLog.WorldFault("CityFundIntentSteps.ChargeAndFund: payingCompany.AddMoney", swallowed);
 			}
 			throw new Exception($"Fund() failed after charge: {fundingError.Message}", fundingError);
 		}

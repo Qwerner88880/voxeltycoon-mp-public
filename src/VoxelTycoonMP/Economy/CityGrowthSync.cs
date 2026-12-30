@@ -130,7 +130,7 @@ public static class CityGrowthSync
 			}
 			catch (Exception swallowed)
 			{
-				MpLog.Swallowed("CityGrowthSync.Tick", swallowed);
+				MpLog.WorldFault("CityGrowthSync.Tick", swallowed);
 				resolved = true;
 			}
 			if (resolved || timedOut)
@@ -165,7 +165,7 @@ public static class CityGrowthSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"CityGrowthSync.SendCityTrack failed: {ex.Message}");
+			MpLog.WorldFault("CityGrowthSync.SendCityTrack", ex);
 		}
 		var message = new NetMessage
 		{
@@ -219,7 +219,7 @@ public static class CityGrowthSync
 				catch (Exception ex)
 				{
 					// клиент: ассет здания города не разрешён — здание пропускается, ресинк построек доставит
-					MpLog.Swallowed("CityGrowthSync.ApplyCityBuilding: asset resolve", ex);
+					MpLog.WorldFault("CityGrowthSync.ApplyCityBuilding: asset resolve", ex);
 					return;
 				}
 			}
@@ -338,7 +338,7 @@ public static class CityGrowthSync
 			}
 			catch (Exception swallowed)
 			{
-				MpLog.Swallowed("CityGrowthSync.RetryPendingCityBindings", swallowed);
+				MpLog.WorldFault("CityGrowthSync.RetryPendingCityBindings", swallowed);
 				resolved = true;
 			}
 			bool timedOut = Time.unscaledTime - pending.since > 60f;

@@ -84,7 +84,7 @@ public partial class VehicleSync
 				catch (Exception ex)
 				{
 					// fail-closed: машина с исключением чтения — не рассылаем как валидную
-					MpLog.Dbg($"VehicleSync.SendFleet failed (#2): {ex.Message}");
+					MpLog.WorldFault("VehicleSync.SendFleet: IsBought", ex);
 					continue;
 				}
 				bool vehicleEnabled = false;
@@ -103,7 +103,7 @@ public partial class VehicleSync
 					// как авторитетные (CopyTaskIndexFrom(0), TraverseOrderInversed=false)
 					// и тихо рассинхронили расписание; машину без читаемого расписания
 					// в флит не включаем — клиент догонит следующим флитом или ресинком
-					MpLog.Dbg($"VehicleSync.SendFleet failed (#3): {ex.Message}");
+					MpLog.WorldFault("VehicleSync.SendFleet: schedule", ex);
 					continue;
 				}
 				vehicleIds ??= new List<int>();

@@ -158,7 +158,7 @@ public class CitySync
 					catch (Exception ex)
 					{
 						// клиент: один город батча; периодический снимок городов переприменит
-						MpLog.Swallowed("CitySync.ApplyBatch", ex);
+						MpLog.WorldFault("CitySync.ApplyBatch", ex);
 					}
 				}
 				else if (LiveTest.Active)

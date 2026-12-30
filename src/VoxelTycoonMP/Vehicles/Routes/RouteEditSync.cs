@@ -478,7 +478,7 @@ public static class RouteEditSync
 				}
 				catch (Exception swallowed)
 				{
-					MpLog.Swallowed("RouteEditSync.ApplyToSharedRoute: VehicleRoute.Set", swallowed);
+					MpLog.WorldFault("RouteEditSync.ApplyToSharedRoute: VehicleRoute.Set", swallowed);
 					sharedRoute = null;
 				}
 			}

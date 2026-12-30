@@ -515,7 +515,7 @@ public partial class ConveyorSync
 				}
 				catch (Exception ex)
 				{
-					MpLog.Dbg($"ConveyorSync.SendInitialToPeer failed: {ex.Message}");
+					MpLog.WorldFault("ConveyorSync.SendInitialToPeer: cargo", ex);
 				}
 			}
 			if (seqIds.Count > 0)

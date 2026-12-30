@@ -210,7 +210,7 @@ public partial class VehicleSync
 			}
 			catch (Exception ex)
 			{
-				MpLog.Dbg($"VehicleSync.RespawnExisting: depot.RemoveVehicle failed: {ex.Message}");
+				MpLog.WorldFault("VehicleSync.RespawnExisting: depot.RemoveVehicle", ex);
 			}
 		}
 		RemoveVehicle(dto);
@@ -234,7 +234,7 @@ public partial class VehicleSync
 			}
 			catch (Exception ex)
 			{
-				MpLog.Dbg($"VehicleSync.RespawnExisting failed near FindVehicle: {ex.Message}");
+				MpLog.WorldFault("VehicleSync.RespawnExisting: depot.AddVehicle", ex);
 			}
 		}
 		if (savedPosition == null)
@@ -265,7 +265,7 @@ public partial class VehicleSync
 		}
 		catch (Exception swallowed)
 		{
-			MpLog.Swallowed("VehicleSync.RespawnExisting", swallowed);
+			MpLog.WorldFault("VehicleSync.RespawnExisting", swallowed);
 		}
 	}
 
@@ -516,7 +516,7 @@ public partial class VehicleSync
 			catch (Exception ex)
 			{
 				// клиент: флаги одного элемента флита; следующий периодический флит переприменит
-				MpLog.Swallowed("VehicleSync.ApplyFleetFlags", ex);
+				MpLog.WorldFault("VehicleSync.ApplyFleetFlags", ex);
 			}
 		}
 	}

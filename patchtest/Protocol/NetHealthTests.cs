@@ -164,9 +164,60 @@ internal static class NetHealthTests
             }
         }
 
+        CheckFaultLogging();
+
         Console.WriteLine(_failed == 0
             ? "NET HEALTH (ideal transfer): 0 failures"
             : $"NET HEALTH (ideal transfer): {_failed} failures");
         return _failed;
+    }
+
+    private static void Throwing() => throw new InvalidOperationException("fault-probe");
+
+    // ===== СБ: проглоченные сбои видны в логе, повторы прорежены =====
+    private static void CheckFaultLogging()
+    {
+        string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vtmp-faulttest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        string mark = Guid.NewGuid().ToString("N");
+        try
+        {
+            MpLog.ResetFileSinkForTests();
+            MpLog.LogDirectoryOverride = tempDir;
+            for (int i = 0; i < 150; i++)
+            {
+                try
+                {
+                    Throwing();
+                }
+                catch (Exception ex)
+                {
+                    MpLog.WorldFault("World" + mark, ex);
+                    MpLog.Swallowed("Quiet" + mark, ex);
+                }
+            }
+            string all = string.Concat(System.IO.Directory.GetFiles(tempDir, "mp-*.log").Select(ReadShared));
+            string[] lines = all.Split('\n');
+            string[] world = lines.Where(l => l.Contains("WORLD-FAULT World" + mark)).ToArray();
+            string[] quiet = lines.Where(l => l.Contains("SWALLOWED Quiet" + mark)).ToArray();
+            Check("СБ1 сбой мира пишется как ERROR", world.Length > 0 && world.All(l => l.Contains("ERROR WORLD-FAULT")));
+            Check("СБ2 150 повторов = 3 строки (1, 10, 100)", world.Length == 3 && quiet.Length == 3);
+            Check("СБ3 в повторах есть счётчик", world.Length == 3 && world[2].Contains("100") && quiet.Length == 3 && quiet[2].Contains("100"));
+            Check("СБ4 стек пишется один раз", lines.Count(l => l.Contains("WORLD-FAULT stack World" + mark) && l.Contains("Throwing")) == 1);
+            Check("СБ5 обычный проглоченный сбой не ERROR", quiet.All(l => !l.Contains("ERROR")));
+            Check("СБ6 точное число — в сводке", MpLog.SwallowedSummary().Contains("World" + mark + " x150"));
+        }
+        finally
+        {
+            MpLog.LogDirectoryOverride = null;
+            MpLog.ResetFileSinkForTests();
+            try
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("note: temp folder not removed: " + tempDir + " (" + ex.Message + ")");
+            }
+        }
     }
 }

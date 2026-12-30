@@ -174,7 +174,7 @@ public static partial class TaskStateSync
 				catch (Exception ex)
 				{
 					// клиент: состояние подзадачи; TaskStateSync периодический — переприменит
-					MpLog.Swallowed("TaskStateSync.ApplySubTask: transfer state", ex);
+					MpLog.WorldFault("TaskStateSync.ApplySubTask: transfer state", ex);
 				}
 			}
 			if (subTask is WaitTask)

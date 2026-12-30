@@ -617,7 +617,7 @@ public partial class ModEntry
 		}
 		catch (Exception swallowed)
 		{
-			MpLog.Swallowed("ModEntry.SendClientRouteEdit", swallowed);
+			MpLog.WorldFault("ModEntry.SendClientRouteEdit", swallowed);
 		}
 	}
 

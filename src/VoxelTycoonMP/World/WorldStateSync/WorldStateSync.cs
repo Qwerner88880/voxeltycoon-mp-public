@@ -232,7 +232,7 @@ public static partial class WorldStateSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"WorldStateSync.CaptureDeposits: {ex.Message}");
+			MpLog.WorldFault("WorldStateSync.CaptureDeposits", ex);
 			return false;
 		}
 	}
@@ -280,7 +280,7 @@ public static partial class WorldStateSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"WorldStateSync.CaptureCompanyValues: {ex.Message}");
+			MpLog.WorldFault("WorldStateSync.CaptureCompanyValues", ex);
 			return false;
 		}
 	}
@@ -352,7 +352,7 @@ public static partial class WorldStateSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"WorldStateSync.CaptureCityFunds: {ex.Message}");
+			MpLog.WorldFault("WorldStateSync.CaptureCityFunds", ex);
 			return false;
 		}
 	}
@@ -422,7 +422,7 @@ public static partial class WorldStateSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"WorldStateSync.CaptureUnits: {ex.Message}");
+			MpLog.WorldFault("WorldStateSync.CaptureUnits", ex);
 			return false;
 		}
 	}
@@ -488,7 +488,7 @@ public static partial class WorldStateSync
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"WorldStateSync.CaptureLinks: {ex.Message}");
+			MpLog.WorldFault("WorldStateSync.CaptureLinks", ex);
 			return false;
 		}
 	}
