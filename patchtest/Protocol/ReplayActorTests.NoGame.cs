@@ -34,7 +34,12 @@ internal static partial class ReplayActorTests
         string contracts = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Contracts", "ContractSync.cs"));
         string terrain = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "TerrainSync.cs"));
         string researchHelper = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Patches", "Economy", "Research", "ResearchCompanyHelper.cs"));
-        string intents = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs"));
+        string intents = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs"))
+            + File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "DeviceIntents.cs"))
+            + File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "StorageLinkIntents.cs"))
+            + File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "MoneyIntents.cs"))
+            + File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleIntents.cs"))
+            + File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "ReplacementSettingsIntents.cs"));
 
         Check("SOURCE: journal entry persists trusted actor header fields",
             journal.Contains("public static List<ReplayEntry> LoadDiskReplayEntriesAfter")

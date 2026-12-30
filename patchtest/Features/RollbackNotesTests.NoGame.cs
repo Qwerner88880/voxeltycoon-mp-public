@@ -27,7 +27,12 @@ internal static partial class RollbackNotesTests
         string root = FindRoot();
         string routeEdit = Read(root, "src", "VoxelTycoonMP", "Vehicles", "Routes", "RouteEditSync.cs");
         string pending = Read(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "PendingCommands.cs");
-        string intents = Read(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs");
+        string intents = Read(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs")
+            + Read(root, "src", "VoxelTycoonMP", "Economy", "DeviceIntents.cs")
+            + Read(root, "src", "VoxelTycoonMP", "Economy", "StorageLinkIntents.cs")
+            + Read(root, "src", "VoxelTycoonMP", "Economy", "MoneyIntents.cs")
+            + Read(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleIntents.cs")
+            + Read(root, "src", "VoxelTycoonMP", "Vehicles", "ReplacementSettingsIntents.cs");
         string misc = Read(root, "src", "VoxelTycoonMP", "Core", "Session", "MiscIntents.cs");
         string signal = Read(root, "src", "VoxelTycoonMP", "World", "SignalSync.cs");
         string rename = Read(root, "src", "VoxelTycoonMP", "World", "RenameSync.cs");
