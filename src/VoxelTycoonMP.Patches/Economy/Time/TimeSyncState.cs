@@ -14,17 +14,17 @@ public static class TimeSyncState
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal float? HostTimeScale;
+		public float? HostTimeScale;
 
-		internal bool? HostForcedPause;
+		public bool? HostForcedPause;
 
-		internal bool ApplyingFromNetwork;
+		public bool ApplyingFromNetwork;
 
 		// Дрейф: шаг только при |err| > 1 мировой-секунды или force; между heartbeat'ами —
 		// плавная погоня с ограниченной скоростью (никогда не перелетает ноль).
 		// с сессией: при повторном заходе в тот же мир WorldInstanceId не меняется и ResetClock не зовётся,
 		// а простой между сессиями вошёл бы в первую пробу дрейфом
-		internal readonly WorldClockDrift Drift = new();
+		public readonly WorldClockDrift Drift = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

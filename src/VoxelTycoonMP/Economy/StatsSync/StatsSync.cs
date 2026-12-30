@@ -153,22 +153,22 @@ public static partial class StatsSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly Dictionary<string, string> LastBudgetKey = new();
+		public readonly Dictionary<string, string> LastBudgetKey = new();
 
-		internal readonly Dictionary<string, string> LastDemandKey = new();
+		public readonly Dictionary<string, string> LastDemandKey = new();
 
-		internal readonly Dictionary<string, string> LastProdCounterKey = new();
+		public readonly Dictionary<string, string> LastProdCounterKey = new();
 
-		internal readonly Dictionary<int, string> LastCityCountersKey = new();
+		public readonly Dictionary<int, string> LastCityCountersKey = new();
 
-		internal readonly Dictionary<string, float> LastStatsRequestAt = new();
+		public readonly Dictionary<string, float> LastStatsRequestAt = new();
 
-		internal float LastFullBaselineAt = -999f;
+		public float LastFullBaselineAt = -999f;
 
 		// Фаза 7A: новичок запрашивает ПОЛНЫЙ снимок статистики после готовности мира
 		// (восстановление по запросу, план) — не ждёт 60-с базовой линии; повтор через 30 с
 		// закрывает потерю первого ответа
-		internal float FullStatsRequestedAt = -999f;
+		public float FullStatsRequestedAt = -999f;
 
 		// ИТОГОВЫЙ счётчик запросов за сессию — фактический ограничитель тяги.
 		// Прежний _fullStatsAttempts (удалён как write-only) не годился: его
@@ -179,7 +179,7 @@ public static partial class StatsSync
 		// неограниченно долго, хотя полные данные клиенту уже приходят push-ом
 		// по готовности (HandleCase_ClientReady → SendFullSnapshotToPeer) и 60-с
 		// базовыми линиями. Сброс итога — только ResetCache (новая сессия).
-		internal int FullStatsTotalRequests;
+		public int FullStatsTotalRequests;
 	}
 
 	private static readonly SessionData<State> Session = new();

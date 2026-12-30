@@ -19,14 +19,14 @@ internal static class CityIdMap
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly Dictionary<int, int> HostToLocal = new();
+		public readonly Dictionary<int, int> HostToLocal = new();
 
 		// обратная карта для ToHost: O(1)-перевод вместо обхода _hostToLocal по значениям и детерминированный
 		// выбор вместо «первого совпавшего по порядку обхода словаря»; держится зеркально прямой при Learn/Reset
-		internal readonly Dictionary<int, int> LocalToHost = new();
+		public readonly Dictionary<int, int> LocalToHost = new();
 
 		// города хоста, которых по координатам здесь нет: Find возвращает null, а не чужой город с тем же номером
-		internal readonly HashSet<int> Absent = new();
+		public readonly HashSet<int> Absent = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

@@ -19,29 +19,29 @@ public static class SignalSync
 	{
 		// diff-кэш последнего отправленного состояния по сигналу — рассылаем только
 		// изменения, полный снимок раз в 30с (раньше ВСЕ состояния сериализовались каждую секунду)
-		internal readonly Dictionary<string, byte> LastSentState = new();
+		public readonly Dictionary<string, byte> LastSentState = new();
 
 		// порядок вставки для точечной эвикции старейших состояний (зеркало
 		// _signalKeyCacheOrder ниже): без эвикции ключи снесённых сигналов жили бы
 		// до конца сессии — очистка была только в Reset, и при активном
 		// строить/сносить diff-кэш рос без предела
-		internal readonly Queue<string> LastSentStateOrder = new();
+		public readonly Queue<string> LastSentStateOrder = new();
 
 		// instanceID сигнала -> его строковый ключ (координаты сигнала неизменны; ключ
 		// строится один раз вместо конкатенации на каждый сигнал каждый тик)
-		internal readonly Dictionary<int, string> SignalKeyCache = new();
+		public readonly Dictionary<int, string> SignalKeyCache = new();
 
 		// порядок вставки для точечной эвикции старейших ключей
-		internal readonly Queue<int> SignalKeyCacheOrder = new();
+		public readonly Queue<int> SignalKeyCacheOrder = new();
 
-		internal float LastFullSend;
+		public float LastFullSend;
 
 		// Клиент: SignalSyncMsg, чей путь ещё не приехал в мир получателя (deferred
 		// TrackBuildConfirmed, resync). Существование сигналов не входит ни в одну сверку —
 		// без повтора нерезолв терял сигнал у клиента до реконнекта. TTL — общий с
 		// deferred-очередью подтверждений (ждём ровно столько же, сколько сама стройка),
 		// cap — как DeferredCap у неё же
-		internal readonly List<(NetMessage Msg, float EnqueuedAt)> PendingClientSignals = new();
+		public readonly List<(NetMessage Msg, float EnqueuedAt)> PendingClientSignals = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

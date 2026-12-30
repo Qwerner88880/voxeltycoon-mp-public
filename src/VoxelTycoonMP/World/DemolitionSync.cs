@@ -19,11 +19,11 @@ public class DemolitionSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly HashSet<long> AppliedDemolishOps = new();
+		public readonly HashSet<long> AppliedDemolishOps = new();
 
 		// порядок добавления для точечной эвикции: Clear() целиком открывал окно
 		// повторного применения всех последних сносов разом
-		internal readonly Queue<long> AppliedDemolishOpsOrder = new();
+		public readonly Queue<long> AppliedDemolishOpsOrder = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

@@ -18,29 +18,29 @@ public partial class ProductionSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly Dictionary<int, DeviceState> LastDeviceStates = new();
+		public readonly Dictionary<int, DeviceState> LastDeviceStates = new();
 
-		internal readonly Dictionary<int, List<StorageEntryDto>> PendingByVehicle = new();
+		public readonly Dictionary<int, List<StorageEntryDto>> PendingByVehicle = new();
 
-		internal readonly Dictionary<string, StorageEntryDto> DeferredStorageEntries = new();
+		public readonly Dictionary<string, StorageEntryDto> DeferredStorageEntries = new();
 
-		internal readonly Dictionary<string, int> DeferredRetryCounts = new();
+		public readonly Dictionary<string, int> DeferredRetryCounts = new();
 
-		internal readonly Dictionary<string, float> DeferredFirstSeenAt = new();
+		public readonly Dictionary<string, float> DeferredFirstSeenAt = new();
 
-		internal readonly HashSet<int> FailedRestoreTargets = new();
+		public readonly HashSet<int> FailedRestoreTargets = new();
 
 		// момент первой откладки складов машины: машины, не заспавнившиеся на клиенте
 		// (проданы/удалены до спавна), иначе держали бы свою очередь до конца сессии
-		internal readonly Dictionary<int, float> PendingVehicleSeenAt = new();
+		public readonly Dictionary<int, float> PendingVehicleSeenAt = new();
 
-		internal float LastDeferredAttempt;
+		public float LastDeferredAttempt;
 
-		internal float LastResyncRequest;
+		public float LastResyncRequest;
 
-		internal readonly Dictionary<int, float> LastVehicleResyncAt = new();
+		public readonly Dictionary<int, float> LastVehicleResyncAt = new();
 
-		internal float LastPendingVehiclePrune;
+		public float LastPendingVehiclePrune;
 	}
 
 	private static readonly SessionData<State> Session = new();

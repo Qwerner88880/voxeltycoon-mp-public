@@ -20,20 +20,20 @@ public static partial class TrackSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly HashSet<long> AppliedTrackOps = new();
+		public readonly HashSet<long> AppliedTrackOps = new();
 
 		// порядок вставки для точечной эвикции старейших id
-		internal readonly Queue<long> AppliedTrackOpsOrder = new();
+		public readonly Queue<long> AppliedTrackOpsOrder = new();
 
-		internal readonly HashSet<VehicleDepot> RepairFailLogged = new();
+		public readonly HashSet<VehicleDepot> RepairFailLogged = new();
 
 		// Счётчики аудита за сессию (сброс — TrackSync.ResetSessionState): одиночный
 		// near-miss — рядовая диагностика одной постройки, а вот серия аномалий
 		// подряд — похоже на систематику (гость регулярно недополучает сегменты),
 		// её эскалация видна в логе без чтения сотен строк аудита
-		internal int AuditTotalPieces;
+		public int AuditTotalPieces;
 
-		internal int AuditAnomalyStreak;
+		public int AuditAnomalyStreak;
 	}
 
 	private static readonly SessionData<State> Session = new();

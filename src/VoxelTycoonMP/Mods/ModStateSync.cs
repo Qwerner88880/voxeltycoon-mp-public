@@ -33,20 +33,20 @@ internal static class ModStateSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly Dictionary<string, ulong> SentHash = new();
+		public readonly Dictionary<string, ulong> SentHash = new();
 
-		internal readonly HashSet<string> FailedKeys = new();
+		public readonly HashSet<string> FailedKeys = new();
 
-		internal readonly HashSet<string> OversizedKeys = new();
+		public readonly HashSet<string> OversizedKeys = new();
 
 		// пак -> сколько раз запись состояния (Mod.Write в Capture) не удалась. Error пишется
 		// только первый раз за сессию: постоянно падающий пак иначе печатал бы MpLog.Error
 		// каждые IntervalSeconds до конца сессии — файл-журнал, консоль Unity и собеседник
 		// при ShareLogs, у Error троттлинга нет (F1; как _snapshotFailures/F7 в ModFieldSync).
 		// Каденс повторов при этом не трогаем (M-72). Накопленные повторы видны в Describe
-		internal readonly Dictionary<string, int> WriteFailures = new();
+		public readonly Dictionary<string, int> WriteFailures = new();
 
-		internal float LastTickAt;
+		public float LastTickAt;
 	}
 
 	private static readonly SessionData<State> Session = new();

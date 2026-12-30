@@ -22,18 +22,18 @@ public class RouteSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly Dictionary<int, List<RouteDto>> PendingRoutes = new();
+		public readonly Dictionary<int, List<RouteDto>> PendingRoutes = new();
 
-		internal readonly Dictionary<int, VehicleRoute> DebouncedRoutes = new();
+		public readonly Dictionary<int, VehicleRoute> DebouncedRoutes = new();
 
 		/// <summary>Клиент: id маршрутов, созданных игроком локально и ещё не подтверждённых хостом.</summary>
-		internal readonly HashSet<int> ClientCreatedIds = new();
+		public readonly HashSet<int> ClientCreatedIds = new();
 
-		internal bool SuppressSendDuringApply;
+		public bool SuppressSendDuringApply;
 
-		internal bool SuppressRouteEvents;
+		public bool SuppressRouteEvents;
 
-		internal float LastRouteDebounceFlush;
+		public float LastRouteDebounceFlush;
 	}
 
 	private static readonly SessionData<State> Session = new();

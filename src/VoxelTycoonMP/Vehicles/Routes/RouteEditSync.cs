@@ -15,7 +15,7 @@ public static class RouteEditSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly Dictionary<int, float> Dirty = new();
+		public readonly Dictionary<int, float> Dirty = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

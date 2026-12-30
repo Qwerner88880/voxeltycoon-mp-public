@@ -11,23 +11,23 @@ public static class WorldRecovery
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal bool ClientApplyBroken;
+		public bool ClientApplyBroken;
 
-		internal bool ResyncRequested;
+		public bool ResyncRequested;
 
-		internal bool ResyncGotBuildings;
+		public bool ResyncGotBuildings;
 
-		internal bool ResyncGotVehicles;
+		public bool ResyncGotVehicles;
 
 		// повторная отправка неотвеченных запросов + общий таймаут ресинка
-		internal float BrokenAt;
+		public float BrokenAt;
 
-		internal float NextResendAt;
+		public float NextResendAt;
 
 		// флоты получены, но успешный BuildConfirmed так и не пришёл: с этого момента
 		// тикает второй таймаут (без него клиент мог зависать в broken бессрочно —
 		// объект, исключённый из дозапроса как unrestorable, больше не доставляется)
-		internal float AwaitConfirmSince;
+		public float AwaitConfirmSince;
 	}
 
 	private static readonly SessionData<State> Session = new();

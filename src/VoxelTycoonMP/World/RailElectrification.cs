@@ -19,7 +19,7 @@ internal static class RailElectrification
 	private sealed class State
 	{
 		// Клетка снесённого рельса → возврат, начисленный за его электрификацию (0 — её не было)
-		internal readonly Dictionary<Xyz, double> Refunded = new();
+		public readonly Dictionary<Xyz, double> Refunded = new();
 	}
 
 	private static readonly SessionData<State> Session = new();
