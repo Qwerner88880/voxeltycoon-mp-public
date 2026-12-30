@@ -554,9 +554,8 @@ public partial class ModEntry
 	public static void RequestImmediateReconnect()
 	{
 		var instance = _instance;
-		if (instance != null && instance._reconnect.IsActive)
+		if (instance != null && instance._reconnect.IsActive && instance._reconnect.RequestNow())
 		{
-			instance._reconnect.RequestNow();
 			MpLog.Info("RECONNECT: immediate attempt requested by user");
 		}
 	}
