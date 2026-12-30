@@ -43,6 +43,8 @@ internal static partial class PlayerBugTests
 		CheckReplayKeepsVehicleNumbers();
 		CheckHostRestartIsNotDuplicate();
 		CheckWagonCargoPairs();
+		CheckToolRemovalKeepsNeighbours();
+		CheckBeltRemovalWaitsForHost();
 		CheckFrequentRemovalIsRetried();
 		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
@@ -427,6 +429,28 @@ internal static partial class PlayerBugTests
 		applied.Add(1);
 		TrackSync.ResetSessionState();
 		Check("возврат к поднятому хосту: первая постройка не считается повтором", !applied.Contains(1));
+	}
+
+	// Гость в своей компании не мог снести ленту: игра снимала её с учёта раньше, чем мод останавливал снос
+	private static void CheckBeltRemovalWaitsForHost()
+	{
+		var known = new[] { "Conveyor", "Road", "Track" };
+		var own = typeof(Building).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(Building))
+			&& type.GetMethod("Remove", BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(bool) }, null) != null);
+		string unknown = string.Join(",", own.Select(type => type.Name).Where(name => Array.IndexOf(known, name) < 0));
+		Check($"снос: нет новых построек, которые что-то делают до общего сноса ({unknown})", unknown == "");
+		Check("снос ленты ждёт хоста до снятия с учёта", Array.IndexOf(ModEntry.PatchClasses, typeof(Conveyor_Remove_Patch)) >= 0);
+	}
+
+	// Гость в своей компании перекладывал ленту: хост при попутном сносе сам менял соседей, и стык рвался
+	private static void CheckToolRemovalKeepsNeighbours()
+	{
+		object PlanId(int player, long counter) => typeof(RemovalFlow).GetMethod("PlanOperationId", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { player, counter });
+		Check("снос по плану хоста: соседей меняет хост", RemovalFlow.IsPlanOperation((long)PlanId(3, 1)) && RemovalFlow.IsPlanOperation((long)PlanId(1, uint.MaxValue)));
+		Check("попутный снос инструмента стройки: соседей хост не трогает", !RemovalFlow.IsPlanOperation((3L << 40) | 1) && !RemovalFlow.IsPlanOperation((200L << 40) | 5000000));
+		Check("номер сноса по плану принадлежит своему игроку", (long)PlanId(3, 7) >> 40 == 3);
+		string apply = Source("src/VoxelTycoonMP/World/DemolitionSync.cs");
+		Check("хост спрашивает, чей это снос, до замены соседей", apply.Contains("RemovalFlow.IsPlanOperation(msg.OperationId))"));
 	}
 
 	// Гость сменил груз пятому вагону на такой, какой уже везёт последний: хост менял груз не тому вагону

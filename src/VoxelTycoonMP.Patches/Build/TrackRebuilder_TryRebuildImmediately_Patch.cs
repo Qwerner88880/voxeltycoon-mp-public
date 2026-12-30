@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Tracks;
@@ -83,40 +84,13 @@ internal static class TrackRebuildSync
 		}
 		try
 		{
-			var roads = new List<Track>();
-			var rails = new List<Track>();
-			var conveyors = new List<Track>();
-			foreach (var track in _eventPending)
-			{
-				if (track == null || !track.IsBuilt)
-				{
-					continue;
-				}
-				if (track is Road)
-				{
-					roads.Add(track);
-				}
-				else if (track is Rail)
-				{
-					rails.Add(track);
-				}
-				else if (track is Conveyor)
-				{
-					conveyors.Add(track);
-				}
-			}
+			// у пачки одна компания на всех, поэтому куски разных компаний уходят порознь
+			var batches = _eventPending.Where(track => track != null && track.IsBuilt)
+				.GroupBy(track => (Kind: KindOf(track), track.Company)).ToList();
 			_eventPending.Clear();
-			if (roads.Count > 0)
+			foreach (var batch in batches)
 			{
-				TrackBuildSync.ReportRebuild(TrackKind.Road, roads);
-			}
-			if (rails.Count > 0)
-			{
-				TrackBuildSync.ReportRebuild(TrackKind.Rail, rails);
-			}
-			if (conveyors.Count > 0)
-			{
-				TrackBuildSync.ReportRebuild(TrackKind.Conveyor, conveyors);
+				TrackBuildSync.ReportRebuild(batch.Key.Kind, batch.ToList());
 			}
 		}
 		catch (Exception ex)
@@ -126,8 +100,13 @@ internal static class TrackRebuildSync
 		}
 	}
 
+	private static TrackKind KindOf(Track track)
+	{
+		return track is Road ? TrackKind.Road : track is Rail ? TrackKind.Rail : TrackKind.Conveyor;
+	}
+
 	/// <summary>Хост, раздельные компании: снос пути от клиента — через перестройщик игры, как
-	/// у инструмента сноса, чтобы встали заглушки/повороты (их разошлёт Postfix). Что
+	/// у инструмента сноса, чтобы встали заглушки/повороты (уйдут гостям следующим кадром). Что
 	/// перестройщик не снёс (занято, отказ) — останется простому сносу вызывающего.</summary>
 	internal static void RemoveTracksWithRebuild(BuildingRefDto[] obstacles)
 	{
@@ -163,23 +142,32 @@ internal static class TrackRebuildSync
 			NoteForRollback(roads);
 			NoteForRollback(rails);
 			NoteForRollback(conveyors);
-			if (roads.Count > 0 && !LazyManager<RoadRebuilder>.Current.TryRemoveImmediately(roads))
-			{
-				MpLog.Info("TRACK-REBUILD: road removal via rebuilder refused — plain removal");
-			}
-			if (rails.Count > 0 && !LazyManager<RailRebuilder>.Current.TryRemoveImmediately(rails))
-			{
-				MpLog.Info("TRACK-REBUILD: rail removal via rebuilder refused — plain removal");
-			}
-			if (conveyors.Count > 0 && !LazyManager<ConveyorRebuilder>.Current.TryRemoveImmediately(conveyors))
-			{
-				MpLog.Info("TRACK-REBUILD: conveyor removal via rebuilder refused — plain removal");
-			}
+			RemoveAndReport(roads, (built, removed) => LazyManager<RoadRebuilder>.Current.TryRebuildImmediately(built, removed));
+			RemoveAndReport(rails, (built, removed) => LazyManager<RailRebuilder>.Current.TryRebuildImmediately(built, removed));
+			RemoveAndReport(conveyors, (built, removed) => LazyManager<ConveyorRebuilder>.Current.TryRebuildImmediately(built, removed));
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error($"TrackRebuildSync.RemoveTracksWithRebuild failed (plain removal follows): {ex.Message}");
 		}
+	}
+
+	// Замены ставятся внутри применения чужой команды, где ловец построек молчит: без явной
+	// отправки у гостей оставались прежние соседи
+	private static void RemoveAndReport<T>(List<T> tracks, Func<List<T>, List<T>, bool> rebuild) where T : Track
+	{
+		if (tracks.Count == 0)
+		{
+			return;
+		}
+		var replacements = new List<T>();
+		if (!rebuild(replacements, tracks))
+		{
+			MpLog.Info($"TRACK-REBUILD: {typeof(T).Name} removal via rebuilder refused — plain removal");
+			return;
+		}
+		// ничьи куски рассылает рост городов
+		_eventPending.AddRange(replacements.Where(track => track.Parent == null && track.Company != null));
 	}
 
 	/// <summary>Гость в раздельных компаниях: снос пути ждёт решения хоста, поэтому замены соседей
