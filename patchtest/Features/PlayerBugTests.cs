@@ -357,7 +357,7 @@ internal static partial class PlayerBugTests
 		Check("снесённая станция: живая станция за неё не принимается", !LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { AssetId = -107301227 } }));
 		Check("снесённая станция: задача без места за неё не принимается", !LostStops.Is(new RouteTaskDto()) && !LostStops.Is(null));
 		string routes = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteSync.cs");
-		int add = routes.IndexOf("schedule.AddTask(replacement[i], null)", StringComparison.Ordinal);
+		int add = routes.IndexOf("schedule.AddTask(replacement[i].Clone(vehicle), null)", StringComparison.Ordinal);
 		int remove = routes.IndexOf("schedule.RemoveTask(task)", StringComparison.Ordinal);
 		Check("замена расписания: новые задачи встают раньше, чем уходят старые", add > 0 && remove > add);
 		string edits = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs");
