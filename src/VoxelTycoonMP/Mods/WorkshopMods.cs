@@ -14,7 +14,7 @@ namespace VoxelTycoonMP;
 ///
 /// Номер мода присылает хост, поэтому название берётся у Steam: игрок видит, на что подписывается, до
 /// нажатия, а чужой или удалённый номер подписаться не даёт. Всё — на главном потоке.</summary>
-internal sealed class WorkshopMods
+internal sealed class WorkshopMods : IDisposable
 {
 	internal enum Step
 	{
@@ -48,6 +48,8 @@ internal sealed class WorkshopMods
 
 	private readonly List<object> _calls = new();
 
+	private Callback<DownloadItemResult_t> _downloaded;
+
 	internal WorkshopMods(List<Item> items)
 	{
 		_items = items;
@@ -70,6 +72,19 @@ internal sealed class WorkshopMods
 		id = 0;
 		return !string.IsNullOrEmpty(packKey) && packKey.Length >= 5
 			&& ulong.TryParse(packKey, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out id);
+	}
+
+	/// <summary>Перенести итог загрузки в отчёт повторной сверки: моды там те же, а шаги в нём ещё не пройдены.</summary>
+	internal static void CarrySteps(IReadOnlyList<Item> from, List<Item> to)
+	{
+		foreach (var known in from)
+		{
+			var item = to.Find(left => left.Id == known.Id);
+			if (item != null)
+			{
+				item.Step = known.Step;
+			}
+		}
 	}
 
 	/// <summary>Состояние по флагам Steam. Уже установленный мод ждёт обновления, только если Steam о нём знает.</summary>
@@ -139,6 +154,7 @@ internal sealed class WorkshopMods
 	internal void SubscribeAll()
 	{
 		Started = true;
+		_downloaded ??= Callback<DownloadItemResult_t>.Create(result => OnDownloaded(result, SteamUtils.GetAppID()));
 		foreach (var item in _items)
 		{
 			if (item.Step is not (Step.Offered or Step.Failed))
@@ -179,6 +195,23 @@ internal sealed class WorkshopMods
 		}
 	}
 
+	/// <summary>Steam закончил загрузку. Об ошибке он говорит только здесь: в состоянии мода остаётся «ждёт
+	/// обновления», и строка вечно показывала бы загрузку, а кнопка не нажималась. Успех видит Refresh.</summary>
+	internal void OnDownloaded(DownloadItemResult_t result, AppId_t game)
+	{
+		if (result.m_unAppID != game || result.m_eResult == EResult.k_EResultOK)
+		{
+			return;
+		}
+		var item = _items.Find(known => known.Id == result.m_nPublishedFileId.m_PublishedFileId);
+		if (item?.Step != Step.Downloading)
+		{
+			return;
+		}
+		item.Step = Step.Failed;
+		MpLog.Error($"WORKSHOP: downloading {item.Id} failed: {result.m_eResult} ({(int)result.m_eResult})");
+	}
+
 	/// <summary>Обновить ход загрузки. Пока Steam не ответил на подписку, мода в его состоянии нет вовсе.</summary>
 	internal void Refresh()
 	{
@@ -200,6 +233,13 @@ internal sealed class WorkshopMods
 				item.Percent = (int)(done * 100 / total);
 			}
 		}
+	}
+
+	/// <summary>Начатые загрузки Steam продолжит сам.</summary>
+	public void Dispose()
+	{
+		_downloaded?.Dispose();
+		_downloaded = null;
 	}
 
 	internal static void OpenPage(ulong id)
