@@ -298,7 +298,7 @@ public partial class ModEntry
 		ReconnectOverlay.CloseOverlay();
 		try
 		{
-			CleanupTempNetSave();
+			NetSaveCleanup.CleanupTempNetSave();
 		}
 		catch (Exception ex)
 		{

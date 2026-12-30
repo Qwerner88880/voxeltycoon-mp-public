@@ -25,10 +25,6 @@ public partial class ModEntry
 	// Кадр мода приходил хотя бы раз после загрузки этого мира (см. ModManagerGuard)
 	private bool _updatesSeen;
 
-	private string _lastFrameError;
-
-	private float _lastFrameErrorAt;
-
 	protected override void OnUpdate()
 	{
 		_updatesSeen = true;
@@ -40,20 +36,8 @@ public partial class ModEntry
 		{
 			// игра тоже только записала бы его, но в свой Player.log: в присланных логах мода сбой
 			// кадра был не виден вовсе
-			NoteFrameError(ex);
+			_frameWatch.NoteFrameError(ex);
 		}
-	}
-
-	private void NoteFrameError(Exception error)
-	{
-		string text = $"{error.GetType().Name}: {error.Message}";
-		if (text == _lastFrameError && Time.unscaledTime - _lastFrameErrorAt < 60f)
-		{
-			return;
-		}
-		_lastFrameError = text;
-		_lastFrameErrorAt = Time.unscaledTime;
-		MpLog.Error($"OnUpdate: сбой кадра (повторы того же — раз в минуту): {error}");
 	}
 
 	private void RunFrame()
@@ -116,7 +100,7 @@ public partial class ModEntry
 	// Работает и без сессии: карта, уборка временного сейва, кнопка тулбара, статусы передачи.
 	private void TickOutsideSession()
 	{
-		FreezeWatchdog();
+		_frameWatch.FreezeWatchdog();
 		SyncHostAutosaveSuppression();
 		MultiplayerState.PumpMainThreadActions();
 		// сообщение, ждавшее смены сцены (исход чекпоинта перед загрузкой другого мира или
@@ -141,7 +125,7 @@ public partial class ModEntry
 		if (!_tempNetSaveCleaned)
 		{
 			_tempNetSaveCleaned = true;
-			CleanupTempNetSave();
+			NetSaveCleanup.CleanupTempNetSave();
 		}
 		if (!_toolbarButtonAdded)
 		{
@@ -199,7 +183,7 @@ public partial class ModEntry
 		{
 			return false;
 		}
-		PauseWorldForLostHost();
+		LostHostPause.PauseWorldForLostHost();
 		MultiplayerState.ClientFrozen = true;
 		NotifyStatic(MpStrings.Get("mp_frozen_blocked"));
 		_reconnect.OnLinkLost(_sessionClosedByHost, HandleHostDisconnected);
@@ -362,12 +346,12 @@ public partial class ModEntry
 			if (_versionSyncCounter >= 7)
 			{
 				_versionSyncCounter = 0;
-				TickTimed("VersionSync", () =>
+				FrameWatch.TickTimed("VersionSync", () =>
 				{
 					CommandPipeline.SendVersionSync(Net, 0, null);
 				});
 			}
-			TickTimed("SignalStateSync", () =>
+			FrameWatch.TickTimed("SignalStateSync", () =>
 			{
 				SignalSync.TickStateSync(Net);
 			});
