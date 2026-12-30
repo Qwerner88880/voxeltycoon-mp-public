@@ -17,23 +17,23 @@ internal sealed class HealthLog
 
 	private static NetSession Net => ModEntry.Net;
 
-	private static ref float _hostPumpMaxMs => ref ModEntry._hostPumpMaxMs;
+	private static float _hostPumpMaxMs { get => ModEntry._hostPumpMaxMs; set => ModEntry._hostPumpMaxMs = value; }
 
-	private static ref float _lastPosHealthLogAt => ref ModEntry._lastPosHealthLogAt;
+	private static float _lastPosHealthLogAt { get => ModEntry._lastPosHealthLogAt; set => ModEntry._lastPosHealthLogAt = value; }
 
-	private static ref int _hcG0 => ref ModEntry._hcG0;
+	private static int _hcG0 { get => ModEntry._hcG0; set => ModEntry._hcG0 = value; }
 
-	private static ref int _hcG1 => ref ModEntry._hcG1;
+	private static int _hcG1 { get => ModEntry._hcG1; set => ModEntry._hcG1 = value; }
 
-	private static ref int _hcG2 => ref ModEntry._hcG2;
+	private static int _hcG2 { get => ModEntry._hcG2; set => ModEntry._hcG2 = value; }
 
-	private static ref int _hostHealthFrames => ref ModEntry._hostHealthFrames;
+	private static int _hostHealthFrames { get => ModEntry._hostHealthFrames; set => ModEntry._hostHealthFrames = value; }
 
-	private static ref long _hcPosQueuedLast => ref ModEntry._hcPosQueuedLast;
+	private static long _hcPosQueuedLast { get => ModEntry._hcPosQueuedLast; set => ModEntry._hcPosQueuedLast = value; }
 
-	private static ref int _hostPumpMaxBatch => ref ModEntry._hostPumpMaxBatch;
+	private static int _hostPumpMaxBatch { get => ModEntry._hostPumpMaxBatch; set => ModEntry._hostPumpMaxBatch = value; }
 
-	private static ref float _lastHostHealthLogAt => ref ModEntry._lastHostHealthLogAt;
+	private static float _lastHostHealthLogAt { get => ModEntry._lastHostHealthLogAt; set => ModEntry._lastHostHealthLogAt = value; }
 
 	internal void LogHostHealth(float pumpStartedAt, int inboxMessagesProcessed)
 	{
