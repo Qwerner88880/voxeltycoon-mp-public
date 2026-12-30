@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <Import Project="..\GameLine.props" />
+
   <PropertyGroup>
     <AssemblyName>VoxelTycoonMP</AssemblyName>
     <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
@@ -8,8 +10,6 @@
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
     <RootNamespace>VoxelTycoonMP</RootNamespace>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <GameDir>$(MSBuildThisFileDirectory)..\..</GameDir>
-    <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
     <DebugType>none</DebugType>
   </PropertyGroup>
 
@@ -21,8 +21,8 @@
     <DefineConstants>$(DefineConstants);VTMP_LIVETEST</DefineConstants>
     <MpLiveTestDefine>%3BVTMP_LIVETEST</MpLiveTestDefine>
     <MpSkipDeploy>true</MpSkipDeploy>
-    <IntermediateOutputPath>obj\livetest\</IntermediateOutputPath>
-    <OutDir>bin\LiveTest\</OutDir>
+    <IntermediateOutputPath>obj\$(MpLineDir)livetest\</IntermediateOutputPath>
+    <OutDir>bin\$(MpLineDir)LiveTest\</OutDir>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(MpLiveTest)' != 'true'">

@@ -1,0 +1,40 @@
+<Project>
+
+  <!-- Одно дерево исходников — две игры. Линию выбирает -p:GameLine=0.89 (без неё — 0.90): от неё
+       зависят константа GAME_089, папка игры и папки сборки. Подробнее — docs/ONE_CODE_TWO_GAMES.md.
+       Файл подключают проекты, которым нужна игра: src, patchtest, protocoltest. -->
+  <PropertyGroup>
+    <GameLine Condition="'$(GameLine)' == ''">0.90</GameLine>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GameLine)' == '0.90'">
+    <GameDir Condition="'$(GameDir)' == ''">$(MSBuildThisFileDirectory)..</GameDir>
+    <MpLineDir></MpLineDir>
+  </PropertyGroup>
+
+  <!-- Игра 0.89 лежит отдельной копией: своя папка — через -p:GameDir=... или переменную среды VTMP_GAME_089.
+       Папки сборки свои, иначе две линии, собранные подряд, подхватывали бы чужие объектные файлы.
+       Сборка 0.89 в игру не кладётся: туда идёт только общий файл с обеими реализациями. -->
+  <PropertyGroup Condition="'$(GameLine)' == '0.89'">
+    <GameDir Condition="'$(GameDir)' == '' And '$(VTMP_GAME_089)' != ''">$(VTMP_GAME_089)</GameDir>
+    <GameDir Condition="'$(GameDir)' == ''">$(MSBuildThisFileDirectory)..\mp_poc_work\_game089_full_20261226</GameDir>
+    <MpLineDir>0.89\</MpLineDir>
+    <MpSkipDeploy>true</MpSkipDeploy>
+    <DefineConstants>$(DefineConstants);GAME_089</DefineConstants>
+    <BaseOutputPath>bin\$(MpLineDir)</BaseOutputPath>
+    <IntermediateOutputPath>obj\$(MpLineDir)$(Configuration)\</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
+  </PropertyGroup>
+
+  <!-- Константы, заданные снаружи (-p:DefineConstants=...), заменяют весь список проекта. Без этой
+       проверки релизная сборка 0.89 молча собралась бы с кодом для 0.90. -->
+  <Target Name="MpCheckGameLine" BeforeTargets="CoreCompile">
+    <Error Condition="'$(GameLine)' != '0.90' And '$(GameLine)' != '0.89'" Text="GameLine=$(GameLine): известны только 0.90 и 0.89" />
+    <Error Condition="!Exists('$(ManagedDir)\VoxelTycoon.dll')" Text="Игра $(GameLine) не найдена: $(GameDir). Укажите -p:GameDir=... (для 0.89 подойдёт и переменная VTMP_GAME_089)" />
+    <Error Condition="'$(GameLine)' == '0.89' And !$(DefineConstants.Contains('GAME_089'))" Text="Для линии 0.89 в DefineConstants нужна константа GAME_089" />
+  </Target>
+
+</Project>
