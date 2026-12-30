@@ -195,16 +195,10 @@ public partial class ModEntry
 	{
 		// данные в SessionData очищаются сами; ниже — только то, что так хранить нельзя
 		RunResetStep("SessionData", WorldData.EndSession);
-		// карта номеров городов принадлежит миру конкретного хоста: при заходе к другому хосту без перезапуска
-		// игры старые привязки уводили города нового мира в чужие локальные
-		ResetOne("CityIdMap", CityIdMap.Reset);
-		ResetOne("ResearchManagerExtensions", ResearchManagerExtensions.InvalidateCache);
-		ResetOne("BuildingExtraSync", BuildingExtraSync.ResetMissingCities);
 		// живые куски чужих превью путей взяты из пула игры и стоят в мире: после конца сессии их больше
 		// некому вернуть
 		ResetOne("BuildPreview", () => _instance?._buildPreview?.Dispose());
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
-		ResetOne("TrackFloodGuard", TrackFloodGuard.Reset);
 		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
 		ResetOne("TransferPrivacy", TransferPrivacy.Reset);
 		ResetOne("SteamAuth.BeginOverride", () => SteamAuth.BeginOverride = null);
@@ -212,8 +206,6 @@ public partial class ModEntry
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
 		ResetOne("LogShareNextAt", () => _nextLogShareAt = 0f);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
-		ResetOne("ModStateSync", ModStateSync.Reset);
-		ResetOne("ModFieldSync", ModFieldSync.Reset);
 		ResetOne("ResyncPendingRefs", () => _resyncPendingRefs = null);
 		ResetOne("UnrestorableAssets", _unrestorableAssets.Clear);
 		ResetOne("LostResyncObjects", _lostResyncObjects.Clear);
