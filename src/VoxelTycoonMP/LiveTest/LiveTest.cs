@@ -89,7 +89,7 @@ public static class LiveTest
 	// Счётчик запусков мира живёт в общем слоте: у копии сборки нового мира свои static-поля
 	private static int WorldStarts => SharedState.Get<int>(WorldStartsKey);
 
-	// Вызывается при каждом запуске мира (ModEntry.TickLiveTest)
+	// Вызывается при каждом запуске мира (LiveTestWorld.TickLiveTest)
 	internal static void NoteWorldStart()
 	{
 		SharedState.Set(WorldStartsKey, WorldStarts + 1);
