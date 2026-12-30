@@ -25,6 +25,12 @@
     <IntermediateOutputPath>obj\$(MpLineDir)$(Configuration)\</IntermediateOutputPath>
   </PropertyGroup>
 
+  <!-- Папки сборки обеих линий лежат рядом. SDK исключает из проекта только свою: тогда библиотеки игры
+       из соседней bin становились кандидатами для ссылок и подменяли игру (тесты 0.89 шли бы на 0.90). -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin\**;obj\**</DefaultItemExcludes>
+  </PropertyGroup>
+
   <PropertyGroup>
     <ManagedDir>$(GameDir)\VoxelTycoon_Data\Managed</ManagedDir>
   </PropertyGroup>
