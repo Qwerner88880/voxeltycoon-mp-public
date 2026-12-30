@@ -28,6 +28,13 @@ public static class CompanyClient
 		_pending = false;
 	}
 
+	/// <summary>Гость переподключился из мира: назначение пришло ещё в старый мир, а хост второй раз
+	/// его не пришлёт. Оно переживает выгрузку и применится, когда загрузится новый мир.</summary>
+	public static void KeepForNextWorld()
+	{
+		_pending = Snapshot != null;
+	}
+
 	public static void ApplyAssignment(NetMessage msg)
 	{
 		try
@@ -89,8 +96,7 @@ public static class CompanyClient
 			// реестр (WorldExtension.ApplyOnGameStarted), а сейв бывает старее снапшота
 			// назначения — компании, выданной после сейва, в нём нет, и без возврата
 			// снапшота ApplyCurrentCompany упадёт в «my record not found».
-			// Инвариант: _pending == true ⇒ Snapshot != null (ставятся вместе в
-			// ApplyAssignment, вместе сбрасываются в Reset, других писателей нет)
+			// Инвариант: _pending == true ⇒ Snapshot != null (ApplyAssignment, KeepForNextWorld, Reset)
 			if (_pending)
 			{
 				CompanyRegistry.LoadFrom(Snapshot.Companies, Snapshot.Bindings, Snapshot.Mode);
