@@ -414,6 +414,14 @@ public static class RouteEditSync
 		return true;
 	}
 
+	// Номер новому маршруту гость даёт сам, и у хоста под ним может стоять другой маршрут — его не трогаем.
+	// Так бывает и с пустым: его последнюю машину продали, хост его хранит, гость уже удалил и занимает его номер
+	// первым же новым. В раздельных компаниях у пустого нет владельца, и гость получал отказ на свой маршрут
+	internal static bool IsNumberTaken(RouteDto dto, VehicleRoute found, Vehicle vehicle)
+	{
+		return dto.ClientCreated && found != null && !found.Vehicles.Contains(vehicle);
+	}
+
 	// Правка именованного маршрута (Id != 0): маршрут находится, либо машина переводится в
 	// него, либо создаётся новый; затем расписание заменяется и остальные машины перепривязываются.
 	// rootTasks — дерево, построенное прегейтом ApplyIntentOnHost для firstVehicle.
@@ -421,21 +429,18 @@ public static class RouteEditSync
 	{
 		var routeManager = LazyManager<VehicleRouteManager>.Current;
 	var sharedRoute = FindRouteOrNull(routeManager, dto.Id);
-	// id создан клиентом локально: если у хоста под этим id стоит ЖИВОЙ маршрут, в котором этой
-	// машины нет, это ЧУЖОЙ маршрут с совпавшим номером — не трогаем его, создаём новый.
-	// Мёртвый dead-stash коллизией не считается (машин в нём всегда 0, Contains всегда false):
-	// машина ниже воскресит его тем же id, а при несовпадении типа/сбое Set tombstone-ветвь
-	// вычистит умерший id у клиентов — иначе idCollision гасил бы tombstone и зомби-id
-	// оставался у клиентов навсегда, а ClientCreatedIds автора не очищался до Reset
 	bool idCollision = false;
-	if (dto.ClientCreated && sharedRoute != null && !sharedRoute.IsDead
-		&& !sharedRoute.Vehicles.Contains(firstVehicle))
+	if (IsNumberTaken(dto, sharedRoute, firstVehicle))
 		{
 			MpLog.Info(
 				$"ROUTE-ID-COLLISION: client-created id {dto.Id} matches host route '{sharedRoute.Name}' without vehicle "
-					+ $"{firstVehicle.Id} — creating a separate route");
-			sharedRoute = null;
-			idCollision = true;
+					+ $"{firstVehicle.Id} — using a separate route");
+			// живой id у клиентов остаётся, а занятый пустым маршрутом снимает tombstone ниже:
+			// иначе ClientCreatedIds автора не очищался бы до Reset
+			idCollision = !sharedRoute.IsDead;
+			// вторая правка ушла раньше, чем гость узнал новый номер: маршрут у машины уже есть. Общий с другими
+			// машинами маршрут новым быть не может
+			sharedRoute = firstVehicle.Route?.Vehicles.Count == 1 ? firstVehicle.Route : null;
 		}
 		// реплей доверяет журналу: владение маршрута прошло до краха, актора в реестре нет —
 		// отвергать правку существующего маршрута нулевым companyRecord в separate нельзя
@@ -485,7 +490,7 @@ public static class RouteEditSync
 		{
 			// пустое имя нельзя передавать как null: конструктор VehicleRoute бросает
 			// ArgumentException на IsNullOrEmpty — фолбэк, как в клиентском apply
-			sharedRoute = routeManager.Create(string.IsNullOrEmpty(dto.Name) ? $"Route #{dto.Id}" : dto.Name, firstVehicle);
+			sharedRoute = RouteSync.CreateFor(firstVehicle, string.IsNullOrEmpty(dto.Name) ? $"Route #{dto.Id}" : dto.Name, routeManager);
 			RouteOwnership.Set(sharedRoute.Id, ResolveRouteOwnerGuid(companyRecord), "client create");
 			// tombstone — ТОЛЬКО для реально умершего id (dead-stash после выхода
 			// последней машины: без tombstone он оставался у клиентов зомби-маршрутом
