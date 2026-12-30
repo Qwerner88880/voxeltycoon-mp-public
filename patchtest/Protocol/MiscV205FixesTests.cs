@@ -32,6 +32,7 @@ internal static class MiscV205FixesTests
             CheckWorldSeqSanitized();
             CheckPlannedVersionsBumped();
             CheckBoundedNames();
+            CheckGuestDraftsAndStopOrders();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -45,6 +46,18 @@ internal static class MiscV205FixesTests
             MpOpContext.EndOp();
             ObjectVersions.Clear();
             MpMeta.ResetRulesToDefaults();
+        }
+    }
+
+    // Черновик машины в окне покупки гостя не занимает номер, который хост выдаст следующей покупке;
+    // каждый способ изменить задания остановки помечает расписание для отправки
+    private static void CheckGuestDraftsAndStopOrders()
+    {
+        Check("черновики гостя: свой диапазон номеров",
+            VehicleDrafts.GuestId(1) > 1000000000 && VehicleDrafts.GuestId(1) != VehicleDrafts.GuestId(2) && VehicleDrafts.GuestId(int.MaxValue) > 0);
+        foreach (string patch in new[] { "VehicleStationTask_AddSubTask_Patch", "VehicleStationTask_MoveSubTask_Patch", "VehicleStationTask_RemoveSubTask_Patch" })
+        {
+            Check($"задания остановки: {patch} подключён", Array.Exists(ModEntry.PatchClasses, type => type.Name == patch));
         }
     }
 
