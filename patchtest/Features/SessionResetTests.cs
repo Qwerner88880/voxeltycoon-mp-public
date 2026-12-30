@@ -31,6 +31,7 @@ internal static partial class SessionResetTests
             CheckNewWorldReplacesAllWorldData();
             CheckGuestKeepsHostCompanies();
             CheckNextHostGetsCleanClientState();
+            CheckSessionEndForgetsOperationData();
             CheckLoaderForwardsLifecycle();
             CheckSessionInventoryDoc();
             return _failed == 0 ? 0 : 1;
@@ -329,6 +330,22 @@ internal static partial class SessionResetTests
         reset.Invoke(null, new object[] { false });
         Check("RESET: commands to the next host carry no previous world id", MultiplayerState.ClientWorldInstanceId == null);
         Check("RESET: world counter of the previous host cleared", MultiplayerState.ClientWorldSeq == 0);
+    }
+
+    // Данные, у которых больше нет отдельного шага сброса: следующая сетевая игра их не видит
+    private static void CheckSessionEndForgetsOperationData()
+    {
+        ModEntry.NoteWorldTouched("session-probe", 42);
+        Chronicle.Apply(MpJson.Serialize(new Chronicle.Event { EventId = 990001, SessionId = "probe" }));
+        int revision = Chronicle.Revision;
+        MutationJournal.Open();
+        bool before = ModEntry.LastTouchedByWorldSeq.Count > 0 && Chronicle.LastEventId == 990001 && MutationJournal.Usable;
+        MethodInfo reset = typeof(ModEntry).GetMethod("ResetStaticSessionState", BindingFlags.NonPublic | BindingFlags.Static);
+        reset.Invoke(null, new object[] { false });
+        Check("RESET: touch marks, chronicle and mutation journal forgotten",
+            before && ModEntry.LastTouchedByWorldSeq.Count == 0 && Chronicle.LastEventId == 0 && !MutationJournal.Usable);
+        // окно хроники перестраивается по смене ревизии: молча опустевшая лента осталась бы на экране
+        Check("RESET: emptied chronicle changes its revision", Chronicle.Revision != revision);
     }
 
     private static void CheckWorldIdentitySplit()
