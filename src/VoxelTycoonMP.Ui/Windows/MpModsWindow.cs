@@ -264,7 +264,11 @@ internal sealed class MpModsWindow : RichWindow
 			return "mp_mods_ready_hint";
 		}
 		// у гостя уже последняя версия из Workshop: устарел мод у хоста
-		return _afterInstall && _report.Missing.Count == 0 && _report.Different.Count > 0 ? "mp_mods_host_older_hint" : "mp_mods_restart_hint";
+		if (_afterInstall && _report.Missing.Count == 0 && _report.Different.Count > 0)
+		{
+			return "mp_mods_host_older_hint";
+		}
+		return _workshop != null && !_afterInstall ? "mp_mods_subscribe_hint" : "mp_mods_restart_hint";
 	}
 
 	private void AddNote(Transform body)
