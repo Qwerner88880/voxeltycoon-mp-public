@@ -10,41 +10,59 @@ public abstract class WorldData
 {
 	private static readonly List<WorldData> OfWorld = new();
 
-	private static readonly List<WorldData> OfParty = new();
-
-	private protected WorldData(bool ofParty)
+	// чему принадлежат данные: от этого зависит, когда они забываются
+	private protected enum Lifetime
 	{
-		var scope = ofParty ? OfParty : OfWorld;
-		lock (scope)
+		World,
+		Party,
+		Session
+	}
+
+	private readonly Lifetime _lifetime;
+
+	private protected WorldData(Lifetime lifetime)
+	{
+		_lifetime = lifetime;
+		lock (OfWorld)
 		{
-			scope.Add(this);
+			OfWorld.Add(this);
 		}
 	}
 
 	/// <summary>Начинается новый мир: данные прошлого забыты. Звать до чтения сейва.</summary>
 	public static void StartNewWorld()
 	{
-		ResetAll(OfWorld);
+		ResetAll(Lifetime.World);
 	}
 
 	/// <summary>Мир закрыт: данные партии (PartyData) забыты. На старте мира их чистить нельзя —
 	/// гость получает компании от хоста ещё до загрузки мира.</summary>
 	public static void CloseParty()
 	{
-		ResetAll(OfParty);
+		ResetAll(Lifetime.Party);
 	}
 
-	private static void ResetAll(List<WorldData> scope)
+	/// <summary>Сетевая игра закончилась или сменился хост: данные связи (SessionData) забыты.
+	/// Мир при этом может остаться открытым — его данные не трогаются.</summary>
+	public static void EndSession()
+	{
+		ResetAll(Lifetime.Session);
+	}
+
+	private static void ResetAll(Lifetime lifetime)
 	{
 		WorldData[] all;
-		lock (scope)
+		lock (OfWorld)
 		{
-			all = scope.ToArray();
+			all = OfWorld.ToArray();
 		}
 		// вне лока: Reset берёт замок типа, а под ним может создаваться новый WorldData
 		foreach (var data in all)
 		{
-			data.Reset();
+			if (data._lifetime == lifetime)
+			{
+				data.Reset();
+			}
 		}
 	}
 
@@ -62,11 +80,11 @@ public class WorldData<T> : WorldData where T : class, new()
 
 	/// <summary>gate — замок, под которым тип читает и пишет свои поля: подмена не случится посреди
 	/// его работы. Поле замка объявлять выше.</summary>
-	public WorldData(object gate = null) : this(false, gate)
+	public WorldData(object gate = null) : this(Lifetime.World, gate)
 	{
 	}
 
-	private protected WorldData(bool ofParty, object gate) : base(ofParty)
+	private protected WorldData(Lifetime lifetime, object gate) : base(lifetime)
 	{
 		_gate = gate ?? new object();
 	}
@@ -86,7 +104,16 @@ public class WorldData<T> : WorldData where T : class, new()
 /// загрузки мира, поэтому забываются не на старте мира, а когда он закрыт.</summary>
 public sealed class PartyData<T> : WorldData<T> where T : class, new()
 {
-	public PartyData(object gate = null) : base(true, gate)
+	public PartyData(object gate = null) : base(Lifetime.Party, gate)
+	{
+	}
+}
+
+/// <summary>То же для данных сетевой игры — очередей, отметок времени, списков соседей: они
+/// забываются, когда игра по сети закончилась, хост сменился или гость вошёл заново.</summary>
+public sealed class SessionData<T> : WorldData<T> where T : class, new()
+{
+	public SessionData(object gate = null) : base(Lifetime.Session, gate)
 	{
 	}
 }
