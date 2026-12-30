@@ -39,7 +39,7 @@ internal static partial class RollbackNotesTests
             && routeEdit.Contains("MutationJournal.NoteUncovered(\"route rename; not invertible\")")
             && routeEdit.Contains("MutationJournal.NoteUncovered(\"route schedule; not invertible\")"));
         Check("VT205-09: both host schedule cleans use the tolerant helper, never raw Clean()",
-            routeEdit.Contains("RouteSync.CleanScheduleTolerant(vehicle)")
+            routeEdit.Contains("RouteSync.ReplaceTasks(vehicle, rootTasks)")
             && routeEdit.Contains("RouteSync.CleanScheduleTolerant(holder)")
             && !routeEdit.Contains("vehicle.Schedule.Clean()")
             && !routeEdit.Contains("holder.Schedule.Clean()"));

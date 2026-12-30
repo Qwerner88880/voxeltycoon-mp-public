@@ -33,6 +33,7 @@ internal static partial class PlayerBugTests
 		CheckRemovalWaitsForHost();
 		CheckScheduleEditsAreNoticed();
 		CheckDraftNumbers();
+		CheckLostStops();
 		CheckFrequentRemovalIsRetried();
 		CheckForeignTargetIsSkipped();
 		CheckModManagerRevival();
@@ -348,6 +349,20 @@ internal static partial class PlayerBugTests
 	}
 
 	// Снос дороги гостем в раздельных компаниях: соседние куски перестраивал сам гость от чужого имени
+	// Остановка на снесённой станции остаётся в маршруте: правка гостя не должна стирать её у всех
+	private static void CheckLostStops()
+	{
+		Check("снесённая станция: ссылка без ассета узнаётся", LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { X = 5, Y = 2, Z = 7 } }));
+		Check("снесённая станция: живая станция за неё не принимается", !LostStops.Is(new RouteTaskDto { Building = new BuildingRefDto { AssetId = -107301227 } }));
+		Check("снесённая станция: задача без места за неё не принимается", !LostStops.Is(new RouteTaskDto()) && !LostStops.Is(null));
+		string routes = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteSync.cs");
+		int add = routes.IndexOf("schedule.AddTask(replacement[i], null)", StringComparison.Ordinal);
+		int remove = routes.IndexOf("schedule.RemoveTask(task)", StringComparison.Ordinal);
+		Check("замена расписания: новые задачи встают раньше, чем уходят старые", add > 0 && remove > add);
+		string edits = Source("src/VoxelTycoonMP/Vehicles/Routes/RouteEditSync.cs");
+		Check("снесённая станция: хост не принимает маршрут, из которого она выпала", edits.Contains("!ModEntry.HostApplySide && LostStops.Is(tasks[i])"));
+	}
+
 	// Черновик машины в окне покупки гостя не должен занимать номер, который хост выдаст следующей покупке
 	private static void CheckDraftNumbers()
 	{
