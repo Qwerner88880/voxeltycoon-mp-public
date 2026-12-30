@@ -10,7 +10,8 @@ public partial class VehiclePositionStream
 {
 	public static int DirectionSign(ClientSample prev, ClientSample a)
 	{
-		if (prev == null)
+		// второго снимка нет, пока машина едет по догадке: направление по паре не определить
+		if (prev == null || a == null)
 		{
 			return 0;
 		}

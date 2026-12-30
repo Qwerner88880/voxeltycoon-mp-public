@@ -975,6 +975,11 @@ public sealed partial class LiveTestScript
 			Snapshot(elapsed, action.Index.ToString());
 			MpLog.Info($"LIVETEST-ACTION t={elapsed:0} id={action.Index} kind=to_menu role={role} target=menu ok=1 reason=ok");
 			_worldSwitchRequested = true;
+			// save= — какой мир копия меню захостит дальше (без него — снова мир прогона)
+			if (action.SaveName != null)
+			{
+				LiveTest.UseSave(action.SaveName);
+			}
 			Helper.GoToMainMenu();
 			return;
 		}

@@ -774,6 +774,22 @@ def world_cycle_failures(second_life=()):
     return failures
 
 
+def host_switch_failures(second_file="mp_bbbbbbbb.sav", company=True):
+    """Хост: партия A -> сейв без данных мода B; second_file — куда записался B."""
+    sys.path.insert(0, HERE)
+    import verdict
+    lines = ["ModEntry initialized: local:multiplayer_poc", "EXT read: schema=6 world=aaaaaaaa checkpoint=1",
+             "COMPANY registry loaded: 1 company(ies), 1 binding(s)", "LIVETEST: world role=host — started (life 1)",
+             "HostSave: world saved on client request: a.sav", "ModEntry initialized: local:multiplayer_poc",
+             "EXT apply: no extension data (legacy world) — fresh WorldId kept: bbbbbbbb"] \
+        + (["COMPANY main registered: id=1 'B' 11111111"] if company else []) \
+        + ["LIVETEST: world role=host — started (life 2)", "HostSave: world saved on client request: " + second_file]
+    failures = []
+    verdict.judge_world_cycles("host", lines, [{"kind": "to_menu", "role": "host", "life": 1}], "hostonly",
+                               lambda text: None, failures.append)
+    return failures
+
+
 def orphan_cycle_failures(auto=False, missed=False, double=False, revived=True):
     """Хост: A -> сирота -> B (-> C). auto — вариант Б с автозагрузкой C; double — лишний
     ModEntry initialized в C; missed — проверка сироты не прошла."""
@@ -2203,6 +2219,14 @@ def main():
               ("(е2) данные мода из сейва не прочитаны", ("EXT read failed: x",), "EXT read failed")]
     for title, extra_lines, needle in cycles:
         failures = world_cycle_failures(extra_lines)
+        ok = len(failures) == 1 and needle in failures[0] if needle else not failures
+        broken += 0 if ok else 1
+        print("{}  {}".format("OK " if ok else "СЛОМ", title))
+    for title, switch, needle in (
+            ("(е4) второй мир записан в свой файл", {}, ""),
+            ("(е4) второй мир записан в файл первого — провал", {"second_file": "a.sav"}, "разные миры"),
+            ("(е4) в сейве без данных мода компания не заведена — провал", {"company": False}, "COMPANY registry loaded")):
+        failures = host_switch_failures(**switch)
         ok = len(failures) == 1 and needle in failures[0] if needle else not failures
         broken += 0 if ok else 1
         print("{}  {}".format("OK " if ok else "СЛОМ", title))

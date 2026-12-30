@@ -15,6 +15,22 @@ internal static class PositionStreamTests
 {
     private static int _failed;
 
+    // пауза хоста на [10; 11]: догадка стоит, а после паузы продолжается с места остановки
+    private static void CheckHostPause()
+    {
+        const float never = float.MaxValue;
+        static bool Is(float actual, float expected) => Math.Abs(actual - expected) < 0.001f;
+        Check("pause: no pause — full time", Is(VehiclePositionStream.DrivenSeconds(9f, 9.5f, never, never), 0.5f));
+        Check("pause: car stands while the host is paused",
+            Is(VehiclePositionStream.DrivenSeconds(9.8f, 10.5f, 10f, 10.5f), 0.2f)
+            && Is(VehiclePositionStream.DrivenSeconds(9.8f, 10.9f, 10f, 10.9f), 0.2f));
+        Check("pause: snapshot taken after the guest learned of the pause — no guess",
+            Is(VehiclePositionStream.DrivenSeconds(10.1f, 10.9f, 10f, 10.9f), 0f));
+        Check("pause: no leap when the pause ends", Is(VehiclePositionStream.DrivenSeconds(9.8f, 11.1f, 10f, 11f), 0.3f));
+        Check("pause: past pause does not touch new snapshots",
+            Is(VehiclePositionStream.DrivenSeconds(11.2f, 11.5f, 10f, 11f), 0.3f));
+    }
+
     public static int Run()
     {
         _failed = 0;
@@ -112,6 +128,9 @@ internal static class PositionStreamTests
             VoxelTycoonMP.VehiclePositionStream.DirectionSign(prevSample, otherConn) == 0);
         Check("no previous sample → no direction guess (0)",
             VoxelTycoonMP.VehiclePositionStream.DirectionSign(null, curSample) == 0);
+        Check("no next sample → no direction guess (0)",
+            VoxelTycoonMP.VehiclePositionStream.DirectionSign(prevSample, null) == 0);
+        CheckHostPause();
 
         // ревью3/5: экстраполяция в реальной шкале — v_real = v_game × gameSpeed
         Check("real-timeline extrapolation scales game velocity by GameSpeed",
@@ -294,6 +313,12 @@ internal static class PositionStreamTests
         Check("CU: at the rear end of the connection a zero hop leads backward", !VoxelTycoonMP.VehiclePositionStream.LeadsForward(0f, 0f));
         Check("BL: a 55 m train whose body path is 2.6 m shorter is still its body", VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(52.6f, 55.2f));
         Check("BL: a 15 m train keeps the 2.5 m slack", !VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(12f, 15f));
+        Check("BL: a shortcut across a loop does not push the train forward",
+            VoxelTycoonMP.VehiclePositionStream.LengthShift(18.2f, 55.2f) == 0f
+            && VoxelTycoonMP.VehiclePositionStream.LengthShift(8f, 14.9f) == 0f);
+        Check("BL: a train compressed on a curve is still centred",
+            VoxelTycoonMP.VehiclePositionStream.LengthShift(52f, 55.2f) is > 1.4f and < 1.7f
+            && VoxelTycoonMP.VehiclePositionStream.LengthShift(56f, 55.2f) == 0f);
         Check("BL: half a train is not its body", !VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(27f, 55f));
         Check("RS: no reversal without a flip or without a sample", !VoxelTycoonMP.VehiclePositionStream.ReversedBetween(beforeTurn, beforeTurn)
             && !VoxelTycoonMP.VehiclePositionStream.ReversedBetween(null, afterTurn));

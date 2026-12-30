@@ -273,6 +273,7 @@ public partial class ModEntry
 		// (сброс был только в HandleHostDisconnected): следующий хост с OperationId 1..N
 		// прошлого сеанса получал «duplicate, skipping» — его стройки/сносы молча терялись
 		ResetOne("MultiplayerState", MultiplayerState.ResetIdentity);
+		ResetOne("PingSync", PingSync.Reset);
 		ResetOne("PendingCommands", PendingCommands.Reset);
 		// каждый сброс — в своём try: раньше цепочка в одном catch молча пропускала
 		// девять остальных после первого же исключения — состояние прошлой сессии

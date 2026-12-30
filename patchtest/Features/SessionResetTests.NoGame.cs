@@ -13,6 +13,7 @@ internal static partial class SessionResetTests
     {
         _failed = 0;
         CheckSharedStateTypePolicy();
+        CheckLoaderForwardsLifecycle();
         CheckSessionInventoryDoc();
         return _failed;
     }
@@ -106,6 +107,43 @@ internal static partial class SessionResetTests
         foreach (string unknown in unknownNews)
         {
             Console.WriteLine("    unexpected SharedState.Set type: " + unknown);
+        }
+    }
+
+    // Выпуск идёт через общий загрузчик: событие игры, которое он не передал, в моде молча не сработает
+    private static void CheckLoaderForwardsLifecycle()
+    {
+        string root = FindRoot();
+        string loader = File.ReadAllText(Path.Combine(root, "loader", "VoxelTycoonMP.Loader", "Loader.cs"));
+        int worldEntry = loader.IndexOf("class VersionedModEntry", StringComparison.Ordinal);
+        string menuShell = loader.Substring(0, worldEntry);
+        string worldShell = loader.Substring(worldEntry);
+        var lost = new List<string>();
+        int found = 0;
+        void Compare(string file, string shell)
+        {
+            foreach (Match match in Regex.Matches(File.ReadAllText(file), @"protected override void (\w+)\("))
+            {
+                found++;
+                string name = match.Groups[1].Value;
+                if (!shell.Contains("(impl, \"" + name + "\")")
+                    || !Regex.IsMatch(shell, @"protected override void " + name + @"\("))
+                {
+                    lost.Add(Path.GetFileName(file) + ": " + name);
+                }
+            }
+        }
+        string mod = Path.Combine(root, "src", "VoxelTycoonMP");
+        foreach (string file in Directory.GetFiles(Path.Combine(mod, "ModEntry"), "*.cs"))
+        {
+            Compare(file, worldShell);
+        }
+        Compare(Path.Combine(mod, "Core", "Session", "MainMenuEntry.cs"), menuShell);
+        Check("LOADER: lifecycle events of the mod found", found >= 10);
+        Check("LOADER: every lifecycle event of the mod is forwarded", lost.Count == 0);
+        foreach (string name in lost)
+        {
+            Console.WriteLine("    not forwarded: " + name);
         }
     }
 

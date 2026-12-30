@@ -759,7 +759,6 @@ VoxelTycoonMP.Ui.PingSync._hostProbeCounter
 VoxelTycoonMP.Ui.PingSync._hostProbeSentAt
 VoxelTycoonMP.Ui.PingSync._lastSend
 VoxelTycoonMP.Ui.PingSync._pendingPings
-VoxelTycoonMP.Ui.PlayersWindow._dialogOpen
 VoxelTycoonMP.Ui.PresenceMarkers._current
 VoxelTycoonMP.Ui.PresenceMarkers._lastLookHereAt
 VoxelTycoonMP.Ui.PresenceMarkers._markers

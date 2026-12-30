@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 using VoxelTycoon.Tracks;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Patches;
 
 namespace VoxelTycoonMP;
 // Позиции транспорта, клиент: приём пакетов, буфер снимков, интерполяция и постановка машин.
@@ -32,6 +33,13 @@ public partial class VehiclePositionStream
 	// окно линейной экстраполяции: растягивается по наблюдаемому темпу потока — при редких
 	// пакетах экспоненциальное торможение с 0.25с останавливало машину задолго до снимка
 	private float _extrapolationWindow = ExtrapolationCapSeconds;
+
+	// последняя пауза хоста на шкале отрисовки: за это время машины по догадке не едут
+	private float _hostPauseFrom = float.MaxValue;
+
+	private float _hostPauseTo = float.MaxValue;
+
+	private bool _hostPaused;
 
 	// переиспользуемый буфер сортировки окна интервалов (аллокации в кадровом пути недопустимы)
 	private readonly List<float> _gapSortBuffer = new(8);
@@ -383,6 +391,9 @@ public partial class VehiclePositionStream
 		_lastWorldId = worldId ?? MultiplayerState.WorldInstanceId;
 		_lastArrivalAt = 0f;
 		_extrapolationWindow = ExtrapolationCapSeconds;
+		_hostPauseFrom = float.MaxValue;
+		_hostPauseTo = float.MaxValue;
+		_hostPaused = false;
 		ClientMedianArrivalGapMs = 0f;
 		MpLog.Info($"VehiclePositionStream: client state reset (world={_lastWorldId})");
 	}
@@ -399,6 +410,7 @@ public partial class VehiclePositionStream
 			return;
 		}
 		float hostNow = Time.unscaledTime - _clockOffset - _renderDelay;
+		TrackHostPause(TimeSyncState.HostForcedPause == true || TimeSyncState.HostTimeScale <= 0.01f, hostNow);
 		List<int> stale = null;
 		foreach (var buffer in _buffers)
 		{
@@ -434,6 +446,29 @@ public partial class VehiclePositionStream
 				_buffers.Remove(stale[i]);
 			}
 		}
+	}
+
+	// Хост ставит игру на паузу и замирает на время сохранения: снимков нет, а гость катил бы машины
+	// дальше по догадке и потом возвращал бы их рывком
+	private void TrackHostPause(bool paused, float hostNow)
+	{
+		if (paused && !_hostPaused)
+		{
+			_hostPauseFrom = hostNow;
+		}
+		if (paused || _hostPaused)
+		{
+			_hostPauseTo = hostNow;
+		}
+		_hostPaused = paused;
+	}
+
+	/// <summary>Сколько секунд после снимка машина ехала: время паузы хоста вычтено, поэтому и после
+	/// её снятия догадка продолжается с места остановки. Покрыто PositionStreamTests.</summary>
+	public static float DrivenSeconds(float captureTime, float hostNow, float pauseFrom, float pauseTo)
+	{
+		float paused = Math.Min(hostNow, pauseTo) - Math.Max(captureTime, pauseFrom);
+		return hostNow - captureTime - Math.Max(0f, paused);
 	}
 
 	private static float LastReceive(Queue<ClientSample> q)
@@ -515,7 +550,7 @@ public partial class VehiclePositionStream
 		}
 		else
 		{
-			float overSeconds = hostNow - sample.CaptureTime;
+			float overSeconds = DrivenSeconds(sample.CaptureTime, hostNow, _hostPauseFrom, _hostPauseTo);
 			if (sample.Stopped || sample.Velocity <= 0.01f)
 			{
 				outConn = connection;
@@ -599,8 +634,8 @@ public partial class VehiclePositionStream
 		{
 			return;
 		}
-		float delta = vehicle.Length - a.Tail.ChainTotal;
-		if (delta <= 0f)
+		float shift = LengthShift(a.Tail.ChainTotal, vehicle.Length);
+		if (shift <= 0f)
 		{
 			return;
 		}
@@ -609,7 +644,6 @@ public partial class VehiclePositionStream
 		{
 			dir = TransformDirectionSign(vehicle, conn);
 		}
-		float shift = 5f * (float)Math.Tanh(delta / 10f);
 		if (AdvanceAlong(conn, pos, shift, dir, out var shiftedConn, out float shiftedPos))
 		{
 			conn = shiftedConn;

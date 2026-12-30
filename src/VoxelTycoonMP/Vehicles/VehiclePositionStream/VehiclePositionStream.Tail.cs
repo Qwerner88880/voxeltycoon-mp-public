@@ -51,6 +51,14 @@ public partial class VehiclePositionStream
 		return BodyLengthMatches(path, vehicle.Length);
 	}
 
+	/// <summary>На сколько метров сдвинуть голову вперёд, чтобы поделить расхождение длины между
+	/// головой и хвостом. Путь короче самого поезда (петля, голова рядом с хвостом) — срезанный угол,
+	/// а не длина тела: по нему стоящий поезд уезжал вперёд на 5 м и возвращался. Покрыто PositionStreamTests.</summary>
+	public static float LengthShift(float path, float length)
+	{
+		return path < length && BodyLengthMatches(path, length) ? 5f * (float)Math.Tanh((length - path) / 10f) : 0f;
+	}
+
 	/// <summary>Путь голова → хвост соответствует длине машины. Чистая функция — покрыто PositionStreamTests.</summary>
 	public static bool BodyLengthMatches(float path, float length)
 	{

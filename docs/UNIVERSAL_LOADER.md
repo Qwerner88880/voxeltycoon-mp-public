@@ -22,7 +22,8 @@ DLL. Оболочка (проект `loader/VoxelTycoonMP.Loader/`):
 3. Загружает выбранные байты через `Assembly.Load(byte[])`.
 4. Создаёт её `MainMenuEntry` (в меню) или `ModEntry` (в мире) и пересылает
    вызовы жизненного цикла: `Initialize`, `OnMainMenuLoaded`, `OnUpdate`,
-   `Deinitialize`; для мирового входа также `OnGameStarted`, `Read`, `Write`.
+   `Deinitialize`; для мирового входа также `OnGameStarting`,
+   `OnGameStarted`, `Read`, `Write`.
 
 Реализация 0.89 до v207.1 включительно обфусцирована, поэтому оболочка не ищет
 `VoxelTycoonMP.MainMenuEntry` по строке, а находит единственный неабстрактный
