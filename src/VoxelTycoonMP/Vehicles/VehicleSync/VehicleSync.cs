@@ -133,6 +133,29 @@ public partial class VehicleSync
 		}
 	}
 
+	/// <summary>Краш-реплей: машина получает тот номер, под которым её знают остальные записи журнала.
+	/// Окна покупки и правки тоже занимают номера, но в журнал не попадают, и без этого маршрут одной
+	/// машины доставался другой.</summary>
+	internal static Vehicle CreateWithId(VehicleDepot depot, int id)
+	{
+		object manager = LazyManager<TrackUnitManager>.Current;
+		if (id <= 0 || VehicleDrafts.IsGuestDraft(id) || LastIdField?.GetValue(manager) is not int lastId
+			|| TrackUnitsField?.GetValue(manager) is not IDictionary units || units.Contains(id))
+		{
+			MpLog.Error($"OPJOURNAL REPLAY: vehicle number {id} is not available, a new one is given");
+			return depot.CreateVehicle();
+		}
+		LastIdField.SetValue(manager, id - 1);
+		try
+		{
+			return depot.CreateVehicle();
+		}
+		finally
+		{
+			EnsureIdAbove(lastId);
+		}
+	}
+
 	public static Vehicle FindByIdSafe(int id)
 	{
 		return FindVehicle(id);

@@ -134,7 +134,9 @@ public partial class ModEntry
 			{
 				return ApplyResult.Rejected;
 			}
-			var purchasedVehicle = createdVehicle = depot.CreateVehicle();
+			var purchasedVehicle = createdVehicle = ReplayingJournal
+				? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)
+				: depot.CreateVehicle();
 			// Создание машины теперь имеет инверсию: Failed ниже откатит её
 			// полноценным Rollback, а не ручным Remove с Rejected без отката.
 			MutationJournal.NoteBuiltVehicle(purchasedVehicle.Id);

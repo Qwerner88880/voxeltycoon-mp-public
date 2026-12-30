@@ -1184,6 +1184,7 @@ public partial class ModEntry
 				operationApplied, out var appliedWorldSeq, operationReasonCode);
 			if (operationApplied)
 			{
+				json = OpJournal.TextOf(netMessage, json);
 				OpJournal.Append(appliedWorldSeq, json, journalActor);
 				// заглушки-замены, отложенные применением этой команды, — в журнал СТРОКОЙ после
 				// записи самой команды: иначе краш-реплей применял бы их до сноса на занятых клетках
