@@ -122,7 +122,7 @@ internal readonly struct BuildRefSlot : IComparable<BuildRefSlot>
 }
 
 // Актив, клетка и высота — всё, кроме поворота, что сверяет совпадение ссылки с постройкой
-internal readonly struct BuildRefKey : IComparable<BuildRefKey>
+internal readonly struct BuildRefKey : IComparable<BuildRefKey>, IEquatable<BuildRefKey>
 {
 	private readonly int _assetId;
 
@@ -149,6 +149,21 @@ internal readonly struct BuildRefKey : IComparable<BuildRefKey>
 	{
 		var position = building.Position;
 		return new BuildRefKey(building.AssetId, position.X, position.Y, position.Z);
+	}
+
+	public bool Equals(BuildRefKey other)
+	{
+		return CompareTo(other) == 0;
+	}
+
+	public override bool Equals(object obj)
+	{
+		return obj is BuildRefKey other && Equals(other);
+	}
+
+	public override int GetHashCode()
+	{
+		return unchecked((((_assetId * 397) ^ _x) * 73856093) ^ (_y * 19349663) ^ (_z * 83492791));
 	}
 
 	// Порядок групп: актив, затем клетка и высота

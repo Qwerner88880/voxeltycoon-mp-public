@@ -29,6 +29,8 @@ public static class RegionManager_UnlockRegion_Patch
 
 	private static void Postfix(Region region)
 	{
+		// содержимое региона — раньше сообщения о его открытии ниже
+		RegionOpening.Flush();
 		// Применение интента и краш-реплей идут под EconomyIntents.Applying: лицензию,
 		// рассылку и запись журнала там делает ApplyRegionUnlock. Здесь — только
 		// host-local открытие (свой клик хоста), в т.ч. без подключённых клиентов.

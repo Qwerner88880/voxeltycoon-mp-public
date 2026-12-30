@@ -37,6 +37,8 @@ internal static partial class PlayerBugTests
 		CheckPreviousCopyIsDropped();
 		CheckRetriesEndInRejection();
 		CheckRegionOpening();
+		CheckRegionDrafts();
+		CheckBuildingIndex();
 		CheckAllowInUnsavedWorld();
 		CheckReconnectButtonDoesNotRepeatHello();
 		CheckHeadquartersPerCompany();
@@ -548,6 +550,62 @@ internal static partial class PlayerBugTests
 		Check("проверка запускается на каждой загрузке мира",
 			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
 			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("_updatesSeen = true;"));
+	}
+
+	// Город при создании перестраивает сам себя: гостю нужны только оставшиеся постройки
+	private static void CheckRegionDrafts()
+	{
+		var levelled = new HashSet<Xz>();
+		RegionOpening.AddCells(levelled, new Xyz(10, 3, 10), new Xyz(3, 1, 1));
+		Check("черновик на месте оставшейся дороги не отправляется",
+			RegionOpening.IsCovered(levelled, new Xyz(11, 4, 10), new Xyz(1, 1, 1))
+			&& RegionOpening.IsCovered(levelled, new Xyz(10, 3, 10), new Xyz(3, 1, 1)));
+		Check("черновик на пустом месте отправляется: под ним выровнена земля",
+			!RegionOpening.IsCovered(levelled, new Xyz(12, 3, 10), new Xyz(2, 1, 1))
+			&& !RegionOpening.IsCovered(levelled, new Xyz(10, 3, 9), new Xyz(1, 1, 2)));
+
+		string growth = Source("src/VoxelTycoonMP/Economy/CityGrowthSync.cs");
+		int collect = growth.IndexOf("RegionOpening.NoteBuilt(building)", StringComparison.Ordinal);
+		Check("постройки региона собираются, а не рассылаются сразу",
+			collect > 0 && collect < growth.IndexOf("net.Broadcast(", StringComparison.Ordinal));
+		string patch = Source("src/VoxelTycoonMP.Patches/Economy/Regions/RegionManager_UnlockRegion_Patch.cs");
+		int flush = patch.IndexOf("RegionOpening.Flush()", StringComparison.Ordinal);
+		Check("итог региона уходит раньше сообщения о его открытии",
+			flush > 0 && flush < patch.IndexOf("net.Broadcast(", StringComparison.Ordinal));
+	}
+
+	private static void CheckBuildingIndex()
+	{
+		var cells = new Dictionary<BuildRefKey, Building[]>();
+		var first = MakePlaced(typeof(House), 7, new Xyz(1, 2, 3), BuildingRotation.Rotate0);
+		var second = MakePlaced(typeof(House), 7, new Xyz(1, 2, 3), BuildingRotation.Rotate90);
+		var other = MakePlaced(typeof(House), 8, new Xyz(1, 2, 3), BuildingRotation.Rotate0);
+		bool added = BuildingIndex.AddTo(cells, first) && BuildingIndex.AddTo(cells, second) && BuildingIndex.AddTo(cells, other);
+		var key = BuildRefKey.Of(first);
+		Check("указатель построек: одна клетка, разные повороты и активы",
+			added && !BuildingIndex.AddTo(cells, first) && cells.Count == 2 && cells[key].Length == 2);
+		bool removed = BuildingIndex.RemoveFrom(cells, first);
+		Check("указатель построек: снос убирает только свою постройку",
+			removed && !BuildingIndex.RemoveFrom(cells, first) && cells[key].Length == 1 && ReferenceEquals(cells[key][0], second));
+		BuildingIndex.RemoveFrom(cells, second);
+		Check("указатель построек: пустая клетка не остаётся", !cells.ContainsKey(key) && cells.Count == 1);
+
+		var matches = typeof(BuildCapture).GetMethod("Matches", Any);
+		var turned = new BuildingRefDto { AssetId = 7, X = 1, Y = 2, Z = 3, Rotation = 2 };
+		bool Same(Building building) => (bool)matches.Invoke(null, new object[] { building, turned });
+		Check("дерево узнаётся при любом повороте, дом — только при своём",
+			Same(MakePlaced(typeof(Plant), 7, new Xyz(1, 2, 3), BuildingRotation.Rotate0)) && !Same(first));
+	}
+
+	private static Building MakePlaced(Type type, int assetId, Xyz position, BuildingRotation rotation)
+	{
+		var building = (Building)RuntimeHelpers.GetUninitializedObject(type);
+		var shared = (BuildingSharedData)RuntimeHelpers.GetUninitializedObject(typeof(PlantSharedData));
+		Put(shared, typeof(BuildingSharedData), "<AssetId>k__BackingField", assetId);
+		Put(building, typeof(Building), "_sharedData", shared);
+		Put(building, typeof(Building), "<Position>k__BackingField", position);
+		Put(building, typeof(Building), "_rotation", rotation);
+		return building;
 	}
 
 	// Гость покупает регион: города приходят раньше, чем он узнаёт их номера; игра гостя сама расчищает месторождения
