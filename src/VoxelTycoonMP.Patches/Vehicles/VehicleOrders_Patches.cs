@@ -124,7 +124,7 @@ public static class FleetWindowPageFooter_CancelReleaseVehicles_Patch
 		}
 		foreach (var vehicle in VehicleOrderButton.SelectedIn(____page).Where(vehicle => vehicle.IsInDepot && vehicle.IsEnabled))
 		{
-			vehicle.SetIsEnabled(false);
+			vehicle.SetIsEnabled(false, 0);
 		}
 		return false;
 	}

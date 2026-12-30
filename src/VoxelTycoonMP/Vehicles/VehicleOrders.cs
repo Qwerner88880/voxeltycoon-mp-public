@@ -98,7 +98,7 @@ internal static class VehicleOrders
 		}
 		if (!ModEntry.ReplayingJournal && !OwnershipPolicy.CanModify(MpOpContext.ActorCompany(), depot))
 		{
-			return OwnershipPolicy.DenyReason(MpOpContext.ActorCompany(), depot);
+			return "no_rights_other_company";
 		}
 		var order = new DriveToDepotOverrideTask(vehicle);
 		order.Initialize(depot);
