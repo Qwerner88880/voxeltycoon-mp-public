@@ -34,6 +34,12 @@ internal static class ModCompatibility
 
 		public readonly List<string> Different = new();
 
+		// те же моды, если они из Workshop: на них можно подписаться
+		public readonly List<WorkshopMods.Item> Workshop = new();
+
+		// с чем сверяли: после загрузки модов сверка повторяется
+		public string[] HostManifest;
+
 		// виды файлов самой игры (GameFiles), которые не такие, как у хоста
 		public List<string> GameFiles = new();
 
@@ -48,6 +54,20 @@ internal static class ModCompatibility
 		public string Failure;
 
 		public bool OnlyGameFiles => GameFiles.Count > 0 && Failure == null && Missing.Count == 0 && Different.Count == 0;
+
+		/// <summary>После загрузки осталось то, чего Workshop не даст: локальный мод хоста или снятый с публикации.
+		/// У остальных у гостя уже последняя версия.</summary>
+		internal bool NeedsHostFiles =>
+			Missing.Count + Different.Count > Workshop.FindAll(item => item.Step == WorkshopMods.Step.Installed).Count;
+
+		internal void Add(string packKey, string title, bool missing)
+		{
+			(missing ? Missing : Different).Add(title);
+			if (WorkshopMods.TryParseId(packKey, out ulong id))
+			{
+				Workshop.Add(new WorkshopMods.Item { Id = id, Title = title, Missing = missing });
+			}
+		}
 
 		public bool Ok => Failure == null && Missing.Count == 0 && Different.Count == 0 && GameFiles.Count == 0 && !GameDiffers;
 	}
@@ -106,7 +126,7 @@ internal static class ModCompatibility
 	public static Report Compare(string[] hostManifest, string localGame, IDictionary<string, Entry> localByKey,
 		IDictionary<string, string> localGameFiles = null)
 	{
-		var report = new Report { LocalGame = localGame };
+		var report = new Report { LocalGame = localGame, HostManifest = hostManifest };
 		if (!TryParse(hostManifest, out string hostGame, out var hostEntries))
 		{
 			return report;
@@ -125,7 +145,7 @@ internal static class ModCompatibility
 			string title = string.IsNullOrEmpty(host.Title) ? host.Key : host.Title;
 			if (!localByKey.TryGetValue(host.Key, out var local))
 			{
-				report.Missing.Add(title);
+				report.Add(host.Key, title, missing: true);
 			}
 			// пустой отпечаток (null у клиента, "" у хоста — Clean превращает null в пустую
 			// строку при сериализации) = не удалось вычислить: совпадение двух «неизвестных»
@@ -133,7 +153,7 @@ internal static class ModCompatibility
 			else if (string.IsNullOrEmpty(host.Fingerprint) || string.IsNullOrEmpty(local.Fingerprint)
 				|| !string.Equals(local.Fingerprint, host.Fingerprint, StringComparison.Ordinal))
 			{
-				report.Different.Add(title);
+				report.Add(host.Key, title, missing: false);
 			}
 		}
 		// при разных версиях игры файлы отличаются и так — сказать надо про версию

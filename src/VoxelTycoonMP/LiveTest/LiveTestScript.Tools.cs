@@ -25,6 +25,7 @@ namespace VoxelTycoonMP;
 //   tool_state    деньги компаний, рельеф и число построек вокруг точки поиска
 //   game_menu     name=show|hide  меню паузы и его пункты
 //   host_pause  name=on|off — пауза хоста при играющем госте
+//   mods_window — окно отказа из-за модов: названия спрашиваются у Steam, подписка не нажимается
 //   host_save  хост сохраняет мир
 //   grant  хост добавляет денег компании гостя
 //   report  нажать «Собрать отчёт» в окне настроек мода; архив ложится в папку логов стороны
@@ -40,7 +41,7 @@ public sealed partial class LiveTestScript
 	private static bool IsToolKind(string kind)
 	{
 		return kind == "tnt_tool" || kind == "tool_state" || kind == "game_menu" || kind == "settings_tab" || kind == "report" || kind == "grant"
-			|| kind == "host_pause" || kind == "host_save";
+			|| kind == "host_pause" || kind == "host_save" || kind == "mods_window";
 	}
 
 	private bool RunToolAction(ScriptAction action, out string reason)
@@ -62,11 +63,24 @@ public sealed partial class LiveTestScript
 				return reason == "ok";
 			case "grant":
 				return GrantToGuest(out reason);
+			case "mods_window":
+				ShowModsWindow();
+				return true;
 			case "report":
 				return PressReportButton(out reason);
 		}
 		LogToolState(action.Index);
 		return true;
+	}
+
+	// Мод из Workshop со слов хоста (настоящее название придёт от Steam), несуществующий номер и локальный мод
+	private static void ShowModsWindow()
+	{
+		var report = new ModCompatibility.Report();
+		report.Add("3821840070", "name from the host", missing: true);
+		report.Add("99999", "no such item", missing: true);
+		report.Add("my_local_mod", "Local mod of the host", missing: true);
+		ModCompatibility.ShowProblem(report);
 	}
 
 	private bool UseTntTool(string mode, out string reason)

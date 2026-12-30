@@ -707,7 +707,8 @@ public partial class SaveSync
 					var report = new ModCompatibility.Report { LocalGame = UnityEngine.Application.version }; // главный поток (QueueLoad)
 					foreach (var missing in missingPacks)
 					{
-						report.Missing.Add(string.IsNullOrEmpty(missing?.Title) ? (missing?.Id?.ToString() ?? "?") : missing.Title);
+						string packKey = missing?.Id?.ToString() ?? "?";
+						report.Add(packKey, string.IsNullOrEmpty(missing?.Title) ? packKey : missing.Title, missing: true);
 					}
 					RejectJoinForMods(report);
 				}

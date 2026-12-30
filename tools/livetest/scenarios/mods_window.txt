@@ -1,0 +1,4 @@
+# Окно «Моды не совпадают с хостом»: название мода приходит от Steam, несуществующий номер и локальный
+# мод подписаться не дают. Подписка не нажимается: она изменила бы аккаунт Steam. Смотреть снимки.
+# Запуск: LiveTest.ps1 -HostOnly -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\mods_window.txt -Duration 25 -Shot 6 -StartDelay 5
+t=5 kind=mods_window
