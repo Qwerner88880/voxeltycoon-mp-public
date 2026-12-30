@@ -357,6 +357,11 @@ public partial class VehicleSync
 					Id = vehicle.Id
 				} : CaptureVehicle(vehicle)
 			};
+			if (!removed && message.Vehicle != null && !vehicle.IsBought)
+			{
+				// игра ставит машину в депо и только потом, в этом же кадре, отмечает купленной
+				message.Vehicle.BuyTime = LazyManager<TimeManager>.Current.WorldTime;
+			}
 			MpOpContext.Tag(message);
 			if (message.Vehicle != null)
 			{

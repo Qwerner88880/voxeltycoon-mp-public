@@ -14,4 +14,11 @@ internal static class VehicleDrafts
 	{
 		return next | GuestRange;
 	}
+
+	/// <summary>Машина из окна покупки или правки состава у гостя. Время покупки её не выдаёт: черновику правки игра
+	/// ставит время настоящей машины.</summary>
+	internal static bool IsGuestDraft(int id)
+	{
+		return (id & GuestRange) != 0;
+	}
 }

@@ -192,14 +192,12 @@ public static class StorageHelper_Set_Patch
 		return SendVehicleUnitStorageIntent(unit, refitable, storage);
 	}
 
-	// Вагон машины, которую ещё не купили: редактор состава работает с копией из депо.
-	// Игра регистрирует черновик в том же реестре, что и машины мира, — «нет в реестре»
-	// было всегда ложно. Тем же признаком пользуется снимок покупки и гость (BuyTime
-	// приходит с ним)
+	// Окна покупки и правки состава работают с черновиком. Игра регистрирует его в том же
+	// реестре, что и машины мира, — «нет в реестре» было всегда ложно
 	private static bool IsDraftUnit(VehicleUnit unit)
 	{
 		var vehicle = unit.Vehicle;
-		return vehicle != null && !vehicle.IsBought;
+		return vehicle != null && VehicleDrafts.IsGuestDraft(vehicle.Id);
 	}
 
 	private static bool CanControl(Building building)
