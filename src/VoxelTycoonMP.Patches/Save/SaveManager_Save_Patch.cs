@@ -21,7 +21,7 @@ public static class SaveManager_Save_Patch
 	/// компилироваться), а перевключение кэша одним const оживит обход без правок здесь.</summary>
 	public static bool AllowClientCacheSave;
 
-	private static bool Prefix()
+	private static bool Prefix(ref bool __state)
 	{
 		try
 		{
@@ -41,6 +41,7 @@ public static class SaveManager_Save_Patch
 				return false;
 			}
 			AllowClientCacheSave = false;
+			__state = SaveFileGate.EnterSave();
 		}
 		catch (Exception ex)
 		{
@@ -51,6 +52,12 @@ public static class SaveManager_Save_Patch
 			return netPref == null || !netPref.IsActive || netPref.IsHost;
 		}
 		return true;
+	}
+
+	// и после сбоя записи: иначе фоновые читатели файла ждали бы вечно
+	private static void Finalizer(bool __state)
+	{
+		SaveFileGate.ExitSave(__state);
 	}
 
 	private static void Postfix(ExtendedSaveMetadata __result)

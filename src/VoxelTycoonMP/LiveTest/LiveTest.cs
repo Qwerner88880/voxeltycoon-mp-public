@@ -6,6 +6,7 @@ using UnityEngine;
 using VoxelTycoon.Game.UI;
 using VoxelTycoon.Serialization;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
@@ -152,8 +153,46 @@ public static class LiveTest
 	// без мода, мода нет вовсе, и прогону в нём нечем действовать. False — мир не загрузится:
 	// сейва нет, пак мода не разрешён либо сейву нужны моды, которых нет на машине (на окно
 	// игры о недостающих модах на невидимом столе некому ответить)
+	internal static bool RestoreBackupNext
+	{
+		get => SharedState.Get<bool>(Prefix + "restoreBackup");
+		set => SharedState.Set(Prefix + "restoreBackup", value);
+	}
+
+	private static bool RestoreBackup()
+	{
+		NetworkHomeWindow.Open();
+		var presses = new System.Threading.Thread(() =>
+		{
+			System.Threading.Thread.Sleep(2000);
+			MultiplayerState.RunOnMainThread(() => ScreenCapture.CaptureScreenshot(Path.Combine(RunDirectory, "shots", "host-home.png")));
+			System.Threading.Thread.Sleep(1000);
+			MultiplayerState.RunOnMainThread(() => PartyBackupsWindow.Open());
+			System.Threading.Thread.Sleep(2000);
+			MultiplayerState.RunOnMainThread(() => ScreenCapture.CaptureScreenshot(Path.Combine(RunDirectory, "shots", "host-backups.png")));
+			System.Threading.Thread.Sleep(1000);
+			MultiplayerState.RunOnMainThread(() =>
+			{
+				LiveTestScript.PressButton("mp_backups_restore");
+				ScreenCapture.CaptureScreenshot(Path.Combine(RunDirectory, "shots", "host-backup-confirm.png"));
+			});
+			System.Threading.Thread.Sleep(2000);
+			MultiplayerState.RunOnMainThread(() => LiveTestScript.PressButton("mp_backups_confirm_btn"));
+		})
+		{
+			IsBackground = true
+		};
+		presses.Start();
+		return true;
+	}
+
 	internal static bool LoadTestSave()
 	{
+		if (RestoreBackupNext)
+		{
+			RestoreBackupNext = false;
+			return RestoreBackup();
+		}
 		// кнопка отчёта есть и в меню: сценарий с шагом report жмёт её и здесь, до загрузки мира
 		if (!string.IsNullOrEmpty(ScriptPath) && File.ReadAllText(ScriptPath).Contains("kind=report"))
 		{

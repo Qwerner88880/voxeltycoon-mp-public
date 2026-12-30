@@ -66,13 +66,20 @@ public static class MainMenuFrame_AddMenuItems_Patch
 			}
 			if (!string.IsNullOrEmpty(resumeSlot))
 			{
-				if (File.Exists(Path.Combine(SaveManager.SavesDirectory, resumeSlot)))
+				bool lost = !File.Exists(Path.Combine(SaveManager.SavesDirectory, resumeSlot));
+				// файл партии пропал, но копии есть: тот же пункт меню ведёт к ним
+				if (!lost || PartyBackups.ListFor(MpWorldSave.BackupsDirectory, resumeSlot).Count > 0)
 				{
 					var hostMenuItem = MainMenuItem.Create(items, MpStrings.Get("mp_resume_title"),
-						() => MpConfirmDialogs.ShowLanHostWarning(ModEntry.ResumeParty));
+						lost ? () => MpConfirmDialogs.ShowLanHostWarning(() => PartyBackupsWindow.Open(resumeSlot))
+							: () => MpConfirmDialogs.ShowLanHostWarning(ModEntry.ResumeParty));
 					if (hostMenuItem != null)
 					{
 						hostMenuItem.SecondaryText = MpStrings.Get("mp_resume_world");
+						if (lost)
+						{
+							hostMenuItem.SecondaryText = MpStrings.Get("mp_resume_from_backup");
+						}
 						hostMenuItem.transform.SetSiblingIndex(0);
 						// resume-пункт — НЕ реконнект-пункт: раньше он присваивался _reconnectItem
 						// с ранним return, и при открытом окне реконнекта Update-патч прятал resume

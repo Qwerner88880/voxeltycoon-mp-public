@@ -33,6 +33,7 @@ internal static class MpUiRoute
 		SharedState.Set(Prefix + "Installed", true);
 		SharedState.Set(Prefix + "OpenHome", (Action)NetworkHomeWindow.OpenCore);
 		SharedState.Set(Prefix + "OpenJoinFlow", (Action<string, string>)JoinFlowWindow.OpenCore);
+		SharedState.Set(Prefix + "OpenPartyBackups", (Action<string, string>)((slot, _) => PartyBackupsWindow.OpenCore(slot)));
 		MpLog.Info("UI route installed from first assembly copy (windows always spawn from copy #1)");
 	}
 

@@ -281,6 +281,16 @@ public sealed partial class LiveTestScript
 		return reason == "ok";
 	}
 
+	internal static bool PressButton(string labelKey)
+	{
+		string label = MpStrings.Get(labelKey);
+		var button = Array.Find(UnityEngine.Object.FindObjectsOfType<Button>(),
+			candidate => Array.Exists(candidate.GetComponentsInChildren<Text>(true), text => text.text == label));
+		MpLog.Info($"LIVETEST: button '{labelKey}' pressed={(button != null ? 1 : 0)}");
+		button?.onClick.Invoke();
+		return button != null;
+	}
+
 	// Настоящая кнопка окна: шаг видит и то, что она вообще построена
 	internal static bool PressReportButton(out string reason)
 	{

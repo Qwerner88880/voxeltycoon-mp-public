@@ -2204,6 +2204,24 @@ def judge_save_files(role, lines, say, fail):
             say("  {}: файл {} — мир {}, записей {}".format(role, name, worlds[0], len(worlds)))
 
 
+def judge_backup_restore(lines, say, fail):
+    """Возврат к копии: построенного после неё в мире снова нет."""
+    made = next((i for i, line in enumerate(lines) if "PARTY-BACKUP: " in line and " -> " in line), None)
+    restored = next((i for i, line in enumerate(lines) if "PARTY-BACKUP: restored" in line), None)
+    if made is None or restored is None:
+        fail("ПРОВАЛ (е5): копия партии не {}".format("снята" if made is None else "возвращена"))
+        return
+    tracked = lambda part: [state["counters"].get("trackedBuildings") for state in map(parse_state, part) if state]
+    before, after = tracked(lines[made:restored]), tracked(lines[restored:])
+    built = sum(1 for line in lines[made:restored] if "LIVETEST-ACTION" in line and "kind=build_" in line and "ok=1" in line)
+    if not before or not after or not built or after[0] != before[-1] - built:
+        fail("ПРОВАЛ (е5): после копии построено {}, было построек {}, после возврата {} — это не мир из копии".format(
+            built, before[-1:], after[:1]))
+        return
+    say("  копия партии: было построек {:.0f}, после возврата {:.0f} — построенного после неё ({}) нет".format(
+        before[-1], after[0], built))
+
+
 def judge_world_cycles(role, lines, steps, mode, say, fail):
     """Критерии многократных загрузок в одном процессе: на каждую жизнь ровно один
     ModEntry initialized, нет EXT read failed, компании загружены; у гостя в сетевом мире —
@@ -2271,6 +2289,8 @@ def judge_world_cycles(role, lines, steps, mode, say, fail):
             fail("ПРОВАЛ (е2): {}: в сетевых жизнях разное число компаний {} — компании не пережили повторный вход".format(
                 role, joined_companies))
     judge_save_files(role, lines, say, fail)
+    if any(step.get("name") == "backup" for step in expected_actions):
+        judge_backup_restore(lines, say, fail)
     if orphan_steps:
         whole = "\n".join(lines)
         if "ORPHAN-MISSED" in whole:
@@ -2460,8 +2480,9 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             fail("ПРОВАЛ (а): действие id={} {}: хост дал ok=0 (ожидался ok=1), причины: {}".format(step_id, kind, reasons))
             continue
 
-        if kind in HOST_LOCAL_KINDS:
-            say("  ok id={} {}: выполнено хостом, у гостя отклика не бывает".format(step_id, kind))
+        if kind in HOST_LOCAL_KINDS or mode == "hostonly":
+            say("  ok id={} {}: выполнено хостом, {}".format(
+                step_id, kind, "у гостя отклика не бывает" if kind in HOST_LOCAL_KINDS else "гостя в прогоне нет"))
             continue
 
         # гость: состояние с trigger=<id>, где счётчики изменились ожидаемым образом. Базы:

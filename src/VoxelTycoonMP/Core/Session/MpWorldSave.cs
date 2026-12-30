@@ -2,6 +2,7 @@ using System;
 using VoxelTycoon;
 using VoxelTycoon.Serialization;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
@@ -103,9 +104,30 @@ public static class MpWorldSave
 		if (metadata != null && SessionController.Role == SessionRole.Host)
 		{
 			ModEntry.PersistResumeSlot();
+			BackUpParty(metadata.Filename);
 		}
 		return metadata;
 	}
+
+	private static void BackUpParty(string slotFilename)
+	{
+		if (!MpSettings.Data.PartyBackups || MpTaint.Active)
+		{
+			return;
+		}
+		try
+		{
+			PartyBackups.AfterPartySaved(slotFilename, SaveManager.SavesDirectory, BackupsDirectory);
+		}
+		catch (Exception ex)
+		{
+			// партия сохранена; запасная копия не должна превратить это в сбой сохранения
+			MpLog.Error($"PARTY-BACKUP was not started: {ex.Message}");
+		}
+	}
+
+	// прогон стенда не пишет в папку настоящих копий игрока
+	public static string BackupsDirectory => $"{(LiveTest.Active ? LiveTest.RunDirectory : MpSettings.Directory)}/backups";
 
 	// Единый формат имени слота — всегда с расширением «.sav»: так его отдаёт игра
 	// (LoadingMetadata.Filename после Path.ChangeExtension, game_full SaveManager.cs:154)

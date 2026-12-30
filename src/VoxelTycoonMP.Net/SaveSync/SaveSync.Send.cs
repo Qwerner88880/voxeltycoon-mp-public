@@ -457,7 +457,7 @@ public partial class SaveSync
 			MpLog.Info($"SaveSync: pre-compressed cache HIT '{filename}' {originalLength}B -> {packed.Length}B — без задержки компрессии");
 			return;
 		}
-		byte[] saveBytes = File.ReadAllBytes(path);
+		byte[] saveBytes = SaveFileGate.Read(() => File.ReadAllBytes(path));
 		hash = ComputeHash(saveBytes);
 		packed = GetOrBuildCheckpoint(path, saveBytes, hash).Packed;
 		originalLength = saveBytes.LongLength;
@@ -657,7 +657,7 @@ public partial class SaveSync
 					var statBefore = new FileInfo(path);
 					long lengthBefore = statBefore.Exists ? statBefore.Length : (-1);
 					DateTime writeBefore = statBefore.Exists ? statBefore.LastWriteTimeUtc : DateTime.MinValue;
-					byte[] saveBytes = File.ReadAllBytes(path);
+					byte[] saveBytes = SaveFileGate.Read(() => File.ReadAllBytes(path));
 					string precompressedHash = ComputeHash(saveBytes);
 					byte[] packedBytes = Gzip(saveBytes);
 					var statAfter = new FileInfo(path);

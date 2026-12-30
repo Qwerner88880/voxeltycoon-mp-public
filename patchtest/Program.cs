@@ -101,6 +101,7 @@ internal static class Program
             ("--update-compat-0901", UpdateCompat0901Tests.Run),
             ("--player-bugs", PlayerBugTests.Run),
             ("--player-polish", PlayerPolishTests.Run),
+            ("--party-backups", PartyBackupTests.Run),
             ("--join", JoinFlowTests.Run),
             ("--blocks", WorldBlocksTests.Run),
         };
