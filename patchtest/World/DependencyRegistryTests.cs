@@ -203,7 +203,7 @@ internal static class DependencyRegistryTests
         {
             new VoxelTycoonMP.Net.TrackSegmentDto { AssetId = 51, X = 2, Y = 0, Z = 2, Rotation = 0 },
         };
-        ModEntry.MissingRefsOf(opRefs13, embedded13, out var refs13, out var kinds13, out var conns13);
+        MissingTrackRefs.Of(opRefs13, embedded13, out var refs13, out var kinds13, out var conns13);
         Check("Ф1 real conversion: one external ref kept",
             refs13 != null && refs13.Length == 1 && refs13[0].AssetId == 50);
         Check("Ф1 kind = TrackConnection (not Building)",

@@ -57,7 +57,7 @@ internal static partial class InputFuzzTests
         string session = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Session.cs"));
         string build = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Build.cs"));
         string social = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Social.cs"));
-        string worldSync = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.WorldSync.cs"));
+        string worldSync = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "WorldSync", "WorldSyncHost.cs"));
         string terrainVerify = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.TerrainVerify.cs"));
         string ping = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Social", "PingSync.cs"));
         string chat = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Social", "ChatLog.cs"));

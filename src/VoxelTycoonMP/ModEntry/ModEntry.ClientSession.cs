@@ -224,7 +224,6 @@ public partial class ModEntry
 		ResetOne("DeferredConfirmDepConnections", _deferredConfirmDepConnections.Clear);
 		ResetOne("DeferredConfirmFirstAt", _deferredConfirmFirstAt.Clear);
 		ResetOne("DeferredRecovery", _deferredRecovery.Clear);
-		ResetOne("BuildingRemovalAttempts", _buildingRemovalAttempts.Clear);
 		ResetOne("SaveRequestAt", _saveRequestAt.Clear);
 		ResetOne("SaveDialogOpenFor", _saveDialogOpenFor.Clear);
 		ResetOne("SaveRequestQueue", () => _instance?._saveRequestQueue.Clear());
@@ -243,7 +242,7 @@ public partial class ModEntry
 			}
 		});
 		ResetOne("LastGhostRelayFlush", () => _lastGhostRelayFlush = 0f);
-		ResetOne("FleetResyncState", ResetFleetResyncState);
+		ResetOne("WorldSync", ResetWorldSync);
 		ResetOne("RemovalJournal", () => _removalJournal = null);
 		ResetOne("TimeSyncState", TimeSyncState.Reset);
 		ResetOne("MpOpContext", MpOpContext.EndOp);
@@ -321,6 +320,15 @@ public partial class ModEntry
 		// отложенные дороги роста городов не переживают сессию: ссылки на Road прошлого
 		// мира держались до первого тика нового хостинга (снимались бы как destroyed)
 		ResetOne("CityGrowthSync", CityGrowthSync.Reset);
+	}
+
+	private static void ResetWorldSync()
+	{
+		WorldSyncHost.Reset();
+		WorldSyncClient.Reset();
+		StateHeal.Reset();
+		BuildingResyncRequests.Reset();
+		WorldSyncStats.Reset();
 	}
 
 	private void HandleHostDisconnected(string messageKey = null)

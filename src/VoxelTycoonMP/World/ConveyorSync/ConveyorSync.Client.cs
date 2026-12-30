@@ -595,7 +595,7 @@ public partial class ConveyorSync
 	{
 		if (missingConnection != null)
 		{
-			ModEntry.RequestBuildingResync(new BuildingRefDto
+			BuildingResyncRequests.Request(new BuildingRefDto
 			{
 				AssetId = missingConnection.AssetId,
 				X = missingConnection.X,

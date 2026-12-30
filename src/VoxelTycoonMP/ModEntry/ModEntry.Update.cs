@@ -596,7 +596,7 @@ public partial class ModEntry
 		CheckPeerLiveness();
 		LogPosHealthClient();
 		LogDeferredHealth();
-		FlushPendingResyncRequests();
+		BuildingResyncRequests.Flush();
 		PendingCommands.Scan();
 		MigrateDependencyWakeupsFlagIfNeeded();
 		ProcessDependencyReadyQueue();
@@ -619,7 +619,7 @@ public partial class ModEntry
 			ContractSync.FlushIfDirty();
 			ModStateSync.TickHost();
 			ModFieldSync.TickHost();
-			TickWorldHeartbeatHost();
+			WorldSyncHost.Tick();
 			_vehicleSync.UpdateHost(Net);
 			_productionSync.UpdateHost(Net);
 			_conveyorSync.FlushHost(Net);
@@ -627,9 +627,9 @@ public partial class ModEntry
 		}
 		RemovalFlow.ClientTick();
 		ContractBadges.Tick();
-		TickWorldSyncClient();
+		WorldSyncClient.Tick();
 		ProductionSync.ApplyDeferredStorageEntries();
-		TickFleetChunkStall();
+		WorldSyncClient.TickFleetChunkStall();
 		if (Net.IsHost && Net.HasAudience())
 		{
 			ContinueReplayFlush();

@@ -638,7 +638,7 @@ public static class PendingCommands
 			{
 				for (int oi = 0; oi < demolitionMsg.Obstacles.Length; oi++)
 				{
-					ModEntry.RequestBuildingResync(demolitionMsg.Obstacles[oi], "coop demolition rejected");
+					BuildingResyncRequests.Request(demolitionMsg.Obstacles[oi], "coop demolition rejected");
 				}
 			}
 		}

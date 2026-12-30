@@ -326,7 +326,7 @@ public partial class ModEntry
 		_deferredConfirmFirstAt.Clear();
 		_deferredConfirmDepKinds.Clear();
 		_deferredConfirmDepConnections.Clear();
-		ResetFleetResyncState();
+		ResetWorldSync();
 		_deferredRecovery.Clear();
 		try
 		{

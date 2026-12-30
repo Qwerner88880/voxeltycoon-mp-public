@@ -574,7 +574,7 @@ internal sealed class RemoteBuild
 						+ $"{hostBoundStorage.X},{hostBoundStorage.Z}) — deferring");
 				MpOpContext.DeferApply("connector storage missing on client", new BuildingRefDto[] { hostBoundStorage },
 					new DependencyRegistry.DepKind[1], new int[1]);
-				ModEntry.RequestBuildingResync(new BuildingRefDto
+				BuildingResyncRequests.Request(new BuildingRefDto
 				{
 					AssetId = hostBoundStorage.AssetId,
 					X = hostBoundStorage.X,
@@ -654,7 +654,7 @@ internal sealed class RemoteBuild
 				MpLog.Info(
 					$"Remote build: connector conveyor dependency missing (asset {conveyorRef.AssetId} @ "
 						+ $"{conveyorRef.X},{conveyorRef.Y},{conveyorRef.Z}) — deferring + requesting segments");
-				ModEntry.RequestBuildingResync(new BuildingRefDto
+				BuildingResyncRequests.Request(new BuildingRefDto
 				{
 					AssetId = conveyorRef.AssetId,
 					X = conveyorRef.X,
@@ -662,7 +662,7 @@ internal sealed class RemoteBuild
 					Z = conveyorRef.Z,
 					Rotation = conveyorRef.Rotation
 				}, "connector conveyor missing");
-				ModEntry.MissingRefsOf(spawnConnections, embeddedTracks, out var refs, out var kinds, out var connections);
+				MissingTrackRefs.Of(spawnConnections, embeddedTracks, out var refs, out var kinds, out var connections);
 				MpOpContext.DeferApply("connector conveyor missing", refs, kinds, connections);
 				return false;
 			}

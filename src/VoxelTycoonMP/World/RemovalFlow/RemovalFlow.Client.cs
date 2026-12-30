@@ -662,7 +662,7 @@ public static partial class RemovalFlow
 				{
 					for (int oi = 0; oi < inner.Obstacles.Length; oi++)
 					{
-						ModEntry.RequestBuildingResync(inner.Obstacles[oi], "coop removal rejected");
+						BuildingResyncRequests.Request(inner.Obstacles[oi], "coop removal rejected");
 					}
 				}
 			}

@@ -49,7 +49,7 @@ internal static class WorldZones
 		{
 			return false;
 		}
-		ModEntry.MarkHostCityTrack(local);
+		WorldSyncClient.MarkHostCityTrack(local);
 		return true;
 	}
 
@@ -68,7 +68,7 @@ internal static class WorldZones
 		// (tracked Δ1 и лишние свободные концы у гостя, прогон city1 20261211-163624).
 		if (building == null || !building.IsBuilt || building is Plant || building is Decoration
 			|| (building is Track && building.Parent != null)
-			|| ModEntry.HostCityTracks?.Contains(building) == true)
+			|| WorldSyncClient.IsHostCityTrack(building))
 		{
 			return false;
 		}
