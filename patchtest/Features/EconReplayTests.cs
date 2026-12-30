@@ -40,6 +40,7 @@ internal static partial class EconReplayTests
             JournalMetadata_LegacyMissing();
             ContextMetadata_RestoreAndClear();
             ReplayHelpers_Runtime();
+            ReplacementThresholds_Pure();
             SourceGuards();
             return _failed == 0 ? 0 : 1;
         }
@@ -596,6 +597,24 @@ internal static partial class EconReplayTests
         {
             CleanupWorld();
         }
+    }
+
+    // Пороги автозамены из сети: float.MinValue значит «не менять», нуль, минус, NaN и
+    // запредельные значения отклоняются.
+    private static void ReplacementThresholds_Pure()
+    {
+        var sane = typeof(ReplacementSettingsIntents).GetMethod("ReplacementThresholdsSane", StaticPrivate);
+        Func<float, float, bool> check = (money, wear) => (bool)sane.Invoke(null, new object[]
+        {
+            new NetMessage { ReplacementMoneyThreshold = money, ReplacementWearThreshold = wear }
+        });
+        Check("replacement thresholds: unchanged and in-range values pass",
+            check(float.MinValue, float.MinValue) && check(1.5f, float.MinValue)
+            && check(float.MinValue, 0.5f) && check(100f, 10f));
+        Check("replacement thresholds: zero, negative, NaN and oversized values are refused",
+            !check(0f, float.MinValue) && !check(-1f, float.MinValue) && !check(float.NaN, float.MinValue)
+            && !check(100.5f, float.MinValue) && !check(float.MinValue, 0f) && !check(float.MinValue, -1f)
+            && !check(float.MinValue, float.NaN) && !check(float.MinValue, 10.5f));
     }
 
     // Runtime-проверка чистых хелперов: цена/гейт города и цена региона берут
