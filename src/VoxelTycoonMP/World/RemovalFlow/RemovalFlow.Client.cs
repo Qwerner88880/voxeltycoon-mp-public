@@ -564,6 +564,10 @@ public static partial class RemovalFlow
 			{
 				pendingRequestFound = msg.RequestId != 0 && PendingOps.TryGetValue(msg.RequestId, out op);
 			}
+			if (pendingRequestFound)
+			{
+				NoteSkippedTargets(op, report);
+			}
 			if (msg.AutoApplied)
 			{
 				if (pendingRequestFound)
@@ -624,6 +628,27 @@ public static partial class RemovalFlow
 		{
 			MpLog.Error($"OnRemovalPlan failed: {ex.Message}");
 			_dialogOpen = false;
+		}
+	}
+
+	// Чужое хост пропустил: дальше (окно подтверждения, восстановление) операция — только о своём.
+	// Повтор уже полученного плана (PlanId задан) приходит с теми же номерами — второй раз не вычитать
+	private static void NoteSkippedTargets(PendingOp op, ReportView report)
+	{
+		if (op.PlanId != 0 || op.Kind != RemovalPlanStore.KindDemolish || report.SkippedTargets == null || report.SkippedTargets.Count == 0)
+		{
+			return;
+		}
+		var payload = DeserializePayload(op.PayloadJson);
+		if (payload != null)
+		{
+			DropTargets(payload, report.SkippedTargets);
+			op.PayloadJson = MpJson.Serialize(payload);
+		}
+		MpLog.Info($"REMOVAL-SKIP: host kept {report.SkippedTargets.Count} target(s) of others");
+		if (!report.IsForbidden)
+		{
+			ModEntry.NotifyStatic(MpStrings.Get("mp_removal_skipped", report.SkippedTargets.Count));
 		}
 	}
 
