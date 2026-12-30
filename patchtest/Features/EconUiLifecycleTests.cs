@@ -70,7 +70,7 @@ internal static class EconUiLifecycleTests
             CityIdMap.Reset();
             var holder = typeof(CityIdMap).GetField("Session", StaticPrivate)?.GetValue(null);
             object state = holder?.GetType().GetProperty("Current").GetValue(holder);
-            var map = state?.GetType().GetField("LocalToHost", BindingFlags.Instance | BindingFlags.NonPublic)
+            var map = state?.GetType().GetField("LocalToHost", BindingFlags.Instance | BindingFlags.Public)
                 ?.GetValue(state) as Dictionary<int, int>;
             Check("городские claim'ы: карта ToHost доступна", map != null);
             Check("городские claim'ы: на хосте (пустая карта) ToHost — identity", CityIdMap.ToHost(42) == 42);

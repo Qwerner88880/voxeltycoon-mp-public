@@ -23,17 +23,17 @@ public static partial class TaskStateSync
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	private sealed class State
 	{
-		internal readonly HashSet<int> DirtyVehicles = new();
+		public readonly HashSet<int> DirtyVehicles = new();
 
-		internal readonly Dictionary<int, string> LastStateKey = new();
+		public readonly Dictionary<int, string> LastStateKey = new();
 
-		internal readonly Dictionary<string, string> LastStatsKey = new();
+		public readonly Dictionary<string, string> LastStatsKey = new();
 
-		internal readonly Dictionary<int, VehicleTaskStateDto> Latest = new();
+		public readonly Dictionary<int, VehicleTaskStateDto> Latest = new();
 
-		internal readonly Dictionary<int, string> OverrideKey = new();
+		public readonly Dictionary<int, string> OverrideKey = new();
 
-		internal readonly Dictionary<int, byte> AppliedFlags = new();
+		public readonly Dictionary<int, byte> AppliedFlags = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

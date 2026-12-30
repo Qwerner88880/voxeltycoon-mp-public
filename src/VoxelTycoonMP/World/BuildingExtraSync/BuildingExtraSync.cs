@@ -511,7 +511,7 @@ public static partial class BuildingExtraSync
 	{
 		// города хоста, которых нет в этом мире: пишем ОДИН раз на номер, а не на каждое здание
 		// (в логе 15.10 — 6300 ошибок «key not present» подряд)
-		internal readonly HashSet<int> MissingCityIds = new();
+		public readonly HashSet<int> MissingCityIds = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

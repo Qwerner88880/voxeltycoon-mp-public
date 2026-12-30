@@ -39,12 +39,12 @@ internal static class TerrainTrim
 	private sealed class State
 	{
 		/// <summary>Клиент сообщил о расхождении рельефа: до конца сессии отдаём полный сейв.</summary>
-		internal bool DisabledForSession;
+		public bool DisabledForSession;
 
 		/// <summary>Последний итог урезания (хост) и сверки (клиент) — для отчёта здоровья.</summary>
-		internal string LastTrimSummary;
+		public string LastTrimSummary;
 
-		internal string LastVerifySummary;
+		public string LastVerifySummary;
 	}
 
 	private static readonly SessionData<State> Session = new();

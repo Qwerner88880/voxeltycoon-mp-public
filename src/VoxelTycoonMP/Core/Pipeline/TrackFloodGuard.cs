@@ -55,9 +55,9 @@ internal static class TrackFloodGuard
 	private sealed class State
 	{
 		// ключ — личность игрока, не соединение: переподключение не обнуляет ведро
-		internal readonly Dictionary<string, Bucket> Buckets = new();
+		public readonly Dictionary<string, Bucket> Buckets = new();
 
-		internal float NextSweepAt;
+		public float NextSweepAt;
 	}
 
 	private static readonly SessionData<State> Session = new();

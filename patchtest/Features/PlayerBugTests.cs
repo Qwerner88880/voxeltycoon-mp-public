@@ -428,7 +428,7 @@ internal static partial class PlayerBugTests
 		object holder = typeof(TrackSync).GetField("Session", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
 		object AppliedState() => holder.GetType().GetProperty("Current").GetValue(holder);
 		HashSet<long> Applied() => (HashSet<long>)AppliedState().GetType()
-			.GetField("AppliedTrackOps", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(AppliedState());
+			.GetField("AppliedTrackOps", BindingFlags.Instance | BindingFlags.Public).GetValue(AppliedState());
 		Applied().Add(1);
 		TrackSync.ResetSessionState();
 		Check("возврат к поднятому хосту: первая постройка не считается повтором", !Applied().Contains(1));

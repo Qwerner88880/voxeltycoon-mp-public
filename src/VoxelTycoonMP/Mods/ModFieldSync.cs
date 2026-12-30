@@ -45,13 +45,13 @@ internal static class ModFieldSync
 	{
 		// пак -> последний базлайн диффа: что хост разослал ВСЕМ пирам (путь -> значение).
 		// Продвигается только broadcast-рассылкой TickHost; SendFull одному пиру его не трогает
-		internal readonly Dictionary<string, Dictionary<string, string>> Sent = new();
+		public readonly Dictionary<string, Dictionary<string, string>> Sent = new();
 
-		internal readonly HashSet<string> Failed = new();
+		public readonly HashSet<string> Failed = new();
 
 		// паки, в снимке которых встречались записи сверх MaxEntryChars: Error печатается
 		// один раз за сессию (как _snapshotFailures, F7), дальше статус виден в Describe
-		internal readonly HashSet<string> OversizedKeys = new();
+		public readonly HashSet<string> OversizedKeys = new();
 
 		// пак -> сколько раз съёмка полей не удалась (сбои TickHost/SendFull). Error пишется
 		// только первый раз за сессию: постоянно падающий пак (например, мод мутирует
@@ -60,11 +60,11 @@ internal static class ModFieldSync
 		// файл-журнал, консоль Unity и собеседник при ShareLogs, у Error троттлинга нет
 		// (F7). Каденс повторов при этом не трогаем (M-72). Накопленные повторы видны
 		// счётчиком в Describe
-		internal readonly Dictionary<string, int> SnapshotFailures = new();
+		public readonly Dictionary<string, int> SnapshotFailures = new();
 
-		internal float LastTickAt;
+		public float LastTickAt;
 
-		internal readonly double[] Diag = new double[7];
+		public readonly double[] Diag = new double[7];
 	}
 
 	private static readonly SessionData<State> Session = new();

@@ -19,13 +19,13 @@ public static class CityGrowthSync
 	{
 		// (road, момент добавления): дедлайн считается от добавления КОНКРЕТНОЙ дороги,
 		// иначе дорога, добавленная в t=4,9с, дропалась в t=5,1с по чужой метке
-		internal readonly List<(Road road, float since)> PendingRoads = new();
+		public readonly List<(Road road, float since)> PendingRoads = new();
 
 		// номер города хоста -> (building, момент добавления), старые первыми: привязка, не нашедшая город в карте
 		// (и здание из CityBuildingBuilt, и дорога из CityTrackBuilt). Оба идут полосой World и могут
 		// обогнать CitySync-батч с координатами нового города (полоса Bulk, порядок между полосами
 		// не гарантируется) — дожидаемся Learn на ретрае
-		internal readonly Dictionary<int, List<(Building building, float since)>> PendingCityBindings = new();
+		public readonly Dictionary<int, List<(Building building, float since)>> PendingCityBindings = new();
 	}
 
 	private static readonly SessionData<State> Session = new();

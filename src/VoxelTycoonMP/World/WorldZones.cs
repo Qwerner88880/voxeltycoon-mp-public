@@ -184,33 +184,33 @@ internal static class WorldSyncStats
 	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
 	internal sealed class State
 	{
-		internal int BeatsSent;
+		public int BeatsSent;
 
-		internal int BeatsReceived;
+		public int BeatsReceived;
 
-		internal int Mismatches;
+		public int Mismatches;
 
-		internal int VectorRequests;
+		public int VectorRequests;
 
-		internal int ZoneKeyRequests;
+		public int ZoneKeyRequests;
 
-		internal int ZonesReconciled;
+		public int ZonesReconciled;
 
-		internal int Removed;
+		public int Removed;
 
-		internal int MissingRequested;
+		public int MissingRequested;
 
-		internal int FullFallbacks;
+		public int FullFallbacks;
 
-		internal int Recoveries;
+		public int Recoveries;
 
-		internal int DifferingZones;
+		public int DifferingZones;
 
-		internal bool Diverged;
+		public bool Diverged;
 
-		internal bool Stuck;
+		public bool Stuck;
 
-		internal float LastSummaryAt;
+		public float LastSummaryAt;
 	}
 
 	private static readonly SessionData<State> Session = new();
