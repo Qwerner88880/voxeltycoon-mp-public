@@ -110,10 +110,7 @@ public partial class ModEntry
 				return;
 			}
 			_buildPreview.HandleRemote(msg);
-			lock (_ghostRelayLock)
-			{
-				_ghostRelayLatest[senderPeerKey] = ghostJson;
-			}
+			GhostRelay.Keep(senderPeerKey, ghostJson);
 			return;
 		}
 		if (msg.GhostJsonBatch != null)
