@@ -47,10 +47,41 @@ internal static class ModTests
         };
         var different = ModCompatibility.Compare(manifest, "1.0", changed);
         Check("mods: a different version of the same pack is reported", !different.Ok && different.Different.Count == 1 && different.Different[0] == "Buses");
+        // подписка из окна: номер мода берётся из ключа пака, локальный мод хоста в Workshop не ищется
+        Check("mods: a workshop pack is offered, a local one is not",
+            missing.Workshop.Count == 0 && Workshop("3355667788").Count == 1 && Workshop("3355667788")[0].Id == 3355667788UL
+            && Workshop("my_mod").Count == 0 && Workshop("12").Count == 0 && Workshop("-3355667788").Count == 0);
+        Check("mods: the manifest is kept for the second check", missing.HostManifest == manifest);
+        Check("mods: steam state: only a settled item counts as installed",
+            WorkshopMods.StepOf(1 | 4) == WorkshopMods.Step.Installed && WorkshopMods.StepOf(1 | 4 | 8) == WorkshopMods.Step.Downloading
+            && WorkshopMods.StepOf(1 | 16) == WorkshopMods.Step.Downloading && WorkshopMods.StepOf(1 | 4 | 32) == WorkshopMods.Step.Downloading
+            && WorkshopMods.StepOf(1) == WorkshopMods.Step.Downloading);
+        CheckSubscribeState();
         Check("mods: a different game version is reported", ModCompatibility.Compare(manifest, "2.0", local).GameDiffers);
         Check("mods: an old host without a manifest does not block", ModCompatibility.Compare(null, "1.0", local).Ok);
         Check("mods: extra mods on the client are not a problem",
             ModCompatibility.Compare(ModCompatibility.Serialize("1.0", new List<ModCompatibility.Entry>()), "1.0", local).Ok);
+    }
+
+    private static List<WorkshopMods.Item> Workshop(string packKey)
+    {
+        return ModCompatibility.Compare(ModCompatibility.Serialize("1.0", new List<ModCompatibility.Entry>
+        {
+            new ModCompatibility.Entry { Key = packKey, Title = "Mod", Fingerprint = "aaa" },
+        }), "1.0", new Dictionary<string, ModCompatibility.Entry>()).Workshop;
+    }
+
+    private static void CheckSubscribeState()
+    {
+        var items = new List<WorkshopMods.Item> { new() { Id = 1 }, new() { Id = 2 } };
+        var mods = new WorkshopMods(items);
+        bool closedWhileChecking = !mods.CanSubscribe;
+        items[0].Step = WorkshopMods.Step.Offered;
+        bool closedUntilAllChecked = !mods.CanSubscribe;
+        items[1].Step = WorkshopMods.Step.NotFound;
+        Check("mods: the button opens only after Steam named every mod", closedWhileChecking && closedUntilAllChecked && mods.CanSubscribe);
+        items[0].Step = WorkshopMods.Step.NotFound;
+        Check("mods: nothing to subscribe to, nothing to recheck", !mods.CanSubscribe && !mods.AllInstalled);
     }
 
     private static void Check(string name, bool passed)

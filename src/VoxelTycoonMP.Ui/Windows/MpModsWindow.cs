@@ -11,19 +11,39 @@ using VoxelTycoonMP.Net;
 namespace VoxelTycoonMP.Ui;
 
 // Окно несовместимых модов в стиле нативных окон: тёмная шапка, белые списки
-// «нет у вас» / «другая версия», серая подсказка и кнопка OK внизу.
+// «нет у вас» / «другая версия», серая подсказка и кнопки внизу. На моды из Workshop можно подписаться
+// прямо здесь: ход загрузки — в строках, после неё сверка с хостом повторяется.
 internal sealed class MpModsWindow : RichWindow
 {
 	private ModCompatibility.Report _report;
 
 	private bool _initialized;
 
+	private WorkshopMods _workshop;
+
+	private readonly List<(WorkshopMods.Item Item, Text Label, Text State)> _rows = new();
+
+	private ButtonEx _subscribe;
+
+	private float _nextRefresh;
+
+	private bool _rechecking;
+
+	// окно открыто повторно, после загрузки модов
+	private bool _afterInstall;
+
 	internal static void Show(ModCompatibility.Report report)
+	{
+		Show(report, afterInstall: false);
+	}
+
+	private static void Show(ModCompatibility.Report report, bool afterInstall)
 	{
 		try
 		{
 			var window = UIManager.Current.CreateFrame<MpModsWindow>(0);
 			window._report = report;
+			window._afterInstall = afterInstall;
 			window.Initialize();
 			window.Show();
 		}
@@ -56,7 +76,8 @@ internal sealed class MpModsWindow : RichWindow
 			return;
 		}
 		_initialized = true;
-		Title = MpStrings.Get(_report?.OnlyGameFiles == true ? "mp_files_window_title" : "mp_mods_window_title");
+		Title = MpStrings.Get(_report?.OnlyGameFiles == true ? "mp_files_window_title"
+			: _afterInstall && _report?.Ok == true ? "mp_mods_ready_title" : "mp_mods_window_title");
 		Draggable = false;
 		Width = Constraint.Fixed(MpUi.Scaled(360f));
 		Height = Constraint.FitContent(null);
@@ -71,10 +92,20 @@ internal sealed class MpModsWindow : RichWindow
 			LayoutHelper.ChildSizing.ChildControlsSize | LayoutHelper.ChildSizing.ChildForceWidthExpand);
 		if (_report != null)
 		{
-			AddSection(body, "mp_mods_missing_cap", _report.Missing);
-			AddSection(body, "mp_mods_different_cap", _report.Different);
-			AddSection(body, "mp_files_different_cap", GameFileRows(_report.GameFiles), workshop: false);
+			if (_report.Workshop.Count > 0 && SteamSnsTransport.SteamAvailable)
+			{
+				_workshop = new WorkshopMods(_report.Workshop);
+			}
+			AddSection(body, "mp_mods_missing_cap", _report.Missing, StateAdder(missing: true));
+			AddSection(body, "mp_mods_different_cap", _report.Different, StateAdder(missing: false));
+			AddSection(body, "mp_files_different_cap", GameFileRows(_report.GameFiles), null);
 			AddNote(body);
+		}
+		if (_workshop != null && !_afterInstall)
+		{
+			_subscribe = MpButtonFactory.AddWide(body, MpStrings.Get("mp_mods_subscribe_all"), new Color32(0x7c, 0xc5, 0x1f, 0xff), Subscribe);
+			_workshop.RequestDetails();
+			RefreshWorkshop();
 		}
 		MpButtonFactory.AddWide(body, MpStrings.Get("mp_ok"), new Color32(0x6b, 0x6b, 0x6b, 0xff), Close);
 	}
@@ -94,7 +125,69 @@ internal sealed class MpModsWindow : RichWindow
 		return rows;
 	}
 
-	private static void AddSection(Transform body, string captionKey, List<string> items, bool workshop = true)
+	private void Subscribe()
+	{
+		if (_workshop.CanSubscribe)
+		{
+			_workshop.SubscribeAll();
+			RefreshWorkshop();
+		}
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		if (_subscribe == null || _rechecking || Time.unscaledTime < _nextRefresh)
+		{
+			return;
+		}
+		_nextRefresh = Time.unscaledTime + 0.5f;
+		_workshop.Refresh();
+		RefreshWorkshop();
+		if (_workshop.AllInstalled)
+		{
+			_rechecking = true;
+			WorkshopMods.ReloadPacks(Recheck);
+		}
+	}
+
+	private void RefreshWorkshop()
+	{
+		_subscribe.interactable = _workshop.CanSubscribe;
+		foreach (var row in _rows)
+		{
+			row.Label.text = row.Item.Title;
+			row.State.text = StateText(row.Item);
+		}
+	}
+
+	private static string StateText(WorkshopMods.Item item)
+	{
+		return item.Step switch
+		{
+			WorkshopMods.Step.Checking => MpStrings.Get("mp_mods_step_checking"),
+			WorkshopMods.Step.NotFound => MpStrings.Get("mp_mods_not_in_workshop"),
+			WorkshopMods.Step.Downloading => MpStrings.Get("mp_mods_step_downloading", item.Percent),
+			WorkshopMods.Step.Installed => MpStrings.Get("mp_mods_step_installed"),
+			WorkshopMods.Step.Failed => MpStrings.Get("mp_mods_step_failed"),
+			_ => MpStrings.Get("mp_mods_workshop")
+		};
+	}
+
+	// Моды на месте: сверить их с хостом ещё раз и показать, что осталось
+	private void Recheck()
+	{
+		if (this == null || !_rechecking)
+		{
+			return;
+		}
+		var report = ModCompatibility.Check(_report.HostManifest);
+		MpLog.Info($"WORKSHOP: checked again: missing {report.Missing.Count}, different {report.Different.Count}, ok={report.Ok}");
+		Close();
+		Show(report, afterInstall: true);
+	}
+
+	private static void AddSection(Transform body, string captionKey, List<string> items, Action<(string Title, Text Label, Transform Row)> addState)
 	{
 		if (items == null || items.Count == 0)
 		{
@@ -109,11 +202,34 @@ internal sealed class MpModsWindow : RichWindow
 		cap.horizontalOverflow = HorizontalWrapMode.Overflow;
 		for (int i = 0; i < items.Count; i++)
 		{
-			AddModRow(section.transform, items[i], workshop);
+			AddModRow(section.transform, items[i], addState);
 		}
 	}
 
-	private static void AddModRow(Transform parent, string title, bool workshop)
+	private Action<(string Title, Text Label, Transform Row)> StateAdder(bool missing)
+	{
+		return row => AddWorkshopState(row.Title, row.Label, row.Row, missing);
+	}
+
+	// Справа в строке — ссылка на страницу мода и ход загрузки. Мод без номера хост поставил сам, не из Workshop
+	private void AddWorkshopState(string title, Text label, Transform row, bool missing)
+	{
+		var item = _report.Workshop.Find(known => known.Missing == missing && known.Title == title);
+		var state = RefText(row, MpStrings.Get(item == null ? "mp_mods_not_in_workshop" : "mp_mods_workshop"), 12f,
+			item == null ? new Color32(0xa8, 0xa8, 0xa8, 0xff) : new Color32(0x2f, 0x8f, 0xd8, 0xff));
+		state.alignment = TextAnchor.MiddleRight;
+		state.horizontalOverflow = HorizontalWrapMode.Overflow;
+		if (item == null)
+		{
+			return;
+		}
+		var button = state.gameObject.AddComponent<ButtonEx>();
+		button.targetGraphic = state;
+		button.onClick.AddListener(() => WorkshopMods.OpenPage(item.Id));
+		_rows.Add((item, label, state));
+	}
+
+	private static void AddModRow(Transform parent, string title, Action<(string Title, Text Label, Transform Row)> addState)
 	{
 		var row = LayoutHelper.AddUIChild(parent, "ModsRow");
 		LayoutHelper.MakeLayoutGroup(row.transform, LayoutHelper.Orientation.Horizontal,
@@ -123,12 +239,7 @@ internal sealed class MpModsWindow : RichWindow
 		label.alignment = TextAnchor.MiddleLeft;
 		label.horizontalOverflow = HorizontalWrapMode.Overflow;
 		label.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
-		if (workshop)
-		{
-			var link = RefText(row.transform, MpStrings.Get("mp_mods_workshop"), 12f, new Color32(0x2f, 0x8f, 0xd8, 0xff));
-			link.alignment = TextAnchor.MiddleRight;
-			link.horizontalOverflow = HorizontalWrapMode.Overflow;
-		}
+		addState?.Invoke((title, label, row.transform));
 		var line = LayoutHelper.AddUIChild(parent, "ModsRowLine");
 		var image = line.AddComponent<Image>();
 		image.color = new Color32(0xec, 0xec, 0xec, 0xff);
@@ -138,9 +249,23 @@ internal sealed class MpModsWindow : RichWindow
 		lineLayout.flexibleWidth = 1f;
 	}
 
+	private string NoteKey()
+	{
+		if (_report.OnlyGameFiles)
+		{
+			return "mp_files_hint";
+		}
+		if (_afterInstall && _report.Ok)
+		{
+			return "mp_mods_ready_hint";
+		}
+		// у гостя уже последняя версия из Workshop: устарел мод у хоста
+		return _afterInstall && _report.Missing.Count == 0 && _report.Different.Count > 0 ? "mp_mods_host_older_hint" : "mp_mods_restart_hint";
+	}
+
 	private void AddNote(Transform body)
 	{
-		string note = MpStrings.Get(_report.OnlyGameFiles ? "mp_files_hint" : "mp_mods_restart_hint");
+		string note = MpStrings.Get(NoteKey());
 		if (_report.GameFiles.Count > 0 && !_report.OnlyGameFiles)
 		{
 			note += "\n" + MpStrings.Get("mp_files_hint");

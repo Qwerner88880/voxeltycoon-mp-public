@@ -108,7 +108,7 @@ ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy
 # Шаги переключения мира: не доставка действия хоста, а выход в меню / загрузка другого сейва.
 WORLD_CONTROL_KINDS = {"to_menu", "load_save"}
 # действия, которые есть только у хоста: у гостя им ответить нечем, доказательство — ok=1 хоста
-HOST_LOCAL_KINDS = {"host_pause", "host_save", "grant", "report"}
+HOST_LOCAL_KINDS = {"host_pause", "host_save", "grant", "report", "mods_window"}
 # Тестовый взвод осиротевшего ModManager; с auto=... после сироты сопрограмма загружает ещё один мир.
 ORPHAN_KINDS = {"orphan_manager"}
 WORLD_CHECK_OK_RE = re.compile(
