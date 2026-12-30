@@ -338,7 +338,7 @@ internal sealed class RemoteBuild
 			return null;
 		}
 		MpLog.Error($"Remote build: unknown asset {msg.AssetId}");
-		ModEntry.NoteUnrestorableBuild(msg);
+		ResyncDependencies.NoteUnrestorable(msg);
 		return null;
 	}
 

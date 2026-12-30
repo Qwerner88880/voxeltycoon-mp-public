@@ -237,7 +237,7 @@ public sealed class DependencyRegistry
 		{
 			if (dep?.Ref != null)
 			{
-				string dependencyKey = ModEntry.DependencyKeyOf(dep.Ref.AssetId,
+				string dependencyKey = DependencyKeys.Of(dep.Ref.AssetId,
 					dep.Ref.X, dep.Ref.Y, dep.Ref.Z);
 				bool dependencySatisfied;
 				try
@@ -566,7 +566,7 @@ public sealed class DependencyRegistry
 	/// <summary>ключи, которые реально ждут recovery-записи (прошли TTL
 	/// и ждут зависимость бессрочно) — кандидатуры для DependencyQuery.
 	/// Возвращает переиспользуемый буфер: список действителен до следующего
-	/// вызова метода — вызывающий (DependencyRecoveryTick) потребляет его
+	/// вызова метода — вызывающий (DependencyWaits.RecoveryTick) потребляет его
 	/// сразу, в том же кадре.</summary>
 	public List<string> RecoveryRemainingKeys()
 	{

@@ -43,7 +43,7 @@ public partial class ConveyorSync
 
 	private static string SegmentKeyOf(TrackRefDto trackRef)
 	{
-		return trackRef != null ? ModEntry.DependencyKeyOf(trackRef.AssetId, trackRef.X, trackRef.Y, trackRef.Z) : null;
+		return trackRef != null ? DependencyKeys.Of(trackRef.AssetId, trackRef.X, trackRef.Y, trackRef.Z) : null;
 	}
 
 	/// <summary>Перепись состава: счётчики сняты в разные моменты (хост шлёт её
@@ -71,7 +71,7 @@ public partial class ConveyorSync
 			{
 				return null;
 			}
-			return ModEntry.DependencyKeyOf(track.AssetId, track.Position.X, track.Position.Y, track.Position.Z);
+			return DependencyKeys.Of(track.AssetId, track.Position.X, track.Position.Y, track.Position.Z);
 		}
 		catch (Exception swallowed)
 		{

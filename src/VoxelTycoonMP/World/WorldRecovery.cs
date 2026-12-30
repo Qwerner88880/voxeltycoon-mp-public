@@ -156,9 +156,9 @@ public static class WorldRecovery
 
 	public static void OnBuildConfirmedSuccess()
 	{
-		if (Session.Current.ClientApplyBroken && !ModEntry.HasResyncPending)
+		if (Session.Current.ClientApplyBroken && !ResyncDependencies.HasPending)
 		{
-			// настоящий гейт завершённости — ModEntry._resyncPendingRefs: раньше флаг
+			// настоящий гейт завершённости — ResyncDependencies: раньше флаг
 			// снимался по первому успешному BuildConfirmed даже при висящих resync-сегментах
 			Session.Current.ClientApplyBroken = false;
 			Session.Current.AwaitConfirmSince = 0f;

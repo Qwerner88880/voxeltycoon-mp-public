@@ -250,7 +250,7 @@ internal static class HelloAdmissionTests
                 && !Contains(handleBody, "RegisterPeer(")
                 && !Contains(handleBody, "HostAddPeer(")
                 && !Contains(handleBody, "DeduplicateRecoveringPeersForHello")
-                && !Contains(handleBody, "SendOperationSummary"));
+                && !Contains(handleBody, "OperationOutcomes.SendSummary"));
             int continueCallAt = handleBody.IndexOf("ContinueHostHelloAfterAuth(verdict, msg, senderPeerKey);", StringComparison.Ordinal);
             int fallbackForwardAt = handleBody.IndexOf("_saveSync?.HandleMessage(msg, senderPeerKey);", StringComparison.Ordinal);
             Check("source: HandleCase_Hello routes the version-matched Hello through ContinueHostHelloAfterAuth (single SaveSync fallthrough stays for version mismatch)",

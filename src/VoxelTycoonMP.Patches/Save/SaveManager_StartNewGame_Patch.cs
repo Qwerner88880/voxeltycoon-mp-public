@@ -68,7 +68,7 @@ public static class SaveManager_StartNewGame_Patch
 				// в PendingCommands keyed ТОЛЬКО по opSeq, а новый хост шлёт ack с 1..
 				// Тогда OnAck резолвил бы старую запись вместо новой — откатывал чужой
 				// оптимистичный трек и запрашивал ресинк чужих obstacle'ов. Плюс
-				// переживали LastTouchedByWorldSeq, _deferredConfirmWorldIds, буфер
+				// переживали LastTouchedByWorldSeq, очереди подтверждений, буфер
 				// релея призраков и метрики порядка (против нового хоста каждый
 				// World-кадр давал ложный ORDER-GAP). Это прямое требование
 				// PendingCommands.Reset: «Sent/Unknown записи не переживают смену мира».

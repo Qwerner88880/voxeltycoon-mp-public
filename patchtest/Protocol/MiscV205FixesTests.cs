@@ -216,7 +216,7 @@ internal static class MiscV205FixesTests
 
         string root = FindRoot();
         string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
-        string deps = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Dependencies.cs"));
+        string deps = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Deferred", "HostDeferredCommands.cs"));
         string ctx = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "MpOpContext.cs"));
         Check("VT205-24: CompleteHostOperation bumps planned keys on Applied",
             update.Contains("MpOpContext.NotePlannedTouchedAsActual();")
