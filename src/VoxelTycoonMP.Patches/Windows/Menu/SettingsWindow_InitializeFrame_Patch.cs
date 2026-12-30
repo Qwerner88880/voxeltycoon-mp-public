@@ -11,8 +11,13 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(SettingsWindow), "InitializeFrame")]
 public static class SettingsWindow_InitializeFrame_Patch
 {
+#if GAME_089
+	private static readonly MethodInfo AddPageMethod = AccessTools.Method(typeof(SettingsWindow),
+		"AddPage", new Type[] { typeof(string) }, null);
+#else
 	private static readonly MethodInfo AddPageMethod = AccessTools.Method(typeof(SettingsWindow),
 		"AddPage", new Type[] { typeof(string), typeof(Action<SettingsControl>) }, null);
+#endif
 
 	private static void Postfix(SettingsWindow __instance)
 	{
@@ -23,6 +28,12 @@ public static class SettingsWindow_InitializeFrame_Patch
 				MpLog.Error("SettingsWindow.AddPage not found — вкладка мультиплеера недоступна");
 				return;
 			}
+#if GAME_089
+			if (AddPageMethod.Invoke(__instance, new object[] { MpStrings.Get("mp_settings_tab") }) is SettingsControl page)
+			{
+				MpSettingsTab.Attach(__instance, page);
+			}
+#else
 			// 0.90.0.1: AddPage(string, Action<SettingsControl>) создаёт SettingsPage
 			// и вызывает setup при первом выборе вкладки; старого возврата страницы нет.
 			Action<SettingsControl> setup = control =>
@@ -33,6 +44,7 @@ public static class SettingsWindow_InitializeFrame_Patch
 				}
 			};
 			AddPageMethod.Invoke(__instance, new object[] { MpStrings.Get("mp_settings_tab"), setup });
+#endif
 		}
 		catch (Exception ex)
 		{
