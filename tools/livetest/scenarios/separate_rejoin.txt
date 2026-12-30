@@ -1,0 +1,25 @@
+# Раздельный режим: гость переподключается прямо из мира и обязан остаться при своей компании.
+# Хоста убивают и поднимают на его контрольном сейве; гость грузит мир заново, не выходя в меню.
+# Сверять строки LIVETEST-COMPANIES обеих сторон (деньги/займы/здания/машины/исследования/контракты):
+# у гостя current= тот же, что до обрыва, и в журнале вторая строка «COMPANY registry loaded» после мира.
+# Потом гость грузит другой мир (вместе): режим, компании и контракты прошлого в нём не остаются.
+# Запуск: LiveTest.ps1 -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\separate_rejoin.txt -KillHostAt 285
+# Часы — как в hostkill_guest.txt.
+t=2 kind=switch_mode name=separate
+t=62 kind=grant
+t=90 kind=build_factory
+t=150 kind=contract_sign
+t=20 kind=build_warehouse role=guest
+t=32 kind=warehouse_item role=guest
+t=44 kind=loan role=guest
+t=56 kind=build_factory role=guest
+t=68 kind=research_set role=guest
+t=80 kind=build_depot role=guest
+t=94 kind=buy_vehicle role=guest
+t=164 kind=region_license role=guest
+t=60 kind=players_window role=guest life=2
+t=70 kind=loan role=guest life=2
+t=80 kind=build_factory role=guest life=2
+t=95 kind=foreign_demolish role=guest life=2
+t=130 kind=report role=guest life=2
+t=160 kind=load_save role=guest life=2 save=fixture-separate.sav

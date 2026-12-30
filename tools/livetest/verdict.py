@@ -107,6 +107,8 @@ ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy
                 "build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # Шаги переключения мира: не доставка действия хоста, а выход в меню / загрузка другого сейва.
 WORLD_CONTROL_KINDS = {"to_menu", "load_save"}
+# действия, которые есть только у хоста: у гостя им ответить нечем, доказательство — ok=1 хоста
+HOST_LOCAL_KINDS = {"host_pause", "host_save", "grant", "report"}
 # Тестовый взвод осиротевшего ModManager; с auto=... после сироты сопрограмма загружает ещё один мир.
 ORPHAN_KINDS = {"orphan_manager"}
 WORLD_CHECK_OK_RE = re.compile(
@@ -2456,6 +2458,10 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         if ok_host is None:
             reasons = "; ".join(sorted({a.get("reason") or "без причины" for a in host_actions}))
             fail("ПРОВАЛ (а): действие id={} {}: хост дал ok=0 (ожидался ok=1), причины: {}".format(step_id, kind, reasons))
+            continue
+
+        if kind in HOST_LOCAL_KINDS:
+            say("  ok id={} {}: выполнено хостом, у гостя отклика не бывает".format(step_id, kind))
             continue
 
         # гость: состояние с trigger=<id>, где счётчики изменились ожидаемым образом. Базы:
