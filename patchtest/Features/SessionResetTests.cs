@@ -27,6 +27,7 @@ internal static partial class SessionResetTests
             CheckResetStepIsolation();
             CheckActualResetClearsRepresentativeState();
             CheckWorldIdentitySplit();
+            CheckHostPieces();
             CheckNewWorldForgetsPreviousOne();
             CheckNewWorldReplacesAllWorldData();
             CheckGuestKeepsHostCompanies();
