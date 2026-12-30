@@ -247,7 +247,7 @@ internal static class MiscV205FixesTests
             "BuildingExtraSync.ExtraValidation.cs"));
         string routeEdit = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "Routes", "RouteEditSync.cs"));
         string routeSync = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "Routes", "RouteSync.cs"));
-        string vehicles = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Vehicles.cs"));
+        string vehicles = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleCommands.cs"));
         string vehicleClient = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleSync",
             "VehicleSync.Client.cs"));
         Check("VT205-25: BuildIntent LocationName validated + cleaned on host",
