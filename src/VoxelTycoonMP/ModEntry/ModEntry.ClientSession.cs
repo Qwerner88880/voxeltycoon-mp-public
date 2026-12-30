@@ -199,12 +199,9 @@ public partial class ModEntry
 		// некому вернуть
 		ResetOne("BuildPreview", () => _instance?._buildPreview?.Dispose());
 		ResetOne("CitySync", () => _instance?._citySync?.Reset());
-		ResetOne("HostRequestThrottle", HostRequestThrottle.Reset);
-		ResetOne("TransferPrivacy", TransferPrivacy.Reset);
 		ResetOne("SteamAuth.BeginOverride", () => SteamAuth.BeginOverride = null);
 		ResetOne("SessionWhitelistAdmitted", SessionWhitelist.ClearAdmitted);
 		ResetOne("LogShare", MpLog.DisableShareAndClear);
-		ResetOne("LogShareNextAt", () => _nextLogShareAt = 0f);
 		ResetOne("AfterVehicleCreated", () => AfterVehicleCreated = null);
 		ResetOne("ResyncPendingRefs", () => _resyncPendingRefs = null);
 		ResetOne("UnrestorableAssets", _unrestorableAssets.Clear);
