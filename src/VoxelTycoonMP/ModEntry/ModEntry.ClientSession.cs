@@ -268,13 +268,6 @@ public partial class ModEntry
 		{
 			RunResetStep(name, reset);
 		}
-		// кольцо летописи принадлежит партии: между партиями дизайном выживает только
-		// хвост 120 из меты сейва (MpMeta Save) — без сброса здесь события мира X
-		// уезжали новым клиентам полным снимком (Hosting.SendChronicleSnapshot)
-		ResetOne("Chronicle", Chronicle.Reset);
-		// MyCompanyGuid/Snapshot/_pending компании не должны переживать смену сессии (M-76):
-		// раньше CompanyClient.Reset звался только в полном teardown
-		ResetOne("CompanyClient", CompanyClient.Reset);
 		ResetOne("TrackBuildSync", TrackBuildSync.ResetSessionState);
 		ResetOne("Permissions", Permissions.Reset);
 		ResetOne("RemovalConfirmDialog", RemovalConfirmDialog.Reset);
