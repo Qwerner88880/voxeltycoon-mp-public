@@ -545,7 +545,7 @@ try {
   if ($HostOnly) { $hostDuration = $Duration }
   elseif ($KillHostAt -gt 0) {
     $hostLife1Duration = $KillHostAt + 120
-    # гость в окне переподключения по таймеру не закрывается (ModEntry.TickLiveTest), поэтому его
+    # гость в окне переподключения по таймеру не закрывается (LiveTestWorld.TickLiveTest), поэтому его
     # длительность обычная; вторая жизнь хоста, как и первая, переживает гостя
     $hostDuration = $KillHostAt + $HostRelaunchDelay + $Duration + 90 + 140
   }

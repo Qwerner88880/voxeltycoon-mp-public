@@ -62,7 +62,11 @@ public partial class ModEntry : Mod
 
 	private GuestCatchUp _guestCatchUp => _guestCatchUpOrNull ??= new GuestCatchUp(_productionSync, _conveyorSync,
 		_knownRouteIds, _joinPause, _disconnectPause)
-		.Bind(() => _liveTestScript, FlushJoinGateBuffer, BroadcastPartyState);
+		.Bind(() => _liveTest.Script, FlushJoinGateBuffer, BroadcastPartyState);
+
+	private LiveTestWorld _liveTestOrNull;
+
+	private LiveTestWorld _liveTest => _liveTestOrNull ??= new LiveTestWorld(_reconnect);
 
 	internal static bool IsRunning => _instance != null;
 
