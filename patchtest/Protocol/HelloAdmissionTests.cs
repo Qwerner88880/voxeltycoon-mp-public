@@ -11,7 +11,7 @@ namespace PatchTest;
 // VT205-02: host-Hello до завершения Steam-auth и допуска (whitelist/capacity) не должен
 // создавать поток операций/PlayerId/запись ростера и снимать чужой Recovering-слот;
 // повторные Hello троттлятся до регистрации. Тесты идут через настоящий
-// ModEntry.HandleCase_Hello → SaveSync.HandleHello → OnClientJoined → AdmitHostPeer
+// AdmissionMessages.HandleCase_Hello → SaveSync.HandleHello → OnClientJoined → AdmitHostPeer
 // с детерминированным вердиктом SteamAuth.BeginOverride (Steam-рантайма нет).
 internal static class HelloAdmissionTests
 {
@@ -24,7 +24,7 @@ internal static class HelloAdmissionTests
         typeof(ModEntry).GetField("_saveSync", StaticPrivate);
 
     private static readonly MethodInfo HandleHelloMethod =
-        typeof(ModEntry).GetMethod("HandleCase_Hello", BindingFlags.Instance | BindingFlags.NonPublic);
+        typeof(AdmissionMessages).GetMethod("HandleCase_Hello", BindingFlags.Static | BindingFlags.NonPublic);
 
     private static string _ownHash;
 
@@ -110,7 +110,7 @@ internal static class HelloAdmissionTests
         {
             if (SaveSyncField == null || HandleHelloMethod == null)
             {
-                Check("reflection: ModEntry._saveSync / HandleCase_Hello found", false);
+                Check("reflection: ModEntry._saveSync / AdmissionMessages.HandleCase_Hello found", false);
                 return 1;
             }
 
@@ -123,7 +123,6 @@ internal static class HelloAdmissionTests
             SharedState.Set("VTMP.IsActive", true);
             var sync = new SaveSync(net);
             SaveSyncField.SetValue(null, sync);
-            var host = (ModEntry)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
 
             Throttle();
 
@@ -133,7 +132,7 @@ internal static class HelloAdmissionTests
             int victimPlayerId = SeedRecovering(77, victimGuid, "victim-nonce-1", "pending");
             SteamAuth.BeginOverride = (peer, hello, verified) => SteamAuth.Verdict.Pending;
             _now += 100f;
-            InvokeHello(host, MakeHello(victimGuid, "attacker-nonce-1", "Attacker"), 88);
+            InvokeHello(MakeHello(victimGuid, "attacker-nonce-1", "Attacker"), 88);
             Check("pending Hello: no operation stream / PlayerId for caller",
                 OperationStreams.PlayerIdOf(88) == 0 && PlayerRegistry.PlayerIdOfPeer(88) == 0);
             Check("pending Hello: no roster entry / no HostPeerRegistry entry",
@@ -155,7 +154,7 @@ internal static class HelloAdmissionTests
             for (int i = 0; i < 10; i++)
             {
                 _now += 1f;
-                InvokeHello(host, MakeHello(victimGuid, "attacker-flood-" + i, "Attacker"), 89);
+                InvokeHello(MakeHello(victimGuid, "attacker-flood-" + i, "Attacker"), 89);
             }
             Check("10 pending Hellos: still no stream/roster/HostPeerRegistry for flooder",
                 OperationStreams.PlayerIdOf(89) == 0 && PlayerRegistry.PlayerIdOfPeer(89) == 0
@@ -175,7 +174,7 @@ internal static class HelloAdmissionTests
             victimPlayerId = SeedRecovering(77, victimGuid, "victim-nonce-2", "failed");
             SteamAuth.BeginOverride = (peer, hello, verified) => SteamAuth.Verdict.Failed;
             _now += 100f;
-            InvokeHello(host, MakeHello(victimGuid, "attacker-nonce-2", "Attacker"), 88);
+            InvokeHello(MakeHello(victimGuid, "attacker-nonce-2", "Attacker"), 88);
             Check("failed Hello: no stream/roster for caller",
                 OperationStreams.PlayerIdOf(88) == 0 && PlayerRegistry.PlayerIdOfPeer(88) == 0
                 && HostPeerRegistry.Find(88) == null);
@@ -191,7 +190,7 @@ internal static class HelloAdmissionTests
             SteamAuth.BeginOverride = (peer, hello, verified) => SteamAuth.Verdict.Proceed;
             MpMeta.CurrentWhitelist.Enabled = true;
             _now += 100f;
-            InvokeHello(host, MakeHello(victimGuid, "attacker-nonce-3", "Attacker"), 90);
+            InvokeHello(MakeHello(victimGuid, "attacker-nonce-3", "Attacker"), 90);
             Check("whitelist-denied Hello: not admitted, no stream/roster",
                 !SessionWhitelist.IsAdmitted(90) && OperationStreams.PlayerIdOf(90) == 0
                 && PlayerRegistry.PlayerIdOfPeer(90) == 0 && HostPeerRegistry.Find(90) == null);
@@ -209,7 +208,7 @@ internal static class HelloAdmissionTests
             victimGuid = NewGuid();
             victimPlayerId = SeedRecovering(77, victimGuid, "victim-nonce-4", "admitted");
             var admittedHello = MakeHello(victimGuid, "returning-nonce-4", "VictimAgain");
-            Check("admitted peer: AdmitHostPeer succeeds", ModEntry.AdmitHostPeer(91, admittedHello));
+            Check("admitted peer: AdmitHostPeer succeeds", AdmissionMessages.AdmitHostPeer(91, admittedHello));
             Check("admitted Hello: stream + PlayerId created",
                 OperationStreams.PlayerIdOf(91) != 0 && PlayerRegistry.PlayerIdOfPeer(91) == OperationStreams.PlayerIdOf(91));
             Check("admitted Hello: roster entry carries confirmed identity",
@@ -228,7 +227,7 @@ internal static class HelloAdmissionTests
             victimPlayerId = SeedRecovering(77, victimGuid, "victim-nonce-5", "other");
             string otherGuid = NewGuid();
             Check("admitted other identity: AdmitHostPeer succeeds",
-                ModEntry.AdmitHostPeer(92, MakeHello(otherGuid, "other-nonce-5", "Other")));
+                AdmissionMessages.AdmitHostPeer(92, MakeHello(otherGuid, "other-nonce-5", "Other")));
             Check("admitted other identity: registered",
                 OperationStreams.PlayerIdOf(92) != 0 && PlayerRegistry.IdentityGuidOfPeer(92) == otherGuid);
             Check("admitted other identity: Recovering slot preserved",
@@ -239,9 +238,9 @@ internal static class HelloAdmissionTests
 
             // ── 6. Source guards: registration site is admission-only ───────────────
             string root = FindRoot();
-            string helloSource = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Session.cs"));
-            int handleAt = helloSource.IndexOf("private void HandleCase_Hello", StringComparison.Ordinal);
-            int continueAt = helloSource.IndexOf("internal void ContinueHostHelloAfterAuth", handleAt, StringComparison.Ordinal);
+            string helloSource = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Session", "AdmissionMessages.cs"));
+            int handleAt = helloSource.IndexOf("internal static void HandleCase_Hello", StringComparison.Ordinal);
+            int continueAt = helloSource.IndexOf("internal static void ContinueHostHelloAfterAuth", handleAt, StringComparison.Ordinal);
             string handleBody = handleAt >= 0 && continueAt > handleAt
                 ? helloSource.Substring(handleAt, continueAt - handleAt)
                 : "";
@@ -252,13 +251,13 @@ internal static class HelloAdmissionTests
                 && !Contains(handleBody, "DeduplicateRecoveringPeersForHello")
                 && !Contains(handleBody, "OperationOutcomes.SendSummary"));
             int continueCallAt = handleBody.IndexOf("ContinueHostHelloAfterAuth(verdict, msg, senderPeerKey);", StringComparison.Ordinal);
-            int fallbackForwardAt = handleBody.IndexOf("_saveSync?.HandleMessage(msg, senderPeerKey);", StringComparison.Ordinal);
+            int fallbackForwardAt = handleBody.IndexOf("ModEntry.HostSaveSync?.HandleMessage(msg, senderPeerKey);", StringComparison.Ordinal);
             Check("source: HandleCase_Hello routes the version-matched Hello through ContinueHostHelloAfterAuth (single SaveSync fallthrough stays for version mismatch)",
                 continueCallAt >= 0 && fallbackForwardAt > continueCallAt
-                && CountOccurrences(handleBody, "_saveSync?.HandleMessage(msg, senderPeerKey);") == 1);
+                && CountOccurrences(handleBody, "ModEntry.HostSaveSync?.HandleMessage(msg, senderPeerKey);") == 1);
             string continueBody = continueAt >= 0 ? helloSource.Substring(continueAt) : "";
             int pendingGuardAt = continueBody.IndexOf("verdict != SteamAuth.Verdict.Proceed", StringComparison.Ordinal);
-            int handleMessageAt = continueBody.IndexOf("_saveSync?.HandleMessage(msg, senderPeerKey);", StringComparison.Ordinal);
+            int handleMessageAt = continueBody.IndexOf("ModEntry.HostSaveSync?.HandleMessage(msg, senderPeerKey);", StringComparison.Ordinal);
             Check("source: ContinueHostHelloAfterAuth returns for Pending before forwarding to SaveSync",
                 pendingGuardAt >= 0 && handleMessageAt > pendingGuardAt);
             int admitDefAt = helloSource.IndexOf("internal static bool AdmitHostPeer", StringComparison.Ordinal);
@@ -273,13 +272,13 @@ internal static class HelloAdmissionTests
             int whitelistAt = joinedBody.IndexOf("SessionWhitelist.CheckAdmission", StringComparison.Ordinal);
             int capacityAt = joinedBody.IndexOf("CapacityOf(senderKey", StringComparison.Ordinal);
             int markAdmittedAt = joinedBody.IndexOf("SessionWhitelist.MarkAdmitted(senderKey)", StringComparison.Ordinal);
-            int admitCallAt = joinedBody.IndexOf("ModEntry.AdmitHostPeer(senderKey, hello)", StringComparison.Ordinal);
+            int admitCallAt = joinedBody.IndexOf("AdmissionMessages.AdmitHostPeer(senderKey, hello)", StringComparison.Ordinal);
             Check("source: OnClientJoined calls AdmitHostPeer after whitelist/capacity/MarkAdmitted",
                 whitelistAt >= 0 && capacityAt > whitelistAt && markAdmittedAt > capacityAt
                 && admitCallAt > markAdmittedAt);
             Check("source: SaveSync.OnClientJoined is the only caller of ModEntry.AdmitHostPeer",
                 admitCallAt >= 0
-                && CountOccurrences(pumpSource, "ModEntry.AdmitHostPeer(") == 1
+                && CountOccurrences(pumpSource, "AdmissionMessages.AdmitHostPeer(") == 1
                 && !Contains(helloSource, "AdmitHostPeer(senderKey")
                 && !Contains(File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "SaveSync", "SaveSync.Send.cs")), "AdmitHostPeer("));
 
@@ -334,11 +333,11 @@ internal static class HelloAdmissionTests
         return count;
     }
 
-    private static void InvokeHello(ModEntry host, NetMessage msg, int peerKey)
+    private static void InvokeHello(NetMessage msg, int peerKey)
     {
         try
         {
-            HandleHelloMethod.Invoke(host, new object[] { msg, peerKey });
+            HandleHelloMethod.Invoke(null, new object[] { msg, peerKey });
         }
         catch (TargetInvocationException ex)
         {

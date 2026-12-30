@@ -46,7 +46,7 @@ internal static partial class JoinFlowTests
             && MessageClassification.LaneOf(MsgType.JoinStatus) == MsgLane.Control);
         Check("известие разбирает и меню, и открытый мир",
             Source("src/VoxelTycoonMP.Net/SaveSync/SaveSync.Pump.cs").Contains("or MsgType.JoinStatus")
-            && Source("src/VoxelTycoonMP/ModEntry/ModEntry.Handlers.cs").Contains("[MsgType.JoinStatus] = HandleCase_SaveTransfer"));
+            && Source("src/VoxelTycoonMP/ModEntry/ModEntry.Handlers.cs").Contains("[MsgType.JoinStatus] = AdmissionMessages.HandleCase_SaveTransfer"));
     }
 
     private static JoinWatch.Facts Waiting(double hostSilent, bool link = true, int signals = 0)

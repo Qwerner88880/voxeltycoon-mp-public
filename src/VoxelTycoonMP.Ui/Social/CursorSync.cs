@@ -795,6 +795,23 @@ public class CursorSync
 		ClearRemoteCursors();
 	}
 
+	// Пакеты курсоров (kind 7) из сетевого потока — в основном потоке игры
+	internal void DrainPackets()
+	{
+		int budget = 256;
+		while (budget-- > 0 && NetSession.CursorBinInbox.TryDequeue(out var item))
+		{
+			try
+			{
+				HandleBinary(ModEntry.Net, item.Key, item.Value);
+			}
+			catch (Exception swallowed)
+			{
+				MpLog.Swallowed("ModEntry.DrainCursorPackets", swallowed);
+			}
+		}
+	}
+
 	internal void AppendPlayerAttempts(NetMessage roster)
 	{
 		var attempts = ConfirmedAttemptsSnapshot();

@@ -654,8 +654,8 @@ internal static partial class RetestDeltaTests
         // MoneySync must apply a negative host LoanCount (heals divergence) and money together.
         SetInstance(Field(typeof(Company), "<LoanCount>k__BackingField"), company, 3);
         var msg = new NetMessage { Type = MsgType.MoneySync, CompanyId = 3, LoanCount = -1, Money = 5000.0 };
-        var handler = typeof(ModEntry).GetMethod("HandleCase_MoneySync", BindingFlags.Instance | BindingFlags.NonPublic);
-        var modInstance = (ModEntry)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+        var handler = typeof(EconomyMessages).GetMethod("HandleCase_MoneySync", BindingFlags.Instance | BindingFlags.NonPublic);
+        var modInstance = (EconomyMessages)RuntimeHelpers.GetUninitializedObject(typeof(EconomyMessages));
         handler.Invoke(modInstance, new object[] { msg, 0 });
         Check("E-02: MoneySync(LoanCount=-1) applied on client (no stuck old count)",
             company.LoanCount == -1 && Math.Abs(company.Money - 5000.0) < 1e-6,

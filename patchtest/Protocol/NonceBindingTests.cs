@@ -271,14 +271,14 @@ internal static partial class NonceBindingTests
         NetSession.PeerSenders[PeerA] = (kind, payload) => VictimFrames.Enqueue(Encoding.UTF8.GetString(payload));
         NetSession.PeerSenders[PeerB] = (kind, payload) => AttackerFrames.Enqueue(Encoding.UTF8.GetString(payload));
 
-        MethodInfo query = typeof(ModEntry).GetMethod("HandleCase_OutcomeQuery",
+        MethodInfo query = typeof(SessionMessages).GetMethod("HandleCase_OutcomeQuery",
             BindingFlags.NonPublic | BindingFlags.Instance);
         Check("OUTCOME: HandleCase_OutcomeQuery found", query != null);
         if (query == null)
         {
             return;
         }
-        var instance = (ModEntry)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+        var instance = (SessionMessages)RuntimeHelpers.GetUninitializedObject(typeof(SessionMessages));
         HostRequestThrottle.Reset();
         _clock += 10f;
 
