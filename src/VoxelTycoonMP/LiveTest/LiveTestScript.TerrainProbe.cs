@@ -14,6 +14,16 @@ public sealed partial class LiveTestScript
 
 	private const int TntTestRadius = 8;
 
+	private static bool PayForLand(double price, Vector3 position)
+	{
+#if GAME_089
+		// подсказку с ценой в 0.89 отключить нельзя
+		return ToolHelper.Execute(true, price, BudgetItem.Buildings, position, null, null);
+#else
+		return ToolHelper.Execute(true, price, BudgetItem.Buildings, position, null, null, false);
+#endif
+	}
+
 	private static bool TryFindTerrainCell(out Xz cell, out int ground)
 	{
 		var world = Manager<WorldManager>.Current;
@@ -80,8 +90,7 @@ public sealed partial class LiveTestScript
 		double before = actor != null ? actor.Money : 0.0;
 		bool hasMoney = Company.Current != null && Company.Current.HasEnoughMoney(price);
 		bool applied = hasMoney && world.FlattenHeight(new Xyz(xz.X, targetY, xz.Z), true, false);
-		bool paid = applied && ToolHelper.Execute(true, price, BudgetItem.Buildings,
-			new Vector3(xz.X + 0.5f, targetY + 0.5f, xz.Z + 0.5f), null, null, false);
+		bool paid = applied && PayForLand(price, new Vector3(xz.X + 0.5f, targetY + 0.5f, xz.Z + 0.5f));
 		int after = world.GetGroundHeight(xz);
 		double afterMoney = actor != null ? actor.Money : 0.0;
 		MpLog.Info($"LIVETEST-TERRAFORM t={_gameAtSeconds:0} role={LiveTest.Role} x={xz.X} z={xz.Z} from={ground} "
