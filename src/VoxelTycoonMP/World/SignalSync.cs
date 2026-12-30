@@ -14,22 +14,37 @@ namespace VoxelTycoonMP;
 // Железнодорожные сигналы: постройка и снос через хост, рассылка состояний светофоров.
 public static class SignalSync
 {
-	// diff-кэш последнего отправленного состояния по сигналу — рассылаем только
-	// изменения, полный снимок раз в 30с (раньше ВСЕ состояния сериализовались каждую секунду)
-	private static readonly Dictionary<string, byte> _lastSentState = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		// diff-кэш последнего отправленного состояния по сигналу — рассылаем только
+		// изменения, полный снимок раз в 30с (раньше ВСЕ состояния сериализовались каждую секунду)
+		internal readonly Dictionary<string, byte> LastSentState = new();
 
-	// порядок вставки для точечной эвикции старейших состояний (зеркало
-	// _signalKeyCacheOrder ниже): без эвикции ключи снесённых сигналов жили бы
-	// до конца сессии — очистка была только в Reset, и при активном
-	// строить/сносить diff-кэш рос без предела
-	private static readonly Queue<string> _lastSentStateOrder = new();
+		// порядок вставки для точечной эвикции старейших состояний (зеркало
+		// _signalKeyCacheOrder ниже): без эвикции ключи снесённых сигналов жили бы
+		// до конца сессии — очистка была только в Reset, и при активном
+		// строить/сносить diff-кэш рос без предела
+		internal readonly Queue<string> LastSentStateOrder = new();
 
-	// instanceID сигнала -> его строковый ключ (координаты сигнала неизменны; ключ
-	// строится один раз вместо конкатенации на каждый сигнал каждый тик)
-	private static readonly Dictionary<int, string> _signalKeyCache = new();
+		// instanceID сигнала -> его строковый ключ (координаты сигнала неизменны; ключ
+		// строится один раз вместо конкатенации на каждый сигнал каждый тик)
+		internal readonly Dictionary<int, string> SignalKeyCache = new();
 
-	// порядок вставки для точечной эвикции старейших ключей
-	private static readonly Queue<int> _signalKeyCacheOrder = new();
+		// порядок вставки для точечной эвикции старейших ключей
+		internal readonly Queue<int> SignalKeyCacheOrder = new();
+
+		internal float LastFullSend;
+
+		// Клиент: SignalSyncMsg, чей путь ещё не приехал в мир получателя (deferred
+		// TrackBuildConfirmed, resync). Существование сигналов не входит ни в одну сверку —
+		// без повтора нерезолв терял сигнал у клиента до реконнекта. TTL — общий с
+		// deferred-очередью подтверждений (ждём ровно столько же, сколько сама стройка),
+		// cap — как DeferredCap у неё же
+		internal readonly List<(NetMessage Msg, float EnqueuedAt)> PendingClientSignals = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	// как MaxTrackedTrackOps в TrackSync: ограниченная память кэша ключей
 	private const int MaxCachedSignalKeys = 16384;
@@ -37,27 +52,7 @@ public static class SignalSync
 	// как MaxCachedSignalKeys выше: ограниченная память diff-кэша состояний
 	private const int MaxTrackedSignalStates = 16384;
 
-	private static float _lastFullSend;
-
-	// Клиент: SignalSyncMsg, чей путь ещё не приехал в мир получателя (deferred
-	// TrackBuildConfirmed, resync). Существование сигналов не входит ни в одну сверку —
-	// без повтора нерезолв терял сигнал у клиента до реконнекта. TTL — общий с
-	// deferred-очередью подтверждений (ждём ровно столько же, сколько сама стройка),
-	// cap — как DeferredCap у неё же
-	private static readonly List<(NetMessage Msg, float EnqueuedAt)> _pendingClientSignals = new();
-
 	private const int PendingClientSignalsCap = 64;
-
-	/// <summary>состояние сигналов не переживает разрыв сессии.</summary>
-	public static void Reset()
-	{
-		_lastFullSend = 0f;
-		_lastSentState.Clear();
-		_lastSentStateOrder.Clear();
-		_signalKeyCache.Clear();
-		_signalKeyCacheOrder.Clear();
-		_pendingClientSignals.Clear();
-	}
 
 	/// <summary>Новый пир ещё не видел НИ одного diff'а — форсируем полный снимок
 	/// на следующем тике (иначе новичок ждал бы до 30с устаревшие визуалы сигналов).</summary>
@@ -65,7 +60,7 @@ public static class SignalSync
 	{
 		// -inf, а не 0: при аптайме сессии < 30с «Time.unscaledTime - 0 < 30» не
 		// считалась просрочкой — новичок до t≥30с получал только диффы
-		_lastFullSend = float.NegativeInfinity;
+		Session.Current.LastFullSend = float.NegativeInfinity;
 	}
 	private static bool Applying;
 
@@ -94,7 +89,7 @@ public static class SignalSync
 			{
 				return;
 			}
-			bool fullSnapshot = Time.unscaledTime - _lastFullSend >= 30f || _lastSentState.Count == 0;
+			bool fullSnapshot = Time.unscaledTime - Session.Current.LastFullSend >= 30f || Session.Current.LastSentState.Count == 0;
 			List<TrackRefDto> signalRefs = null;
 			List<byte> stateValues = null;
 			var rails = BuildingRegistry.Rails;
@@ -119,7 +114,7 @@ public static class SignalSync
 						// реальной отправке — тик без изменений не аллоцирует ничего
 						int instanceId = signal.GetInstanceID();
 						TrackRefDto signalRef = null;
-						if (!_signalKeyCache.TryGetValue(instanceId, out var stateKey))
+						if (!Session.Current.SignalKeyCache.TryGetValue(instanceId, out var stateKey))
 						{
 							signalRef = RefOf(signal);
 							if (signalRef == null)
@@ -129,28 +124,28 @@ public static class SignalSync
 							stateKey =
 								$"{signalRef.AssetId}:{signalRef.X},{signalRef.Y},{signalRef.Z},{signalRef.Rotation},"
 									+ $"{signalRef.ConnectionIndex}";
-							_signalKeyCache[instanceId] = stateKey;
-							_signalKeyCacheOrder.Enqueue(instanceId);
+							Session.Current.SignalKeyCache[instanceId] = stateKey;
+							Session.Current.SignalKeyCacheOrder.Enqueue(instanceId);
 							// ТОЧНАЯ ЭВИКЦИЯ вместо Clear() (эталон — RegisterTrackOp
 							// в TrackSync): полный сброс на 16385-й записи заставлял следующий
 							// тик заново строить ВСЕ ключи разом, а записи снесённых сигналов
 							// копились в кэше до этого сброса
-							while (_signalKeyCache.Count > MaxCachedSignalKeys && _signalKeyCacheOrder.Count > 0)
+							while (Session.Current.SignalKeyCache.Count > MaxCachedSignalKeys && Session.Current.SignalKeyCacheOrder.Count > 0)
 							{
-								_signalKeyCache.Remove(_signalKeyCacheOrder.Dequeue());
+								Session.Current.SignalKeyCache.Remove(Session.Current.SignalKeyCacheOrder.Dequeue());
 							}
 						}
-						bool knownState = _lastSentState.TryGetValue(stateKey, out var lastState);
-						_lastSentState[stateKey] = signalState;
+						bool knownState = Session.Current.LastSentState.TryGetValue(stateKey, out var lastState);
+						Session.Current.LastSentState[stateKey] = signalState;
 						if (!knownState)
 						{
 							// ТОЧНАЯ ЭВИКЦИЯ старейших (эталон — RegisterTrackOp в TrackSync
 							// и _signalKeyCache выше): ключ enqueue'ится только при вставке —
 							// обновление состояния живого сигнала очередь не растит
-							_lastSentStateOrder.Enqueue(stateKey);
-							while (_lastSentState.Count > MaxTrackedSignalStates && _lastSentStateOrder.Count > 0)
+							Session.Current.LastSentStateOrder.Enqueue(stateKey);
+							while (Session.Current.LastSentState.Count > MaxTrackedSignalStates && Session.Current.LastSentStateOrder.Count > 0)
 							{
-								_lastSentState.Remove(_lastSentStateOrder.Dequeue());
+								Session.Current.LastSentState.Remove(Session.Current.LastSentStateOrder.Dequeue());
 							}
 						}
 						if (!fullSnapshot && lastState == signalState)
@@ -172,7 +167,7 @@ public static class SignalSync
 			}
 			if (fullSnapshot)
 			{
-				_lastFullSend = Time.unscaledTime;
+				Session.Current.LastFullSend = Time.unscaledTime;
 			}
 			if (signalRefs != null)
 			{
@@ -578,13 +573,13 @@ public static class SignalSync
 			MpLog.Dbg("SignalSync: SignalSyncMsg without connection ref — dropped");
 			return;
 		}
-		if (_pendingClientSignals.Count >= PendingClientSignalsCap)
+		if (Session.Current.PendingClientSignals.Count >= PendingClientSignalsCap)
 		{
 			MpLog.Info($"SignalSync: pending signal queue full ({PendingClientSignalsCap}) — dropped");
 			return;
 		}
-		_pendingClientSignals.Add((msg, Time.unscaledTime));
-		MpLog.Info($"SignalSync: signal {(msg.SignalRemoved ? "REMOVE" : "PLACE")} deferred — rail not arrived yet ({_pendingClientSignals.Count} pending)");
+		Session.Current.PendingClientSignals.Add((msg, Time.unscaledTime));
+		MpLog.Info($"SignalSync: signal {(msg.SignalRemoved ? "REMOVE" : "PLACE")} deferred — rail not arrived yet ({Session.Current.PendingClientSignals.Count} pending)");
 	}
 
 	/// <summary>Клиент: повтор отложенных SignalSyncMsg. Вызывается из Apply (пришёл новый
@@ -592,14 +587,14 @@ public static class SignalSync
 	/// другого клиентского тика у сигналов нет). На хосте/реплее очередь не трогается.</summary>
 	private static void ApplyPendingClientSignals()
 	{
-		if (_pendingClientSignals.Count == 0 || ModEntry.HostApplySide)
+		if (Session.Current.PendingClientSignals.Count == 0 || ModEntry.HostApplySide)
 		{
 			return;
 		}
 		// снимок + пересборка: Apply(pending) рекурсивно заходит в этот же дрен,
 		// и удаление по живым индексам ломало бы внешний цикл
-		var snapshot = _pendingClientSignals.ToArray();
-		_pendingClientSignals.Clear();
+		var snapshot = Session.Current.PendingClientSignals.ToArray();
+		Session.Current.PendingClientSignals.Clear();
 		float now = Time.unscaledTime;
 		foreach (var pending in snapshot)
 		{
@@ -618,7 +613,7 @@ public static class SignalSync
 			}
 			else
 			{
-				_pendingClientSignals.Add(pending);
+				Session.Current.PendingClientSignals.Add(pending);
 			}
 		}
 	}

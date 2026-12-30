@@ -284,16 +284,7 @@ public partial class ModEntry
 		ResetOne("TrackBuildSync", TrackBuildSync.ResetSessionState);
 		ResetOne("Permissions", Permissions.Reset);
 		ResetOne("RemovalConfirmDialog", RemovalConfirmDialog.Reset);
-		ResetOne("TrackSync", TrackSync.ResetSessionState);
-		ResetOne("DemolitionSync", DemolitionSync.ResetSessionState);
-		ResetOne("SignalSync", SignalSync.Reset);
-		// DisabledForSession/итоги урезания-сверки не переживают сессию: один
-		// TerrainTrimFailed выключал урезание до перезапуска процесса
-		ResetOne("TerrainTrim", TerrainTrim.ResetSessionState);
-		ResetOne("RouteEditSync", RouteEditSync.Reset);
 		ResetOne("TerrainSync", TerrainSync.ResetInstance);
-		ResetOne("WorldRecovery", WorldRecovery.Reset);
-		ResetOne("RouteSync", RouteSync.Reset);
 		// per-id словари машин и статика TaskStateSync жили до Deinitialize: stale-записи
 		// прошлого мира гасили CurrentTask/членство депо машин нового мира до первого флита
 		ResetOne("TaskStateSync", TaskStateSync.ResetCache);

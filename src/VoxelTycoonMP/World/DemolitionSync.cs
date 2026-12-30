@@ -16,11 +16,17 @@ public class DemolitionSync
 
 	private static long _demolishOpCounter;
 
-	private static readonly HashSet<long> _appliedDemolishOps = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		internal readonly HashSet<long> AppliedDemolishOps = new();
 
-	// порядок добавления для точечной эвикции: Clear() целиком открывал окно
-	// повторного применения всех последних сносов разом
-	private static readonly Queue<long> _appliedDemolishOpsOrder = new();
+		// порядок добавления для точечной эвикции: Clear() целиком открывал окно
+		// повторного применения всех последних сносов разом
+		internal readonly Queue<long> AppliedDemolishOpsOrder = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	private const int MaxTrackedOps = 500;
 
@@ -28,8 +34,7 @@ public class DemolitionSync
 
 	internal static void ResetSessionState()
 	{
-		_appliedDemolishOps.Clear();
-		_appliedDemolishOpsOrder.Clear();
+		Session.Reset();
 		RailElectrification.ResetSessionState();
 	}
 	public void OnBuildingRemoved(Building building)
@@ -173,7 +178,7 @@ public class DemolitionSync
 			MpOpContext.Reject("apply_error: operation id of another player");
 			return false;
 		}
-		if (!_appliedDemolishOps.Add(operationId))
+		if (!Session.Current.AppliedDemolishOps.Add(operationId))
 		{
 			// настоящий id: повтор = ретрансмит применённой операции. Контент-ключ
 			// легаси-сообщения — хеш набора препятствий: «снёс → отстроил → снёс»
@@ -187,10 +192,10 @@ public class DemolitionSync
 		}
 		else
 		{
-			_appliedDemolishOpsOrder.Enqueue(operationId);
-			while (_appliedDemolishOps.Count > MaxTrackedOps)
+			Session.Current.AppliedDemolishOpsOrder.Enqueue(operationId);
+			while (Session.Current.AppliedDemolishOps.Count > MaxTrackedOps)
 			{
-				_appliedDemolishOps.Remove(_appliedDemolishOpsOrder.Dequeue());
+				Session.Current.AppliedDemolishOps.Remove(Session.Current.AppliedDemolishOpsOrder.Dequeue());
 			}
 		}
 		if (msg.Obstacles == null || msg.Obstacles.Length == 0)
@@ -349,17 +354,17 @@ public class DemolitionSync
 	/// того же id возвращала бы true («дубль применённой») и рассылала снос, которого не было.</summary>
 	private static void ForgetAppliedOp(long operationId)
 	{
-		if (!_appliedDemolishOps.Remove(operationId))
+		if (!Session.Current.AppliedDemolishOps.Remove(operationId))
 		{
 			return;
 		}
-		int count = _appliedDemolishOpsOrder.Count;
+		int count = Session.Current.AppliedDemolishOpsOrder.Count;
 		for (int i = 0; i < count; i++)
 		{
-			long queuedOp = _appliedDemolishOpsOrder.Dequeue();
+			long queuedOp = Session.Current.AppliedDemolishOpsOrder.Dequeue();
 			if (queuedOp != operationId)
 			{
-				_appliedDemolishOpsOrder.Enqueue(queuedOp);
+				Session.Current.AppliedDemolishOpsOrder.Enqueue(queuedOp);
 			}
 		}
 	}
