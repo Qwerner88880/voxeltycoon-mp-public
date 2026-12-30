@@ -160,6 +160,7 @@ public static class TimeSyncState
 		{
 			return;
 		}
+#if !GAME_089
 		var lighting = Manager<LightingManager>.Current;
 		if (lighting == null)
 		{
@@ -183,5 +184,6 @@ public static class TimeSyncState
 		{
 			ApplyingFromNetwork = wasApplying;
 		}
+#endif
 	}
 }

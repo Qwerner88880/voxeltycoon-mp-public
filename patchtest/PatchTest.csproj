@@ -23,6 +23,12 @@
     <Reference Include="com.rlabrecque.steamworks.net" HintPath="$(ManagedDir)\com.rlabrecque.steamworks.net.dll" />
   </ItemGroup>
 
+  <!-- проверки обновлений игры 25.12 и 0.90.0.1: типов этих версий в 0.89 нет -->
+  <ItemGroup Condition="'$(GameLine)' == '0.89'">
+    <Compile Remove="Features\UpdateCompatTests.cs" />
+    <Compile Remove="Features\UpdateCompat0901Tests.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- не ссылкой: библиотеки игры собраны против разных её версий, загружает WorldBlocksTests -->
     <None Include="$(ManagedDir)\K4os.Hash.xxHash.dll" Link="K4os.Hash.xxHash.dll" CopyToOutputDirectory="PreserveNewest" />

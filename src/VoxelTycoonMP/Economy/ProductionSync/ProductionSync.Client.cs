@@ -63,7 +63,11 @@ public partial class ProductionSync
 			{
 				typeof(Lab).GetField("_isEnabled", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(lab, state.IsEnabled);
 			}
+#if GAME_089
+			bool flooded = false;
+#else
 			bool flooded = building.IsFlooded;
+#endif
 			ClearMineLabUpdateStateIfFlooded(building, flooded);
 			bool isActive = !flooded && IsActiveState(building, state.State);
 			try
@@ -938,7 +942,11 @@ public partial class ProductionSync
 		if (Enum.IsDefined(typeof(DeviceState), deviceStateDto.State))
 		{
 			var state = (DeviceState)deviceStateDto.State;
+#if GAME_089
+			bool flooded = false;
+#else
 			bool flooded = device.IsFlooded;
+#endif
 			if (DeviceStateField != null)
 			{
 				DeviceStateField.SetValue(device, state);

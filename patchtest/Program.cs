@@ -97,8 +97,11 @@ internal static class Program
             ("--hostjournal", HostLocalJournalTests.Run),
             ("--outbox-security", OutboxSecurityTests.Run),
             ("--loan", LoanTests.Run),
+#if !GAME_089
+            // проверяют API обновлений 25.12 и 0.90.0.1, в игре 0.89 его нет
             ("--update-compat", UpdateCompatTests.Run),
             ("--update-compat-0901", UpdateCompat0901Tests.Run),
+#endif
             ("--player-bugs", PlayerBugTests.Run),
             ("--player-polish", PlayerPolishTests.Run),
             ("--party-backups", PartyBackupTests.Run),
