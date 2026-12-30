@@ -7,7 +7,24 @@
 
 ## Явные сбросы в `ResetStaticSessionState`
 
-`ModEntry.ResetStaticSessionState` вызывает шаги `ResetOne(...)` для следующих типов/буферов; каждый шаг изолирован `RunResetStep` (один упавший сброс не обрывает остальные): `CityIdMap.Reset`, `ResearchManagerExtensions.InvalidateCache`, `BuildingExtraSync.ResetMissingCities`, `HostRequestThrottle.Reset`, `ModStateSync.Reset`, `ModFieldSync.Reset`, `TimeSyncState.Reset`, `MpOpContext.EndOp`, `NetSession.ResetOrderState/ResetInboundBudgets`, `MultiplayerState.ResetIdentity`, `PingSync.Reset`, `PendingCommands.Reset`, `MutationJournal.Reset`, `Chronicle.Reset`, `CompanyClient.Reset`, `TrackBuildSync.ResetSessionState`, `Permissions.Reset`, `RemovalConfirmDialog.Reset`, `TrackSync.ResetSessionState`, `DemolitionSync.ResetSessionState`, `SignalSync.Reset`, `TerrainTrim.ResetSessionState`, `RouteEditSync.Reset`, `TerrainSync.ResetInstance`, `WorldRecovery.Reset`, `RouteSync.Reset`, `TaskStateSync.ResetCache`, `RemovalFlow.OnSessionLost`, `ProductionSync.ResetSessionState`, `StatsSync.ResetCache`, `CityGrowthSync.Reset`.
+`ModEntry.ResetStaticSessionState` первым шагом зовёт `WorldData.EndSession()` — он забывает все `SessionData` и `WorldSessionData`. Дальше идут шаги `ResetOne(...)` только для того, что так хранить нельзя или что ещё не переведено; каждый изолирован `RunResetStep` (один упавший сброс не обрывает остальные): `HostRequestThrottle.Reset`, `MpOpContext.EndOp`, `NetSession.ResetOrderState/ResetInboundBudgets`, `MultiplayerState.ResetIdentity`, `PingSync.Reset`, `PendingCommands.Reset`, `MutationJournal.Reset`, `Chronicle.Reset`, `CompanyClient.Reset`, `TrackBuildSync.ResetSessionState`, `Permissions.Reset`, `RemovalConfirmDialog.Reset`, `TerrainSync.ResetInstance`, `RemovalFlow.OnSessionLost`, `ProductionSync.ClearDeferredStorageEntries`.
+
+Почему эти остались шагами:
+
+- `TrackBuildSync.ResetSessionState` — не только поля: отбрасывает отложенные записи журнала с записью в лог и чистит слот отмены выравнивания в `SharedState`;
+- `RemovalFlow.OnSessionLost` — сначала закрывает открытый диалог сноса, потом чистит очереди;
+- `ProductionSync.ClearDeferredStorageEntries` — отметка мира отложенной очереди лежит в `SharedState` и сама не забудется (остальные поля `ProductionSync` — в `SessionData`);
+- `CitySync`, `VehicleSync`, `TerrainSync` — поля принадлежат экземпляру, который живёт вместе с `ModEntry`: общий статический держатель пережил бы замену экземпляра. `VehicleSync.Reset` к тому же сбрасывает поток позиций.
+
+## Данные сетевой игры: `SessionData<T>` и `WorldSessionData<T>`
+
+`SessionData<T>` забывается, когда сетевая игра закончилась, и переживает старт мира (гость получает часть данных до загрузки мира). Переведены: `CityIdMap`, `BuildingExtraSync` (неизвестные города), `TrackFloodGuard`, `ModStateSync`, `ModFieldSync`, `WorldSyncStats`, `TimeSyncState`, `TrackSync`, `DemolitionSync`, `RailElectrification`, `SignalSync`, `TerrainTrim`, `RouteEditSync`, `WorldRecovery`, `RouteSync`, `TaskStateSync` (кэши по машинам), `ProductionSync`, `StatsSync` (ключи дедупа), `CityGrowthSync`.
+
+Где тип забывает данные не только с концом сетевой игры (`ClearRegistries`, выход из мира, загрузка сейва), там остался явный вызов его `Reset`.
+
+`WorldSessionData<T>` забывается и на старте нового мира, и с концом сетевой игры: `WorldSyncHost`, `WorldSyncClient`, `StateHeal`, `BuildingResyncRequests`. Выгрузка мира и мода по-прежнему зовёт `ModEntry.ResetWorldSync`.
+
+В приложении ниже у переведённых типов названы прежние методы сброса и поля: сами поля теперь лежат во вложенных `State`.
 
 T-13 добавляет в тот же шаг явные сбросы `PlayerRegistry.Clear`, `HostPeerRegistry.Clear`, `OperationStreams.OnWorldStarted` (проверяется тестом `--session-reset`).
 
