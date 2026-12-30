@@ -392,7 +392,7 @@ internal static class TrackGuardTests
         string collect = ExtractMethod(host, "private static List<Building> CollectTargetsFromPayload(NetMessage payload)");
         Check("VT205-04 SOURCE: CollectTargetsFromPayload batch-resolves (no per-item FindByRef)",
             collect != null && !collect.Contains("BuildCapture.FindByRef(")
-            && Count(collect, "BuildCapture.FindByRefs(") >= 3);
+            && Count(collect, "BuildCapture.FindByRefs(") + Count(collect, "TrackSync.FindSegments(") >= 3);
         Check("VT205-04 SOURCE: track rebuild applier re-checks Tracks/mode migration",
             lifecycle.Contains("REMOVAL-APPLY-DENIED: track payload without Tracks right or during mode migration"));
     }

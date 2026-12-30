@@ -214,23 +214,7 @@ public static partial class RemovalFlow
 		{
 			if (payload.RemovedSegments != null && payload.RemovedSegments.Length > 0)
 			{
-				var removedRefs = new BuildingRefDto[payload.RemovedSegments.Length];
-				for (int i = 0; i < payload.RemovedSegments.Length; i++)
-				{
-					var segment = payload.RemovedSegments[i];
-					if (segment != null)
-					{
-						removedRefs[i] = new BuildingRefDto
-						{
-							AssetId = segment.AssetId,
-							X = segment.X,
-							Y = segment.Y,
-							Z = segment.Z,
-							Rotation = segment.Rotation
-						};
-					}
-				}
-				var removedFound = BuildCapture.FindByRefs(removedRefs);
+				var removedFound = TrackSync.FindSegments(payload.RemovedSegments);
 				for (int i = 0; i < removedFound.Length; i++)
 				{
 					if (removedFound[i] != null)
@@ -241,23 +225,7 @@ public static partial class RemovalFlow
 			}
 			if (payload.TrackSegments != null && payload.TrackSegments.Length > 0)
 			{
-				var segmentRefs = new BuildingRefDto[payload.TrackSegments.Length];
-				for (int i = 0; i < payload.TrackSegments.Length; i++)
-				{
-					var segmentRef = payload.TrackSegments[i];
-					if (segmentRef != null)
-					{
-						segmentRefs[i] = new BuildingRefDto
-						{
-							AssetId = segmentRef.AssetId,
-							X = segmentRef.X,
-							Y = segmentRef.Y,
-							Z = segmentRef.Z,
-							Rotation = segmentRef.Rotation
-						};
-					}
-				}
-				var segmentFound = BuildCapture.FindByRefs(segmentRefs);
+				var segmentFound = TrackSync.FindSegments(payload.TrackSegments);
 				for (int i = 0; i < segmentFound.Length; i++)
 				{
 					var segmentBuilding = segmentFound[i];
