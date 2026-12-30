@@ -33,24 +33,29 @@ internal sealed class GuestCatchUp
 
 	private readonly DisconnectPause _disconnectPause;
 
-	private readonly Func<LiveTestScript> _liveTest;
+	private Func<LiveTestScript> _liveTest;
 
-	private readonly Action<int> _flushJoinGate;
+	private Action<int> _flushJoinGate;
 
-	private readonly Action _broadcastPartyState;
+	private Action _broadcastPartyState;
 
 	internal GuestCatchUp(ProductionSync productionSync, ConveyorSync conveyorSync, HashSet<int> knownRouteIds,
-		JoinPause joinPause, DisconnectPause disconnectPause, Func<LiveTestScript> liveTest,
-		Action<int> flushJoinGate, Action broadcastPartyState)
+		JoinPause joinPause, DisconnectPause disconnectPause)
 	{
 		_productionSync = productionSync;
 		_conveyorSync = conveyorSync;
 		_knownRouteIds = knownRouteIds;
 		_joinPause = joinPause;
 		_disconnectPause = disconnectPause;
+	}
+
+	// Что остаётся за ModEntry: сценарий стенда, буфер ворот входа и рассылка состава партии
+	internal GuestCatchUp Bind(Func<LiveTestScript> liveTest, Action<int> flushJoinGate, Action broadcastPartyState)
+	{
 		_liveTest = liveTest;
 		_flushJoinGate = flushJoinGate;
 		_broadcastPartyState = broadcastPartyState;
+		return this;
 	}
 
 	private static NetSession Net => ModEntry.Net;
