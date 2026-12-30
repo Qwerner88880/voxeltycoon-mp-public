@@ -1,16 +1,16 @@
-using System;
+﻿using System;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
 // Страховка урезанного сейва (TerrainTrim): клиент сверяет рельеф с контрольными клетками хоста.
-public partial class ModEntry
+internal static class TerrainVerifyMessages
 {
 	// MsgType.TerrainProbe
-	private void HandleCase_TerrainProbe(NetMessage msg, int senderPeerKey)
+	internal static void HandleCase_TerrainProbe(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			return;
 		}
@@ -23,8 +23,8 @@ public partial class ModEntry
 				return;
 			}
 			MpLog.Error($"TERRAIN-VERIFY mismatch: {mismatches} of {cells} cells differ from the host");
-			NotifyStatic(MpStrings.Get("mp_terrain_verify_failed", mismatches.ToString(), cells.ToString()));
-			Net.SendToHost(MpJson.Serialize(new NetMessage
+			ModEntry.NotifyStatic(MpStrings.Get("mp_terrain_verify_failed", mismatches.ToString(), cells.ToString()));
+			ModEntry.Net.SendToHost(MpJson.Serialize(new NetMessage
 			{
 				Type = MsgType.TerrainTrimFailed,
 				ZoneCounts = new[] { mismatches, cells }
@@ -36,30 +36,10 @@ public partial class ModEntry
 		}
 	}
 
-	// MsgType.ModStateSync
-	private void HandleCase_ModStateSync(NetMessage msg, int senderPeerKey)
-	{
-		if (Net.IsHost)
-		{
-			return;
-		}
-		ModStateSync.Apply(msg);
-	}
-
-	// MsgType.ModFieldSync
-	private void HandleCase_ModFieldSync(NetMessage msg, int senderPeerKey)
-	{
-		if (Net.IsHost)
-		{
-			return;
-		}
-		ModFieldSync.Apply(msg);
-	}
-
 	// MsgType.TerrainTrimFailed
-	private void HandleCase_TerrainTrimFailed(NetMessage msg, int senderPeerKey)
+	internal static void HandleCase_TerrainTrimFailed(NetMessage msg, int senderPeerKey)
 	{
-		if (!Net.IsHost)
+		if (!ModEntry.Net.IsHost)
 		{
 			return;
 		}
@@ -92,6 +72,6 @@ public partial class ModEntry
 		string who = PlayerRegistry.NameOf(OperationStreams.PlayerIdOf(senderPeerKey));
 		MpLog.Error($"TERRAIN-VERIFY: client '{who}' reported a terrain mismatch ({mismatches}/{cells}); "
 			+ "terrain trimming is off until the end of the session");
-		NotifyStatic(MpStrings.Get("mp_terrain_trim_off", who));
+		ModEntry.NotifyStatic(MpStrings.Get("mp_terrain_trim_off", who));
 	}
 }

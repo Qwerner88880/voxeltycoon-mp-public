@@ -1,5 +1,4 @@
-using System;
-using System.Text;
+﻿using System.Text;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Ui;
 
@@ -10,7 +9,7 @@ namespace VoxelTycoonMP;
 // исходный NetMessage целиком, и 600 КБ в неиспользуемом поле (например RenameName)
 // уходили каждому Steam-пиру; SNS отвечал k_EResultInvalidParam, а outbox считал это
 // фатальной ошибкой соединения и рвал ВСЕХ Steam-гостей.
-public partial class ModEntry
+internal static class SocialRelay
 {
 	// Потолок итогового UTF-8 JSON релея. Канонические поля крошечные; запас в разы
 	// меньше лимита одного сообщения SNS (512 КБ), так что кадр не может его пробить.
@@ -103,17 +102,5 @@ public partial class ModEntry
 			return "";
 		}
 		return MpUi.Sanitize(text, maxLength);
-	}
-
-	private void AppendPlayerAttempts(NetMessage roster)
-	{
-		var attempts = _cursorSync.ConfirmedAttemptsSnapshot();
-		int[] playerIds = roster.PlayerIds;
-		roster.PlayerAttempts = new string[playerIds?.Length ?? 0];
-		for (int i = 0; i < roster.PlayerAttempts.Length; i++)
-		{
-			int playerId = playerIds[i];
-			roster.PlayerAttempts[i] = (playerId != 0 && attempts.TryGetValue(playerId, out var attemptId)) ? attemptId : null;
-		}
 	}
 }

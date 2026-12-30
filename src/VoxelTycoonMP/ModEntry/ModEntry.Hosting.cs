@@ -78,7 +78,10 @@ public partial class ModEntry
 			{
 				MpLog.Dbg($"ModEntry.BeginHosting failed: {precompressError.Message}");
 			}
-			LoadHostPartyRules();
+			// мета, права по умолчанию и своя запись в ростере — тот же загрузчик, что и на
+			// старте мира хоста: иначе каждое новое право пришлось бы добавлять в двух местах
+			LoadPartyRulesOnWorldStart();
+			HostPartyRecords.Restore();
 			try
 			{
 				MainMenuEntry.Discovery?.Stop();
@@ -100,7 +103,7 @@ public partial class ModEntry
 				MultiplayerState.RunOnMainThread(VoxelTycoonMP.Ui.HostRoomWindow.Open);
 			}
 			// после комнаты хоста, чтобы предупреждение оказалось поверх неё
-			MultiplayerState.RunOnMainThread(WarnAboutWorldVersion);
+			MultiplayerState.RunOnMainThread(WorldVersion.Warn);
 		}
 		catch (Exception hostingError)
 		{
@@ -129,35 +132,7 @@ public partial class ModEntry
 		}
 	}
 
-	// Мир начинали на другой версии игры. Первое открытие на новой версии — окно; дальше о том же
-	// напоминают уведомление и строка в комнате хоста
-	private static void WarnAboutWorldVersion()
-	{
-		string current = ModCompatibility.GameVersion();
-		string saved = WorldVersion.TakeFirstOpening(current);
-		if (saved != null)
-		{
-			MpLog.Info($"WORLD-VERSION: мир сохранён на игре {saved}, открыт на {current}");
-			if (!LiveTest.Active)
-			{
-				MpConfirmDialogs.ShowWorldVersion(saved, current);
-			}
-		}
-		else
-		{
-			RemindAboutWorldVersion();
-		}
-	}
 
-	// и хосту, и гостю: гость узнаёт версию мира из скачанного сейва
-	private static void RemindAboutWorldVersion()
-	{
-		string current = ModCompatibility.GameVersion();
-		if (WorldVersion.FromOtherGame(current))
-		{
-			NotifyStatic(MpStrings.Get("mp_world_version_line", WorldVersion.OriginGame, current));
-		}
-	}
 
 	// Сбой чекпоинта при закрытии партии. За EndHosting с worldSwitch идёт смена сцены в той же
 	// стеке вызова: тост в сцене мира гибнет, не успев показаться, — сообщение ждёт следующей
@@ -357,94 +332,6 @@ public partial class ModEntry
 		return checkpointSaved;
 	}
 
-	private static void LoadHostPartyRules()
-	{
-		// мета, права по умолчанию и своя запись в ростере — тот же загрузчик, что и на
-		// старте мира хоста (LoadPartyRulesOnWorldStart): блок дословно дублировался здесь,
-		// и каждое расширение списка прав (электрификация, финансы) правилось в двух местах
-		LoadPartyRulesOnWorldStart();
-		// host-only персистентность ниже — только при привязке меты к слоту сейва: без файла
-		// Current*-снимки ещё содержали бы прошлый мир процесса. Каскад тот же, что внутри
-		// загрузчика (обоснование «слот — первый источник» — там): MetaSaveFilename читает
-		// те же чистые геттеры в тот же момент и даёт то же имя слота
-		string saveFilename = Permissions.MetaSaveFilename;
-		if (!string.IsNullOrEmpty(saveFilename))
-		{
-			try
-			{
-				var authorshipEntries = MpMeta.CurrentAuthorship?.Entries;
-				var authorRecords = new List<AuthorshipRegistry.AuthorRecord>();
-				if (authorshipEntries != null)
-				{
-					foreach (var authorship in authorshipEntries)
-					{
-						if (authorship != null && !string.IsNullOrEmpty(authorship.ObjectKey))
-						{
-							authorRecords.Add(new AuthorshipRegistry.AuthorRecord
-							{
-								ObjectKey = authorship.ObjectKey,
-								AuthorGuid = authorship.AuthorGuid ?? "",
-								AtUtcTicks = authorship.AtUtcTicks
-							});
-						}
-					}
-				}
-				AuthorshipRegistry.LoadFrom(authorRecords);
-				if (authorRecords.Count > 0)
-				{
-					MpLog.Info($"AUTHORSHIP: {authorRecords.Count} записей загружено из меты мира");
-				}
-				// старый мир без записей авторства: владелец компании — автор её
-				// существующих построек и машин (бейдж «кто построил» не должен
-				// молча писать «Автор не записан» на станции/депо из сейва)
-				AuthorshipBackfill.Run();
-				// персистентные привязки steamId→guid (схема 3): без них первый входящий
-				// после рестарта успевал заявить GUID жертвы своим — закрепление
-				// SteamIdentityRegistry жило только в памяти процесса
-				try
-				{
-					SteamIdentityRegistry.LoadPersisted(MpMeta.CurrentIdentities?.Entries);
-				}
-				catch (Exception identityError)
-				{
-					MpLog.Dbg($"ModEntry.LoadHostPartyRules identities: {identityError.Message}");
-				}
-			}
-			catch (Exception ex)
-			{
-				MpLog.Dbg($"ModEntry.LoadHostPartyRules failed: {ex.Message}");
-			}
-			// roadmap-персистентность: хвост летописи (идемпотентно по EventId) и
-			// per-company политика автозамены
-			try
-			{
-				var chronicleTail = MpMeta.CurrentChronicleEvents;
-				if (chronicleTail != null)
-				{
-					for (int c = 0; c < chronicleTail.Count; c++)
-					{
-						Chronicle.Apply(chronicleTail[c]);
-					}
-					if (chronicleTail.Count > 0)
-					{
-						MpLog.Info($"CHRONICLE: {chronicleTail.Count} событий восстановлено из меты");
-					}
-				}
-			}
-			catch (Exception exChron)
-			{
-				MpLog.Dbg($"Chronicle meta restore: {exChron.Message}");
-			}
-			try
-			{
-				ReplacementPolicy.LoadFromJson(MpMeta.CurrentReplacementPoliciesJson);
-			}
-			catch (Exception exRepl)
-			{
-				MpLog.Dbg($"ReplacementPolicy meta restore: {exRepl.Message}");
-			}
-		}
-	}
 
 	// Всем: права, правила партии, список игроков (каждому — с его собственным PlayerId), время.
 	private void BroadcastPartyState()
@@ -457,7 +344,7 @@ public partial class ModEntry
 			var partyState = PlayerRegistry.HostToMessage(peerKey);
 			try
 			{
-				AppendPlayerAttempts(partyState);
+				_cursorSync.AppendPlayerAttempts(partyState);
 			}
 			catch (Exception attemptsError)
 			{
@@ -568,7 +455,7 @@ public partial class ModEntry
 	// эвикция в OperationStreams.Complete для него больше не запускается (срабатывает
 	// только при Ops.Count > 1024). Пиры в окне восстановления поток сохраняют:
 	// вернувшийся продолжает ту же нумерацию операций.
-	private static void ForgetOperationStream(int peerKey)
+	internal static void ForgetOperationStream(int peerKey)
 	{
 		int droppedOps = OperationStreams.ForgetPeer(peerKey);
 		if (droppedOps > 0)

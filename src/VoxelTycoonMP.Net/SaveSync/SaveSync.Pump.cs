@@ -165,7 +165,7 @@ public partial class SaveSync
 		// только от хоста: иначе клиент мог остановить хосту сеть (как в диспетчере)
 		if (message.Type == MsgType.VersionMismatch && !_net.IsHost)
 		{
-			ModEntry.ShowVersionRefusal(message);
+			AdmissionMessages.ShowVersionRefusal(message);
 			StopNetQuietly();
 			return false;
 		}
@@ -394,7 +394,7 @@ public partial class SaveSync
 	private void HandleHello(NetMessage msg, int senderKey)
 	{
 		// pump-поток: без лимита по времени (Unity API), только дубль по nonce
-		if (ModEntry.IsRepeatedHello(msg, senderKey, applyRateLimit: false))
+		if (AdmissionMessages.IsRepeatedHello(msg, senderKey, applyRateLimit: false))
 		{
 			return;
 		}
@@ -717,7 +717,7 @@ public partial class SaveSync
 		// ТОЛЬКО здесь — после Steam-auth, whitelist и capacity. Раньше это делал
 		// HandleCase_Hello ещё до проверки тикета/whitelist (pre-auth DoS и снятие
 		// чужого Recovering-слота заявленным GUID).
-		if (!ModEntry.AdmitHostPeer(senderKey, hello))
+		if (!AdmissionMessages.AdmitHostPeer(senderKey, hello))
 		{
 			_door.Forget(senderKey);
 			return;

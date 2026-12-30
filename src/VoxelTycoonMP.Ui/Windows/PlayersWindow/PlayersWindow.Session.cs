@@ -232,7 +232,7 @@ public partial class PlayersWindow
 			segButton.targetGraphic = segPanel;
 			segButton.onClick.AddListener(() =>
 			{
-				ModEntry.SetAutosaveMinutes(value);
+				HostAutosave.SetAutosaveMinutes(value);
 				RebuildSession();
 			});
 		}

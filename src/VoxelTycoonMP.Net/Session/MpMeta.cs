@@ -414,7 +414,7 @@ public static class MpMeta
 			meta.Whitelist = whitelist;
 			meta.SavedAtUtc = DateTime.UtcNow.ToString("o");
 			meta.SessionId = MultiplayerState.SessionId;
-			// реестр авторства раньше только ЗАГРУЖАЛСЯ (LoadHostPartyRules) — снимок сюда
+			// реестр авторства раньше только ЗАГРУЖАЛСЯ (HostPartyRecords) — снимок сюда
 			// никто не писал, поэтому все записи, накопленные Record()/SetAuthor() за сессию,
 			// терялись при следующем рестарте хоста (личный режим стал бы бесполезен после
 			// первого перезапуска)

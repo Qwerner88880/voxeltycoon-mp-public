@@ -413,7 +413,7 @@ internal static partial class PlayerBugTests
 		var restored = MpJson.Deserialize<NetMessage>(OpJournal.TextOf(purchase, received));
 		Check("журнал хоста: у покупки гостя записан номер, который дал хост", restored.Vehicle.Id == 36 && restored.Vehicle.Name == "Train");
 		Check("журнал хоста: остальные команды записаны как пришли", OpJournal.TextOf(new NetMessage { Type = MsgType.VehicleEditIntent }, received) == received);
-		Check("восстановление: машина получает записанный номер", Source("src/VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs")
+		Check("восстановление: машина получает записанный номер", Source("src/VoxelTycoonMP/Vehicles/VehicleCommands.cs")
 			.Contains("? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)"));
 	}
 

@@ -157,7 +157,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void ApplyVersionSnapshots(NetMessage msg)
+	internal static void ApplyVersionSnapshots(NetMessage msg)
 	{
 		if (msg.SnapshotKeys == null || msg.SnapshotRoutes == null)
 		{
@@ -188,7 +188,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void RelayToOthers(NetMessage msg, int senderPeerKey)
+	internal static void RelayToOthers(NetMessage msg, int senderPeerKey)
 	{
 		try
 		{
@@ -199,7 +199,7 @@ public partial class ModEntry
 			// VT205-08: социальный релей — только канонические поля (allow-list) и
 			// с байтовым потолком; исходный NetMessage с мусором в чужих полях
 			// (600 КБ RenameName) больше не уходит каждому пиру.
-			string json = IsSocialRelayType(msg.Type) ? SerializeSocialRelay(msg) : MpJson.Serialize(msg);
+			string json = SocialRelay.IsSocialRelayType(msg.Type) ? SocialRelay.SerializeSocialRelay(msg) : MpJson.Serialize(msg);
 			if (json == null)
 			{
 				return;

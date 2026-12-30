@@ -175,7 +175,7 @@ public partial class ModEntry
 				MpOpContext.Reject("no_rights_tracks");
 				return;
 			}
-			var company = CompanyOfActorOrFallback(payload.CompanyId);
+			var company = CommandHelpers.CompanyOfActorOrFallback(payload.CompanyId);
 			if (company == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info("REMOVAL-APPLY-DENIED: track payload without company");
@@ -324,7 +324,7 @@ public partial class ModEntry
 			{
 				StartupStep("on client ready", () => _guestCatchUp.OnClientReady());
 			}
-			StartupStep("zombie cleanup", CleanupZombieVehicles);
+			StartupStep("zombie cleanup", VehicleCommands.CleanupZombieVehicles);
 		}
 	}
 
@@ -346,10 +346,10 @@ public partial class ModEntry
 	// Хост: правила пати и права по умолчанию из меты сейва, своя запись в списке игроков.
 	private static void LoadPartyRulesOnWorldStart()
 	{
-		// Каскад тот же, что Permissions.MetaSaveFilename (LoadHostPartyRules рассчитывает
+		// Каскад тот же, что Permissions.MetaSaveFilename (HostPartyRecords рассчитывает
 		// получить то же имя слота). Среднее звено мёртво только при вызове из OnGameStarted
 		// (там выше LastVerifiedSave обнулён), но живо при позднем вызове из настроек
-		// (MpSettingsTab -> BeginHosting -> LoadHostPartyRules): свежий мир после ручного
+		// (MpSettingsTab -> BeginHosting -> HostPartyRecords): свежий мир после ручного
 		// сейва/автосейва ещё не имеет CurrentSlotFilename, и LastVerifiedSave — единственное
 		// имя файла этого мира; слот загрузки — первый источник, когда мир открыт из файла
 		string saveFilename = MpWorldSave.CurrentSlotFilename ?? MultiplayerState.LastVerifiedSave ?? MultiplayerState.SelectedSaveFilename;
@@ -437,7 +437,7 @@ public partial class ModEntry
 		if (sameWorld)
 		{
 			AnnounceClientReady();
-			RemindAboutWorldVersion();
+			WorldVersion.Remind();
 		}
 	}
 

@@ -1,33 +1,30 @@
-using System;
+﻿using System;
 using Newtonsoft.Json;
 using VoxelTycoonMP.Net;
 using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
-// Обработчики сообщений общения: курсоры, камеры, чат, метки, летопись.
-public partial class ModEntry
+
+// Обработчики сообщений общения: камеры, чат, метки, летопись.
+internal sealed class SocialMessages
 {
-	// Пакеты курсоров (kind 7) из сетевого потока — в основном потоке игры
-	private void DrainCursorPackets()
+	private readonly CursorSync _cursorSync;
+
+	private readonly Func<LiveTestWorld> _liveTestOf;
+
+	// создаётся при первом обращении
+	private LiveTestWorld _liveTest => _liveTestOf();
+
+	internal SocialMessages(CursorSync cursorSync, Func<LiveTestWorld> liveTest)
 	{
-		int budget = 256;
-		while (budget-- > 0 && NetSession.CursorBinInbox.TryDequeue(out var item))
-		{
-			try
-			{
-				_cursorSync.HandleBinary(Net, item.Key, item.Value);
-			}
-			catch (Exception swallowed)
-			{
-				MpLog.Swallowed("ModEntry.DrainCursorPackets", swallowed);
-			}
-		}
+		_cursorSync = cursorSync;
+		_liveTestOf = liveTest;
 	}
 
 	// MsgType.CameraPosition
-	private void HandleCase_CameraPosition(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_CameraPosition(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			// pacing релея, как у LogShare ниже: честный отправитель шлёт камеру не чаще 1/с
 			// (CameraSendInterval в CursorSync.SendMyCamera), а misconduct-клиент — с частотой
@@ -43,7 +40,7 @@ public partial class ModEntry
 			if (_cursorSync.IsFromConfirmedAttempt(msg.ActorPlayerId, msg.JoinAttemptId))
 			{
 				_cursorSync.HandleRemoteCamera(msg);
-				RelayToOthers(msg, senderPeerKey);
+				ModEntry.RelayToOthers(msg, senderPeerKey);
 			}
 		}
 		else if (_cursorSync.IsFromConfirmedAttempt(msg.ActorPlayerId, msg.JoinAttemptId))
@@ -53,9 +50,9 @@ public partial class ModEntry
 	}
 
 	// MsgType.Chat
-	private void HandleCase_Chat(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_Chat(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			ChatLog.HandleOnHost(msg, senderPeerKey);
 		}
@@ -66,7 +63,7 @@ public partial class ModEntry
 	}
 
 	// MsgType.LogShare
-	private void HandleCase_LogShare(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_LogShare(NetMessage msg, int senderPeerKey)
 	{
 		// AppendShared — синхронный File.AppendAllText на главном потоке: без троттла
 		// модифицированный/зацикленный клиент писал до 80 КБ на сообщение с частотой
@@ -98,15 +95,15 @@ public partial class ModEntry
 	}
 
 	// MsgType.ChatRejected
-	private void HandleCase_ChatRejected(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ChatRejected(NetMessage msg, int senderPeerKey)
 	{
 		ChatLog.ApplyRejection(msg);
 	}
 
 	// MsgType.LookHere
-	private void HandleCase_LookHere(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_LookHere(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			PresenceMarkers.HandleOnHost(msg, senderPeerKey);
 		}
@@ -117,13 +114,13 @@ public partial class ModEntry
 	}
 
 	// MsgType.ChronicleEvent
-	private void HandleCase_ChronicleEvent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ChronicleEvent(NetMessage msg, int senderPeerKey)
 	{
 		Chronicle.Apply(msg.Reason);
 	}
 
 	// MsgType.ChronicleSnapshot
-	private void HandleCase_ChronicleSnapshot(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ChronicleSnapshot(NetMessage msg, int senderPeerKey)
 	{
 		try
 		{
