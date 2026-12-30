@@ -125,10 +125,13 @@ public class DemolitionSync
 					// то же для сноса: собственные демолишены хоста — в журнал
 					OperationStreams.BumpWorldSeq();
 					OpJournal.Append(OperationStreams.WorldSeq, json);
-					Chronicle.RecordHost(Chronicle.Verb.Removed, DescribeObstacle(message), message.Obstacles?.Length ?? 0,
-						message.Obstacles?[0].X ?? int.MinValue, message.Obstacles?[0].Z ?? int.MinValue, message.OperationId,
-						partial: false);
-					ChronicleBroadcast();
+					if (!RegionOpening.Active)
+					{
+						Chronicle.RecordHost(Chronicle.Verb.Removed, DescribeObstacle(message), message.Obstacles?.Length ?? 0,
+							message.Obstacles?[0].X ?? int.MinValue, message.Obstacles?[0].Z ?? int.MinValue, message.OperationId,
+							partial: false);
+						ChronicleBroadcast();
+					}
 					net.Broadcast(json);
 				}
 				else

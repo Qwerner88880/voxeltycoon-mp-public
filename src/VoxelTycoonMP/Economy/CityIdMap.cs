@@ -53,18 +53,17 @@ internal static class CityIdMap
 			return null;
 		}
 		int localId = _hostToLocal.TryGetValue(hostCityId, out var mapped) ? mapped : hostCityId;
-		// поиск по внутреннему словарю менеджера за O(1) — без копии обёртки Cities и линейного обхода на каждый вызов
-		// (Find зовётся на каждый город батча, каждый спрос/счётчик StatsSync и каждую постройку)
-		try
+		// Перебор, а не FindById: на неизвестном номере тот бросает исключение, и у гостя, открывшего регион,
+		// их набегал миллион. Городов в мире десятки, обёртка Cities список не копирует
+		var cities = manager.Cities;
+		for (int i = 0; i < cities.Count; i++)
 		{
-			return manager.FindById(localId);
+			if (cities[i].Id == localId)
+			{
+				return cities[i];
+			}
 		}
-		catch (Exception swallowed)
-		{
-			// отсутствующий id — обычное дело до первого Learn: гасим, как VehicleSync.FindVehicle / RouteSync.FindRoute
-			MpLog.Swallowed("CityIdMap.Find: manager.FindById", swallowed);
-			return null;
-		}
+		return null;
 	}
 
 	/// <summary>Запомнить соответствие по координатам города хоста.</summary>
