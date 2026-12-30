@@ -35,7 +35,8 @@ public partial class PlayersWindow : TabbedRichWindow
 
 	private float _nextRefresh;
 
-	private static bool _dialogOpen;
+	// поле окна, а не статика: мир, закрытый вместе с диалогом, оставлял бы кнопки нового окна мёртвыми
+	private bool _dialogOpen;
 
 	internal static Color PartyBackground => new Color32(0xe5, 0xe5, 0xe5, 0xff);
 
