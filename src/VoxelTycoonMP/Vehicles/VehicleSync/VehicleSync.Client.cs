@@ -610,13 +610,14 @@ public partial class VehicleSync
 		onAttachedOrRestored?.Invoke(unit, null);
 	}
 
-	// Купленная машина, которой нет у хоста три сверки подряд, удаляется локально.
+	// Машина, которой нет у хоста три сверки подряд, удаляется локально. Черновика из открытого окна у хоста
+	// и не должно быть.
 	private void RemoveVehiclesAbsentAtHost(List<Vehicle> vehicles, HashSet<int> hostIdSet)
 	{
 		for (int i = 0; i < vehicles.Count; i++)
 		{
 			var localVehicle = vehicles[i];
-			if (!localVehicle.IsBought || hostIdSet.Contains(localVehicle.Id))
+			if (VehicleDrafts.IsGuestDraft(localVehicle.Id) || hostIdSet.Contains(localVehicle.Id))
 			{
 				_fleetMisses.Remove(localVehicle.Id);
 				continue;
