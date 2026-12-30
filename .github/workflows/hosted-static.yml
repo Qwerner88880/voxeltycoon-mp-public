@@ -47,6 +47,12 @@ jobs:
           DOTNET_NOLOGO: '1'
         run: dotnet run --project hosttest/HostTest.csproj -c Release
 
+      - name: Check game update comparison logic
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: dotnet run --project tools/gamecheck/gamecheck.csproj -c Release -- --self-test
+
       - name: Check whitespace in change
         shell: bash
         env:
