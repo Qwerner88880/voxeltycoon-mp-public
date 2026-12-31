@@ -7,7 +7,6 @@ using System.Runtime.Serialization;
 using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
-using VoxelTycoon.Electricity;
 using VoxelTycoon.Serialization;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Conveyors;
@@ -37,14 +36,9 @@ internal sealed class RemovedBuilding
 	/// <summary>Чего вернуть нельзя. Пусто — постройка вернётся полностью.</summary>
 	internal readonly List<string> Losses = new();
 
-	/// <summary>Снять ДО сноса. null — такую постройку игра из записи не восстановит полностью.</summary>
+	/// <summary>Снять ДО сноса.</summary>
 	internal static RemovedBuilding Capture(Building root)
 	{
-		// опору сеть питания запоминает только при постройке, а не при загрузке
-		if (root is Pole)
-		{
-			return null;
-		}
 		var removed = new RemovedBuilding { _place = BuildCapture.RefOf(root) };
 		foreach (var building in WithDependents(root))
 		{

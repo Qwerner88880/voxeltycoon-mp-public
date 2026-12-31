@@ -6,6 +6,7 @@ using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Cities;
+using VoxelTycoon.Electricity;
 using VoxelTycoon.Serialization;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Conveyors;
@@ -42,6 +43,9 @@ internal sealed class RemovedPiece
 	// погрузчик, снесённый раньше своего склада: склад его в списке уже не держит
 	private readonly int _storageId;
 
+	// опоры, к которым шли провода
+	private readonly int[] _wiredTo;
+
 	internal readonly int Id;
 
 	internal RemovedPiece(Building building)
@@ -57,6 +61,7 @@ internal sealed class RemovedPiece
 		_extra = building is VehicleStation or VehicleDepot ? BuildingExtraSync.Capture(building) : null;
 		_place = building is VehicleStation station ? station.Location : (building as VehicleDepot)?.Location;
 		_storageId = building is ConveyorConnector { StorageBuilding: not null } connector ? connector.StorageBuilding.Id : 0;
+		_wiredTo = building is Pole pole ? pole._wires.Select(wire => wire.GetOtherPole(pole).Id).ToArray() : Array.Empty<int>();
 		using var stream = new MemoryStream();
 		using (var writer = new StateBinaryWriter(stream, leaveOpen: true))
 		{
@@ -107,10 +112,32 @@ internal sealed class RemovedPiece
 				siblings[i].Building.MarkSiblingsDirty();
 			}
 		}
+		if (building is Pole pole)
+		{
+			Wire(manager, pole);
+		}
 		// пустая строка — общая постройка, null — автора не знали
 		if (_authorGuid != null)
 		{
 			AuthorshipRegistry.SetAuthor(building, _authorGuid);
+		}
+	}
+	// провода игра в сохранение не пишет, а землю вокруг опоры отмечает только при постройке
+	private void Wire(BuildingManager manager, Pole pole)
+	{
+		using (var area = Area.Square(pole.Origin, pole.PoweringRadius))
+		{
+			foreach (Xz cell in area)
+			{
+				LazyManager<ElectricityManager>.Current.Mark(cell, pole);
+			}
+		}
+		foreach (int id in _wiredTo)
+		{
+			if (manager.FindById(id) is Pole other)
+			{
+				WireSync.Connect(pole, other);
+			}
 		}
 	}
 }

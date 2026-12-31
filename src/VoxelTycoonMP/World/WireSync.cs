@@ -325,6 +325,18 @@ public static class WireSync
 		// VT205-16: провод необратим — помечаем журнал ДО ConnectTo/Apply, чтобы
 		// исключение в середине создания не «откатилось» вакуумным журналом.
 		MutationJournal.NoteUncovered("wire; not invertible");
+		Connect(poleA, poleB);
+		return true;
+	}
+
+	/// <summary>Натянуть провод без рассылки; уже натянутый не удваивается.</summary>
+	internal static void Connect(Pole poleA, Pole poleB)
+	{
+		if (FindWire(poleA, poleB).HasValue)
+		{
+			return;
+		}
+		bool applying = Applying;
 		Applying = true;
 		try
 		{
@@ -334,9 +346,8 @@ public static class WireSync
 		}
 		finally
 		{
-			Applying = false;
+			Applying = applying;
 		}
-		return true;
 	}
 
 	/// <summary>Гость: убрать провод, которого у хоста нет. В игре отдельного сноса провода нет — он уходит
