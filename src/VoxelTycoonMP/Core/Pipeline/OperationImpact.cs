@@ -207,6 +207,16 @@ public static class OperationImpact
 		}
 		else
 		{
+			// правило самой игры (BuildingRemoverHandler): вокзал с поездом на путях не сносят, иначе поезд разобьётся.
+			// Гость проверяет это в своём мире, а поезд мог прийти позже
+			for (int i = 0; i < target.ChildrenCount; i++)
+			{
+				if (target.GetChild(i) is Track { CanBeRemovedSafe: false })
+				{
+					Forbid(report, ForbidReason.Occupancy, $"track_occupied: vehicle on the tracks of {target.GetType().Name}");
+					return;
+				}
+			}
 			var depot = target as VehicleDepot;
 			if (depot != null)
 			{
