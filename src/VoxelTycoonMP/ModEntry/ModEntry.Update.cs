@@ -912,7 +912,7 @@ public partial class ModEntry
 					if (MutationJournal.Rollback())
 					{
 						MpLog.Info($"OPSTREAM op seq={netMessage.OpSeq} rolled back — honest failure, nothing published");
-						NotifyStatic(MpStrings.Get("mp_action_failed_rolled_back"));
+						NotifyStatic(MutationJournal.Notice);
 					}
 					else
 					{
@@ -957,6 +957,7 @@ public partial class ModEntry
 				if (MutationJournal.Rollback())
 				{
 					MpLog.Info($"OPSTREAM op seq={netMessage.OpSeq} rolled back — post-processing failure");
+					NotifyStatic(MutationJournal.Notice);
 				}
 				else
 				{

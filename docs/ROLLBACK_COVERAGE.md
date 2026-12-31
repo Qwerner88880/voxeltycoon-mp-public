@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|
 | 1 | `BuildIntent` | Buildings | `HandleCase_BuildIntent` (BuildMessages.cs) | — | preflight описан; инверсии есть; live fault-injection не доказан |
 | 2 | `TrackBuildConfirmed` | Tracks | `HandleCase_TrackBuildConfirmed` (BuildMessages.cs) | — | preflight описан; инверсии есть; live fault-injection не доказан |
-| 3 | `DemolishConfirmed` | Demolish | `HandleCase_DemolishConfirmed` (WorldMessages.cs) | — | preflight описан; NoteRemovedBuilding = Accepted (частичная инверсия) |
+| 3 | `DemolishConfirmed` | Demolish | `HandleCase_DemolishConfirmed` (WorldMessages.cs) | — | preflight описан; NoteRemovedBuilding возвращает постройку целиком |
 | 4 | `VehiclePurchaseIntent` | Vehicles | `HandleCase_VehiclePurchaseIntent` (VehicleMessages.cs) | — | доказано тестом: live Test A (20261221-105841) + семантический Rollback |
 | 5 | `VehicleEditIntent` | Vehicles | `HandleCase_VehicleEditIntent` (VehicleMessages.cs) | — | preflight описан; NoteUncovered → fail-closed taint; живой инъекции нет |
 | 6 | `RouteEditIntent` | Vehicles | `HandleCase_RouteEditIntent` (VehicleMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
@@ -68,7 +68,7 @@
 | `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:389` | `TryEditVehicleForClient` | `NoteUncovered` | `"consist replaced; not invertible"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
 | `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:517` | `ReshapeViaDraft` | `NoteUncovered` | `"consist edit after replace:true"` | MarkIncomplete → Rollback=false → MpTaint.Begin; **неоткатываемая мутация / дыра** |
 | `VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs:554` | `ChargeConsistPriceDifference` | `NoteMoney` | `priceDifference, company.Id, (byte)BudgetItem.Vehicles` | KindRefundMoney в ту же статью бюджета; код-прочитано |
-| `VoxelTycoonMP/World/BuildCapture.cs:276` | `ApplyObstacles` | `NoteRemovedBuilding` | `RefOf(building), building` | KindRestoreBuilding (оболочка + extra, содержимое не восстанавливается); **частичная инверсия** |
+| `VoxelTycoonMP/World/BuildCapture.cs:276` | `ApplyObstacles` | `NoteRemovedBuilding` | `RefOf(building), building` | KindRestoreBuilding (постройка целиком через `RemovedBuilding`) |
 | `VoxelTycoonMP/World/BuildCapture.cs:338` | `ApplyFlattenOnly` | `NoteTerrain` | `x, z, WorldManagerHeightHelper.HeightAt(x, z)` | KindRestoreHeight; код-прочитано |
 | `VoxelTycoonMP/World/BuildingExtraSync/BuildingExtraSync.Embedded.cs:308` | `NoteRemovedPiece` | `NoteRemovedTrack` | `segment, segment.TrackKindForRebuild, (byte)(track.Company != null ? track.Company.Id : 0)` | KindRebuildSegment (+ сигналы kind6); код-прочитано |
 | `VoxelTycoonMP/World/DemolitionRefund.cs:77` | `Pay` | `NoteMoney` | `0.0 - sum, owner.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
@@ -78,13 +78,13 @@
 | `VoxelTycoonMP/World/TrackSync/TrackSync.cs:1368` | `ChargeHost` | `NoteMoney` | `price, company.Id` | KindRefundMoney в ту же статью бюджета; код-прочитано |
 | `VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:78` | `RemoveSegments` | `NoteRemovedTrack` | `removedSegment, KindOfTrack(building), (byte)(building.Company != null ? building.Company.Id : 0)` | KindRebuildSegment (+ сигналы kind6); код-прочитано |
 | `VoxelTycoonMP/World/TrackSync/TrackSync.Segments.cs:557` | `BuildSegmentsInner` | `NoteBuiltTrack` | `BuildCapture.RefOf(built)` | KindRemoveTrack; код-прочитано |
-| `VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:289` | `RemoveTracksWithRebuild` | `NoteRemovedBuilding` | `BuildCapture.RefOf(track), track` | KindRestoreBuilding (оболочка + extra, содержимое не восстанавливается); **частичная инверсия** |
+| `VoxelTycoonMP.Patches/Build/TrackRebuilder_TryRebuildImmediately_Patch.cs:289` | `RemoveTracksWithRebuild` | `NoteRemovedBuilding` | `BuildCapture.RefOf(track), track` | KindRestoreBuilding (постройка целиком через `RemovedBuilding`) |
 
 ## Что не покрыто инверсиями
 
 - `NoteUncovered` (конвейерный flip, vehicle tow, vehicle set-enabled, consist replaced/after replace:true) — намеренно переводит операцию в непокрытую; при падении после такой мутации Rollback вернёт false → taint. Осознанный fail-closed, но не откат: перечисленные операции остаются дырой покрытия.
 - `NoteResearchOrRegion` — исследования/регионы не имеют инверсии; при падении после мутации taint.
-- `NoteRemovedBuilding` восстанавливает оболочку и extra, но не производственные буферы/содержимое складов — частичная инверсия; принятый остаточный gap.
+- `NoteRemovedBuilding` не возвращает груз на снесённых конвейерах и спрос городского магазина: откат с итогом `Partial`.
 - Команды без прямых `Note*` в handler-файле (см. таблицу) — кандидаты на непрямые мутации через другие сервисы/синхронизацию; до отдельного code-review считать их **непроверенными**, а не «покрытыми».
 - **Rejected после мутации:** `CompleteHostOperation` откатывает только `ApplyResult.Failed`; `RejectedThisOp` (не Failed) не проходит Rollback. В purchase/edit две известные ветки закрыты (CreatedVehicle→инверсия, пустой draft проверяется до замены); полный проход по остальным 36 handler-ам остаётся audit-пунктом.
 - **Исключение после частичной записи:** общий catch в `CompleteHostOperation` вызывает ту же лестницу Rollback→taint; при исключении после `Note*` успешный Rollback даёт Rejected без taint, неполный — MpTaint.Begin.
@@ -118,27 +118,28 @@
 
 
 
-## NoteRemovedBuilding: что именно теряется (T-7)
+## NoteRemovedBuilding: что возвращается
 
-`NoteRemovedBuilding` снимает `RemovedExtra = BuildingExtraSync.Capture(liveBuilding)`.
-`RestoreRemovedBuilding` создаёт **свежую оболочку** по recipe, ставит rotation/company/position и вызывает `Build`; затем `BuildingExtraSync.ResolveRecipe`/extra применяет только сохранённые поля:
+`NoteRemovedBuilding` до сноса записывает постройку вместе с её путями и погрузчиками в том виде, в каком игра пишет здания в сохранение (`RemovedBuilding`). Откат возвращает снесённое подряд одной записью через `BuildingManager.Read`, как при загрузке мира, с прежними номерами. Возвращаются буферы, рецепт и ход производства завода, содержимое склада, счётчики, платформы станции, выезды депо, сигналы, электрификация, ручные связи складов. Город, название места, автор и владелец возвращаются отдельным шагом.
 
-- станция: платформы, `LocationName`, размеры рельсовой станции, встроенные пути;
-- депо: `DepotSpawn`/`DepotDespawn`, `LocationName`, встроенные пути;
-- конвейерный оператор: spawn-connections; штаб: `CityId` (через `CityIdMap`).
+**Не возвращается:** груз, лежавший на снесённых конвейерах, и спрос городского магазина. Опора и постройка, которую не удалось записать, возвращаются прежним способом: пустая оболочка.
 
-**Не входят в `BuildingExtraDto` и не восстанавливаются:** производственные буферы/рецепты/прогресс процесса, содержимое складов и станций (грузы/пассажиры), очереди и таймеры, зарплаты/сотрудники, внутренние счётчики/состояние подписчиков, а также прочие runtime-поля конкретного здания. Восстановленный объект получает новый `Id`/свежие компоненты; ссылки и authorship-записи не являются частью extra.
+Итог отката — `MutationJournal.Outcome`:
 
-Решение: принимаем как **частичную инверсию / остаточный риск** для `NoteRemovedBuilding` до появления полноценного production snapshot: при падении после сноса `Rollback()` может вернуть `true`, но содержимое буферов/прогресса будет потеряно. Это должно быть явно отражено в вердикте/принятом риске; полный payload-снимок зданий — отдельный большой проект. Простые оболочки/пути/платформы/связи депо данным инверсом восстанавливаются.
+| Итог | Когда | Что видит хост |
+|---|---|---|
+| `Full` | вернулось всё | «изменения отменены» |
+| `Partial` | мир цел, но часть содержимого потеряна | сообщение с числом мест, список в логе `rollback PARTIAL` |
+| `Failed` | вернуть не удалось | мир помечается повреждённым и загружается последнее проверенное сохранение |
 
-
+Гость, чья операция сорвалась, получает обычный отказ: отдельного кода о потерях в протоколе нет.
 
 ## Итог T-7 (закрыт с остатками)
 
 - **Test A — доказано живым прогоном**: `_livetest/20261221-105841-x8-lag40-pair`, `ИТОГ/ВЕРДИКТ: ПРОЙДЕН`; `TryPurchaseVehicleForClient failed` → `MUTATION-JOURNAL rollback OK: 1 inverse(s) applied` → `OPSTREAM op seq=17 rolled back` → `OP op=18 VehiclePurchaseIntent APPLIED`; `TAINTED` активным не стал. См. `docs/livetest/20261221-v202-t7-fault-injection.md`.
 - **Test B — только семантически**: `patchtest --rollback-taint` проверяет `MutationJournal.Rollback()==false` → `MpTaint.Active`/`CommandsBlocked`, `ShouldRunDeferredRetry([tainted])==false`, после `MpTaint.Reset()` снова `true`. **Живой `MpTaint.Begin` и фактическая блокировка следующей команды/deferred в игре НЕ запускались** — остаточная непроверенная ветка, не «закрыто тестом».
 - **Оставшиеся NoteUncovered-пути**: `ApplyConveyorFlip`, `HandleVehicleTowIntent`, `TrySetVehicleEnabledForClient`, `TryEditVehicleForClient` (consist replaced) и `ReshapeViaDraft` — preflight до мутации описан; после первой необратимой записи любое исключение ведёт в fail-closed `MpTaint`; **живой инъекции нет — это остаточный риск, а не закрыто тестом**.
-- **NoteRemovedBuilding** — принятый остаточный риск частичной инверсии (оболочка/extra/пути/платформы/связи восстанавливаются; производственные буферы, содержимое складов/станций и runtime-состояние — нет).
+- **NoteRemovedBuilding** — постройка возвращается целиком, потери перечислены в итоге `Partial` (см. раздел выше).
 - **Итоговая таблица 36 handler-ов**: статусы выше используют только `доказано тестом`, `preflight описан`, `NoteUncovered → taint` или `не доказано`; «код-прочитано» не является закрывающим статусом. Все строки с `не доказано` перечислены здесь как остаток аудита до v203/следующих T-пунктов.
 
 ## Решение по изоляции MpTaint (THREAT_MODEL.md)

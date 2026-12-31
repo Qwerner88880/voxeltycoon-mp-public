@@ -41,6 +41,7 @@ internal static partial class RollbackTaintTests
         MutationJournal.NoteInvertibleTestProbe();
         Check("T-7: covered mutation leaves journal usable", MutationJournal.Usable);
         Check("T-7: successful rollback returns true", MutationJournal.Rollback());
+        Check("rollback: nothing lost — outcome is full", MutationJournal.Outcome == RollbackOutcome.Full && MutationJournal.LossCount == 0);
         Check("T-7: successful rollback does not taint", !MpTaint.Active && !MpTaint.CommandsBlocked);
         MutationJournal.Close();
     }
@@ -52,6 +53,8 @@ internal static partial class RollbackTaintTests
         MutationJournal.NoteUncovered("fault-injection: incomplete inverse");
         Check("T-7: uncovered mutation marks journal incomplete", !MutationJournal.Usable);
         Check("T-7: incomplete rollback returns false", !MutationJournal.Rollback());
+        Check("rollback: incomplete — outcome is failed", MutationJournal.Outcome == RollbackOutcome.Failed);
+        CheckGameMembers();
         // UI-free seam: полный MpTaint.Begin требует Unity/MpStrings и проверяется
         // source-level контрактом ниже; здесь проверяем блокировку/сброс состояния.
         MpTaint.Active = true;
@@ -65,5 +68,19 @@ internal static partial class RollbackTaintTests
         Check("T-7: after reset deferred retry is allowed again",
             DeferredPolicy.ShouldRunRetry(MpTaint.CommandsBlocked, 1, 100f, 0f));
         MutationJournal.Reset();
+    }
+
+    // Имена, которые мод берёт у игры отражением: переименование в обновлении сломало бы возврат построек молча
+    private static void CheckGameMembers()
+    {
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
+            | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        foreach (var field in typeof(RemovedBuilding).GetFields(all))
+        {
+            if (field.IsStatic && typeof(System.Reflection.MemberInfo).IsAssignableFrom(field.FieldType))
+            {
+                Check($"rollback: game member for {field.Name} exists", field.GetValue(null) != null);
+            }
+        }
     }
 }

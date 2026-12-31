@@ -3,10 +3,19 @@ using System.Collections.Generic;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Rails;
 
 namespace VoxelTycoonMP;
+
+/// <summary>Чем кончился откат. Partial — мир цел, но часть содержимого построек не вернулась.</summary>
+internal enum RollbackOutcome
+{
+	Failed,
+	Partial,
+	Full
+}
 
 // Журнал изменений мира внутри одной операции хоста: если операция падает на середине, всё сделанное откатывается.
 public static class MutationJournal
@@ -52,7 +61,9 @@ public static class MutationJournal
 		// статью, иначе периодический бюджет расходился с хостовым
 		public byte MoneyBudgetItem = 1;
 
-		// kind=5 — восстановление снесённого здания (оболочка + extra)
+		// kind=5 — восстановление снесённого здания: целиком; без этой записи — оболочка + extra
+		public RemovedBuilding Removed;
+
 		public BuildingExtraDto RemovedExtra;
 
 		// kind=6 — восстановление снесённого рельсового сигнала (соединение + ассет)
@@ -73,6 +84,10 @@ public static class MutationJournal
 		public bool IsIncomplete;
 
 		public string IncompleteReason;
+
+		public RollbackOutcome Outcome;
+
+		public readonly List<string> Losses = new();
 	}
 
 	private static readonly SessionData<State> Session = new();
@@ -97,6 +112,17 @@ public static class MutationJournal
 		set => Session.Current.IncompleteReason = value;
 	}
 
+	/// <summary>Итог последнего Rollback этой операции.</summary>
+	internal static RollbackOutcome Outcome => Session.Current.Outcome;
+
+	/// <summary>Сколько построек вернулось без части содержимого.</summary>
+	internal static int LossCount => Session.Current.Losses.Count;
+
+	/// <summary>Что сказать хозяину мира после отката: «отменено» — только если вернулось всё.</summary>
+	internal static string Notice => Outcome == RollbackOutcome.Partial
+		? MpStrings.Get("mp_action_rolled_back_partly", LossCount)
+		: MpStrings.Get("mp_action_failed_rolled_back");
+
 	public static bool Usable
 	{
 		get
@@ -115,6 +141,8 @@ public static class MutationJournal
 		_incomplete = false;
 		_incompleteReason = null;
 		_entries.Clear();
+		Session.Current.Outcome = RollbackOutcome.Failed;
+		Session.Current.Losses.Clear();
 	}
 
 	public static void Close()
@@ -321,13 +349,23 @@ public static class MutationJournal
 		{
 			return;
 		}
-		// снимок ДО мутации — обратная операция восстанавливает оболочку.
-		// Производственные буферы/содержимое не восстанавливаются (осознанное
-		// упрощение), но мир остаётся консистентным вместо тайнта всей сессии.
+		// снимок ДО мутации — обратная операция возвращает постройку целиком, с содержимым.
+		// Если записать её не удалось, вернётся оболочка, а потеря попадёт в итог отката.
 		// MarkIncomplete — только когда живого объекта нет (снимок невозможен)
 		if (liveBuilding == null)
 		{
 			MarkIncomplete($"building remove: no live snapshot (asset {building.AssetId})");
+			return;
+		}
+		var removed = CaptureWhole(liveBuilding);
+		if (removed != null)
+		{
+			_entries.Add(new Inverse
+			{
+				Kind = KindRestoreBuilding,
+				Building = building,
+				Removed = removed
+			});
 			return;
 		}
 		try
@@ -369,6 +407,19 @@ public static class MutationJournal
 		}
 	}
 
+	private static RemovedBuilding CaptureWhole(Building building)
+	{
+		try
+		{
+			return RemovedBuilding.Capture(building);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"MUTATION-JOURNAL: contents of {RemovedBuilding.Describe(building)} not recorded: {(ex.InnerException ?? ex).Message}");
+			return null;
+		}
+	}
+
 	// Откат операции: обратные действия применяются от последнего к первому, деньги возвращаются
 	// в конце и только если все остальные действия удались. false = мир мог остаться изменённым.
 	public static bool Rollback()
@@ -384,9 +435,19 @@ public static class MutationJournal
 			var refunds = new Dictionary<int, double>();
 			int skipped = 0;
 			var entries = _entries;
+			var removed = new List<RemovedBuilding>();
 			for (int index = entries.Count - 1; index >= 0; index--)
 			{
 				var inverse = entries[index];
+				if (inverse.Removed != null)
+				{
+					removed.Add(inverse.Removed);
+					continue;
+				}
+				if (inverse.Kind != KindRefundMoney)
+				{
+					skipped += RestoreRemoved(removed);
+				}
 				try
 				{
 					MpLog.Info($"MUTATION-JOURNAL inverse {inverse.Kind} #{index}");
@@ -401,6 +462,7 @@ public static class MutationJournal
 					MpLog.Error($"MUTATION-JOURNAL rollback inverse {inverse.Kind} failed: {ex.Message}");
 				}
 			}
+			skipped += RestoreRemoved(removed);
 			if (skipped > 0)
 			{
 				MpLog.Error($"MUTATION-JOURNAL rollback INCOMPLETE: {skipped}/{entries.Count} inverses failed — tainted");
@@ -419,13 +481,47 @@ public static class MutationJournal
 					moneyCompany.AddMoney(refund.Value, (BudgetItem)(refund.Key & 0xFF), false);
 				}
 			}
+			var losses = Session.Current.Losses;
+			Session.Current.Outcome = losses.Count == 0 ? RollbackOutcome.Full : RollbackOutcome.Partial;
 			MpLog.Info($"MUTATION-JOURNAL rollback OK: {entries.Count} inverse(s) applied");
+			if (losses.Count > 0)
+			{
+				MpLog.Error($"MUTATION-JOURNAL rollback PARTIAL, not returned: {string.Join("; ", losses)}");
+			}
 			return true;
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error($"MUTATION-JOURNAL rollback failed: {ex.Message} — tainted");
 			return false;
+		}
+	}
+
+	// Снесённое подряд возвращается вместе. Возвращает, сколько построек вернуть не удалось.
+	private static int RestoreRemoved(List<RemovedBuilding> removed)
+	{
+		if (removed.Count == 0)
+		{
+			return 0;
+		}
+		int count = removed.Count;
+		try
+		{
+			RemovedBuilding.Restore(removed);
+			foreach (var building in removed)
+			{
+				Session.Current.Losses.AddRange(building.Losses);
+			}
+			return 0;
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"MUTATION-JOURNAL rollback: {count} removed building(s) not restored: {ex.InnerException ?? ex}");
+			return count;
+		}
+		finally
+		{
+			removed.Clear();
 		}
 	}
 
@@ -546,6 +642,7 @@ public static class MutationJournal
 		{
 			throw new Exception($"kind5 inverse: building NOT restored @ {inverse.Building.X},{inverse.Building.Z}");
 		}
+		Session.Current.Losses.Add($"contents of {RemovedBuilding.Describe(restored)}");
 	}
 
 	// Построенное операцией здание сносится вместе с потомками, без рассылки сноса.

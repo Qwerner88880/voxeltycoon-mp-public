@@ -39,6 +39,12 @@ internal static partial class RollbackTaintTests
         Check("T-7: uncovered mutations make Rollback fail closed",
             journal.Contains("MarkIncomplete") && journal.Contains("if (!_open || _incomplete)")
             && journal.Contains("NoteInvertibleTestProbe"));
+        string removed = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Journal", "RemovedBuilding.cs"));
+        Check("rollback: removed buildings come back through the game's own save reader, in current formats",
+            removed.Contains("manager.Read(reader)") && removed.Contains("CurrentFormats()") && removed.Contains("Math.Max(lastId"));
+        Check("rollback: a lossy rollback is never announced as a full one",
+            journal.Contains("Outcome == RollbackOutcome.Partial") && journal.Contains("mp_action_rolled_back_partly")
+            && !update.Contains("mp_action_failed_rolled_back"));
         string vehicles = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleCommands.cs"));
         Check("T-7: created vehicle has rollback inverse, not manual Remove→Rejected",
             journal.Contains("NoteBuiltVehicle") && journal.Contains("KindRemoveCreatedVehicle")

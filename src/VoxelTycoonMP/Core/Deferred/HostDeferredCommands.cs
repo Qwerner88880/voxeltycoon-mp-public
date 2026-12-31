@@ -214,6 +214,7 @@ internal static class HostDeferredCommands
 				if (MutationJournal.Rollback())
 				{
 					MpLog.Info($"DEFERRED-CMD seq={cmd.Msg.OpSeq} rolled back — honest failure");
+					ModEntry.NotifyStatic(MutationJournal.Notice);
 				}
 				else
 				{
