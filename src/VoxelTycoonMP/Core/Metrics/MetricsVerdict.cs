@@ -32,7 +32,7 @@ internal static class MetricsVerdict
 			case Col.VehJumps:
 				return Above(value, 1, 3);
 			case Col.RttMs:
-				return Above(value, 100, 200);
+				return Above(value, 150, 300);
 			case Col.TxBps:
 			case Col.RxBps:
 				return Above(value, 150 * 1024, 600 * 1024);
@@ -41,10 +41,11 @@ internal static class MetricsVerdict
 			case Col.MemGrowthMbMin:
 				return Above(value, 5, 20);
 			case Col.ModP95Ms:
-				return Above(value, 2, 5);
+				return Above(value, 4, 8);
+			// игра с ограничением 30 кадров в секунду — ещё норма: её кадр 33 мс
 			case Col.FrameP95Ms:
-				return Above(value, 25, 40);
-			case Col.Slow33Pct:
+				return Above(value, 45, 70);
+			case Col.Slow50Pct:
 				return Above(value, 1, 5);
 			default:
 				return Verdict.None;

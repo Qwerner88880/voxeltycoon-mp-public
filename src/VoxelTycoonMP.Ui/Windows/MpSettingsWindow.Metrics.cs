@@ -69,8 +69,8 @@ public partial class MpSettingsWindow
 			MpStrings.Get("mp_metrics_memory_value", Shown(row, Col.MonoUsedMb), Shown(row, Col.MemGrowthMbMin)));
 		SetMetric(6, row, Col.ModP95Ms, Col.ModP95Ms,
 			MpStrings.Get("mp_metrics_mod_value", Shown(row, Col.ModAvgMs), Shown(row, Col.ModP95Ms)));
-		MpMetrics.SlowTotals(out long over33, out long over100);
-		SetMetric(7, row, Col.Slow33Pct, Col.Slow33Pct, MpStrings.Get("mp_metrics_slow_value", over33, over100));
+		MpMetrics.SlowTotals(out long over50, out long over100);
+		SetMetric(7, row, Col.Slow50Pct, Col.Slow50Pct, MpStrings.Get("mp_metrics_slow_value", over50, over100));
 	}
 
 	private void SetMetric(int index, double[] row, Col first, Col second, string value)

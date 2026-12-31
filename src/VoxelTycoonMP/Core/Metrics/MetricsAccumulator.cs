@@ -7,14 +7,11 @@ internal sealed class MetricsAccumulator
 {
 	internal const double WindowSeconds = 10;
 
-	// рост памяти в первые минуты — это догрузка мира, а не утечка
-	internal const double GrowthAfterSeconds = 300;
-
 	private readonly MetricsHistogram _frames = new();
 
 	private readonly MetricsHistogram _mod = new();
 
-	private int _slow33;
+	private int _slow50;
 
 	private int _slow100;
 
@@ -34,10 +31,7 @@ internal sealed class MetricsAccumulator
 
 	private double _mismatchMax;
 
-	// прямая методом наименьших квадратов по точкам (минуты, МБ): пила сборщика мусора усредняется
-	private int _growthPoints;
-
-	private double _sumX, _sumY, _sumXX, _sumXY;
+	private readonly MemoryTrend _memory = new();
 
 	public double SessionSeconds { get; private set; }
 
@@ -45,7 +39,7 @@ internal sealed class MetricsAccumulator
 
 	public bool WindowReady => WindowElapsed >= WindowSeconds;
 
-	public long Slow33Total { get; private set; }
+	public long Slow50Total { get; private set; }
 
 	public long Slow100Total { get; private set; }
 
@@ -62,10 +56,10 @@ internal sealed class MetricsAccumulator
 		WindowElapsed += frameMs / 1000;
 		SessionSeconds += frameMs / 1000;
 		_allocBytes += allocBytes;
-		if (frameMs > 33)
+		if (frameMs > 50)
 		{
-			_slow33++;
-			Slow33Total++;
+			_slow50++;
+			Slow50Total++;
 		}
 		if (frameMs > 100)
 		{
@@ -119,29 +113,20 @@ internal sealed class MetricsAccumulator
 		row[(int)Col.ModP95Ms] = _mod.Percentile(0.95);
 		row[(int)Col.ModMaxMs] = _mod.Max;
 		row[(int)Col.ModSharePct] = _frames.Sum > 0 ? _mod.Sum * 100 / _frames.Sum : double.NaN;
-		row[(int)Col.Slow33] = _slow33;
+		row[(int)Col.Slow50] = _slow50;
 		row[(int)Col.Slow100] = _slow100;
-		row[(int)Col.Slow33Pct] = _frames.Count > 0 ? _slow33 * 100.0 / _frames.Count : double.NaN;
+		row[(int)Col.Slow50Pct] = _frames.Count > 0 ? _slow50 * 100.0 / _frames.Count : double.NaN;
 		row[(int)Col.SectionMaxMs] = _sectionMaxMs;
 		row[(int)Col.ModAllocKbS] = window > 0 ? _allocBytes / 1024.0 / window : double.NaN;
 		row[(int)Col.MismatchNowS] = _hasCompared ? _mismatchNow : double.NaN;
 		row[(int)Col.MismatchMaxS] = _hasCompared ? _mismatchMax : double.NaN;
 		row[(int)Col.AgreePct] = AgreePercent;
-		double minutes = SessionSeconds / 60;
-		_growthPoints++;
-		_sumX += minutes;
-		_sumY += monoUsedMb;
-		_sumXX += minutes * minutes;
-		_sumXY += minutes * monoUsedMb;
-		double spread = _growthPoints * _sumXX - _sumX * _sumX;
-		row[(int)Col.MemGrowthMbMin] = SessionSeconds >= GrowthAfterSeconds && spread > 0
-			? (_growthPoints * _sumXY - _sumX * _sumY) / spread
-			: double.NaN;
+		row[(int)Col.MemGrowthMbMin] = _memory.Add(SessionSeconds / 60, monoUsedMb);
 		string slowSection = MetricsFrameClock.NameOf(_slowSection);
 		_frames.Reset();
 		_mod.Reset();
 		WindowElapsed = 0;
-		_slow33 = _slow100 = 0;
+		_slow50 = _slow100 = 0;
 		_allocBytes = 0;
 		_sectionMaxMs = 0;
 		_slowSection = FrameSection.Outside;

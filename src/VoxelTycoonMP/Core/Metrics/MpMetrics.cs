@@ -224,7 +224,6 @@ internal static class MpMetrics
 
 	private static void FillMemory(State state, double[] row, double monoUsed)
 	{
-		row[(int)Col.HeapMb] = Megabytes(GC.GetTotalMemory(forceFullCollection: false));
 		row[(int)Col.MonoUsedMb] = monoUsed;
 		row[(int)Col.MonoReservedMb] = Megabytes(Profiler.GetMonoHeapSizeLong());
 		row[(int)Col.UnityAllocMb] = Megabytes(Profiler.GetTotalAllocatedMemoryLong());
@@ -294,7 +293,7 @@ internal static class MpMetrics
 	private static string Summary(double[] row, string slowSection, Verdict verdict)
 	{
 		return $"fps={Number(row, Col.Fps)} frame_p95={Number(row, Col.FrameP95Ms)}ms mod_p95={Number(row, Col.ModP95Ms)}ms "
-			+ $"mod_max={Number(row, Col.ModMaxMs)}ms slow_section={slowSection} slow33={Number(row, Col.Slow33)} rtt={Number(row, Col.RttMs)}ms "
+			+ $"mod_max={Number(row, Col.ModMaxMs)}ms slow_section={slowSection} slow50={Number(row, Col.Slow50)} rtt={Number(row, Col.RttMs)}ms "
 			+ $"rx={Number(row, Col.RxBps, 1024)}KB/s tx={Number(row, Col.TxBps, 1024)}KB/s mono={Number(row, Col.MonoUsedMb)}MB "
 			+ $"growth={Number(row, Col.MemGrowthMbMin)}MB/min agree={Number(row, Col.AgreePct)}% veh_err={Number(row, Col.VehErrMeanM)}m "
 			+ $"verdict={MetricsVerdict.Code(verdict)}";
@@ -310,14 +309,14 @@ internal static class MpMetrics
 		}
 		text.AppendLine($"Показатели (последние 10 с): {Summary(row, "-", MetricsVerdict.Overall(row))}");
 		var totals = Session.Current.Totals;
-		text.AppendLine($"Показатели за партию: {totals.SessionSeconds / 60:0} мин, кадров дольше 33 мс {totals.Slow33Total}, "
+		text.AppendLine($"Показатели за партию: {totals.SessionSeconds / 60:0} мин, кадров дольше 50 мс {totals.Slow50Total}, "
 			+ $"дольше 100 мс {totals.Slow100Total}, наибольшее расхождение с хостом {totals.MismatchMaxSeconds:0} с");
 	}
 
-	/// <summary>Сколько кадров дольше 33 и 100 мс за партию — для окна настроек.</summary>
-	internal static void SlowTotals(out long over33, out long over100)
+	/// <summary>Сколько кадров дольше 50 и 100 мс за партию — для окна настроек.</summary>
+	internal static void SlowTotals(out long over50, out long over100)
 	{
-		over33 = Session.Current.Totals.Slow33Total;
+		over50 = Session.Current.Totals.Slow50Total;
 		over100 = Session.Current.Totals.Slow100Total;
 	}
 }

@@ -61,7 +61,7 @@ internal static class MetricsTests
         Check("metrics: окно набрано за 10 с", totals.WindowReady);
         var row = MetricsCsv.NewRow();
         string section = totals.TakeWindow(row, 500);
-        Check("metrics: кадры окна", row[(int)Col.Frames] == 100 && row[(int)Col.Slow100] == 1 && row[(int)Col.Slow33] == 100);
+        Check("metrics: кадры окна", row[(int)Col.Frames] == 100 && row[(int)Col.Slow100] == 1 && row[(int)Col.Slow50] == 100);
         Check("metrics: самый долгий участок", section == "inbox" && row[(int)Col.SectionMaxMs] == 3);
         Check("metrics: без сверок согласие не считается", double.IsNaN(row[(int)Col.AgreePct]) && double.IsNaN(row[(int)Col.MismatchNowS]));
         Check("metrics: рост памяти не считается в первые минуты", double.IsNaN(row[(int)Col.MemGrowthMbMin]));
@@ -69,7 +69,7 @@ internal static class MetricsTests
         totals.AddFrame(20, 1, 0);
         totals.TakeWindow(next, 500);
         Check("metrics: окно сброшено, итоги партии остались",
-            next[(int)Col.Frames] == 1 && next[(int)Col.FrameMaxMs] == 20 && next[(int)Col.Slow33] == 0 && totals.Slow100Total == 1);
+            next[(int)Col.Frames] == 1 && next[(int)Col.FrameMaxMs] == 20 && next[(int)Col.Slow50] == 0 && totals.Slow100Total == 1);
 
         var world = new MetricsAccumulator();
         world.NoteAgreement(false, true, 100);
@@ -85,7 +85,7 @@ internal static class MetricsTests
 
         var growth = new MetricsAccumulator();
         double slope = double.NaN;
-        for (int window = 1; window <= 60; window++)
+        for (int window = 1; window <= 90; window++)
         {
             for (int i = 0; i < 100; i++)
             {
@@ -95,22 +95,33 @@ internal static class MetricsTests
             growth.TakeWindow(values, 1000 + window);
             slope = values[(int)Col.MemGrowthMbMin];
         }
-        Check($"metrics: рост памяти 6 МБ/мин по прямой ({slope:0.00})", Math.Abs(slope - 6) < 0.05);
+        Check($"metrics: рост памяти 6 МБ/мин ({slope:0.00})", Math.Abs(slope - 6) < 0.05);
+
+        // загрузка мира поднимает память в первые минуты, дальше только пила сборщика мусора
+        var saw = new MemoryTrend();
+        double early = double.NaN, flat = double.NaN;
+        for (int step = 0; step < 120; step++)
+        {
+            double minutes = step / 6.0;
+            flat = saw.Add(minutes, (minutes < 2 ? 500 : 900) + step % 7 * 20);
+            early = minutes < MemoryTrend.ReadyMinutes ? flat : early;
+        }
+        Check($"metrics: загрузка мира и пила сборщика — не рост ({flat:0.00})", double.IsNaN(early) && Math.Abs(flat) < 0.01);
     }
 
     private static void Thresholds()
     {
         Check("metrics: согласие — чем больше, тем лучше", MetricsVerdict.Of(Col.AgreePct, 99.5) == Verdict.Ok
             && MetricsVerdict.Of(Col.AgreePct, 97) == Verdict.Warn && MetricsVerdict.Of(Col.AgreePct, 80) == Verdict.Bad);
-        Check("metrics: пороги времени мода", MetricsVerdict.Of(Col.ModP95Ms, 1.9) == Verdict.Ok
-            && MetricsVerdict.Of(Col.ModP95Ms, 2) == Verdict.Warn && MetricsVerdict.Of(Col.ModP95Ms, 5) == Verdict.Bad);
+        Check("metrics: пороги времени мода", MetricsVerdict.Of(Col.ModP95Ms, 3.9) == Verdict.Ok
+            && MetricsVerdict.Of(Col.ModP95Ms, 4) == Verdict.Warn && MetricsVerdict.Of(Col.ModP95Ms, 8) == Verdict.Bad);
         Check("metrics: нет значения — нет оценки", MetricsVerdict.Of(Col.RttMs, double.NaN) == Verdict.None
             && MetricsVerdict.Of(Col.Frames, 1) == Verdict.None);
         var row = MetricsCsv.NewRow();
         row[(int)Col.RttMs] = 50;
         row[(int)Col.MismatchMaxS] = 500;
         Check("metrics: прошлое расхождение не портит оценку окна", MetricsVerdict.Overall(row) == Verdict.Ok);
-        row[(int)Col.FrameP95Ms] = 45;
+        row[(int)Col.FrameP95Ms] = 80;
         Check("metrics: итог — худший показатель", MetricsVerdict.Overall(row) == Verdict.Bad);
     }
 
@@ -131,7 +142,7 @@ internal static class MetricsTests
             Check("metrics: точка в дробях, пустые клетки, строки в конце",
                 cells[0] == "1.25" && cells[1] == "" && cells[(int)Col.VehHardCorrections] == "7" && cells[cells.Length - 1] == "ok");
             Check("metrics: имена столбцов стоят на местах перечисления",
-                names[(int)Col.RttMs] == "rtt_ms" && names[(int)Col.QueueInbox] == "q_inbox" && names[(int)Col.HeapMb] == "heap_mb"
+                names[(int)Col.RttMs] == "rtt_ms" && names[(int)Col.QueueInbox] == "q_inbox" && names[(int)Col.MonoUsedMb] == "mono_used_mb"
                 && names[(int)Col.WsBeats] == "ws_beats" && names[(int)Col.VehHardCorrections] == "veh_hard_corrections");
             string[] personal = { "name", "steam", "player", "ip", "chat", "world", "file", "coord", "pos_x" };
             Check("metrics: личных столбцов нет",
@@ -187,9 +198,9 @@ internal static class MetricsTests
         MpMetrics.Totals.AddFrame(150, 1, 0);
         MpMetrics.SlowTotals(out _, out long before);
         WorldData.EndSession();
-        MpMetrics.SlowTotals(out long over33, out long over100);
+        MpMetrics.SlowTotals(out long over50, out long over100);
         Check("metrics: данные забыты с концом сетевой игры",
-            before >= 1 && over33 == 0 && over100 == 0 && MpMetrics.LastRow == null);
+            before >= 1 && over50 == 0 && over100 == 0 && MpMetrics.LastRow == null);
     }
 
     // своя цена за кадр: счётчики участков и гистограммы (без вызовов Unity)
