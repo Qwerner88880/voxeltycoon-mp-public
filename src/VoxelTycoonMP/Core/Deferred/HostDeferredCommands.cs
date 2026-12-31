@@ -175,6 +175,54 @@ internal static class HostDeferredCommands
 			MpLog.Error($"Deferred retry Handle({cmd.Msg.Type}) failed: {ex}");
 			handledOk = false;
 		}
+		bool settled = false;
+		try
+		{
+			FinishRetry(cmd, handledOk, ref settled);
+		}
+		catch (Exception ex)
+		{
+			AbandonRetry(cmd, settled, ex);
+		}
+		finally
+		{
+			MutationJournal.Close();
+		}
+	}
+
+	// Сбой после применения, та же лестница, что в CompleteHostOperation: без неё мир остался бы изменённым без
+	// отката и пометки, а буфер исходящих — открытым.
+	private static void AbandonRetry(DeferredCommand cmd, bool settled, Exception error)
+	{
+		MpLog.Error($"DEFERRED-CMD seq={cmd.Msg.OpSeq} ({cmd.Msg.Type}) post-processing failed: {error}");
+		Queue.Remove(cmd);
+		NetSession.EndOpBuffer(flush: false, 0);
+		MpOpContext.EndOp();
+		VoxelTycoonMP.Patches.TrackBuildSync.DiscardDeferredRebuildJournals();
+		if (!settled)
+		{
+			RollBackOrTaint(cmd);
+		}
+		CommandPipeline.SendAck(SessionContext.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.Rejected,
+			OperationStreams.WorldSeq, MpOpContext.PartialReason ?? MpOpContext.RejectReason ?? "apply_error");
+	}
+
+	private static void RollBackOrTaint(DeferredCommand cmd)
+	{
+		if (MutationJournal.Rollback())
+		{
+			MpLog.Info($"DEFERRED-CMD seq={cmd.Msg.OpSeq} rolled back — honest failure");
+			ModEntry.NotifyStatic(MutationJournal.Notice);
+		}
+		else
+		{
+			MpTaint.Begin($"отложенная операция {cmd.Msg.Type} seq={cmd.Msg.OpSeq} изменила мир и упала, откат не удался");
+		}
+	}
+
+	// settled — судьба мира решена (выпущено, откачено или отложено): аварийный путь её не пересматривает
+	private static void FinishRetry(DeferredCommand cmd, bool handledOk, ref bool settled)
+	{
 		var applyResult = MpOpContext.ResolveResult(handledOk);
 		if (applyResult == ApplyResult.Deferred)
 		{
@@ -183,7 +231,7 @@ internal static class HostDeferredCommands
 			OperationStreams.Defer(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq);
 			// повторная попытка снова отложена: заглушки её попытки откатываются вместе с ней
 			VoxelTycoonMP.Patches.TrackBuildSync.DiscardDeferredRebuildJournals();
-			MutationJournal.Close();
+			settled = true;
 			return;
 		}
 		Queue.Remove(cmd);
@@ -203,26 +251,20 @@ internal static class HostDeferredCommands
 			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
 			ObjectVersions.BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce);
 			NetSession.EndOpBuffer(flush: true, worldSeq);
+			settled = true;
 		}
 		else
 		{
+			settled = applyResult != ApplyResult.Failed;
 			NetSession.EndOpBuffer(flush: false, 0);
 			// отказ отложенной команды: её заглушки в журнал не идут
 			VoxelTycoonMP.Patches.TrackBuildSync.DiscardDeferredRebuildJournals();
 			if (applyResult == ApplyResult.Failed)
 			{
-				if (MutationJournal.Rollback())
-				{
-					MpLog.Info($"DEFERRED-CMD seq={cmd.Msg.OpSeq} rolled back — honest failure");
-					ModEntry.NotifyStatic(MutationJournal.Notice);
-				}
-				else
-				{
-					MpTaint.Begin($"отложенная операция {cmd.Msg.Type} seq={cmd.Msg.OpSeq} изменила мир и упала, откат не удался");
-				}
+				settled = true;
+				RollBackOrTaint(cmd);
 			}
 		}
-		MutationJournal.Close();
 		CommandPipeline.SendAck(SessionContext.Net, cmd.PeerKey, cmd.Msg,
 			applyResult != ApplyResult.Applied ? NetSession.OpResultCodes.Rejected : NetSession.OpResultCodes.Ok, worldSeq, reasonId);
 	}

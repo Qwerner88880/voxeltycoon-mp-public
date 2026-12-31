@@ -34,6 +34,13 @@ internal static partial class RollbackTaintTests
             update.Contains("if (MutationJournal.Rollback())")
             && update.Contains("MpTaint.Begin(")
             && update.Contains("outcomeSettled"));
+        string retry = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Deferred", "HostDeferredCommands.cs"));
+        int finish = retry.IndexOf("FinishRetry(cmd, handledOk, ref settled);");
+        int abandon = retry.IndexOf("AbandonRetry(cmd, settled, ex);");
+        int close = retry.IndexOf("MutationJournal.Close();");
+        Check("T-7: a deferred retry that fails after applying is rolled back or tainted and always closes the journal",
+            finish > 0 && abandon > finish && close > abandon && retry.IndexOf("MutationJournal.Close();", close + 1) < 0
+            && retry.Contains("if (!settled)"));
         Check("T-7: taint broadcasts player-visible marker and supports lock/reset",
             taint.Contains("MsgType.Tainted") && taint.Contains("public static void Reset()"));
         Check("T-7: uncovered mutations make Rollback fail closed",
