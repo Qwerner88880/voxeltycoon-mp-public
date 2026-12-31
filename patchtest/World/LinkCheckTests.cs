@@ -111,6 +111,9 @@ internal static class LinkCheckTests
         var host = new HashSet<string> { "1@0,0,0,0,0=2", "2@0,0,0,0,0=1", "3@0,0,0,0,0=1", "4@0,0,0,0,0=1", "4@0,0,0,0,0=2" };
         var local = new HashSet<string> { "1@0,0,0,0,0=1", "2@0,0,0,0,0=1", "5@0,0,0,0,0=2", "4@0,0,0,0,0=3" };
         new OwnerLinks().Compare(host, local, missing, extra);
+        var half = new List<string>();
+        new OwnerLinks().Compare(new HashSet<string> { "1@0,0,0,0,0=1" }, new HashSet<string> { "1@0,0,0,0,0=1", "1@0,0,0,0,0=2" }, half, extra);
+        Check("owners: из двух кусков на одном месте чужой один — чиним", half.Count == 1);
         Check("owners: меняем только владельца общей постройки", missing.SequenceEqual(new[] { "1@0,0,0,0,0=2" }) && extra.Count == 0);
     }
 

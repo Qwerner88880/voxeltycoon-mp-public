@@ -23,6 +23,11 @@ internal static class LinkRef
 		return Hash(LinkDigest.Chain(Seed, building.AssetId), at.X, at.Y, at.Z, (int)building.Rotation);
 	}
 
+	internal static ulong Hash(BuildingRefDto place)
+	{
+		return Hash(Seed, place);
+	}
+
 	internal static ulong Hash(ulong hash, BuildingRefDto place)
 	{
 		return Hash(LinkDigest.Chain(hash, place.AssetId), place.X, place.Y, place.Z, place.Rotation);

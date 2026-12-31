@@ -27,7 +27,7 @@ internal sealed class OwnerLinks : LinkKind
 		{
 			if (parts.Contains(part))
 			{
-				items.Add($"{LinkRef.Of(building)}={OwnerOf(building)}");
+				items.Add($"{PlaceOf(building)}={OwnerOf(building)}");
 			}
 		});
 		return items;
@@ -38,8 +38,7 @@ internal sealed class OwnerLinks : LinkKind
 		var mine = OwnersByPlace(local);
 		foreach (var pair in OwnersByPlace(host))
 		{
-			// две постройки на одном месте неразличимы: чью из них менять, неизвестно
-			if (pair.Value >= 0 && mine.TryGetValue(pair.Key, out int owner) && owner >= 0 && owner != pair.Value)
+			if (pair.Value >= 0 && mine.TryGetValue(pair.Key, out int owner) && owner != pair.Value)
 			{
 				missing.Add($"{pair.Key}={pair.Value}");
 			}
@@ -48,15 +47,27 @@ internal sealed class OwnerLinks : LinkKind
 
 	internal override void Repair(List<string> missing, List<string> extra)
 	{
+		var owners = new Dictionary<ulong, byte>();
 		foreach (string item in missing)
 		{
-			if (!LinkRef.TrySplit(item, out string place, out int owner) || owner > byte.MaxValue)
+			if (LinkRef.TrySplit(item, out string place, out int owner) && LinkRef.Parse(place) is { } at && owner is >= 0 and <= byte.MaxValue)
 			{
-				continue;
+				owners[LinkRef.Hash(at)] = (byte)owner;
 			}
-			var building = BuildCapture.FindByRef(LinkRef.Parse(place));
-			var company = CompanyResolver.Resolve((byte)owner);
-			if (building != null && (company != null || owner == 0))
+		}
+		var found = new List<Building>();
+		ForEach((building, part) =>
+		{
+			if (owners.ContainsKey(LinkRef.Hash(building)))
+			{
+				found.Add(building);
+			}
+		});
+		foreach (var building in found)
+		{
+			byte owner = owners[LinkRef.Hash(building)];
+			var company = CompanyResolver.Resolve(owner);
+			if (company != null || owner == 0)
 			{
 				Assign(building, company);
 			}
@@ -80,10 +91,18 @@ internal sealed class OwnerLinks : LinkKind
 		{
 			if (LinkRef.TrySplit(item, out string place, out int owner))
 			{
-				owners[place] = owners.ContainsKey(place) ? -1 : owner;
+				// прямой рельс и дуга на стрелке стоят на одном месте: хозяин у них один, иначе не разобрать, где чей
+				owners[place] = owners.TryGetValue(place, out int known) && known != owner ? -1 : owner;
 			}
 		}
 		return owners;
+	}
+
+	// без формы пути: у моста она посчитана у сторон по-разному, а хозяину безразлична
+	private static string PlaceOf(Building building)
+	{
+		var at = building.Position;
+		return $"{building.AssetId}@{at.X},{at.Y},{at.Z},{(int)building.Rotation},0";
 	}
 
 	private static int OwnerOf(Building building)
