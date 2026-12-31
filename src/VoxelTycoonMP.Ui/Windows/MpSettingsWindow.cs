@@ -517,7 +517,7 @@ public partial class MpSettingsWindow : TabbedRichWindow
 		Clear(root);
 		AddLabel(root, "mp_diag_version_label");
 		AddInfoRow(root, MpStrings.Get("mp_diag_protocol"), $"v{MpLog.Version}");
-		AddInfoRow(root, MpStrings.Get("mp_diag_mod"), $"v{MpLog.BuildId}");
+		AddInfoRow(root, MpStrings.Get("mp_diag_mod"), MpLog.BuildId);
 		AddLabel(root, "mp_update_label");
 		string latestText = MpUpdateChecker.IsChecking ? MpStrings.Get("mp_update_checking")
 			: MpUpdateChecker.HasFailed && string.IsNullOrEmpty(MpUpdateChecker.LatestVersion) ? MpStrings.Get("mp_update_failed")
