@@ -58,14 +58,21 @@ public sealed partial class LiveTestScript
 		try
 		{
 			MutationJournal.Open();
-			BuildCapture.ApplyObstacles(targets.Select(BuildCapture.RefOf).ToArray());
-			MutationJournal.Rollback();
-			var outcome = MutationJournal.Outcome;
-			MutationJournal.Close();
-			return outcome;
+			try
+			{
+				BuildCapture.ApplyObstacles(targets.Select(BuildCapture.RefOf).ToArray());
+			}
+			finally
+			{
+				// снос мог упасть на полпути: снесённое всё равно возвращается
+				MutationJournal.Rollback();
+			}
+			return MutationJournal.Outcome;
 		}
 		finally
 		{
+			// открытый журнал испортил бы следующие шаги
+			MutationJournal.Close();
 			DemolitionSync.SuppressSend = suppressed;
 		}
 	}
@@ -184,9 +191,9 @@ public sealed partial class LiveTestScript
 		var needed = lab.Research.GetItemsPerDay();
 		for (int i = 0; i < needed.Count; i++)
 		{
-			while (lab.GetRequiredCountLeft(needed[i].Item) > 0
-				&& lab.TryAcceptTransaction(default, default, ItemTransaction.Take(needed[i].Item), false))
+			for (int left = lab.GetRequiredCountLeft(needed[i].Item); left > 0; left--)
 			{
+				lab.TryAcceptTransaction(default, default, ItemTransaction.Take(needed[i].Item), false);
 			}
 		}
 	}
@@ -216,19 +223,37 @@ public sealed partial class LiveTestScript
 		if (_casePoles.Count > 0 && UnityEngine.Time.frameCount > _casePolesFrame + 1)
 		{
 			bool suppressed = DemolitionSync.SuppressSend;
-			DemolitionSync.SuppressSend = true;
-			foreach (var pole in _casePoles.Where(pole => pole != null && !pole.IsDestroyed))
-			{
-				pole.Remove(true);
-			}
+			// сначала очистить: опора, которую снести не вышло, не должна падать каждый кадр
+			var poles = _casePoles.Where(pole => pole != null && !pole.IsDestroyed).ToList();
 			_casePoles.Clear();
-			DemolitionSync.SuppressSend = suppressed;
+			DemolitionSync.SuppressSend = true;
+			try
+			{
+				foreach (var pole in poles)
+				{
+					pole.Remove(true);
+				}
+			}
+			finally
+			{
+				DemolitionSync.SuppressSend = suppressed;
+			}
 		}
 		if (_caseFeeding && _caseLab.State == LabState.WaitingForResources)
 		{
 			Feed(_caseLab);
 			_caseFeeding = false;
 		}
+	}
+
+	// снос и возврат идут в одном кадре: допуск только на запись и чтение чисел
+	private static double[] Numbers(Lab lab)
+	{
+		return new[]
+		{
+			lab.Progress, lab.MoneySpentCounter.Lifetime, lab.ItemsSpentCounter.Lifetime, lab.DaysCompletedCounter.Lifetime,
+			DaysDone(lab), LazyManager<ResearchManager>.Current.GetRemainingDays(lab.Research)
+		};
 	}
 
 	private static string Describe(Lab lab)
@@ -245,13 +270,17 @@ public sealed partial class LiveTestScript
 		}
 		_actionTarget = KeyOfBuilding(_caseLab);
 		string before = Describe(_caseLab);
+		var numbers = Numbers(_caseLab);
+		var (research, state) = (_caseLab.Research, _caseLab.State);
 		_caseDays = DaysDone(_caseLab);
 		int id = _caseLab.Id;
 		var outcome = DemolishAndRollBack(_caseLab);
 		_caseLab = (Lab)LazyManager<BuildingManager>.Current.FindById(id);
 		string after = Describe(_caseLab);
 		MpLog.Info($"LIVETEST rollback_case lab {outcome}: {before} -> {after}");
-		return outcome == RollbackOutcome.Full && before == after ? null : "lab_changed";
+		bool same = _caseLab.Research == research && _caseLab.State == state
+			&& Numbers(_caseLab).Zip(numbers, (now, was) => Math.Abs(now - was)).All(difference => difference < 0.0001);
+		return outcome == RollbackOutcome.Full && same ? null : "lab_changed";
 	}
 
 	private string LabDayCounted(int days)
@@ -264,9 +293,15 @@ public sealed partial class LiveTestScript
 	private string LastLabDay()
 	{
 		var manager = LazyManager<ResearchManager>.Current;
-		while (_caseLab.Research.Days - DaysDone(_caseLab) > 1)
+		int before = DaysDone(_caseLab);
+		int days = _caseLab.Research.Days - before - 1;
+		for (int i = 0; i < days; i++)
 		{
 			manager.CompleteDay(_caseLab.Research);
+		}
+		if (DaysDone(_caseLab) != before + days)
+		{
+			return $"days_{DaysDone(_caseLab) - before}_of_{days}";
 		}
 		_caseFeeding = true;
 		return null;
