@@ -30,6 +30,8 @@ internal sealed class RemovedBuilding
 
 	private readonly List<RemovedPiece> _pieces = new();
 
+	private readonly List<VehicleStation> _stations = new();
+
 	private BuildingRefDto _place;
 
 	/// <summary>Чего вернуть нельзя. Пусто — постройка вернётся полностью.</summary>
@@ -48,6 +50,10 @@ internal sealed class RemovedBuilding
 		{
 			removed._pieces.Add(new RemovedPiece(building));
 			removed.NoteLosses(building);
+			if (building is VehicleStation { IsSupportedRoutedItems: true } station)
+			{
+				removed._stations.Add(station);
+			}
 		}
 		return removed;
 	}
@@ -79,10 +85,36 @@ internal sealed class RemovedBuilding
 		{
 			Losses.Add("city demand of " + Describe(building));
 		}
-		else if (building is VehicleStation { IsSupportedRoutedItems: true })
+	}
+
+	// Билеты указывают на саму постройку, а не на её номер: чужие станции и вагоны возвращённую не узнают.
+	// Ждавшие на снесённых станциях возвращаются вместе с ними и здесь не считаются.
+	private static void NoteLostTickets(List<RemovedBuilding> batch)
+	{
+		if (batch.All(removed => removed._stations.Count == 0))
 		{
-			// билеты указывают на саму постройку, а не на её номер: чужие станции и вагоны возвращённую не узнают
-			Losses.Add("passengers and mail on their way to or from " + Describe(building));
+			return;
+		}
+		var tickets = new List<CargoGroup>();
+		foreach (var building in LazyManager<BuildingManager>.Current.GetAll().ToList())
+		{
+			if (building is VehicleStation { VirtualWarehouse: not null } station)
+			{
+				station.VirtualWarehouse.GetAvailableItems(tickets);
+			}
+		}
+		var routes = tickets.Select(group => (group.Route, group.Count)).Concat(ProductionSync.TicketsInVehicles()).Where(ticket => ticket.Route != null).ToList();
+		foreach (var removed in batch)
+		{
+			foreach (var station in removed._stations)
+			{
+				int lost = routes.Where(ticket => ReferenceEquals(ticket.Route.SourceStation, station) || ReferenceEquals(ticket.Route.TargetStation, station))
+					.Sum(ticket => ticket.Count);
+				if (lost > 0)
+				{
+					removed.Losses.Add($"{lost} passenger(s) or mail on their way to or from {Describe(station)}");
+				}
+			}
 		}
 	}
 
@@ -97,12 +129,14 @@ internal sealed class RemovedBuilding
 	{
 		var manager = LazyManager<BuildingManager>.Current;
 		var missing = new List<RemovedPiece>();
+		NoteLostTickets(batch);
 		foreach (var removed in batch)
 		{
-			// постройку успел вернуть другой шаг отката
+			// место занято другой такой же постройкой: прежнюю не вернуть, и это потеря
 			var standing = BuildCapture.FindByRef(removed._place);
 			if (standing != null && standing.Id != removed._pieces[0].Id)
 			{
+				removed.Losses.Add($"{Describe(standing)}: another one stands in its place");
 				continue;
 			}
 			missing.AddRange(removed._pieces.Where(piece => !Stands(manager, piece.Id)));
@@ -112,6 +146,7 @@ internal sealed class RemovedBuilding
 			return;
 		}
 		bool suppressSend = DemolitionSync.SuppressSend;
+		bool suppressRestore = CityGrowthSync.SuppressRestore;
 		DemolitionSync.SuppressSend = true;
 		try
 		{
@@ -128,7 +163,7 @@ internal sealed class RemovedBuilding
 		}
 		finally
 		{
-			CityGrowthSync.SuppressRestore = false;
+			CityGrowthSync.SuppressRestore = suppressRestore;
 			DemolitionSync.SuppressSend = suppressSend;
 		}
 		MpLog.Info($"MUTATION-JOURNAL: {missing.Count} removed building(s) are back with their contents");
@@ -159,18 +194,29 @@ internal sealed class RemovedBuilding
 		using var reader = new StateBinaryReader(stream, leaveOpen: true);
 		int lastId = manager.GenerateId();
 		// чтение разбирает запись по версиям форматов открытого сохранения, а записано по нынешним
-		SetSerializer.Invoke(null, new object[] { CurrentFormats() });
+		var opened = SaveSerializer.Current;
+		SwitchSerializer(CurrentFormats());
 		try
 		{
 			manager.Read(reader);
 		}
 		finally
 		{
-			SetSerializer.Invoke(null, new object[] { null });
+			SwitchSerializer(opened);
 			// чтение считает последний номер заново; номера ещё не возвращённых построек занимать нельзя
 			while (manager.GenerateId() < lastId)
 			{
 			}
+		}
+	}
+
+	// поверх открытого игра другое сохранение не ставит, поэтому сначала пусто
+	private static void SwitchSerializer(SaveSerializer next)
+	{
+		SetSerializer.Invoke(null, new object[] { null });
+		if (next != null)
+		{
+			SetSerializer.Invoke(null, new object[] { next });
 		}
 	}
 
