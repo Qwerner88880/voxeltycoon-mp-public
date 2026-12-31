@@ -1,1 +1,3 @@
 *.cmd text eol=crlf
+# снимки для tools/gamecheck: имена и хэши, читает их только программа
+tools/gamecheck/baseline_*.txt -diff linguist-generated
