@@ -48,7 +48,7 @@ internal static partial class RollbackTaintTests
             freed > 0 && piece.IndexOf("BuildingExtraSync.ApplyLocation(building", StringComparison.Ordinal) > freed);
         Check("rollback: a lossy rollback is never announced as a full one",
             journal.Contains("Outcome == RollbackOutcome.Partial") && journal.Contains("mp_action_rolled_back_partly")
-            && !update.Contains("mp_action_failed_rolled_back"));
+            && removed.Contains("passengers and mail on their way") && !update.Contains("mp_action_failed_rolled_back"));
         string vehicles = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleCommands.cs"));
         Check("T-7: created vehicle has rollback inverse, not manual Remove→Rejected",
             journal.Contains("NoteBuiltVehicle") && journal.Contains("KindRemoveCreatedVehicle")

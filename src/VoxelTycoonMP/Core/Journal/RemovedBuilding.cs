@@ -79,6 +79,11 @@ internal sealed class RemovedBuilding
 		{
 			Losses.Add("city demand of " + Describe(building));
 		}
+		else if (building is VehicleStation { IsSupportedRoutedItems: true })
+		{
+			// билеты указывают на саму постройку, а не на её номер: чужие станции и вагоны возвращённую не узнают
+			Losses.Add("passengers and mail on their way to or from " + Describe(building));
+		}
 	}
 
 	internal static string Describe(Building building)
