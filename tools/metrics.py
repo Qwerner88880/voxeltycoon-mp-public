@@ -148,7 +148,7 @@ def compare(before, after):
 def self_test():
     header = "t_s,fps,mod_p95_ms,rtt_ms,agree_pct,rx_bps,slow_section,verdict"
     before = ["10,60,1,50,100,10240,inbox,ok", "20,58,1.2,60,100,10240,inbox,ok", "30,59,,55,99.5,10240,ui,ok"]
-    after = ["10,30,6,50,80,20480,inbox,bad", "20,30,6,60,82,20480,inbox,bad", "30,30,6,55,81,20480,ui,bad", "40,3"]
+    after = ["10,30,9,50,80,20480,inbox,bad", "20,30,9,60,82,20480,inbox,bad", "30,30,9,55,81,20480,ui,bad", "40,3"]
     failed = []
 
     def check(name, passed):
