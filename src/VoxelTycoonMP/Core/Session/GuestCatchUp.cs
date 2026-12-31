@@ -58,8 +58,6 @@ internal sealed class GuestCatchUp
 		return this;
 	}
 
-	private static NetSession Net => ModEntry.Net;
-
 	private LiveTestScript _liveTestScript => _liveTest();
 
 	private void FlushJoinGateBuffer(int peerKey)
@@ -112,7 +110,7 @@ internal sealed class GuestCatchUp
 					}
 				}
 			}
-			WireSync.SendAll(Net);
+			WireSync.SendAll(SessionContext.Net);
 			if (JoinPause.CloseJoinAttempt(peerKey, success: true))
 			{
 				_joinPause.ResumeIfPausedForJoin();
@@ -260,14 +258,14 @@ internal sealed class GuestCatchUp
 			_productionSync.ForceFullSnapshot();
 		}
 		TaskStateSync.OnClientReady();
-		CommandPipeline.SendVersionSync(Net, peerKey, null);
+		CommandPipeline.SendVersionSync(SessionContext.Net, peerKey, null);
 		if (peerKey != 0)
 		{
-			_conveyorSync.SendInitialToPeer(Net, peerKey);
+			_conveyorSync.SendInitialToPeer(SessionContext.Net, peerKey);
 		}
 		else
 		{
-			_conveyorSync.FullResync(Net);
+			_conveyorSync.FullResync(SessionContext.Net);
 		}
 		if (Company.Current != null)
 		{
@@ -285,7 +283,7 @@ internal sealed class GuestCatchUp
 				}
 			}
 		}
-		RouteSync.SendAllRoutes(Net);
+		RouteSync.SendAllRoutes(SessionContext.Net);
 		EconomyIntents.SendAllLabResearch();
 	}
 

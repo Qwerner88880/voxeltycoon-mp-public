@@ -65,7 +65,7 @@ internal static class HostDependencyAnswers
 			}
 			float now = Time.unscaledTime;
 			Journal().BindWorld(MultiplayerState.WorldInstanceId, now);
-			var liveKeys = ModEntry.HasInstance ? LiveBuildings.Keys() : null;
+			var liveKeys = SessionContext.IsRunning ? LiveBuildings.Keys() : null;
 			byte[] statuses = new byte[msg.DependencyKeys.Length];
 			long[] worldSeqs = new long[msg.DependencyKeys.Length];
 			int removedCount = 0;

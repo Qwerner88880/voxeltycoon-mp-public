@@ -95,26 +95,6 @@ public partial class ModEntry : Mod
 
 	private readonly HashSet<int> _knownRouteIds = new();
 
-	internal static float _hostPumpMaxMs;
-
-	internal static float _lastPosHealthLogAt;
-
-	internal static int _hcG0;
-
-	internal static int _hcG1;
-
-	internal static int _hcG2;
-
-	// кадры окна HOST HEALTH (FPS хоста ограничивает частоту отправки позиций:
-	// UpdateHost зовётся раз в кадр) и прошлая отметка счётчика пакетов позиций
-	internal static int _hostHealthFrames;
-
-	internal static long _hcPosQueuedLast;
-
-	internal static int _hostPumpMaxBatch;
-
-	internal static float _lastHostHealthLogAt;
-
 	internal static int _resyncRequestSeq;
 
 	private readonly RemoteBuild _remoteBuild = new();

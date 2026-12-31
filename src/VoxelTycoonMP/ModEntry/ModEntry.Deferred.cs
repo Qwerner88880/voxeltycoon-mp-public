@@ -21,22 +21,6 @@ public partial class ModEntry
 
 	private static bool _dependencyWakeupsLast = true;
 
-	internal static bool _deferredPoked;
-
-	internal static long _deferredStatExpired;
-
-	internal static long _deferredStatReadyApplied;
-
-	internal static long _deferredStatSkipped;
-
-	internal static long _deferredStatLegacyHandled;
-
-	internal static float _deferredMaxPassMs;
-
-	internal static float _deferredLastPassMs;
-
-	internal static float _deferredMaxOpMs;
-
 	internal static bool HasInstance => _instance != null;
 
 	internal static DependencyWaits DependencyWaits => _instance?._dependencyWaits;

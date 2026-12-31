@@ -152,7 +152,7 @@ internal sealed class DependencyWakeups
 	{
 		try
 		{
-			var net = ModEntry.Net;
+			var net = SessionContext.Net;
 			if (net != null && net.IsActive && net.IsHost && owners != null)
 			{
 				float now = Time.unscaledTime;

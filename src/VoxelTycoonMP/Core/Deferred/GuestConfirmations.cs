@@ -124,7 +124,7 @@ internal static class GuestConfirmations
 			// Тот же терминальный путь, что и «migration cap»: полная очистка словарей,
 			// громкий лог и немедленный запрос исхода у хоста
 			Expire(json, "confirm cap", terminal: true);
-			ModEntry._deferredStatExpired++;
+			DeferredStats.Current.Expired++;
 		}
 	}
 
@@ -138,7 +138,7 @@ internal static class GuestConfirmations
 	{
 		if (Queue.Count != 0)
 		{
-			ModEntry._deferredPoked = true;
+			DeferredStats.Current.Poked = true;
 		}
 	}
 
@@ -172,7 +172,7 @@ internal static class GuestConfirmations
 				}
 				else if (playerMessageKey != null)
 				{
-					ModEntry.NotifyStatic(MpStrings.Get(playerMessageKey));
+					MpToasts.Show(MpStrings.Get(playerMessageKey));
 				}
 				World.Current.Recovery.Remove(json);
 				// полная очистка клиентских deferred-словарей (L-151): раньше здесь
@@ -248,16 +248,16 @@ internal static class GuestConfirmations
 	// Бюджет прохода: не больше 8 применений и ~4 мс; остаток переносится на следующий быстрый проход.
 	internal static void RetryDue(ref float lastRetryAt)
 	{
-		bool deferredPoked = ModEntry._deferredPoked;
-		float minInterval = ModEntry._deferredPoked ? 0.2f : DeferredPolicy.RetrySeconds;
+		bool deferredPoked = DeferredStats.Current.Poked;
+		float minInterval = DeferredStats.Current.Poked ? 0.2f : DeferredPolicy.RetrySeconds;
 		if (Queue.Count == 0 || Time.unscaledTime - lastRetryAt < minInterval)
 		{
 			return;
 		}
 		lastRetryAt = Time.unscaledTime;
-		ModEntry._deferredPoked = false;
+		DeferredStats.Current.Poked = false;
 		float realNow = Time.realtimeSinceStartup;
-		if (!ModEntry.HasInstance)
+		if (!SessionContext.IsRunning)
 		{
 			DropOfUnloadedWorld();
 			return;
@@ -297,7 +297,7 @@ internal static class GuestConfirmations
 				if (World.Current.FirstAt.TryGetValue(json, out var firstAt) && DeferredPolicy.ShouldExpire(firstAt, now))
 				{
 					Expire(json, "legacy TTL");
-					ModEntry._deferredStatExpired++;
+					DeferredStats.Current.Expired++;
 					// Без refs non-terminal экспирация не оставляет записи ни в реестре, ни
 					// в World.Current.Recovery (те создаются только вместе с refs), а из списка
 					// json уже вышел — сателлитные словари чистим в конце прохода: дубликат
@@ -317,7 +317,7 @@ internal static class GuestConfirmations
 				{
 					if (hasRefs)
 					{
-						ModEntry._deferredStatSkipped++;
+						DeferredStats.Current.Skipped++;
 					}
 					Queue.Add(json);
 					continue;
@@ -340,9 +340,9 @@ internal static class GuestConfirmations
 				{
 					ModEntry.ReplayDeferred(message);
 					float opMs = (Time.realtimeSinceStartup - opStartedAt) * 1000f;
-					if (opMs > ModEntry._deferredMaxOpMs)
+					if (opMs > DeferredStats.Current.MaxOpMs)
 					{
-						ModEntry._deferredMaxOpMs = opMs;
+						DeferredStats.Current.MaxOpMs = opMs;
 					}
 					passSeconds += opMs * 0.001f;
 					appliedThisPass++;
@@ -390,12 +390,12 @@ internal static class GuestConfirmations
 		}
 		if (budgetExhausted)
 		{
-			ModEntry._deferredPoked = true;
+			DeferredStats.Current.Poked = true;
 		}
-		float passMs = ModEntry._deferredLastPassMs = (Time.realtimeSinceStartup - realNow) * 1000f;
-		if (passMs > ModEntry._deferredMaxPassMs)
+		float passMs = DeferredStats.Current.LastPassMs = (Time.realtimeSinceStartup - realNow) * 1000f;
+		if (passMs > DeferredStats.Current.MaxPassMs)
 		{
-			ModEntry._deferredMaxPassMs = passMs;
+			DeferredStats.Current.MaxPassMs = passMs;
 		}
 	}
 
@@ -498,11 +498,11 @@ internal static class GuestConfirmations
 	{
 		if (hasRefs)
 		{
-			ModEntry._deferredStatReadyApplied++;
+			DeferredStats.Current.ReadyApplied++;
 		}
 		else
 		{
-			ModEntry._deferredStatLegacyHandled++;
+			DeferredStats.Current.LegacyHandled++;
 		}
 		if (MpOpContext.ApplyDeferred)
 		{
@@ -538,10 +538,10 @@ internal static class GuestConfirmations
 		{
 			lastLoggedAt = now;
 			MpLog.Info(
-				$"DEFERRED HEALTH: pending={Queue.Count} readyApplied={ModEntry._deferredStatReadyApplied} "
-					+ $"legacyHandled={ModEntry._deferredStatLegacyHandled} skippedByPrecheck={ModEntry._deferredStatSkipped} "
-					+ $"expired={ModEntry._deferredStatExpired} lastPassMs={ModEntry._deferredLastPassMs:0.0} maxPassMs={ModEntry._deferredMaxPassMs:0.0} "
-					+ $"maxOpMs={ModEntry._deferredMaxOpMs:0.0} poked={ModEntry._deferredPoked} | registry: "
+				$"DEFERRED HEALTH: pending={Queue.Count} readyApplied={DeferredStats.Current.ReadyApplied} "
+					+ $"legacyHandled={DeferredStats.Current.LegacyHandled} skippedByPrecheck={DeferredStats.Current.Skipped} "
+					+ $"expired={DeferredStats.Current.Expired} lastPassMs={DeferredStats.Current.LastPassMs:0.0} maxPassMs={DeferredStats.Current.MaxPassMs:0.0} "
+					+ $"maxOpMs={DeferredStats.Current.MaxOpMs:0.0} poked={DeferredStats.Current.Poked} | registry: "
 					+ $"waiting={(ModEntry.DependencyWaits?.Registry?.WaitingCount).GetValueOrDefault()} "
 					+ $"ready={(ModEntry.DependencyWaits?.Registry?.ReadyCount).GetValueOrDefault()} "
 					+ $"wakeups={(ModEntry.DependencyWaits?.Registry?.Wakeups).GetValueOrDefault()} "

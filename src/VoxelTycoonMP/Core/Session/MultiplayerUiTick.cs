@@ -29,8 +29,6 @@ internal sealed class MultiplayerUiTick
 
 	internal float LastAutosaveAt => _lastAutosaveAt;
 
-	private static NetSession Net => ModEntry.Net;
-
 	private void AppendPlayerAttempts(NetMessage roster)
 	{
 		_appendPlayerAttempts(roster);
@@ -47,7 +45,7 @@ internal sealed class MultiplayerUiTick
 		{
 			SessionHud.Ensure();
 			PresenceMarkers.Ensure();
-			if (!Net.IsHost)
+			if (!SessionContext.Net.IsHost)
 			{
 				ActionIndicators.Ensure();
 				WorldRecovery.Tick();
@@ -58,7 +56,7 @@ internal sealed class MultiplayerUiTick
 				{
 					TryConvergedClientCacheSave();
 				}
-				PingSync.UpdateClient(Net);
+				PingSync.UpdateClient(SessionContext.Net);
 				StatsSync.ClientRequestFullIfNeeded();
 			}
 			else
@@ -70,9 +68,9 @@ internal sealed class MultiplayerUiTick
 					if (Time.unscaledTime >= _nextHostPingProbe)
 					{
 						_nextHostPingProbe = Time.unscaledTime + 2f;
-						PingSync.HostTickProbes(Net, PlayerRegistry.PeerKeys());
+						PingSync.HostTickProbes(SessionContext.Net, PlayerRegistry.PeerKeys());
 					}
-					if (Net.HasAudience())
+					if (SessionContext.Net.HasAudience())
 					{
 						foreach (int peerKey in PlayerRegistry.PeerKeys())
 						{
@@ -112,7 +110,7 @@ internal sealed class MultiplayerUiTick
 		// Хост-автосейв мода работает и без аудитории: пока раздача включена,
 		// ванильный TryAutosave подавлен, и иначе одиночное ожидание гостя
 		// осталось бы вообще без автосейва.
-		if (autosaveMinutes <= 0 || MpTaint.Active || Net == null || !Net.IsActive || !Net.IsHost || Time.unscaledTime < _nextAutosaveCheck)
+		if (autosaveMinutes <= 0 || MpTaint.Active || SessionContext.Net == null || !SessionContext.Net.IsActive || !SessionContext.Net.IsHost || Time.unscaledTime < _nextAutosaveCheck)
 		{
 			return;
 		}

@@ -39,12 +39,6 @@ internal sealed class FrameWatch
 
 	private bool _updatesSeen => _seen();
 
-	private static float _deferredLastPassMs => ModEntry._deferredLastPassMs;
-
-	private static float _deferredMaxOpMs => ModEntry._deferredMaxOpMs;
-
-	private static float _hostPumpMaxMs => ModEntry._hostPumpMaxMs;
-
 	// первый кадр после загрузки мира не «фриз»: _lastFrameAt переживает загрузку
 	// и отсчитывал 20-30 с создания мира как FRAME FREEZE (замер, а не ошибка мода)
 	internal void ForgetLastFrame()
@@ -97,8 +91,8 @@ internal sealed class FrameWatch
 						+ $"loadingNetSave={SaveSync.LoadingNetSave} state={SessionController.State}";
 				// замер, а не ошибка мода: Error забивал «последние ошибки» диагностики
 				MpLog.Info(
-					$"FRAME FREEZE {(int)freezeMs}ms (deferPass={_deferredLastPassMs:0}ms maxOp={_deferredMaxOpMs:0}ms "
-						+ $"pumpMax={_hostPumpMaxMs:0}ms) | {gcLine} | {stateLine}");
+					$"FRAME FREEZE {(int)freezeMs}ms (deferPass={DeferredStats.Current.LastPassMs:0}ms maxOp={DeferredStats.Current.MaxOpMs:0}ms "
+						+ $"pumpMax={HealthCounters.Current.HostPumpMaxMs:0}ms) | {gcLine} | {stateLine}");
 			}
 		}
 		_lastFrameAt = now;

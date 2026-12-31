@@ -125,7 +125,7 @@ internal sealed class SessionMessages
 			: (string.IsNullOrEmpty(msg.Reason) ? MpStrings.Get("mp_host_restoring") : msg.Reason);
 		try
 		{
-			ModEntry.Net?.Stop();
+			SessionContext.Net?.Stop();
 		}
 		catch (Exception ex)
 		{
@@ -149,7 +149,7 @@ internal sealed class SessionMessages
 	// MsgType.PlayerLeaving
 	internal void HandleCase_PlayerLeaving(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.PlayerLeaving, 1f))
 			{
@@ -184,7 +184,7 @@ internal sealed class SessionMessages
 			finally
 			{
 				// даже если рассылка/курсор упали, поздний уход обязан снять паузу
-				if (lateRecovery && ModEntry.IsRunning)
+				if (lateRecovery && SessionContext.IsRunning)
 				{
 					ModEntry.ResolveLateLeave(senderPeerKey, recoveryKey, leavingName);
 				}
@@ -206,7 +206,7 @@ internal sealed class SessionMessages
 	// MsgType.Ping
 	internal void HandleCase_Ping(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			// Клиентский ping и эхо хост-зонда — независимые штатные потоки (оба ~2с);
 			// нельзя делить один kind, иначе при совпадении фаз один из них теряется.
@@ -219,7 +219,7 @@ internal sealed class SessionMessages
 		}
 		else if (msg.CursorSeq < 0)
 		{
-			ModEntry.Net.SendToHost(MpJson.Serialize(msg));
+			SessionContext.Net.SendToHost(MpJson.Serialize(msg));
 		}
 		else
 		{
@@ -263,7 +263,7 @@ internal sealed class SessionMessages
 	// MsgType.SaveRequestFromClient
 	internal void HandleCase_SaveRequestFromClient(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			SaveRequests.HandleClientSaveRequest(msg, senderPeerKey);
 		}
@@ -272,7 +272,7 @@ internal sealed class SessionMessages
 	// MsgType.DependencyQuery
 	internal void HandleCase_DependencyQuery(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			HostDependencyAnswers.Answer(msg, senderPeerKey);
 		}
@@ -287,7 +287,7 @@ internal sealed class SessionMessages
 	// MsgType.OutcomeQuery
 	internal void HandleCase_OutcomeQuery(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.OutcomeQuery, 1f))
 			{
@@ -314,7 +314,7 @@ internal sealed class SessionMessages
 	// MsgType.ClientReady
 	internal void HandleCase_ClientReady(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			// ClientReady гонит полный ресинк мира (OnClientReady -> ResyncWorldFor с
 			// бродкастом всем участникам) и раньше не имел ни гейта допуска, ни дедупликации:
@@ -372,7 +372,7 @@ internal sealed class SessionMessages
 		if (Time.unscaledTime >= ModEntry._nextActionDeniedToastAt)
 		{
 			ModEntry._nextActionDeniedToastAt = Time.unscaledTime + 3f;
-			ModEntry.NotifyStatic(MpStrings.Get("mp_action_denied_reason", MpStrings.Reason(msg.Reason)));
+			MpToasts.Show(MpStrings.Get("mp_action_denied_reason", MpStrings.Reason(msg.Reason)));
 		}
 	}
 

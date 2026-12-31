@@ -21,13 +21,9 @@ internal static class JoinRequests
 
 	private static Dictionary<ulong, float> _joinRequestShownAt => World.Current.ShownAt;
 
-	private static NetSession Net => ModEntry.Net;
-
-	private static SaveSync _saveSync => ModEntry.HostSaveSync;
-
 	private static void ShowNotification(string message)
 	{
-		ModEntry.ShowNotification(message);
+		MpToasts.Show(message);
 	}
 
 	/// <summary>Хост: незнакомый Steam-аккаунт пытался войти при включённом списке доверенных.
@@ -37,7 +33,7 @@ internal static class JoinRequests
 	{
 		try
 		{
-			if (Net == null || !Net.IsActive || !Net.IsHost)
+			if (SessionContext.Net == null || !SessionContext.Net.IsActive || !SessionContext.Net.IsHost)
 			{
 				MpLog.Info("JOIN-REQUEST skipped: сеть не хостовая (" + steamId + ")");
 				return;
@@ -50,7 +46,7 @@ internal static class JoinRequests
 			float now = Time.unscaledTime;
 			// ждущему у двери запрос показывается всегда: закрытое уведомление иначе оставляло бы его
 			// ждать ответа, которого хост уже не может дать
-			bool waiting = _saveSync?.IsWaitingAtDoor(steamId) == true;
+			bool waiting = SessionContext.SaveSync?.IsWaitingAtDoor(steamId) == true;
 			if (!waiting && _joinRequestShownAt.TryGetValue(steamId, out float shownAt) && now - shownAt < 60f)
 			{
 				MpLog.Info("JOIN-REQUEST skipped: повтор " + steamId + " в пределах 60 с");
@@ -67,7 +63,7 @@ internal static class JoinRequests
 				if (added)
 				{
 					ShowNotification(MpStrings.Get(
-						_saveSync?.IsWaitingAtDoor(steamId) == true ? "mp_wl_allowed_entering" : "mp_wl_allowed", display));
+						SessionContext.SaveSync?.IsWaitingAtDoor(steamId) == true ? "mp_wl_allowed_entering" : "mp_wl_allowed", display));
 				}
 				else
 				{
@@ -77,7 +73,7 @@ internal static class JoinRequests
 			Action deny = () =>
 			{
 				MpLog.Info("JOIN-REQUEST deny " + steamId);
-				_saveSync?.DeclineJoinRequest(steamId);
+				SessionContext.SaveSync?.DeclineJoinRequest(steamId);
 			};
 			MpCornerNotifications.ShowJoinRequest(steamId, playerName, releaseWatermark, allow, deny);
 			MpLog.Info("JOIN-REQUEST shown for " + steamId + " ('" + display + "')");

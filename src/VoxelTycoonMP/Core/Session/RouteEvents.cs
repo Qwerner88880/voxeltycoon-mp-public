@@ -20,10 +20,6 @@ internal sealed class RouteEvents
 		_knownRouteIds = knownRouteIds;
 	}
 
-	private static NetSession Net => ModEntry.Net;
-
-	private static bool ReplayingJournal => ModEntry.ReplayingJournal;
-
 	internal void ForgetVehicleRoutes()
 	{
 		_lastVehicleRouteIds.Clear();
@@ -41,7 +37,7 @@ internal sealed class RouteEvents
 				// авторство ЛОКАЛЬНЫХ покупок; покупку клиента TryPurchaseVehicleForClient
 				// записывает с актором ДО этого события — её не перезаписываем
 				//. В реплее автор уже лежит в мете.
-				if (!ReplayingJournal && vehicle != null && string.IsNullOrEmpty(AuthorshipRegistry.AuthorOfVehicle(vehicle.Id)))
+				if (!SessionContext.ReplayingJournal && vehicle != null && string.IsNullOrEmpty(AuthorshipRegistry.AuthorOfVehicle(vehicle.Id)))
 				{
 					AuthorshipRegistry.RecordVehicle(vehicle.Id, MpSettings.IdentityGuid);
 				}
@@ -64,7 +60,7 @@ internal sealed class RouteEvents
 		_knownRouteIds.Add(route.Id);
 		MpLog.Info($"Route event: created id={route.Id} '{route.Name}'");
 		RouteSync.SendRoute(route, removed: false);
-		if (Net != null && Net.IsActive && !Net.IsHost && !RouteSync.SuppressRouteEvents && !RouteSync.SuppressSendDuringApply)
+		if (SessionContext.Net != null && SessionContext.Net.IsActive && !SessionContext.Net.IsHost && !RouteSync.SuppressRouteEvents && !RouteSync.SuppressSendDuringApply)
 		{
 			RouteSync.ClientCreatedIds.Add(route.Id);
 		}
@@ -80,7 +76,7 @@ internal sealed class RouteEvents
 	{
 		try
 		{
-			var net = Net;
+			var net = SessionContext.Net;
 			if (net == null || !net.IsActive || net.IsHost || route == null || RouteSync.SuppressRouteEvents
 				|| RouteSync.SuppressSendDuringApply)
 			{

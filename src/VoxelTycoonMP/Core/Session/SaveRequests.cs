@@ -23,43 +23,24 @@ internal static class SaveRequests
 
 	private static readonly SessionData<State> World = new();
 
-	private static Dictionary<int, (float SaveAt, float CopyAt)> _saveRequestAt => World.Current.RequestAt;
-
-	private static HashSet<int> _saveDialogOpenFor => World.Current.DialogOpenFor;
-
-	private static Dictionary<int, Queue<bool>> _saveRequestQueue => World.Current.Queue;
-
-	private static Dictionary<int, bool> _saveDialogFreshCopy => World.Current.DialogFreshCopy;
-
-	private static NetSession Net => ModEntry.Net;
-
-	private static SaveSync _saveSync => ModEntry.HostSaveSync;
-
-	private static SaveSync HostSaveSync => ModEntry.HostSaveSync;
-
-	private static void NotifyStatic(string message)
-	{
-		ModEntry.NotifyStatic(message);
-	}
-
 	// Новый мир в той же сессии: открытый у хоста диалог остаётся на экране, поэтому
 	// отметка о нём не снимается, иначе второй запрос открыл бы диалог поверх первого
 	internal static void OnNewWorld()
 	{
-		_saveRequestAt.Clear();
-		_saveRequestQueue.Clear();
-		_saveDialogFreshCopy.Clear();
+		World.Current.RequestAt.Clear();
+		World.Current.Queue.Clear();
+		World.Current.DialogFreshCopy.Clear();
 	}
 
 	// Гость отключился: его отложенные запросы показывать некому
 	internal static void ForgetPeer(int peerKey)
 	{
-		_saveRequestQueue.Remove(peerKey);
+		World.Current.Queue.Remove(peerKey);
 	}
 
 	public static void HostSaveNow(NetMessage request = null, int requesterPeerKey = 0)
 	{
-		if (Net == null || !Net.IsHost || MpTaint.Active)
+		if (SessionContext.Net == null || !SessionContext.Net.IsHost || MpTaint.Active)
 		{
 			return;
 		}
@@ -83,7 +64,7 @@ internal static class SaveRequests
 	{
 		try
 		{
-			if (Net == null || !Net.IsHost)
+			if (SessionContext.Net == null || !SessionContext.Net.IsHost)
 			{
 				return;
 			}
@@ -92,7 +73,7 @@ internal static class SaveRequests
 				MpLog.Info("HostSaveNow skipped: tainted world must not overwrite the party slot");
 				return;
 			}
-			if (Net.HasAudience())
+			if (SessionContext.Net.HasAudience())
 			{
 				try
 				{
@@ -109,7 +90,7 @@ internal static class SaveRequests
 					{
 						MpLog.Dbg($"ModEntry.HostSaveNow failed (#2): {ex.Message}");
 					}
-					Net.Broadcast(MpJson.Serialize(new NetMessage
+					SessionContext.Net.Broadcast(MpJson.Serialize(new NetMessage
 					{
 						Type = MsgType.TimeSync,
 						ForcedPause = true,
@@ -119,7 +100,7 @@ internal static class SaveRequests
 				}
 				catch (Exception pauseBroadcastError)
 				{
-					MpLog.Dbg($"ModEntry.HostSaveNow failed near Net.Broadcast (#2): {pauseBroadcastError.Message}");
+					MpLog.Dbg($"ModEntry.HostSaveNow failed near SessionContext.Net.Broadcast (#2): {pauseBroadcastError.Message}");
 				}
 			}
 			// «autosave_done» ниже должен уйти даже при провале записи: иначе клиенты остаются
@@ -128,13 +109,13 @@ internal static class SaveRequests
 			bool worldSaved = false;
 			try
 			{
-				worldSaved = _saveSync?.SaveWorldForClient(request, requesterPeerKey) ?? false;
+				worldSaved = SessionContext.SaveSync?.SaveWorldForClient(request, requesterPeerKey) ?? false;
 			}
 			catch (Exception ex)
 			{
 				saveWriteError = ex;
 			}
-			if (Net.HasAudience())
+			if (SessionContext.Net.HasAudience())
 			{
 				try
 				{
@@ -156,7 +137,7 @@ internal static class SaveRequests
 					}
 					// снимаем только паузу автосейва: захардкоженный false снимал и собственную
 					// паузу хоста у всех клиентов до ближайшего heartbeat TimeSync
-					Net.Broadcast(MpJson.Serialize(new NetMessage
+					SessionContext.Net.Broadcast(MpJson.Serialize(new NetMessage
 					{
 						Type = MsgType.TimeSync,
 						ForcedPause = hostForcedPause,
@@ -166,7 +147,7 @@ internal static class SaveRequests
 				}
 				catch (Exception resumeBroadcastError)
 				{
-					MpLog.Dbg($"ModEntry.HostSaveNow failed near Net.Broadcast: {resumeBroadcastError.Message}");
+					MpLog.Dbg($"ModEntry.HostSaveNow failed near SessionContext.Net.Broadcast: {resumeBroadcastError.Message}");
 				}
 			}
 			if (saveWriteError != null)
@@ -177,7 +158,7 @@ internal static class SaveRequests
 				return;
 			}
 			// сбой записи сейва гости видят по HostSaveResult, а хост раньше видел «Партия сохранена.»
-			NotifyStatic(MpStrings.Get(worldSaved ? "mp_party_saved" : "mp_party_save_failed"));
+			MpToasts.Show(MpStrings.Get(worldSaved ? "mp_party_saved" : "mp_party_save_failed"));
 		}
 		catch (Exception saveError)
 		{
@@ -189,35 +170,35 @@ internal static class SaveRequests
 	{
 		try
 		{
-			if (Net != null && !Net.IsHost && Net.IsActive)
+			if (SessionContext.Net != null && !SessionContext.Net.IsHost && SessionContext.Net.IsActive)
 			{
-				if (!Net.IsConnected)
+				if (!SessionContext.Net.IsConnected)
 				{
-					NotifyStatic(MpStrings.Get("mp_link_lost"));
+					MpToasts.Show(MpStrings.Get("mp_link_lost"));
 					return;
 				}
 				if (!MpMeta.Current.AcceptSaveRequests)
 				{
-					NotifyStatic(MpStrings.Get("mp_host_disabled_save"));
+					MpToasts.Show(MpStrings.Get("mp_host_disabled_save"));
 					return;
 				}
-				SaveSync saveSync = HostSaveSync;
+				SaveSync saveSync = SessionContext.SaveSync;
 				if (saveSync == null)
 				{
 					return;
 				}
 				if (!saveSync.TryBeginClientSaveRequest(freshCopy, out int waitSeconds))
 				{
-					NotifyStatic(MpStrings.Get("mp_save_request_cooldown", waitSeconds));
+					MpToasts.Show(MpStrings.Get("mp_save_request_cooldown", waitSeconds));
 					return;
 				}
-				Net.SendToHost(MpJson.Serialize(new NetMessage
+				SessionContext.Net.SendToHost(MpJson.Serialize(new NetMessage
 				{
 					Type = MsgType.SaveRequestFromClient,
 					PlayerName = MpSettings.DisplayName,
 					SaveFreshCopy = freshCopy
 				}));
-				NotifyStatic(MpStrings.Get(freshCopy ? "mp_save_copy_request_sent" : "mp_save_request_sent"));
+				MpToasts.Show(MpStrings.Get(freshCopy ? "mp_save_copy_request_sent" : "mp_save_request_sent"));
 			}
 		}
 		catch (Exception ex)
@@ -233,7 +214,7 @@ internal static class SaveRequests
 	{
 		try
 		{
-			if (Net == null || !Net.IsActive || !Net.IsHost)
+			if (SessionContext.Net == null || !SessionContext.Net.IsActive || !SessionContext.Net.IsHost)
 			{
 				return;
 			}
@@ -248,9 +229,9 @@ internal static class SaveRequests
 			MpMeta.Current.AcceptSaveRequests = enabled;
 			if (!string.IsNullOrEmpty(saveFilename) && !MpMeta.SaveCurrentRules(saveFilename))
 			{
-				NotifyStatic(MpStrings.Get("mp_rules_save_failed"));
+				MpToasts.Show(MpStrings.Get("mp_rules_save_failed"));
 			}
-			Net.Broadcast(MpJson.Serialize(MpMeta.ToMessage()));
+			SessionContext.Net.Broadcast(MpJson.Serialize(MpMeta.ToMessage()));
 		}
 		catch (Exception ex)
 		{
@@ -260,7 +241,7 @@ internal static class SaveRequests
 
 	internal static void HandleClientSaveRequest(NetMessage msg, int senderPeerKey)
 	{
-		if (!ModEntry.IsRunning)
+		if (!SessionContext.IsRunning)
 		{
 			DeclineClientSaveRequest(msg, senderPeerKey, SaveSync.HostBusyReason);
 			return;
@@ -275,18 +256,18 @@ internal static class SaveRequests
 			DeclineClientSaveRequest(msg, senderPeerKey, SaveSync.HostBusyReason);
 			return;
 		}
-		if (_saveDialogOpenFor.Contains(senderPeerKey))
+		if (World.Current.DialogOpenFor.Contains(senderPeerKey))
 		{
 			// Второй вид запроса от того же пира не теряем: показываем его диалог
 			// после закрытия текущего (порядок save → copy и copy → save).
 			Queue<bool> queue;
-			if (!_saveRequestQueue.TryGetValue(senderPeerKey, out queue))
+			if (!World.Current.Queue.TryGetValue(senderPeerKey, out queue))
 			{
 				queue = new Queue<bool>();
-				_saveRequestQueue[senderPeerKey] = queue;
+				World.Current.Queue[senderPeerKey] = queue;
 			}
 			bool current;
-			if ((_saveDialogFreshCopy.TryGetValue(senderPeerKey, out current) && current == msg.SaveFreshCopy)
+			if ((World.Current.DialogFreshCopy.TryGetValue(senderPeerKey, out current) && current == msg.SaveFreshCopy)
 				|| queue.Contains(msg.SaveFreshCopy))
 			{
 				DeclineClientSaveRequest(msg, senderPeerKey, SaveSync.HostBusyReason);
@@ -302,10 +283,10 @@ internal static class SaveRequests
 	private static void ShowSaveRequestDialog(NetMessage msg, int senderPeerKey)
 	{
 		// Резервируем пира ДО RunOnMainThread: если save и copy пришли в одном
-		// дренаже Inbox, иначе оба увидели бы пустой _saveDialogOpenFor и открыли
+		// дренаже Inbox, иначе оба увидели бы пустой DialogOpenFor и открыли
 		// два диалога поверх друг друга вместо очереди.
-		_saveDialogOpenFor.Add(senderPeerKey);
-		_saveDialogFreshCopy[senderPeerKey] = msg.SaveFreshCopy;
+		World.Current.DialogOpenFor.Add(senderPeerKey);
+		World.Current.DialogFreshCopy[senderPeerKey] = msg.SaveFreshCopy;
 		try
 		{
 			int playerId = OperationStreams.PlayerIdOf(senderPeerKey);
@@ -317,8 +298,8 @@ internal static class SaveRequests
 					bool answered = false;
 					Action closed = () =>
 					{
-						_saveDialogOpenFor.Remove(senderPeerKey);
-						_saveDialogFreshCopy.Remove(senderPeerKey);
+						World.Current.DialogOpenFor.Remove(senderPeerKey);
+						World.Current.DialogFreshCopy.Remove(senderPeerKey);
 						// Закрытие по Esc/оверлею — тоже отказ: клиент не должен молча
 						// ждать ответа, а его копийный таймаут так и не стартовал бы.
 						if (!answered)
@@ -354,8 +335,8 @@ internal static class SaveRequests
 				}
 				catch (Exception dialogError)
 				{
-					_saveDialogOpenFor.Remove(senderPeerKey);
-					_saveDialogFreshCopy.Remove(senderPeerKey);
+					World.Current.DialogOpenFor.Remove(senderPeerKey);
+					World.Current.DialogFreshCopy.Remove(senderPeerKey);
 					MpLog.Error($"Save request dialog failed: {dialogError.Message}");
 					DeclineClientSaveRequest(msg, senderPeerKey, SaveSync.HostBusyReason);
 					DeclineQueuedSaveRequests(senderPeerKey);
@@ -364,8 +345,8 @@ internal static class SaveRequests
 		}
 		catch (Exception requestError)
 		{
-			_saveDialogOpenFor.Remove(senderPeerKey);
-			_saveDialogFreshCopy.Remove(senderPeerKey);
+			World.Current.DialogOpenFor.Remove(senderPeerKey);
+			World.Current.DialogFreshCopy.Remove(senderPeerKey);
 			MpLog.Error($"HandleClientSaveRequest failed: {requestError.Message}");
 			DeclineClientSaveRequest(msg, senderPeerKey, SaveSync.HostBusyReason);
 			DeclineQueuedSaveRequests(senderPeerKey);
@@ -375,11 +356,11 @@ internal static class SaveRequests
 	private static void DeclineQueuedSaveRequests(int senderPeerKey)
 	{
 		Queue<bool> queue;
-		if (!_saveRequestQueue.TryGetValue(senderPeerKey, out queue))
+		if (!World.Current.Queue.TryGetValue(senderPeerKey, out queue))
 		{
 			return;
 		}
-		_saveRequestQueue.Remove(senderPeerKey);
+		World.Current.Queue.Remove(senderPeerKey);
 		while (queue.Count > 0)
 		{
 			DeclineClientSaveRequest(new NetMessage
@@ -394,19 +375,19 @@ internal static class SaveRequests
 	{
 		if (SessionController.Role != SessionRole.Host || SessionController.State != SessionState.Hosting)
 		{
-			_saveRequestQueue.Remove(senderPeerKey);
+			World.Current.Queue.Remove(senderPeerKey);
 			return;
 		}
 		Queue<bool> queue;
-		if (!_saveRequestQueue.TryGetValue(senderPeerKey, out queue) || queue.Count == 0)
+		if (!World.Current.Queue.TryGetValue(senderPeerKey, out queue) || queue.Count == 0)
 		{
-			_saveRequestQueue.Remove(senderPeerKey);
+			World.Current.Queue.Remove(senderPeerKey);
 			return;
 		}
 		bool freshCopy = queue.Dequeue();
 		if (queue.Count == 0)
 		{
-			_saveRequestQueue.Remove(senderPeerKey);
+			World.Current.Queue.Remove(senderPeerKey);
 		}
 		MpLog.Info($"SaveRequest: showing queued {(freshCopy ? "copy" : "save")} for peer {senderPeerKey}");
 		ShowSaveRequestDialog(new NetMessage
@@ -444,7 +425,7 @@ internal static class SaveRequests
 		try
 		{
 			float now = Time.unscaledTime;
-			if (_saveRequestAt.TryGetValue(senderPeerKey, out var last))
+			if (World.Current.RequestAt.TryGetValue(senderPeerKey, out var last))
 			{
 				float lastAt = freshCopy ? last.CopyAt : last.SaveAt;
 				if (lastAt > 0f && now - lastAt < 30f)
@@ -452,11 +433,11 @@ internal static class SaveRequests
 					MpLog.Info($"SaveRequest: duplicate {(freshCopy ? "copy" : "save")} from peer {senderPeerKey} throttled (30s)");
 					return false;
 				}
-				_saveRequestAt[senderPeerKey] = freshCopy ? (last.SaveAt, now) : (now, last.CopyAt);
+				World.Current.RequestAt[senderPeerKey] = freshCopy ? (last.SaveAt, now) : (now, last.CopyAt);
 			}
 			else
 			{
-				_saveRequestAt[senderPeerKey] = freshCopy ? (0f, now) : (now, 0f);
+				World.Current.RequestAt[senderPeerKey] = freshCopy ? (0f, now) : (now, 0f);
 			}
 			return true;
 		}

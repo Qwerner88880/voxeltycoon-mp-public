@@ -16,7 +16,7 @@ internal static class LogShareRelay
 
 	private static readonly SessionData<LogShareState> LogShare = new();
 
-	private static NetSession Net => ModEntry.Net;
+	private static NetSession Net => SessionContext.Net;
 
 	internal static void TickLogShare()
 	{

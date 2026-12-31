@@ -87,7 +87,7 @@ public static class ModeMigration
 	{
 		try
 		{
-			var net = ModEntry.Net;
+			var net = SessionContext.Net;
 			string refusal = RefusalToBegin(net, toMode);
 			if (refusal != null)
 			{
@@ -368,7 +368,7 @@ public static class ModeMigration
 			// записаны — после перезапуска хоста мир вернётся к прежнему режиму; миграцию
 			// не откатываем (мир уже сохранён), но хост обязан увидеть сбой записи
 			MpLog.Error($"MIGRATION: мир сохранён ({currentSlotFilename}), но правила партии в мета-файл не записаны");
-			ModEntry.ShowNotification(MpStrings.Get("mp_rules_save_failed"));
+			MpToasts.Show(MpStrings.Get("mp_rules_save_failed"));
 		}
 		return currentSlotFilename;
 	}

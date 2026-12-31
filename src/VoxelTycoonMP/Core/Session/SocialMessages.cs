@@ -24,7 +24,7 @@ internal sealed class SocialMessages
 	// MsgType.CameraPosition
 	internal void HandleCase_CameraPosition(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			// pacing релея, как у LogShare ниже: честный отправитель шлёт камеру не чаще 1/с
 			// (CameraSendInterval в CursorSync.SendMyCamera), а misconduct-клиент — с частотой
@@ -52,7 +52,7 @@ internal sealed class SocialMessages
 	// MsgType.Chat
 	internal void HandleCase_Chat(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			ChatLog.HandleOnHost(msg, senderPeerKey);
 		}
@@ -103,7 +103,7 @@ internal sealed class SocialMessages
 	// MsgType.LookHere
 	internal void HandleCase_LookHere(NetMessage msg, int senderPeerKey)
 	{
-		if (ModEntry.Net.IsHost)
+		if (SessionContext.Net.IsHost)
 		{
 			PresenceMarkers.HandleOnHost(msg, senderPeerKey);
 		}

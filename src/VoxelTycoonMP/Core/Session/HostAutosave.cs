@@ -23,7 +23,7 @@ internal sealed class HostAutosave
 		{
 			return;
 		}
-		bool hosting = SessionController.Role == SessionRole.Host && ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost;
+		bool hosting = SessionController.Role == SessionRole.Host && SessionContext.Net != null && SessionContext.Net.IsActive && SessionContext.Net.IsHost;
 		if (hosting)
 		{
 			if (!controller.SuppressAutosave)
@@ -39,7 +39,7 @@ internal sealed class HostAutosave
 			return;
 		}
 		_hostAutosaveSuppressed = false;
-		if (!MpTaint.Active && !(ModEntry.Net != null && ModEntry.Net.IsActive && !ModEntry.Net.IsHost))
+		if (!MpTaint.Active && !(SessionContext.Net != null && SessionContext.Net.IsActive && !SessionContext.Net.IsHost))
 		{
 			controller.SuppressAutosave = false;
 			MpLog.Info("Host: vanilla autosave restored after hosting");
@@ -55,7 +55,7 @@ internal sealed class HostAutosave
 				MpLog.Error($"SetAutosaveMinutes: unsupported interval {minutes}");
 				return;
 			}
-			NetSession net = ModEntry.Net;
+			NetSession net = SessionContext.Net;
 			if (net == null || !net.IsActive || !net.IsHost)
 			{
 				return;
@@ -72,7 +72,7 @@ internal sealed class HostAutosave
 			bool rulesSaved = string.IsNullOrEmpty(saveFilename) || MpMeta.SaveCurrentRules(saveFilename);
 			if (!rulesSaved)
 			{
-				ModEntry.NotifyStatic(MpStrings.Get("mp_rules_save_failed"));
+				MpToasts.Show(MpStrings.Get("mp_rules_save_failed"));
 			}
 			net.Broadcast(MpJson.Serialize(MpMeta.ToMessage()));
 			MpLog.Info($"Autosave interval set to {minutes} min (rules saved={rulesSaved})");
@@ -80,7 +80,7 @@ internal sealed class HostAutosave
 		catch (Exception ex)
 		{
 			MpLog.Error($"SetAutosaveMinutes failed: {ex.Message}");
-			ModEntry.NotifyStatic(MpStrings.Get("mp_rules_save_failed"));
+			MpToasts.Show(MpStrings.Get("mp_rules_save_failed"));
 		}
 	}
 }

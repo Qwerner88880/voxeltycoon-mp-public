@@ -16,13 +16,6 @@ internal sealed class JoinPause
 
 	private bool _wasPausedBeforeJoinLock;
 
-	private static NetSession Net => ModEntry.Net;
-
-	private static void NotifyStatic(string message)
-	{
-		ModEntry.NotifyStatic(message);
-	}
-
 	internal bool IsActive => _pausedForJoin;
 
 	// Хост сам переключил паузу во время входа — после входа её не трогаем
@@ -36,7 +29,7 @@ internal sealed class JoinPause
 
 	internal void JoinLockCore()
 	{
-		if (Net == null || !Net.IsActive || !Net.IsHost || _pausedForJoin)
+		if (SessionContext.Net == null || !SessionContext.Net.IsActive || !SessionContext.Net.IsHost || _pausedForJoin)
 		{
 			return;
 		}
@@ -58,7 +51,7 @@ internal sealed class JoinPause
 					_applyingJoinPause = false;
 				}
 			}
-			NotifyStatic(MpStrings.Get("mp_player_joining_paused"));
+			MpToasts.Show(MpStrings.Get("mp_player_joining_paused"));
 		}
 		catch (Exception ex)
 		{
@@ -81,7 +74,7 @@ internal sealed class JoinPause
 
 	internal void ReleaseJoinPause()
 	{
-		if (_pausedForJoin && Net != null && Net.IsHost)
+		if (_pausedForJoin && SessionContext.Net != null && SessionContext.Net.IsHost)
 		{
 			// паузу снимаем, но окно джойна гасим только при
 			// пустых бэклогах (иначе обгон хвоста реплея) — доснимет ContinueReplayFlush
@@ -116,7 +109,7 @@ internal sealed class JoinPause
 				}
 			}
 			_pausedForJoin = false;
-			NotifyStatic(MpStrings.Get("mp_player_loaded_resumed"));
+			MpToasts.Show(MpStrings.Get("mp_player_loaded_resumed"));
 		}
 		catch (Exception ex)
 		{

@@ -60,7 +60,7 @@ internal static class ResyncDependencies
 				World.Current.Pending = null;
 				if (World.Current.Lost.Count > 0)
 				{
-					ModEntry.NotifyStatic(MpStrings.Get("mp_resync_incomplete",
+					MpToasts.Show(MpStrings.Get("mp_resync_incomplete",
 						$"{World.Current.Lost.Count} ({string.Join("; ", World.Current.Lost.ToArray())})"));
 					World.Current.Lost.Clear();
 				}

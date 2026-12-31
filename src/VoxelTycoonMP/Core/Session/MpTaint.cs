@@ -43,7 +43,7 @@ public static class MpTaint
 			{
 				MpLog.Dbg($"MpTaint.Begin: Object.FindObjectOfType failed: {ex.Message}");
 			}
-			var net = ModEntry.Net;
+			var net = SessionContext.Net;
 			if (net != null && net.IsActive && net.HasAudience())
 			{
 				// Кадр обязан встать в транспорт до остановки: за ним в том же стеке вызова
@@ -55,7 +55,7 @@ public static class MpTaint
 					Reason = TaintKickMarker
 				}));
 			}
-			ModEntry.NotifyStatic(MpStrings.Get("mp_tainted_message"));
+			MpToasts.Show(MpStrings.Get("mp_tainted_message"));
 		}
 		catch (Exception ex)
 		{
@@ -103,7 +103,7 @@ public static class MpTaint
 	{
 		Locked = true;
 		MpLog.Error($"TAINTED LOCKED: {reason}");
-		ModEntry.NotifyStatic(MpStrings.Get("mp_tainted_locked", reason));
+		MpToasts.Show(MpStrings.Get("mp_tainted_locked", reason));
 	}
 
 	public static void OnWorldStarted()

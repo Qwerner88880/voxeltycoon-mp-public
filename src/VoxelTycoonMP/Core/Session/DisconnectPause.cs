@@ -29,11 +29,6 @@ internal sealed class DisconnectPause
 	// с одинаковым ником сливались в одну запись
 	private readonly Dictionary<string, string> _disconnectWaiting = new(StringComparer.Ordinal);
 
-	private static void NotifyStatic(string message)
-	{
-		ModEntry.NotifyStatic(message);
-	}
-
 	internal bool IsActive => _pausedForDisconnect;
 
 	internal bool IsWaitingFor(string key)
@@ -50,7 +45,7 @@ internal sealed class DisconnectPause
 			if (_disconnectWaiting.TryGetValue(returnedKey, out var returnedName))
 			{
 				_disconnectWaiting.Remove(returnedKey);
-				NotifyStatic(MpStrings.Get("mp_dc_returned", returnedName));
+				MpToasts.Show(MpStrings.Get("mp_dc_returned", returnedName));
 			}
 			if (_disconnectWaiting.Count == 0)
 			{
@@ -100,7 +95,7 @@ internal sealed class DisconnectPause
 		{
 			_disconnectWaiting[key] = playerName;
 			_disconnectEpisodeName = string.Join(", ", _disconnectWaiting.Values);
-			NotifyStatic(MpStrings.Get("mp_dc_paused", playerName));
+			MpToasts.Show(MpStrings.Get("mp_dc_paused", playerName));
 			MpCornerNotifications.ShowDisconnect(_disconnectEpisodeName,
 				() => _disconnectDeadlineAt - Time.realtimeSinceStartup, ContinueWithoutPlayer);
 			MpLog.Info($"DISCONNECT-EPISODE: already waiting — also waiting for {playerName}, timer not restarted");
@@ -133,7 +128,7 @@ internal sealed class DisconnectPause
 		{
 			MpLog.Error($"Disconnect pause failed: {ex.Message}");
 		}
-		NotifyStatic(MpStrings.Get("mp_dc_paused", playerName));
+		MpToasts.Show(MpStrings.Get("mp_dc_paused", playerName));
 		MpCornerNotifications.ShowDisconnect(_disconnectEpisodeName,
 			() => _disconnectDeadlineAt - Time.realtimeSinceStartup, ContinueWithoutPlayer);
 		MpLog.Info($"DISCONNECT-EPISODE: waiting up to 120s for {playerName}");
@@ -173,7 +168,7 @@ internal sealed class DisconnectPause
 		if (_pausedForDisconnect)
 		{
 			ReleaseDisconnectPause();
-			NotifyStatic(MpStrings.Get("mp_dc_continued", _disconnectEpisodeName));
+			MpToasts.Show(MpStrings.Get("mp_dc_continued", _disconnectEpisodeName));
 		}
 	}
 

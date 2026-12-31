@@ -84,7 +84,7 @@ internal static class HostDeferredCommands
 	{
 		Queue.Remove(cmd);
 		OperationStreams.Complete(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq, false, out long worldSeq, 0);
-		CommandPipeline.SendAck(ModEntry.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.Rejected, worldSeq);
+		CommandPipeline.SendAck(SessionContext.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.Rejected, worldSeq);
 		MpLog.Info($"DEFERRED-GATE: {cmd.Msg.Type} seq={cmd.Msg.OpSeq} rejected ({reason}) — terminal ack sent");
 	}
 
@@ -104,7 +104,7 @@ internal static class HostDeferredCommands
 				if (OperationStreams.IsDeferred(deferred.PeerKey, deferred.Msg.JoinNonce, deferred.Msg.OpSeq))
 				{
 					OperationStreams.CompleteExpired(deferred.PeerKey, deferred.Msg.JoinNonce, deferred.Msg.OpSeq);
-					CommandPipeline.SendAck(ModEntry.Net, deferred.PeerKey, deferred.Msg, NetSession.OpResultCodes.DeferredExpired, OperationStreams.WorldSeq);
+					CommandPipeline.SendAck(SessionContext.Net, deferred.PeerKey, deferred.Msg, NetSession.OpResultCodes.DeferredExpired, OperationStreams.WorldSeq);
 					MpLog.Info($"DEFERRED-CMD expired: {deferred.Msg.Type} seq={deferred.Msg.OpSeq} — final ack sent");
 				}
 			}
@@ -158,8 +158,8 @@ internal static class HostDeferredCommands
 			// закрывать здесь нечего — тот же контракт, что в конфликт-ветке BeginHostOperation
 			MpOpContext.EndOp();
 			OperationStreams.ForgetOp(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq);
-			CommandPipeline.SendVersionSync(ModEntry.Net, cmd.PeerKey, touched);
-			CommandPipeline.SendAck(ModEntry.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.NeedsRefresh, OperationStreams.WorldSeq);
+			CommandPipeline.SendVersionSync(SessionContext.Net, cmd.PeerKey, touched);
+			CommandPipeline.SendAck(SessionContext.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.NeedsRefresh, OperationStreams.WorldSeq);
 			return;
 		}
 		MpOpContext.SetPlannedTouched(touched);
@@ -222,7 +222,7 @@ internal static class HostDeferredCommands
 			}
 		}
 		MutationJournal.Close();
-		CommandPipeline.SendAck(ModEntry.Net, cmd.PeerKey, cmd.Msg,
+		CommandPipeline.SendAck(SessionContext.Net, cmd.PeerKey, cmd.Msg,
 			applyResult != ApplyResult.Applied ? NetSession.OpResultCodes.Rejected : NetSession.OpResultCodes.Ok, worldSeq, reasonId);
 	}
 
@@ -238,7 +238,7 @@ internal static class HostDeferredCommands
 	{
 		try
 		{
-			var net = ModEntry.Net;
+			var net = SessionContext.Net;
 			if (net == null || !net.IsActive || !net.IsHost || Queue.Count == 0)
 			{
 				return;

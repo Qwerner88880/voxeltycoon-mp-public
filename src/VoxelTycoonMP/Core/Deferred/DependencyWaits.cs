@@ -81,9 +81,9 @@ internal sealed class DependencyWaits
 					{
 						ModEntry.ReplayDeferred(message);
 						float opMs = (Time.realtimeSinceStartup - opStartedAt) * 1000f;
-						if (opMs > ModEntry._deferredMaxOpMs)
+						if (opMs > DeferredStats.Current.MaxOpMs)
 						{
-							ModEntry._deferredMaxOpMs = opMs;
+							DeferredStats.Current.MaxOpMs = opMs;
 						}
 						if (MpOpContext.ApplyDeferred)
 						{
@@ -167,7 +167,7 @@ internal sealed class DependencyWaits
 				foreach (string expiredJson in expired)
 				{
 					GuestConfirmations.Expire(expiredJson, "registry TTL");
-					ModEntry._deferredStatExpired++;
+					DeferredStats.Current.Expired++;
 				}
 			}
 		}
@@ -253,7 +253,7 @@ internal sealed class DependencyWaits
 	{
 		try
 		{
-			var net = ModEntry.Net;
+			var net = SessionContext.Net;
 			if (net == null || !net.IsActive || net.IsHost || !MpSettings.Data.DependencyWakeups)
 			{
 				return;
@@ -318,7 +318,7 @@ internal sealed class DependencyWaits
 			foreach (string json in waiting)
 			{
 				GuestConfirmations.Expire(json, source, terminal: true, playerMessageKey);
-				ModEntry._deferredStatExpired++;
+				DeferredStats.Current.Expired++;
 			}
 		}
 		catch (Exception ex)

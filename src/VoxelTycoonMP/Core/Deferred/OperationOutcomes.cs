@@ -12,7 +12,7 @@ internal static class OperationOutcomes
 	{
 		try
 		{
-			var net = ModEntry.Net;
+			var net = SessionContext.Net;
 			if (net != null && net.IsActive && !net.IsHost && net.IsConnected && Time.unscaledTime >= nextAt)
 			{
 				nextAt = Time.unscaledTime + 5f;
