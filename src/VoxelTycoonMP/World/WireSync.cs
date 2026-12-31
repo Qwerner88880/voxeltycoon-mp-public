@@ -318,7 +318,7 @@ public static class WireSync
 		{
 			return false;
 		}
-		if (FindWire(poleA, poleB).HasValue)
+		if (Joined(poleA, poleB))
 		{
 			return true;
 		}
@@ -329,10 +329,17 @@ public static class WireSync
 		return true;
 	}
 
-	/// <summary>Натянуть провод без рассылки; уже натянутый не удваивается.</summary>
+	// провод записан у каждой опоры отдельно; известный только одной — не соединение
+	private static bool Joined(Pole poleA, Pole poleB)
+	{
+		return FindWire(poleA, poleB).HasValue && FindWire(poleB, poleA).HasValue;
+	}
+
+	/// <summary>Натянуть провод без рассылки; уже натянутый не удваивается, а записанный лишь у одной опоры
+	/// дописывается второй.</summary>
 	internal static void Connect(Pole poleA, Pole poleB)
 	{
-		if (FindWire(poleA, poleB).HasValue)
+		if (Joined(poleA, poleB))
 		{
 			return;
 		}
@@ -340,7 +347,7 @@ public static class WireSync
 		Applying = true;
 		try
 		{
-			var wire = poleA.ConnectTo(poleB);
+			var wire = FindWire(poleA, poleB) ?? FindWire(poleB, poleA) ?? poleA.ConnectTo(poleB);
 			AddWire(poleA, wire);
 			AddWire(poleB, wire);
 			poleA.UpdateAnglesAndWires(true);
@@ -355,6 +362,10 @@ public static class WireSync
 	// кадра: второй провод в том же кадре снимал бы его ещё раз и падал.
 	private static void AddWire(Pole pole, Wire wire)
 	{
+		if (pole._wires.Contains(wire))
+		{
+			return;
+		}
 		if (pole._wires.Count > 0)
 		{
 			pole._wires.Add(wire);
@@ -364,9 +375,9 @@ public static class WireSync
 		{
 			pole.ApplyWire(wire);
 		}
-		catch (InvalidOperationException ex)
+		catch (InvalidOperationException ex) when (pole._wires.Contains(wire))
 		{
-			// провод к этому месту уже в списке опоры
+			// игра упала после записи провода, на значке; любой другой сбой летит дальше
 			MpLog.Swallowed("WireSync.AddWire: значок уже снят", ex);
 		}
 	}

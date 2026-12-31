@@ -49,6 +49,9 @@ internal static partial class RollbackTaintTests
             piece.Contains("WireSync.Connect(pole, other)") && piece.Contains("losses.Add($\"wire of ") && !removed.Contains("root is Pole"));
         Check("rollback: routes to a demolished station are forgotten before it comes back under the same id",
             removed.IndexOf("InvalidateDelayedRoutes()") is var forget and > 0 && forget < removed.IndexOf("Read(manager, missing);"));
+        string wires = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "WireSync.cs"));
+        Check("wires: a wire known to one pole only is completed, and only the badge failure is tolerated",
+            wires.Contains("FindWire(poleA, poleB).HasValue && FindWire(poleB, poleA).HasValue") && wires.Contains("when (pole._wires.Contains(wire))"));
         int freed = piece.IndexOf("DestroyImmediate(_place.Building.gameObject)", StringComparison.Ordinal);
         Check("rollback: a station gets its own stop back, not a second one with the same name",
             freed > 0 && piece.IndexOf("BuildingExtraSync.ApplyLocation(building", StringComparison.Ordinal) > freed);
