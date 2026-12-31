@@ -203,8 +203,7 @@ internal static class HostDeferredCommands
 		{
 			RollBackOrTaint(cmd);
 		}
-		CommandPipeline.SendAck(SessionContext.Net, cmd.PeerKey, cmd.Msg, NetSession.OpResultCodes.Rejected,
-			OperationStreams.WorldSeq, MpOpContext.PartialReason ?? MpOpContext.RejectReason ?? "apply_error");
+		CommandPipeline.RejectAbandoned(SessionContext.Net, cmd.PeerKey, cmd.Msg);
 	}
 
 	private static void RollBackOrTaint(DeferredCommand cmd)
@@ -212,7 +211,7 @@ internal static class HostDeferredCommands
 		if (MutationJournal.Rollback())
 		{
 			MpLog.Info($"DEFERRED-CMD seq={cmd.Msg.OpSeq} rolled back — honest failure");
-			ModEntry.NotifyStatic(MutationJournal.Notice);
+			CommandPipeline.NotifyRolledBack();
 		}
 		else
 		{
@@ -220,7 +219,7 @@ internal static class HostDeferredCommands
 		}
 	}
 
-	// settled — судьба мира решена (выпущено, откачено или отложено): аварийный путь её не пересматривает
+	// settled — судьба мира решена (успех записан, откачено или отложено): аварийный путь её не пересматривает
 	private static void FinishRetry(DeferredCommand cmd, bool handledOk, ref bool settled)
 	{
 		var applyResult = MpOpContext.ResolveResult(handledOk);
@@ -242,16 +241,20 @@ internal static class HostDeferredCommands
 			MpOpContext.NotePlannedTouchedAsActual();
 		}
 		MpOpContext.EndOp();
+		string journalText = applyResult == ApplyResult.Applied ? OpJournal.TextOf(cmd.Msg, cmd.Json) : null;
+		CommandPipeline.BeforeFinishStep("complete");
 		OperationStreams.Complete(cmd.PeerKey, cmd.Msg.JoinNonce, cmd.Msg.OpSeq, applyResult == ApplyResult.Applied, out var worldSeq,
 			RejectReasonCodes.CodeOf(reasonId));
 		if (applyResult == ApplyResult.Applied)
 		{
-			OpJournal.Append(worldSeq, OpJournal.TextOf(cmd.Msg, cmd.Json), journalActor);
+			settled = true;
+			CommandPipeline.AfterCommit("journal", cmd.Msg.OpSeq,
+				() => OpJournal.Append(worldSeq, journalText, journalActor), OpJournal.ResetWorld);
 			// тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
 			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
 			ObjectVersions.BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce);
-			NetSession.EndOpBuffer(flush: true, worldSeq);
-			settled = true;
+			CommandPipeline.AfterCommit("publish", cmd.Msg.OpSeq, () => NetSession.EndOpBuffer(flush: true, worldSeq),
+				() => NetSession.EndOpBuffer(flush: false, 0));
 		}
 		else
 		{

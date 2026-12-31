@@ -112,6 +112,54 @@ public static class CommandPipeline
 		}
 	}
 
+	internal sealed class State
+	{
+		// Тестовый seam (как ModEntry.AfterVehicleCreated): зовётся перед каждым шагом закрытия
+		// операции и роняет его в проверках; в игре остаётся null.
+		public Action<string> BeforeFinishStep;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	internal static void BeforeFinishStep(string step) => Session.Current.BeforeFinishStep?.Invoke(step);
+
+	/// <summary>Шаг после OperationStreams.Complete. Успех уже записан и повторный Complete его не меняет, поэтому
+	/// сбой шага не отменяет операцию и не мешает следующим: откат оставил бы «успешную» команду без её изменений.</summary>
+	internal static void AfterCommit(string step, long opSeq, Action action, Action onFailure = null)
+	{
+		try
+		{
+			BeforeFinishStep(step);
+			action();
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OPSTREAM op seq={opSeq}: step '{step}' after commit failed, operation stays applied: {ex}");
+			onFailure?.Invoke();
+		}
+	}
+
+	// сбой показа сообщения не должен оставить гостя без ответа, а команду — без исхода
+	internal static void NotifyRolledBack()
+	{
+		try
+		{
+			ModEntry.NotifyStatic(MutationJournal.Notice);
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.Swallowed("CommandPipeline.NotifyRolledBack", swallowed);
+		}
+	}
+
+	/// <summary>Отказ после аварии: исход записывается, иначе повтор той же команды вечно считался бы ещё исполняемым.</summary>
+	internal static void RejectAbandoned(NetSession net, int peerKey, NetMessage command)
+	{
+		string reasonId = MpOpContext.PartialReason ?? MpOpContext.RejectReason ?? "apply_error";
+		OperationStreams.Complete(peerKey, command.JoinNonce, command.OpSeq, applied: false, out _, RejectReasonCodes.CodeOf(reasonId));
+		SendAck(net, peerKey, command, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, reasonId);
+	}
+
 	public static int AckCodeOf(OperationStreams.Verdict verdict)
 	{
 		switch (verdict)
