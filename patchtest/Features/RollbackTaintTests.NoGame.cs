@@ -41,7 +41,7 @@ internal static partial class RollbackTaintTests
             && journal.Contains("NoteInvertibleTestProbe"));
         string removed = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Journal", "RemovedBuilding.cs"));
         Check("rollback: removed buildings come back through the game's own save reader, in current formats",
-            removed.Contains("manager.Read(reader)") && removed.Contains("CurrentFormats()") && removed.Contains("Math.Max(lastId"));
+            removed.Contains("manager.Read(reader)") && removed.Contains("CurrentFormats()") && removed.Contains("manager.GenerateId() < lastId"));
         Check("rollback: a lossy rollback is never announced as a full one",
             journal.Contains("Outcome == RollbackOutcome.Partial") && journal.Contains("mp_action_rolled_back_partly")
             && !update.Contains("mp_action_failed_rolled_back"));

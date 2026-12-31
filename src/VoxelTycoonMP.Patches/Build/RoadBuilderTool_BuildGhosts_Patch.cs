@@ -13,7 +13,7 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(TrackBuilderTool<Road, RoadBridge, RoadTunnel, Direction4>), "BuildGhosts")]
 public static class RoadBuilderTool_BuildGhosts_Patch
 {
-	private static readonly PropertyInfo ToBuildProp =
+	internal static readonly PropertyInfo ToBuildProp =
 		AccessTools.Property(typeof(TrackBuilderTool<Road, RoadBridge, RoadTunnel, Direction4>), "TracksToBuild");
 
 	private static readonly PropertyInfo ToRemoveProp =

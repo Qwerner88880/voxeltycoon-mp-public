@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.IO;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
@@ -75,7 +76,7 @@ internal static partial class RollbackTaintTests
     {
         const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
             | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
-        foreach (var field in typeof(RemovedBuilding).GetFields(all))
+        foreach (var field in typeof(RemovedBuilding).GetFields(all).Concat(typeof(RemovedPiece).GetFields(all)))
         {
             if (field.IsStatic && typeof(System.Reflection.MemberInfo).IsAssignableFrom(field.FieldType))
             {

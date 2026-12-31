@@ -7,7 +7,6 @@ using System.Runtime.Serialization;
 using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
-using VoxelTycoon.Cities;
 using VoxelTycoon.Electricity;
 using VoxelTycoon.Serialization;
 using VoxelTycoon.Tracks;
@@ -21,51 +20,15 @@ namespace VoxelTycoonMP;
 /// и заводов, платформами и выездами.</summary>
 internal sealed class RemovedBuilding
 {
-	private sealed class Piece
-	{
-		public int Id;
-
-		public int AssetId;
-
-		public int[] Children;
-
-		public int ParentId;
-
-		public Xyz Position;
-
-		public BuildingRotation Rotation;
-
-		public byte[] State;
-
-		public City City;
-
-		public bool HadCover;
-
-		public string AuthorGuid;
-
-		public BuildingExtraDto Extra;
-
-		// погрузчик, снесённый раньше своего склада: склад его в списке уже не держит
-		public int StorageId;
-	}
-
-	private static readonly MethodInfo WriteState = AccessTools.Method(typeof(Building), "Write");
-
-	private static readonly MethodInfo CollectVersions = AccessTools.Method(typeof(SchemaVersionCollection), "CollectVersions", Type.EmptyTypes);
-
 	private static readonly MethodInfo SetSerializer = AccessTools.PropertySetter(typeof(SaveSerializer), nameof(SaveSerializer.Current));
 
 	private static readonly MethodInfo SetVersions = AccessTools.PropertySetter(typeof(SaveSerializer), nameof(SaveSerializer.SchemaVersions));
-
-	private static readonly FieldInfo LastBuildingId = AccessTools.Field(typeof(BuildingManager), "_lastId");
-
-	private static readonly FieldInfo Cover = AccessTools.Field(typeof(Building), "_builtWithCover");
 
 	private static readonly FieldInfo FirstCargo = AccessTools.Field(typeof(ConveyorConnection), "FirstObstacle");
 
 	private static readonly MethodInfo RaiseBuilt = AccessTools.Method(typeof(BuildingManager), "RaiseBuildingBuiltEvent");
 
-	private readonly List<Piece> _pieces = new();
+	private readonly List<RemovedPiece> _pieces = new();
 
 	private BuildingRefDto _place;
 
@@ -83,7 +46,7 @@ internal sealed class RemovedBuilding
 		var removed = new RemovedBuilding { _place = BuildCapture.RefOf(root) };
 		foreach (var building in WithDependents(root))
 		{
-			removed._pieces.Add(PieceOf(building));
+			removed._pieces.Add(new RemovedPiece(building));
 			removed.NoteLosses(building);
 		}
 		return removed;
@@ -104,30 +67,6 @@ internal sealed class RemovedBuilding
 			}
 		}
 		return all.Where(building => building != null && building.IsBuilt).Distinct().ToList();
-	}
-
-	private static Piece PieceOf(Building building)
-	{
-		using var stream = new MemoryStream();
-		using (var writer = new StateBinaryWriter(stream, leaveOpen: true))
-		{
-			WriteState.Invoke(building, new object[] { writer });
-		}
-		return new Piece
-		{
-			Id = building.Id,
-			AssetId = building.AssetId,
-			Children = Enumerable.Range(0, building.ChildrenCount).Select(index => building.GetChild(index).Id).ToArray(),
-			ParentId = building.Parent != null ? building.Parent.Id : 0,
-			Position = building.Position,
-			Rotation = building.Rotation,
-			State = stream.ToArray(),
-			City = building.City,
-			HadCover = (bool)Cover.GetValue(building),
-			AuthorGuid = AuthorshipRegistry.AuthorOf(building),
-			Extra = building is VehicleStation or VehicleDepot ? BuildingExtraSync.Capture(building) : null,
-			StorageId = building is ConveyorConnector { StorageBuilding: not null } connector ? connector.StorageBuilding.Id : 0
-		};
 	}
 
 	private void NoteLosses(Building building)
@@ -152,7 +91,7 @@ internal sealed class RemovedBuilding
 	internal static void Restore(List<RemovedBuilding> batch)
 	{
 		var manager = LazyManager<BuildingManager>.Current;
-		var missing = new List<Piece>();
+		var missing = new List<RemovedPiece>();
 		foreach (var removed in batch)
 		{
 			// постройку успел вернуть другой шаг отката
@@ -174,7 +113,7 @@ internal sealed class RemovedBuilding
 			Read(manager, missing);
 			foreach (var piece in missing)
 			{
-				Settle(manager, piece);
+				piece.Settle(manager);
 			}
 			CityGrowthSync.SuppressRestore = true;
 			foreach (var piece in missing)
@@ -200,7 +139,7 @@ internal sealed class RemovedBuilding
 		return building != null;
 	}
 
-	private static void Read(BuildingManager manager, List<Piece> pieces)
+	private static void Read(BuildingManager manager, List<RemovedPiece> pieces)
 	{
 		using var stream = new MemoryStream();
 		using (var writer = new StateBinaryWriter(stream, leaveOpen: true))
@@ -208,17 +147,12 @@ internal sealed class RemovedBuilding
 			writer.WriteInt(pieces.Count);
 			foreach (var piece in pieces)
 			{
-				writer.WriteInt(piece.AssetId);
-				writer.WriteInt(piece.Id);
-				writer.WriteIntArray(piece.Children);
-				writer.WriteXyz(piece.Position);
-				writer.WriteInt((int)piece.Rotation);
-				writer.WriteBytes(piece.State);
+				piece.Write(writer);
 			}
 		}
 		stream.Position = 0;
 		using var reader = new StateBinaryReader(stream, leaveOpen: true);
-		int lastId = (int)LastBuildingId.GetValue(manager);
+		int lastId = manager.GenerateId();
 		// чтение разбирает запись по версиям форматов открытого сохранения, а записано по нынешним
 		SetSerializer.Invoke(null, new object[] { CurrentFormats() });
 		try
@@ -229,57 +163,24 @@ internal sealed class RemovedBuilding
 		{
 			SetSerializer.Invoke(null, new object[] { null });
 			// чтение считает последний номер заново; номера ещё не возвращённых построек занимать нельзя
-			LastBuildingId.SetValue(manager, Math.Max(lastId, (int)LastBuildingId.GetValue(manager)));
+			while (manager.GenerateId() < lastId)
+			{
+			}
 		}
 	}
 
 	// без конструктора: он заводит запись всего мира, а нужны только версии
 	private static SaveSerializer CurrentFormats()
 	{
+		// список версий игра собирает, когда его записывает
 		var versions = new SchemaVersionCollection();
-		CollectVersions.Invoke(versions, null);
+		using var unused = new MemoryStream();
+		using (var writer = new StateBinaryWriter(unused, leaveOpen: true))
+		{
+			versions.Write(writer);
+		}
 		var serializer = (SaveSerializer)FormatterServices.GetUninitializedObject(typeof(SaveSerializer));
 		SetVersions.Invoke(serializer, new object[] { versions });
 		return serializer;
-	}
-
-	// то, что при загрузке мира читают уже не здания, а их соседи: город, места стоянок, склады
-	private static void Settle(BuildingManager manager, Piece piece)
-	{
-		var building = manager.FindById(piece.Id);
-		if (building.Parent == null && piece.ParentId != 0)
-		{
-			building.Parent = manager.FindById(piece.ParentId);
-		}
-		if (building is ConveyorConnector { StorageBuilding: null } connector && manager.FindById(piece.StorageId) is StorageNetworkBuilding storage)
-		{
-			storage.RegisterConnector(connector);
-		}
-		// город мостит землю под постройкой, только если она ещё не замощена
-		Cover.SetValue(building, !piece.HadCover);
-		building.City = piece.City;
-		if (piece.HadCover)
-		{
-			building.AddCover();
-		}
-		else
-		{
-			Cover.SetValue(building, false);
-		}
-		BuildingExtraSync.ApplyLocation(building, piece.Extra);
-		if (building is StorageNetworkBuilding node)
-		{
-			node.MarkSiblingsDirty();
-			var siblings = node.Siblings;
-			for (int i = 0; i < siblings.Count; i++)
-			{
-				siblings[i].Building.MarkSiblingsDirty();
-			}
-		}
-		// пустая строка — общая постройка, null — автора не знали
-		if (piece.AuthorGuid != null)
-		{
-			AuthorshipRegistry.SetAuthor(building, piece.AuthorGuid);
-		}
 	}
 }

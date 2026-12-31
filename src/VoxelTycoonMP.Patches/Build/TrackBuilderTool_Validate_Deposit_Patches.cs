@@ -62,12 +62,9 @@ internal static class TrackToolDepositCheck
 [HarmonyPatch(typeof(TrackBuilderTool<Rail, RailBridge, RailTunnel, Direction8>), "Validate")]
 public static class RailBuilderTool_Validate_Deposit_Patch
 {
-	private static readonly PropertyInfo ToBuildProp =
-		AccessTools.Property(typeof(TrackBuilderTool<Rail, RailBridge, RailTunnel, Direction8>), "TracksToBuild");
-
 	private static bool Prefix(object __instance, double price, Vector3 hintPosition, ref bool __result)
 	{
-		if (TrackToolDepositCheck.Blocks(__instance, ToBuildProp, TrackKind.Rail, hintPosition, price))
+		if (TrackToolDepositCheck.Blocks(__instance, RailBuilderTool_BuildGhosts_Patch.ToBuildProp, TrackKind.Rail, hintPosition, price))
 		{
 			__result = false;
 			return false;
@@ -79,12 +76,9 @@ public static class RailBuilderTool_Validate_Deposit_Patch
 [HarmonyPatch(typeof(TrackBuilderTool<Road, RoadBridge, RoadTunnel, Direction4>), "Validate")]
 public static class RoadBuilderTool_Validate_Deposit_Patch
 {
-	private static readonly PropertyInfo ToBuildProp =
-		AccessTools.Property(typeof(TrackBuilderTool<Road, RoadBridge, RoadTunnel, Direction4>), "TracksToBuild");
-
 	private static bool Prefix(object __instance, double price, Vector3 hintPosition, ref bool __result)
 	{
-		if (TrackToolDepositCheck.Blocks(__instance, ToBuildProp, TrackKind.Road, hintPosition, price))
+		if (TrackToolDepositCheck.Blocks(__instance, RoadBuilderTool_BuildGhosts_Patch.ToBuildProp, TrackKind.Road, hintPosition, price))
 		{
 			__result = false;
 			return false;

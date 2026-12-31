@@ -376,9 +376,7 @@ public static partial class WorldStateSync
 				return;
 			}
 			var networkManager = LazyManager<StorageNetworkManager>.Current;
-			if ((_idToNodeField ??= typeof(StorageNetworkManager).GetField("_idToNode",
-					BindingFlags.Instance | BindingFlags.NonPublic))?.GetValue(
-				networkManager) is not IDictionary nodeMap)
+			if (StorageLinkIntents.IdToNodeField?.GetValue(networkManager) is not IDictionary nodeMap)
 			{
 				return;
 			}
