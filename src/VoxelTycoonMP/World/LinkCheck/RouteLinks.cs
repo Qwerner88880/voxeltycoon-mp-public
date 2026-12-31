@@ -17,6 +17,8 @@ internal sealed class RouteLinks : LinkKind
 
 	internal override string Title => "маршруты";
 
+	internal override bool Urgent => true;
+
 	internal override bool ByVehicle => true;
 
 	internal override bool Scan(LinkDigest digest)

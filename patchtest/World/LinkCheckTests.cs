@@ -23,6 +23,7 @@ internal static class LinkCheckTests
         Routes();
         Messages();
         LostChanges();
+        CauseGoesAway();
         Console.WriteLine(_failed == 0 ? "LINK-CHECK: ALL OK" : $"LINK-CHECK: {_failed} FAILED");
         return _failed == 0 ? 0 : 1;
     }
@@ -58,7 +59,18 @@ internal static class LinkCheckTests
         confirmations.Forget();
         confirmations.Confirm(lamp, 70, 100, out _);
         Check("confirm: схождение попыток не обнуляет", confirmations.Confirm(lamp, 80, 100, out hopeless).Count == 0 && hopeless == 1);
-        Check("confirm: через десять минут пробуем опять", confirmations.Confirm(lamp, 14 + LinkConfirmations.TriesForgottenSeconds + 1, 100, out hopeless).Count == 1 && hopeless == 0);
+        Check("confirm: через минуту пробуем опять", confirmations.Confirm(lamp, 111, 100, out hopeless).Count == 1 && hopeless == 0);
+        Check("confirm: следующая пауза длиннее", confirmations.Confirm(lamp, 200, 100, out hopeless).Count == 0 && hopeless == 1
+            && confirmations.Confirm(lamp, 232, 100, out _).Count == 1);
+        float at = 232;
+        for (int i = 0; i < 40; i++)
+        {
+            at += LinkConfirmations.LongestPauseSeconds;
+            if (confirmations.Confirm(lamp, at, 100, out _).Count != 1)
+            {
+                Check($"confirm: попытка {i} через самую длинную паузу не состоялась", false);
+            }
+        }
 
         var many = Enumerable.Range(0, 5).Select(i => i.ToString()).ToArray();
         confirmations = new LinkConfirmations();
@@ -102,6 +114,9 @@ internal static class LinkCheckTests
         var extra = new List<string>();
         new WireLinks().Compare(new HashSet<string> { "a", "b" }, new HashSet<string> { "b", "c" }, missing, extra);
         Check("items: чего не хватает и что лишнее", missing.SequenceEqual(new[] { "a" }) && extra.SequenceEqual(new[] { "c" }));
+        var order = LinkKind.CheckOrder(LinkKind.All()).Select(kind => kind.Name).ToList();
+        Check($"kinds: светофоры и маршруты сверяются вдвое чаще ({string.Join(" ", order)})",
+            order.SequenceEqual(new[] { "sig", "rte", "wire", "sig", "rte", "own" }));
         Check("kinds: имена видов разные и известны хосту", LinkKind.All().Select(kind => kind.Name).Distinct().Count() == 4
             && LinkKind.Find(LinkKind.All(), "sig") is SignalLinks && LinkKind.Find(LinkKind.All(), "нет такого") == null);
     }
@@ -215,38 +230,86 @@ internal static class LinkCheckTests
         Check("lost: гость, терявший каждое третье изменение, сходится с хостом во всех 20 прогонах", true);
     }
 
-    // один круг сверки теми же классами, что в игре; возвращает число правок, уводящих от хоста
-    private static int Round(HashSet<string> host, HashSet<string> guest, LinkConfirmations confirmations, Dictionary<int, int> tries, float now)
+    // Место не чинится, сколько ни пробуй, а потом причина исчезает сама. Без перезахода обязаны ожить все места,
+    // в том числе когда их больше, чем хост отдаёт за один ответ.
+    private static void CauseGoesAway()
     {
-        var local = DigestOfItems(guest);
-        var answer = MessageOf(DigestOfItems(host));
+        foreach (var (broken, forever) in new[] { (1, 0), (40, 0), (40, 20) })
+        {
+            foreach (int brokenRounds in new[] { 10, 200 })
+            {
+                float after = SecondsToRecover(broken, forever, brokenRounds);
+                Check($"stuck: мест {broken}, навсегда {forever}, причина держалась {brokenRounds} кругов — остальные ожили за {after:0} с", after <= 900);
+            }
+        }
+    }
+
+    // сколько секунд после исчезновения причины миры сходятся; час — не сошлись
+    private static float SecondsToRecover(int broken, int forever, int brokenRounds)
+    {
+        var host = Enumerable.Range(0, broken).Select(i => i.ToString()).ToHashSet();
+        var guest = new HashSet<string>();
+        var confirmations = new LinkConfirmations();
+        var tries = new Dictionary<int, int>();
+        float now = 0;
+        bool idle = false;
+        for (int i = 0; i < brokenRounds; i++)
+        {
+            now += idle ? 60 : 3;
+            Round(host, guest, confirmations, tries, now, out idle, broken, _ => false);
+        }
+        float gone = now;
+        while (guest.Count < broken - forever && now - gone < 3600)
+        {
+            now += idle ? 60 : 3;
+            Round(host, guest, confirmations, tries, now, out idle, broken, item => int.Parse(item) >= forever);
+        }
+        return now - gone;
+    }
+
+    // один круг сверки теми же классами, что в игре; возвращает число правок, уводящих от хоста
+    private static int Round(HashSet<string> host, HashSet<string> guest, LinkConfirmations confirmations, Dictionary<int, int> tries, float now) =>
+        Round(host, guest, confirmations, tries, now, out _);
+
+    private static int Round(HashSet<string> host, HashSet<string> guest, LinkConfirmations confirmations, Dictionary<int, int> tries, float now,
+        out bool idle, int partCount = 30, Func<string, bool> works = null)
+    {
+        idle = false;
+        var local = DigestOfItems(guest, partCount);
+        var answer = MessageOf(DigestOfItems(host, partCount));
         if (local.Matches(answer))
         {
             tries.Clear();
             confirmations.Forget();
             return 0;
         }
-        var parts = new HashSet<int>(LinkCheckGuest.NextParts(tries, local.DifferingFrom(answer, false)));
+        var differing = local.DifferingFrom(answer, false);
+        var parts = new HashSet<int>(LinkCheckGuest.NextParts(tries, differing));
         var missing = new List<string>();
         var extra = new List<string>();
-        new WireLinks().Compare(InParts(host, parts), InParts(guest, parts), missing, extra);
-        var confirmed = confirmations.Confirm(extra.Concat(missing).ToList(), now, 100, out _);
+        new WireLinks().Compare(InParts(host, parts, partCount), InParts(guest, parts, partCount), missing, extra);
+        var confirmed = confirmations.Confirm(extra.Concat(missing).ToList(), now, 100, out int hopeless);
+        idle = tries.Count >= differing.Count && LinkCheckGuest.NothingToDo(extra.Count + missing.Count, confirmed.Count, hopeless);
         int wrong = 0;
         foreach (string item in confirmed)
         {
             bool add = missing.Contains(item);
             wrong += host.Contains(item) != add ? 1 : 0;
-            Apply(guest, item, add);
+            if (works == null || works(item))
+            {
+                Apply(guest, item, add);
+            }
         }
         return wrong;
     }
 
-    private static HashSet<string> InParts(HashSet<string> items, HashSet<int> parts) => items.Where(item => parts.Contains(PartOf(item))).ToHashSet();
+    private static HashSet<string> InParts(HashSet<string> items, HashSet<int> parts, int partCount) =>
+        items.Where(item => parts.Contains(PartOf(item, partCount))).ToHashSet();
 
-    private static int PartOf(string item) => int.Parse(item) % 30;
+    private static int PartOf(string item, int partCount) => int.Parse(item) % partCount;
 
-    private static LinkDigest DigestOfItems(IEnumerable<string> items) =>
-        DigestOf(items.Select(item => (PartOf(item), int.Parse(item))).ToArray());
+    private static LinkDigest DigestOfItems(IEnumerable<string> items, int partCount) =>
+        DigestOf(items.Select(item => (PartOf(item, partCount), int.Parse(item))).ToArray());
 
     private static void Apply(HashSet<string> world, string item, bool add)
     {

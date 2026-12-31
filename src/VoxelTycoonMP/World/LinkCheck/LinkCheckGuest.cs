@@ -11,7 +11,7 @@ namespace VoxelTycoonMP;
 /// разошёлся дважды подряд → какие участки → что в них → второе подтверждение → починка на месте.</summary>
 internal static class LinkCheckGuest
 {
-	private const float AskAgainSeconds = 5f;
+	private const float AskAgainSeconds = 2f;
 
 	private const float IdleAskAgainSeconds = 60f;
 
@@ -37,6 +37,13 @@ internal static class LinkCheckGuest
 
 		// ответ хоста не дал ни починки, ни того, что ждёт второго подтверждения: частые вопросы ничего не изменят
 		public bool Idle;
+
+		// чем отпечаток хоста отличался от своего, когда чинить стало нечего
+		public long IdleGap;
+
+		public long AskedGap;
+
+		public int NewGapSeen;
 
 		public readonly Dictionary<int, int> PartTries = new();
 
@@ -138,11 +145,19 @@ internal static class LinkCheckGuest
 		{
 			World.Current.Mismatches++;
 		}
+		long gap = unchecked(msg.ZoneRoot - digest.Root);
+		state.NewGapSeen = gap == state.IdleGap ? 0 : state.NewGapSeen + 1;
+		if (state.NewGapSeen > 1)
+		{
+			// к застрявшему прибавилось новое расхождение, и это не новость в пути: минуты оно ждать не должно
+			state.Idle = false;
+		}
 		if (NewsUnderway() || now - state.AskedAt < (state.Idle ? IdleAskAgainSeconds : AskAgainSeconds))
 		{
 			return;
 		}
 		state.AskedAt = now;
+		state.AskedGap = gap;
 		Ask(net, state, null);
 	}
 
@@ -213,11 +228,12 @@ internal static class LinkCheckGuest
 		var ids = differing.Where(id => !RouteEditSync.IsBeingEdited(id)).Select(id => id.ToString()).ToList();
 		var confirmed = state.Confirmations.Confirm(ids, Time.unscaledTime, WorldSyncHost.MaxZonesPerRequest, out int hopeless);
 		NoteStuck(state, ids, confirmed, hopeless);
-		state.Idle = ids.Count > 0 && NothingToDo(ids.Count, confirmed.Count, hopeless);
+		NoteIdle(state, ids.Count > 0 && NothingToDo(ids.Count, confirmed.Count, hopeless));
 		return confirmed.ConvertAll(int.Parse);
 	}
 
-	/// <summary>Начатые участки — первыми: починке нужны два ответа подряд об одном и том же месте.</summary>
+	/// <summary>Начатые участки — первыми: починке нужны два ответа подряд об одном и том же месте. Безнадёжные идут
+	/// последними и по кругу, парами вопросов: иначе первые шестнадцать навсегда заслонили бы остальных.</summary>
 	internal static List<int> NextParts(Dictionary<int, int> tries, List<int> differing)
 	{
 		foreach (int settled in tries.Keys.Except(differing).ToList())
@@ -225,7 +241,8 @@ internal static class LinkCheckGuest
 			tries.Remove(settled);
 		}
 		int TriesOf(int part) => tries.TryGetValue(part, out int count) ? count : 0;
-		var next = differing.OrderBy(part => TriesOf(part) >= MaxPartTries).ThenByDescending(TriesOf).ThenBy(part => part)
+		var next = differing.OrderBy(part => TriesOf(part) >= MaxPartTries)
+			.ThenByDescending(part => TriesOf(part) < MaxPartTries ? TriesOf(part) : TriesOf(part) % 2).ThenBy(TriesOf).ThenBy(part => part)
 			.Take(WorldSyncHost.MaxZonesPerRequest).ToList();
 		foreach (int part in next)
 		{
@@ -270,7 +287,7 @@ internal static class LinkCheckGuest
 		differing.AddRange(missing);
 		var confirmed = new HashSet<string>(state.Confirmations.Confirm(differing, Time.unscaledTime, MaxRepairsPerAnswer, out int hopeless));
 		NoteStuck(state, differing, confirmed, hopeless);
-		state.Idle = state.PartTries.Count >= state.DifferingParts && NothingToDo(differing.Count, confirmed.Count, hopeless);
+		NoteIdle(state, state.PartTries.Count >= state.DifferingParts && NothingToDo(differing.Count, confirmed.Count, hopeless));
 		if (confirmed.Count == 0)
 		{
 			return;
@@ -289,6 +306,13 @@ internal static class LinkCheckGuest
 		return confirmed == 0 && hopeless == differing;
 	}
 
+	private static void NoteIdle(KindState state, bool idle)
+	{
+		state.Idle = idle;
+		state.IdleGap = state.AskedGap;
+		state.NewGapSeen = 0;
+	}
+
 	private static void NoteStuck(KindState state, List<string> differing, ICollection<string> confirmed, int hopeless)
 	{
 		if (hopeless == 0 || confirmed.Count > 0 || state.Stuck)
@@ -296,7 +320,7 @@ internal static class LinkCheckGuest
 			return;
 		}
 		state.Stuck = true;
-		MpLog.Error($"LINK-CHECK STUCK: {state.Kind.Name} still differs after {LinkConfirmations.MaxTries} repairs: "
+		MpLog.Error($"LINK-CHECK STUCK: {state.Kind.Name} still differs after {LinkConfirmations.MaxTries} repairs, will keep trying less often: "
 			+ string.Join(" ", differing.Take(3)));
 	}
 }

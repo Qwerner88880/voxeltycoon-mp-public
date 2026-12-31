@@ -14,6 +14,8 @@ internal sealed class SignalLinks : LinkKind
 
 	internal override string Title => "светофоры";
 
+	internal override bool Urgent => true;
+
 	internal override bool Scan(LinkDigest digest)
 	{
 		ForEach((rail, end, signal) =>

@@ -12,6 +12,9 @@ internal abstract class LinkKind
 	/// <summary>Имя для отчёта игрока.</summary>
 	internal abstract string Title { get; }
 
+	/// <summary>Расхождение уводит поезда не туда: такие виды хост сверяет вдвое чаще остальных.</summary>
+	internal virtual bool Urgent => false;
+
 	/// <summary>Участок — машина, а не квадрат мира: списка предметов нет, хост сразу шлёт расписание.</summary>
 	internal virtual bool ByVehicle => false;
 
@@ -51,6 +54,18 @@ internal abstract class LinkKind
 	internal static LinkKind[] All()
 	{
 		return new LinkKind[] { new SignalLinks(), new WireLinks(), new OwnerLinks(), new RouteLinks() };
+	}
+
+	/// <summary>Очередь сверки: между двумя прочими видами проходят все срочные.</summary>
+	internal static LinkKind[] CheckOrder(LinkKind[] kinds)
+	{
+		var order = new List<LinkKind>();
+		foreach (var ordinary in Array.FindAll(kinds, kind => !kind.Urgent))
+		{
+			order.AddRange(Array.FindAll(kinds, kind => kind.Urgent));
+			order.Add(ordinary);
+		}
+		return order.ToArray();
 	}
 
 	internal static LinkKind Find(LinkKind[] kinds, string name)

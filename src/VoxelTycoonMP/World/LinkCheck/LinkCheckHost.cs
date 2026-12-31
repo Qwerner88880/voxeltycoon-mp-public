@@ -7,14 +7,14 @@ using VoxelTycoonMP.Net;
 namespace VoxelTycoonMP;
 
 /// <summary>Сверка светофоров, проводов, владельцев и маршрутов, сторона хоста. Виды идут по очереди, раз в
-/// две секунды один: обход всего сразу был бы заметен в кадре. Гость, у которого отпечаток другой, спрашивает
+/// секунду один: обход всего сразу был бы заметен в кадре. Гость, у которого отпечаток другой, спрашивает
 /// отпечатки участков, а потом содержимое разошедшихся.</summary>
 internal static class LinkCheckHost
 {
 	/// <summary>ZoneMode сообщения-отпечатка: номера 0 и 1 — ответы на запросы гостя, как у сверки построек.</summary>
 	internal const int DigestMode = 2;
 
-	private const float DigestIntervalSeconds = 2f;
+	private const float DigestIntervalSeconds = 1f;
 
 	private const float SummaryIntervalSeconds = 300f;
 
@@ -25,6 +25,8 @@ internal static class LinkCheckHost
 	{
 		public readonly LinkKind[] Kinds = LinkKind.All();
 
+		public readonly LinkKind[] Order;
+
 		public int Next;
 
 		public float LastDigestAt;
@@ -34,6 +36,11 @@ internal static class LinkCheckHost
 		public double WorstMs;
 
 		public string WorstKind;
+
+		public State()
+		{
+			Order = LinkKind.CheckOrder(Kinds);
+		}
 	}
 
 	private static readonly WorldSessionData<State> World = new();
@@ -53,8 +60,8 @@ internal static class LinkCheckHost
 			return;
 		}
 		state.LastDigestAt = now;
-		var kind = state.Kinds[state.Next];
-		state.Next = (state.Next + 1) % state.Kinds.Length;
+		var kind = state.Order[state.Next];
+		state.Next = (state.Next + 1) % state.Order.Length;
 		try
 		{
 			var watch = Stopwatch.StartNew();
