@@ -187,12 +187,22 @@ internal sealed class WorldMessages
 	// MsgType.BuildingZonesRequest
 	internal void HandleCase_BuildingZonesRequest(NetMessage msg, int senderPeerKey)
 	{
+		if (msg.StateHealGroups != null)
+		{
+			LinkCheckHost.Answer(msg, senderPeerKey);
+			return;
+		}
 		WorldSyncHost.AnswerZonesRequest(msg, senderPeerKey);
 	}
 
 	// MsgType.BuildingZones
 	internal void HandleCase_BuildingZones(NetMessage msg, int senderPeerKey)
 	{
+		if (msg.StateHealGroups != null)
+		{
+			LinkCheckGuest.OnMessage(msg);
+			return;
+		}
 		WorldSyncClient.OnZones(msg, senderPeerKey);
 	}
 

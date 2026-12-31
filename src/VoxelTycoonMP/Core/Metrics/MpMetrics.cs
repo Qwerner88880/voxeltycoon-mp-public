@@ -79,7 +79,7 @@ internal static class MpMetrics
 			if (!net.IsHost)
 			{
 				var world = WorldSyncStats.Current;
-				totals.NoteAgreement(world.BeatsReceived > 0, world.Diverged || world.Stuck || StateHeal.MismatchLasts, frameMs / 1000);
+				totals.NoteAgreement(world.BeatsReceived > 0, world.Diverged || world.Stuck || StateHeal.MismatchLasts || LinkCheckGuest.DifferingKinds > 0, frameMs / 1000);
 			}
 			if (totals.WindowReady)
 			{
@@ -245,9 +245,12 @@ internal static class MpMetrics
 		row[(int)Col.WsMismatches] = world.Mismatches;
 		row[(int)Col.WsDiffZones] = world.DifferingZones;
 		string state = StateHeal.LastCheckText;
-		row[(int)Col.StateDiffGroups] = state == null ? double.NaN : state.Length == 0 ? 0 : state.Split(';').Length;
-		row[(int)Col.WsRepairs] = world.Recoveries;
-		row[(int)Col.WsResyncRequests] = world.VectorRequests + world.ZoneKeyRequests + world.FullFallbacks;
+		if (state != null)
+		{
+			row[(int)Col.StateDiffGroups] = (state.Length == 0 ? 0 : state.Split(';').Length) + LinkCheckGuest.DifferingKinds;
+		}
+		row[(int)Col.WsRepairs] = world.Recoveries + LinkCheckGuest.Repairs;
+		row[(int)Col.WsResyncRequests] = world.VectorRequests + world.ZoneKeyRequests + world.FullFallbacks + LinkCheckGuest.Requests;
 	}
 
 	private static void FillVehicles(State state, double[] row)

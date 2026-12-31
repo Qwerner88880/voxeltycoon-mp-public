@@ -339,6 +339,30 @@ public static class WireSync
 		return true;
 	}
 
+	/// <summary>Гость: убрать провод, которого у хоста нет. В игре отдельного сноса провода нет — он уходит
+	/// вместе с опорой, поэтому повторяем то, что делает Pole.OnRemoving.</summary>
+	internal static void RemoveLocal(BuildingRefDto from, BuildingRefDto to)
+	{
+		var first = BuildCapture.FindByRef(from) as Pole;
+		var second = BuildCapture.FindByRef(to) as Pole;
+		if (first == null || second == null)
+		{
+			return;
+		}
+		while (FindWire(first, second) is { } wire)
+		{
+			first._wires.Remove(wire);
+			second._wires.Remove(wire);
+			if (wire.Renderer != null)
+			{
+				Extensions.DestroyGameObject(wire.Renderer, false);
+			}
+		}
+		// значок «опора ни с чем не соединена» игра обновит при следующем проводе
+		first.UpdateAnglesAndWires(true);
+		second.UpdateAnglesAndWires(true);
+	}
+
 	private static Wire? FindWire(Pole p1, Pole p2)
 	{
 		foreach (var wire in p1._wires)

@@ -286,6 +286,7 @@ public partial class ModEntry
 			ModStateSync.TickHost();
 			ModFieldSync.TickHost();
 			WorldSyncHost.Tick();
+			LinkCheckHost.Tick();
 			_vehicleSync.UpdateHost(Net);
 			_productionSync.UpdateHost(Net);
 			_conveyorSync.FlushHost(Net);

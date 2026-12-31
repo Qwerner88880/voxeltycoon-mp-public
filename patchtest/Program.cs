@@ -109,6 +109,7 @@ internal static class Program
             ("--join", JoinFlowTests.Run),
             ("--blocks", WorldBlocksTests.Run),
             ("--metrics", MetricsTests.Run),
+            ("--link-check", LinkCheckTests.Run),
         };
     }
 

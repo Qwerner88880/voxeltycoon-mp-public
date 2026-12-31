@@ -709,6 +709,7 @@ public class NetMessage
 	public string StateFingerprint;
 
 	// задают: StateHealRequest (группы данных, которые клиент просит прислать заново: lic,dep,ctr,aut)
+	// и BuildingZones/BuildingZonesRequest (вид LinkKind: sig,wire,own,rte; null — сверка построек)
 	public string StateHealGroups;
 
 	// задают: BuildingFleet (сердцебиение: корень зон), BuildingZones/BuildingZonesRequest (сверка по зонам)

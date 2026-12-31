@@ -177,6 +177,10 @@ public static class MpDiagnostics
 				{
 					problems.Add($"состояние мода расходится: {StateHeal.LastCheckText}");
 				}
+				if (LinkCheckGuest.DifferingKinds > 0)
+				{
+					problems.Add($"расходятся с хостом: {LinkCheckGuest.Describe()}");
+				}
 				if (TerrainTrim.LastVerifySummary != null && TerrainTrim.LastVerifySummary.StartsWith("НЕ СОВПАЛ", StringComparison.Ordinal))
 				{
 					problems.Add($"рельеф {TerrainTrim.LastVerifySummary}");
@@ -202,6 +206,8 @@ public static class MpDiagnostics
 					+ $"parkBudgetDropped={NetSession.ParkBudgetDropCount}, parkHandoff={NetSession.ParkHandoffCount}");
 				string stateText = StateHeal.LastCheckText;
 				sb.AppendLine($"Состояние мода: {(stateText == null ? "ещё не сверялось" : (stateText.Length == 0 ? "совпадает с хостом" : stateText))}");
+				sb.AppendLine($"Светофоры, провода, владельцы, маршруты: проверок={LinkCheckGuest.Checks}, "
+					+ $"расхождений={LinkCheckGuest.Mismatches}, починено={LinkCheckGuest.Repairs}");
 				sb.AppendLine($"Рельеф (сверка при входе): {TerrainTrim.LastVerifySummary ?? "не сверялся"}");
 			}
 			if (active && net.IsHost)

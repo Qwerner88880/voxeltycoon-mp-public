@@ -37,8 +37,8 @@ public static class SignalSync
 		public float LastFullSend;
 
 		// Клиент: SignalSyncMsg, чей путь ещё не приехал в мир получателя (deferred
-		// TrackBuildConfirmed, resync). Существование сигналов не входит ни в одну сверку —
-		// без повтора нерезолв терял сигнал у клиента до реконнекта. TTL — общий с
+		// TrackBuildConfirmed, resync). Без повтора сигнала не было бы у клиента до
+		// починки сверкой (LinkCheckGuest). TTL — общий с
 		// deferred-очередью подтверждений (ждём ровно столько же, сколько сама стройка),
 		// cap — как DeferredPolicy.Cap
 		public readonly List<(NetMessage Msg, float EnqueuedAt)> PendingClientSignals = new();
@@ -522,7 +522,7 @@ public static class SignalSync
 					// сигнал уже стоит — мутации нет, но выход ДО рассылки, как было бы
 					// здесь, прятал его от клиентов без сигнала навсегда: строивший клиент
 					// уничтожил свою заготовку в BuildPrefix, сигналы не входят в зонную
-					// сверку зданий (RailSignal — не Building) и StateSync меняет только
+					// сверку зданий (RailSignal — не Building, их сверяет LinkCheck) и StateSync меняет только
 					// визуал существующих. Симметрично сносу выше («уже снесён» — скип
 					// мутации, рассылка идёт): деньги не списываем (сигнал оплачен при
 					// исходной постройке), charged остаётся null

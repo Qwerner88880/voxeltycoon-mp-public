@@ -201,71 +201,76 @@ internal static class WorldSyncHost
 			{
 				wanted.Add(msg.ZoneKeys[i]);
 			}
-			var allKeys = WorldZones.KeysInZones(wanted);
-			int total = Math.Max(1, (allKeys.Count + KeysPerMessage - 1) / KeysPerMessage);
-			long seq = OperationStreams.WorldSeq;
-			var zoneList = new List<int>(wanted).ToArray();
-			// Сериализация и отправка — фоновым потоком с паузами, как флит-стрим
-			// (StreamFleet): потолок батча — 16 зон × 500 ключей ≈ 33 JSON по
-			// ~10 КБ одним кадром, слишком большой всплеск для главного потока. Ключи и seq
-			// снимка собираются здесь (проход по миру — только главный поток); порядок и
-			// содержимое сообщений не меняются — клиентский аккумулятор (WorldSyncClient.OnZoneKeys) собирает
-			// чанки независимо от пауз.
-			var net = ModEntry.Net;
-			var streamThread = new Thread(() =>
-			{
-				try
-				{
-					for (int chunk = 0; chunk < total; chunk++)
-					{
-						var peer = HostPeerRegistry.Find(senderPeerKey);
-						if (peer == null)
-						{
-							MpLog.Info($"WORLD-SYNC: peer {senderPeerKey} ушёл — ключи зон прерваны на чанке {chunk}");
-							return;
-						}
-						int from = chunk * KeysPerMessage;
-						int length = Math.Max(0, Math.Min(KeysPerMessage, allKeys.Count - from));
-						string json = MpJson.Serialize(new NetMessage
-						{
-							Type = MsgType.BuildingZones,
-							ZoneMode = 1,
-							WorldSeq = seq,
-							ZoneKeys = zoneList,
-							BuildingRefs = allKeys.GetRange(from, length).ToArray(),
-							ChunkIndex = chunk,
-							ChunkCount = total
-						});
-						// Чанк — не подтверждение операции: из фона готовому пиру (replay пуст) —
-						// напрямую мимо op-буфера, иначе он захватывался бы чужой операцией и
-						// выбрасывался при её неудаче; недоготовому — как раньше, в replay-очередь
-						if (peer.Phase == HostPeerPhase.Ready && peer.Replay.IsEmpty)
-						{
-							net.SendToPeer(senderPeerKey, json);
-						}
-						else
-						{
-							NetSession.SendToPeerKey(senderPeerKey, json);
-						}
-						Thread.Sleep(5);
-					}
-					MpLog.Info($"WORLD-SYNC: sent {allKeys.Count} key(s) of {wanted.Count} zone(s) to peer {senderPeerKey}");
-				}
-				catch (Exception exStream)
-				{
-					MpLog.Error($"Zone keys stream failed: {exStream.Message}");
-				}
-			})
-			{
-				IsBackground = true,
-				Name = "VTMP-ZoneKeysStream"
-			};
-			streamThread.Start();
+			StreamZoneItems(senderPeerKey, null, wanted, WorldZones.KeysInZones(wanted), OperationStreams.WorldSeq);
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error($"WorldSyncHost.AnswerZonesRequest failed: {ex.Message}");
 		}
+	}
+
+	/// <summary>Содержимое участков пачками: ключи построек (kind == null) или предметы LinkKind.</summary>
+	internal static void StreamZoneItems(int senderPeerKey, string kind, HashSet<int> zones, List<string> allKeys, long seq)
+	{
+		int total = Math.Max(1, (allKeys.Count + KeysPerMessage - 1) / KeysPerMessage);
+		var zoneList = new List<int>(zones).ToArray();
+		// Сериализация и отправка — фоновым потоком с паузами, как флит-стрим
+		// (StreamFleet): потолок батча — 16 зон × 500 ключей ≈ 33 JSON по
+		// ~10 КБ одним кадром, слишком большой всплеск для главного потока. Ключи и seq
+		// снимка собираются здесь (проход по миру — только главный поток); порядок и
+		// содержимое сообщений не меняются — клиентский аккумулятор (WorldSyncClient.OnZoneKeys) собирает
+		// чанки независимо от пауз.
+		var net = ModEntry.Net;
+		var streamThread = new Thread(() =>
+		{
+			try
+			{
+				for (int chunk = 0; chunk < total; chunk++)
+				{
+					var peer = HostPeerRegistry.Find(senderPeerKey);
+					if (peer == null)
+					{
+						MpLog.Info($"WORLD-SYNC: peer {senderPeerKey} ушёл — ключи зон прерваны на чанке {chunk}");
+						return;
+					}
+					int from = chunk * KeysPerMessage;
+					int length = Math.Max(0, Math.Min(KeysPerMessage, allKeys.Count - from));
+					string json = MpJson.Serialize(new NetMessage
+					{
+						Type = MsgType.BuildingZones,
+						ZoneMode = 1,
+						StateHealGroups = kind,
+						WorldSeq = seq,
+						ZoneKeys = zoneList,
+						BuildingRefs = allKeys.GetRange(from, length).ToArray(),
+						ChunkIndex = chunk,
+						ChunkCount = total
+					});
+					// Чанк — не подтверждение операции: из фона готовому пиру (replay пуст) —
+					// напрямую мимо op-буфера, иначе он захватывался бы чужой операцией и
+					// выбрасывался при её неудаче; недоготовому — как раньше, в replay-очередь
+					if (peer.Phase == HostPeerPhase.Ready && peer.Replay.IsEmpty)
+					{
+						net.SendToPeer(senderPeerKey, json);
+					}
+					else
+					{
+						NetSession.SendToPeerKey(senderPeerKey, json);
+					}
+					Thread.Sleep(5);
+				}
+				MpLog.Info($"WORLD-SYNC: sent {allKeys.Count} {kind ?? "building"} key(s) of {zones.Count} zone(s) to peer {senderPeerKey}");
+			}
+			catch (Exception exStream)
+			{
+				MpLog.Error($"Zone keys stream failed: {exStream.Message}");
+			}
+		})
+		{
+			IsBackground = true,
+			Name = "VTMP-ZoneKeysStream"
+		};
+		streamThread.Start();
 	}
 
 	private static List<List<string>> CollectFleetChunks(out int totalChunks)

@@ -465,6 +465,35 @@ public class RouteSync
 		}
 	}
 
+	/// <summary>Хост: маршруты и личные расписания названных машин — одному гостю, у которого они разошлись.</summary>
+	internal static void SendSchedulesTo(int peerKey, int[] vehicleIds)
+	{
+		var sentRoutes = new HashSet<int>();
+		foreach (int vehicleId in vehicleIds)
+		{
+			var vehicle = FindVehicle(vehicleId);
+			if (vehicle == null)
+			{
+				continue;
+			}
+			bool shared = vehicle.Route is { IsDead: false };
+			if (shared && !sentRoutes.Add(vehicle.Route.Id))
+			{
+				continue;
+			}
+			var schedule = shared ? CaptureRoute(vehicle.Route) : RouteEditSync.CaptureSchedule(vehicle);
+			if (schedule != null)
+			{
+				NetSession.SendToPeerKey(peerKey, MpJson.Serialize(new NetMessage
+				{
+					Type = MsgType.RouteSyncMsg,
+					Route = schedule
+				}));
+			}
+		}
+		MpLog.Info($"LINK-HEAL: schedules of [{string.Join(",", vehicleIds)}] sent to peer {peerKey}");
+	}
+
 	public static void ApplyRoute(RouteDto dto)
 	{
 		if (dto == null)
@@ -514,6 +543,11 @@ public class RouteSync
 				SuppressSendDuringApply = true;
 				try
 				{
+					// у хоста машина вне маршрутов: личное расписание, записанное в общий маршрут, досталось бы всем
+					if (vehicle.Route is { IsDead: false } shared)
+					{
+						shared.Unset(vehicle);
+					}
 					// клиентский apply: нерезолв задачи = станции ещё нет локально —
 					// НЕ молчаливый пропуск: у world-подтверждения (OpSeq≠0, SendRoute
 					// тегирует) NotePartialApply уводит клиента в resync по зависимости;
@@ -663,6 +697,10 @@ public class RouteSync
 			stage = "create route";
 			var route = existing ?? CreateFor(vehicle, string.IsNullOrEmpty(dto.Name) ? $"Route #{dto.Id}" : dto.Name, routeManager);
 			TryAssignRouteIdAndColor(route, dto);
+			if (existing != null && !string.IsNullOrEmpty(dto.Name) && existing.Name != dto.Name)
+			{
+				existing.Name = dto.Name;
+			}
 			stage = "attach template vehicle";
 			if (route.Vehicles.Count == 0)
 			{
