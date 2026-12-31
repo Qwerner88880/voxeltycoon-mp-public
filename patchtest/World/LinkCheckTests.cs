@@ -24,6 +24,7 @@ internal static class LinkCheckTests
         Messages();
         LostChanges();
         CauseGoesAway();
+        OldTriesAreDropped();
         Console.WriteLine(_failed == 0 ? "LINK-CHECK: ALL OK" : $"LINK-CHECK: {_failed} FAILED");
         return _failed == 0 ? 0 : 1;
     }
@@ -228,6 +229,37 @@ internal static class LinkCheckTests
             }
         }
         Check("lost: гость, терявший каждое третье изменение, сходится с хостом во всех 20 прогонах", true);
+    }
+
+    // Десять часов партии, каждые три секунды чинится новое место: память о починенных обязана освобождаться
+    private static void OldTriesAreDropped()
+    {
+        var confirmations = new LinkConfirmations();
+        long before = GC.GetTotalMemory(true);
+        int most = 0;
+        int repaired = 0;
+        float now = 0;
+        for (int i = 0; i < 12000; i++)
+        {
+            var place = new[] { $"-1020806626@{i},3,{i % 500},2,-{520704310 + i}#0=-2079242967" };
+            confirmations.Confirm(place, now, 100, out _);
+            repaired += confirmations.Confirm(place, now + 2.5f, 100, out _).Count;
+            most = Math.Max(most, confirmations.RememberedTries);
+            now += 3;
+        }
+        long kept = (GC.GetTotalMemory(true) - before) / 1024;
+        Check($"memory: починено {repaired}, самое большее помним {most}, занято {kept} КБ", repaired == 12000 && most <= 700);
+        GC.KeepAlive(confirmations);
+
+        // ещё не чинящееся место старая запись держит: пауза после неудач не должна сбрасываться чисткой
+        var stubborn = new[] { "лампа" };
+        confirmations = new LinkConfirmations();
+        int tries = 0;
+        for (now = 0; now < 7200; now += 3)
+        {
+            tries += confirmations.Confirm(stubborn, now, 100, out _).Count;
+        }
+        Check($"memory: чистка не сбрасывает паузу застрявшего места ({tries} попыток за два часа)", tries is > 20 and < 35);
     }
 
     // Место не чинится, сколько ни пробуй, а потом причина исчезает сама. Без перезахода обязаны ожить все места,

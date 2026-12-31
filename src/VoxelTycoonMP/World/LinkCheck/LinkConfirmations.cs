@@ -23,10 +23,15 @@ internal sealed class LinkConfirmations
 
 	private readonly Dictionary<string, (int Count, float LastAt)> _tries = new();
 
+	private float _droppedAt;
+
+	internal int RememberedTries => _tries.Count;
+
 	/// <summary>Что чинить сейчас, не больше limit. hopeless — сколько расхождений не поддалось и ждёт новой попытки.</summary>
 	internal List<string> Confirm(ICollection<string> differing, float now, int limit, out int hopeless)
 	{
 		hopeless = 0;
+		DropForgottenTries(now);
 		var confirmed = new List<string>();
 		var seenAt = new Dictionary<string, float>(_seenAt);
 		_seenAt.Clear();
@@ -54,6 +59,28 @@ internal sealed class LinkConfirmations
 			}
 		}
 		return confirmed;
+	}
+
+	// раз в минуту: иначе за долгую партию здесь копились бы все места, когда-либо починенные
+	private void DropForgottenTries(float now)
+	{
+		if (now - _droppedAt < FirstPauseSeconds)
+		{
+			return;
+		}
+		_droppedAt = now;
+		var forgotten = new List<string>();
+		foreach (var item in _tries)
+		{
+			if (now - item.Value.LastAt > TriesForgottenSeconds)
+			{
+				forgotten.Add(item.Key);
+			}
+		}
+		foreach (string item in forgotten)
+		{
+			_tries.Remove(item);
+		}
 	}
 
 	private static float PauseAfter(int tries)
