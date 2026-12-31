@@ -25,9 +25,15 @@ public partial class ModEntry
 	// Кадр мода приходил хотя бы раз после загрузки этого мира (см. ModManagerGuard)
 	private bool _updatesSeen;
 
+	// секундомер участков кадра для показателей
+	private readonly MetricsFrameClock _frameClock = new();
+
 	protected override void OnUpdate()
 	{
 		_updatesSeen = true;
+		_frameClock.Start();
+		long usedBefore = MpMetrics.UsedMemory();
+		int collectionsBefore = GC.CollectionCount(0);
 		try
 		{
 			RunFrame();
@@ -38,6 +44,10 @@ public partial class ModEntry
 			// кадра был не виден вовсе
 			_frameWatch.NoteFrameError(ex);
 		}
+		_frameClock.Stop();
+		// после сборки мусора разница ничего не говорит о выделенном за кадр
+		long allocated = GC.CollectionCount(0) == collectionsBefore ? Math.Max(0L, MpMetrics.UsedMemory() - usedBefore) : 0L;
+		MpMetrics.EndFrame(_frameClock, allocated);
 	}
 
 	private void RunFrame()
@@ -65,13 +75,16 @@ public partial class ModEntry
 			// следующая строка кадра обращалась к мёртвому Net (NRE каждый отказ)
 			return;
 		}
+		_frameClock.Mark(FrameSection.Session);
 		TickSessionSyncs();
 		if (!Net.IsHost)
 		{
+			_frameClock.Mark(FrameSection.ClientStreams);
 			TickClientStreams();
 		}
 		else
 		{
+			_frameClock.Mark(FrameSection.HostDuties);
 			_healthLog.LogPosHealthHost();
 			CheckPeerLiveness();
 			RetryDeferredCommands();
@@ -83,6 +96,7 @@ public partial class ModEntry
 			// дальнейший кадр обращается к Net — выходим
 			return;
 		}
+		_frameClock.Mark(FrameSection.WorldSyncs);
 		TickWorldSyncs();
 		if (Net == null)
 		{
@@ -90,8 +104,11 @@ public partial class ModEntry
 			// внутри неё обращал бы следующие тики к мёртвому Net (NRE на Net.IsHost)
 			return;
 		}
+		_frameClock.Mark(FrameSection.Join);
 		TickJoinHousekeeping();
+		_frameClock.Mark(FrameSection.Heartbeat);
 		TickHostHeartbeat();
+		_frameClock.Mark(FrameSection.Inbox);
 		float pumpStartedAt = Time.realtimeSinceStartup;
 		int inboxMessagesProcessed = PumpInbox();
 		_healthLog.LogHostHealth(pumpStartedAt, inboxMessagesProcessed);
@@ -210,7 +227,9 @@ public partial class ModEntry
 		SteamSnsTransport.Tick();
 		_cursorSync.Update(Net);
 		_cursorSync.DrainPackets();
+		_frameClock.Mark(FrameSection.Ui);
 		_uiTick.TickMultiplayerUi();
+		_frameClock.Mark(FrameSection.Session);
 		_citySync.Update(Net);
 		RouteEditSync.Update(Net);
 		LogShareRelay.TickLogShare();

@@ -37,6 +37,7 @@ public static class MpReportFile
 				}
 				AddNewest(zip, folder, "mp-*.log", MaxModLogs);
 				AddNewest(zip, folder, "shared-*.log", 1);
+				AddNewest(zip, folder, "metrics-*.csv", 1);
 				if (!string.IsNullOrEmpty(playerLog) && File.Exists(playerLog))
 				{
 					AddLog(zip, playerLog);

@@ -33,6 +33,7 @@ public partial class NetSession
 			// учёт трафика, как в outbox-пути (NetSession.Outbox): только при успехе —
 			// кадр реально принят транспортом; Busy-ретраи вызывающего иначе считались бы дважды
 			NoteTxBytes(kind, (payload?.Length ?? 0) + 9);
+			NoteWire(received: false, kind, payload?.Length ?? 0);
 			return BulkSendResult.Sent;
 		}
 		// по имени типа, а не catch (SnsSendLimitException): делегат канала лежит в общем

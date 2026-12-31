@@ -11,7 +11,7 @@ namespace VoxelTycoonMP.Ui;
 
 // Окно настроек мультиплеера: три вкладки, белые строки и карточки в языке
 // переделанных «Сохранить» / «История».
-public class MpSettingsWindow : TabbedRichWindow
+public partial class MpSettingsWindow : TabbedRichWindow
 {
 	private bool _initialized;
 
@@ -102,6 +102,7 @@ public class MpSettingsWindow : TabbedRichWindow
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		TickMetricsCard();
 		int revision = MpUpdateChecker.Revision;
 		if (revision == _lastUpdateRevision)
 		{
@@ -255,7 +256,7 @@ public class MpSettingsWindow : TabbedRichWindow
 		}
 	}
 
-	private void AddToggleRow(Transform root, string label, bool value, Action<bool> apply)
+	private void AddToggleRow(Transform root, string label, bool value, Action<bool> apply, Action rebuild = null)
 	{
 		var row = AddWhiteRow(root, "SettingsToggle", 38f);
 		LayoutHelper.MakeLayoutGroup(row, LayoutHelper.Orientation.Horizontal,
@@ -272,7 +273,7 @@ public class MpSettingsWindow : TabbedRichWindow
 		{
 			apply(!value);
 			MpSettings.Save();
-			RebuildPersonal();
+			(rebuild ?? RebuildPersonal)();
 		});
 	}
 
@@ -548,6 +549,7 @@ public class MpSettingsWindow : TabbedRichWindow
 		checkUpdate.interactable = !MpUpdateChecker.IsChecking;
 		AddWideButton(updateButtons.transform, MpStrings.Get("mp_update_open_workshop"), false,
 			() => Application.OpenURL(MpUpdateChecker.WorkshopUrl));
+		AddMetricsCard(root);
 		AddHelpCard(root);
 		AddLabel(root, "mp_mod_files");
 		var pathCard = LayoutHelper.AddUIChild(root, "SettingsPathCard");
@@ -604,7 +606,7 @@ public class MpSettingsWindow : TabbedRichWindow
 		AddWideButton(buttons.transform, MpStrings.Get("mp_open_logs"), false, () => MpDiagnostics.OpenLogFolder());
 	}
 
-	private void AddInfoRow(Transform root, string label, string value)
+	private Text AddInfoRow(Transform root, string label, string value)
 	{
 		var row = AddWhiteRow(root, "SettingsInfoRow", 38f);
 		LayoutHelper.MakeLayoutGroup(row, LayoutHelper.Orientation.Horizontal,
@@ -616,6 +618,7 @@ public class MpSettingsWindow : TabbedRichWindow
 		var valueText = RefText(row, value, 13f, new Color32(0x22, 0x22, 0x22, 0xff));
 		valueText.alignment = TextAnchor.MiddleRight;
 		valueText.horizontalOverflow = HorizontalWrapMode.Overflow;
+		return valueText;
 	}
 
 	private static Transform AddWhiteCard(Transform root, string name)

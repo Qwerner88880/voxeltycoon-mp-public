@@ -899,6 +899,7 @@ public partial class NetSession
 				sendPayload = packedPayload;
 			}
 			sender(sendKind, sendPayload);
+			NoteWire(received: false, sendKind, sendPayload?.Length ?? 0);
 			ClearPark(peerBox, item);
 			peerBox[BoxRetryCount] = 0;
 			CompleteItem(item, null);

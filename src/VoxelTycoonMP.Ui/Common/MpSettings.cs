@@ -61,6 +61,9 @@ public static class MpSettings
 
 			public bool ShowPreviews = true;
 
+		// писать показатели работы мода в metrics-*.csv рядом с логами (MpMetrics); никуда не отправляются
+		public bool RecordMetrics = true;
+
 		public bool ShowChat = true;
 
 		// общий лог: строки Info/Error обеих сторон пересылаются друг другу и пишутся в shared-*.log

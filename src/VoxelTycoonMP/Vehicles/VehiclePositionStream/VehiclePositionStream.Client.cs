@@ -726,6 +726,12 @@ public partial class VehiclePositionStream
 				float worldVelocity = b?.Velocity ?? a.Velocity;
 				VehicleSync.SetVelocityPublic(vehicle, worldVelocity);
 				VehicleEffort.Update(vehicle, _pace.GetOrCreateValue(vehicle));
+				// после всей постановки: замер не должен влиять на неё
+				ProbeHead(vehicle, a);
+				if (centerBefore.HasValue && centerAfter.HasValue)
+				{
+					ProbeJump((centerAfter.Value - centerBefore.Value).magnitude, a, b, flipChanged, frontBefore, rearBefore);
+				}
 			}
 		}
 		catch (Exception ex)
