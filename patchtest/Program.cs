@@ -108,6 +108,7 @@ internal static class Program
             ("--party-backups", PartyBackupTests.Run),
             ("--join", JoinFlowTests.Run),
             ("--blocks", WorldBlocksTests.Run),
+            ("--metrics", MetricsTests.Run),
         };
     }
 

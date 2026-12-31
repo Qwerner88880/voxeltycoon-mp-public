@@ -40,6 +40,9 @@ internal static class MpMetrics
 
 	private static readonly SessionData<State> Session = new();
 
+	/// <summary>Накопленное за партию.</summary>
+	internal static MetricsAccumulator Totals => Session.Current.Totals;
+
 	/// <summary>Значения последнего закрытого окна; null — сетевой игры нет или окно ещё не набралось.</summary>
 	internal static double[] LastRow => Session.Current.LastRow;
 
@@ -114,19 +117,27 @@ internal static class MpMetrics
 		}
 		state.LastRow = row;
 		var verdict = MetricsVerdict.Overall(row);
-		if (!MpSettings.Data.RecordMetrics)
-		{
-			return;
-		}
-		string role = net.IsHost ? "host" : "guest";
-		state.File ??= new MetricsFile(MpLog.LogDirectory(), role,
-			$"VoxelTycoonMP metrics mod={MpLog.ModVersion} game={ModCompatibility.GameVersion()} role={role}");
-		state.File.Append(MetricsCsv.Format(row, slowSection, MetricsVerdict.Code(verdict)));
-		if (state.Totals.SessionSeconds >= state.NextLogAt)
+		bool record = MpSettings.Data.RecordMetrics;
+		state.File = Record(record, state.File, MpLog.LogDirectory(), net.IsHost ? "host" : "guest",
+			MetricsCsv.Format(row, slowSection, MetricsVerdict.Code(verdict)));
+		if (record && state.Totals.SessionSeconds >= state.NextLogAt)
 		{
 			state.NextLogAt = state.Totals.SessionSeconds + LogSeconds;
 			MpLog.Info("METRICS: " + Summary(row, slowSection, verdict));
 		}
+	}
+
+	/// <summary>Дописать строку окна в файл партии, открыв его при первой строке.</summary>
+	internal static MetricsFile Record(bool enabled, MetricsFile file, string folder, string role, string row)
+	{
+		if (!enabled)
+		{
+			return file;
+		}
+		file ??= new MetricsFile(folder, role,
+			$"VoxelTycoonMP metrics mod={MpLog.ModVersion} game={ModCompatibility.GameVersion()} role={role}");
+		file.Append(row);
+		return file;
 	}
 
 	private static void FillNetwork(State state, NetSession net, double[] row, double seconds)
