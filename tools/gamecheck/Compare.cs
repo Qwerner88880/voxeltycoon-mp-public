@@ -67,11 +67,12 @@ internal static class Compare
 		return found;
 	}
 
-	/// <summary>Где объявлен член: сам тип, его базы, а при поиске по имени — наследники из снимка.</summary>
+	/// <summary>Где объявлен член: сам тип и его базы. Наследники годятся, только если тип мод берёт у объекта
+	/// (obj.GetType()) или не известен вовсе: прямой вызов, патч и поиск у typeof(X) к наследнику не попадут.</summary>
 	private static List<Found> Locate(Snapshot snapshot, Dep dep)
 	{
 		var result = snapshot.Chain(dep.Type).Select(t => Own(snapshot, t, dep)).Where(f => f.Any).Take(1).ToList();
-		if (result.Count == 0)
+		if (result.Count == 0 && (dep.Type == null || dep.Runtime))
 		{
 			result = snapshot.Types.Values
 				.Where(t => dep.Type == null || snapshot.Chain(t.Name).Any(b => b.Name == dep.Type))
@@ -144,6 +145,14 @@ internal static class Compare
 			{
 				notes.Add($"{dep.Title}: нет в старой версии, сравнить не с чем");
 			}
+			if (dep.Runtime)
+			{
+				var lost = before.Select(f => f.Owner.Name).Where(o => !now.Chain(o).Any(t => after.Any(f => f.Owner == t))).ToList();
+				if (lost.Count > 0)
+				{
+					Report(Level.Check, dep, dep.Title, "пропало у части наследников (тип мод узнаёт только при работе): " + string.Join(", ", lost));
+				}
+			}
 			foreach (var current in after)
 			{
 				var previous = before.FirstOrDefault(f => f.Owner.Name == current.Owner.Name) ?? (before.Count == 1 ? before[0] : null);
@@ -167,6 +176,25 @@ internal static class Compare
 			else if (was.Base != is_.Base)
 			{
 				Report(Level.Check, dep, dep.Type, $"другой базовый тип: {was.Base} → {is_.Base}");
+			}
+		}
+
+		// Ломают только другой результат и переход между static и обычным методом. Имена параметров нужны
+		// лишь патчам (их проверяет Member), а virtual важен патчу: переопределённый метод он не увидит
+		void Changed(Dep dep, string name, GameMethod was, GameMethod current)
+		{
+			var what = $"«{was.Signature}» → «{current.Signature}»";
+			if (was.Return != current.Return || was.IsStatic != current.IsStatic)
+			{
+				Report(Level.Broken, dep, name, "сигнатура изменилась: " + what);
+			}
+			else if (was.Modifiers != current.Modifiers)
+			{
+				Report(dep.Patched ? Level.Check : Level.Know, dep, name, "изменился virtual: " + what);
+			}
+			else if (dep.Wanted.All(current.Params.Contains))
+			{
+				Report(Level.Know, dep, name, "переименованы параметры: " + what);
 			}
 		}
 
@@ -226,7 +254,7 @@ internal static class Compare
 				}
 				if (same.Signature != method.Signature)
 				{
-					Report(Level.Broken, dep, name, $"сигнатура изменилась: «{same.Signature}» → «{method.Signature}»");
+					Changed(dep, name, same, method);
 				}
 				if (same.Hash != method.Hash)
 				{

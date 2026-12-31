@@ -19,7 +19,14 @@ internal static class SelfTest
 		Has(findings, Level.Check, "Foo::Tick(System.Int32)", "тело метода с патчем");
 		Has(findings, Level.Know, "Foo::Helper()", "тело используемого метода");
 		Has(findings, Level.Broken, "Foo::Gone", "метод удалён");
-		Has(findings, Level.Broken, "Foo::Move(System.Int32)", "переименован параметр");
+		Has(findings, Level.Know, "Foo::Move(System.Int32)", "переименован параметр вызываемого метода: вызов работает");
+		Expect(findings.Count(f => f.Member.Contains("Foo::Push") && f.Level == Level.Broken) == 1, "переименован параметр, который берёт патч: одна находка");
+		Has(findings, Level.Broken, "Foo::Sink", "метод переехал к наследнику: прямой вызов сломан");
+		Has(findings, Level.Broken, "Foo::_sunk", "поле переехало к наследнику: GetField у базового типа вернёт null");
+		Has(findings, Level.Check, "Foo::_own", "obj.GetType(): поле пропало у одного из наследников");
+		Expect(!findings.Any(f => f.Member.Contains("Foo::_kept")), "obj.GetType(): поле у наследника на месте, находки нет");
+		Has(findings, Level.Know, "Foo::Open()", "метод стал virtual: вызов работает");
+		Has(findings, Level.Broken, "Foo::Fixed()", "метод стал static");
 		Has(findings, Level.Broken, "Foo::_secret", "поле из GetField удалено");
 		Has(findings, Level.Broken, "Foo::_other", "поле из обёртки мода удалено");
 		Has(findings, Level.Broken, "Foo::_typed", "изменён тип поля из патча");
@@ -127,6 +134,21 @@ internal static class SelfTest
 		{
 			Method(foo, "Gone", true, null);
 		}
+		Method(foo, "Push", true, null, (changed ? "force" : "amount", number));
+		Method(foo, "Open", false, null).IsVirtual = changed;
+		Method(foo, "Fixed", changed, null);
+		var bar = Type(module, "Game", "Bar", foo);
+		var baz = Type(module, "Game", "Baz", foo);
+		Method(changed ? bar : foo, "Sink", true, null);
+		(changed ? bar : foo).Fields.Add(new FieldDefinition("_sunk", FieldAttributes.Private, number));
+		foreach (var child in new[] { bar, baz })
+		{
+			child.Fields.Add(new FieldDefinition("_kept", FieldAttributes.Private, number));
+			if (!changed || child == bar)
+			{
+				child.Fields.Add(new FieldDefinition("_own", FieldAttributes.Private, number));
+			}
+		}
 		Method(foo, "Move", true, null, (changed ? "distance" : "amount", number));
 		// лямбда: счётчик компилятора в имени другой, а код тот же
 		var closure = new TypeDefinition("", "<>c", TypeAttributes.NestedPrivate, module.TypeSystem.Object);
@@ -156,25 +178,34 @@ internal static class SelfTest
 		var constructor = new MethodReference(".ctor", module.TypeSystem.Void, harmony) { HasThis = true };
 		constructor.Parameters.Add(new ParameterDefinition(type));
 		constructor.Parameters.Add(new ParameterDefinition(text));
-		var patch = Type(module, "Mod", "Tick_Patch");
-		var attribute = new CustomAttribute(constructor);
-		attribute.ConstructorArguments.Add(new CustomAttributeArgument(type, foo));
-		attribute.ConstructorArguments.Add(new CustomAttributeArgument(text, "Tick"));
-		patch.CustomAttributes.Add(attribute);
-		Method(patch, "Prefix", true, null, ("amount", module.TypeSystem.Int32), ("____typed", module.TypeSystem.Int32));
+		TypeDefinition Patch(string target)
+		{
+			var patch = Type(module, "Mod", target + "_Patch");
+			var attribute = new CustomAttribute(constructor);
+			attribute.ConstructorArguments.Add(new CustomAttributeArgument(type, foo));
+			attribute.ConstructorArguments.Add(new CustomAttributeArgument(text, target));
+			patch.CustomAttributes.Add(attribute);
+			return patch;
+		}
+		var patches = new[] { Patch("Tick"), Patch("Push") };
+		Method(patches[0], "Prefix", true, null, ("amount", module.TypeSystem.Int32), ("____typed", module.TypeSystem.Int32));
+		Method(patches[1], "Prefix", true, null, ("amount", module.TypeSystem.Int32));
 
 		var entry = Type(module, "Mod", "ModEntry");
 		var list = new FieldDefinition("PatchClasses", FieldAttributes.Public | FieldAttributes.Static, new ArrayType(type));
 		entry.Fields.Add(list);
 		Method(entry, ".cctor", true, il =>
 		{
-			il.Emit(OpCodes.Ldc_I4_1);
+			il.Emit(OpCodes.Ldc_I4, patches.Length);
 			il.Emit(OpCodes.Newarr, type);
-			il.Emit(OpCodes.Dup);
-			il.Emit(OpCodes.Ldc_I4_0);
-			il.Emit(OpCodes.Ldtoken, patch);
-			il.Emit(OpCodes.Call, fromHandle);
-			il.Emit(OpCodes.Stelem_Ref);
+			for (var i = 0; i < patches.Length; i++)
+			{
+				il.Emit(OpCodes.Dup);
+				il.Emit(OpCodes.Ldc_I4, i);
+				il.Emit(OpCodes.Ldtoken, patches[i]);
+				il.Emit(OpCodes.Call, fromHandle);
+				il.Emit(OpCodes.Stelem_Ref);
+			}
 			il.Emit(OpCodes.Stsfld, list);
 		});
 
@@ -189,11 +220,32 @@ internal static class SelfTest
 
 		var user = Type(module, "Mod", "User");
 		var wrapper = Method(user, "Get", true, il => Find(il, () => il.Emit(OpCodes.Ldarg_0)), ("name", text));
+		// здесь тип известен только во время работы: это может быть любой наследник
+		var target = new FieldDefinition("Target", FieldAttributes.Static, foo);
+		user.Fields.Add(target);
+		var peek = Method(user, "Peek", true, il =>
+		{
+			il.Emit(OpCodes.Ldarg_0);
+			il.Emit(OpCodes.Callvirt, module.ImportReference(typeof(object).GetMethod("GetType")));
+			il.Emit(OpCodes.Ldstr, "_kept");
+			il.Emit(OpCodes.Callvirt, getField);
+			il.Emit(OpCodes.Pop);
+		}, ("target", foo));
+		Method(user, "Look", true, il =>
+		{
+			il.Emit(OpCodes.Ldsfld, target);
+			il.Emit(OpCodes.Call, peek);
+			il.Emit(OpCodes.Ldsfld, target);
+			il.Emit(OpCodes.Callvirt, module.ImportReference(typeof(object).GetMethod("GetType")));
+			il.Emit(OpCodes.Ldstr, "_own");
+			il.Emit(OpCodes.Callvirt, getField);
+			il.Emit(OpCodes.Pop);
+		});
 		var dynamic = new FieldDefinition("Name", FieldAttributes.Static, text);
 		user.Fields.Add(dynamic);
 		Method(user, "Use", true, il =>
 		{
-			foreach (var (name, parameters) in new[] { ("Helper", 0), ("Gone", 0), ("Same", 0), ("Move", 1) })
+			foreach (var (name, parameters) in new[] { ("Helper", 0), ("Gone", 0), ("Same", 0), ("Move", 1), ("Sink", 0) })
 			{
 				var called = new MethodReference(name, module.TypeSystem.Void, foo);
 				for (var i = 0; i < parameters; i++)
@@ -203,7 +255,13 @@ internal static class SelfTest
 				}
 				il.Emit(OpCodes.Call, called);
 			}
+			foreach (var name in new[] { "Open", "Fixed" })
+			{
+				il.Emit(OpCodes.Ldnull);
+				il.Emit(OpCodes.Callvirt, new MethodReference(name, module.TypeSystem.Void, foo) { HasThis = true });
+			}
 			Find(il, () => il.Emit(OpCodes.Ldstr, "_secret"));
+			Find(il, () => il.Emit(OpCodes.Ldstr, "_sunk"));
 			il.Emit(OpCodes.Ldstr, "_other");
 			il.Emit(OpCodes.Call, wrapper);
 			Find(il, () => il.Emit(OpCodes.Ldsfld, dynamic));

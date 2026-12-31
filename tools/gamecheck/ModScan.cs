@@ -14,6 +14,7 @@ internal sealed class Dep
 	public int Arity = -1;       // -1 — любое число параметров обобщения
 	public bool Patched;
 	public bool Reflection;      // имя ищется во время работы: отсутствие в обеих версиях не ошибка
+	public bool Runtime;         // тип взят у объекта (obj.GetType()): член может быть только у наследника
 	public SortedSet<string> Users = new(StringComparer.Ordinal);
 	public SortedSet<string> Wanted = new(StringComparer.Ordinal); // параметры, которые патч берёт по имени
 
@@ -29,6 +30,7 @@ internal sealed record Value
 	public string Kind;                        // str, type, obj, array, param, typeofparam, genarg, int
 	public HashSet<string> Strings;
 	public TypeReference Type;
+	public bool Runtime;                      // type от obj.GetType(): на деле может быть наследник Type
 	public int Index;
 	public Value[] Items;
 }
@@ -114,6 +116,7 @@ internal sealed class ModScan
 			Deps.Add(dep.Id, existing = dep);
 		}
 		existing.Reflection &= dep.Reflection;
+		existing.Runtime &= dep.Runtime;
 		existing.Users.Add(user);
 		existing.Wanted.UnionWith(dep.Wanted);
 		return existing;
@@ -382,7 +385,7 @@ internal sealed class ModScan
 		else if (owner == "System.Object" && name == "GetType")
 		{
 			result = self?.Kind == "param" ? new Value { Kind = "typeofparam", Index = self.Index, Type = self.Type }
-				: self?.Type != null ? new Value { Kind = "type", Type = self.Type } : null;
+				: self?.Type != null ? new Value { Kind = "type", Type = self.Type, Runtime = true } : null;
 		}
 		else if ((owner == "System.Type" || owner == "System.Reflection.TypeInfo") && args.Length > 0 && IsString(called.Parameters[0])
 			&& name is "GetField" or "GetMethod" or "GetProperty" or "GetEvent" or "GetNestedType" or "GetMember")
@@ -438,7 +441,7 @@ internal sealed class ModScan
 					"param" => source.Index < args.Length ? args[source.Index] : null,
 					"typeofparam" => source.Index >= args.Length || args[source.Index] == null ? null
 						: args[source.Index].Kind == "param" ? new Value { Kind = "typeofparam", Index = args[source.Index].Index, Type = args[source.Index].Type }
-						: args[source.Index].Type != null ? new Value { Kind = "type", Type = args[source.Index].Type } : null,
+						: args[source.Index].Type != null ? new Value { Kind = "type", Type = args[source.Index].Type, Runtime = true } : null,
 					"genarg" => generics != null && source.Index < generics.Count ? new Value { Kind = "type", Type = generics[source.Index] } : null,
 					_ => source
 				};
@@ -537,7 +540,8 @@ internal sealed class ModScan
 			{
 				Unresolved.Add(where + "(\"" + member + "\"): тип неизвестен, ищу имя во всех используемых типах");
 			}
-			Add(new Dep { Kind = kind, Type = typeName, Name = member, Params = parameters, Return = fieldType, Reflection = true }, user);
+			Add(new Dep { Kind = kind, Type = typeName, Name = member, Params = parameters, Return = fieldType, Reflection = true,
+				Runtime = type != null && (type.Runtime || type.Kind == "obj") }, user);
 		}
 	}
 

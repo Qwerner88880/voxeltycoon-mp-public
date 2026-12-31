@@ -70,6 +70,8 @@ internal sealed class GameMethod
 	// GetAll() и GetAll<T>() — разные методы с одинаковыми параметрами
 	public int Arity;
 
+	public bool IsStatic => Modifiers.Split(' ').Contains("static");
+
 	public string Key => Name + (Arity > 0 ? "`" + Arity : "") + "(" + string.Join(", ", Types) + ")" + (Name is "op_Implicit" or "op_Explicit" ? ":" + Return : "");
 
 	public string Signature => (Modifiers.Length > 0 ? Modifiers + " " : "") + Return + " " + Name + (Arity > 0 ? "`" + Arity : "") + "("
