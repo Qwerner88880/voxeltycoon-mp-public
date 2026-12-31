@@ -90,7 +90,7 @@ Steam SNS берёт SteamID из транспортного слоя Steam и �
 - допуск соединения: Hello, Steam-билет/транспортную личность, whitelist,
   версию/сборку, лимит игроков (`SaveSync.Pump.cs:354-392,598-645`);
 - права из таблицы `MessageClassification.PermissionOf` в `Handle`
-  (`ModEntry.Dispatch.cs:29-41`, `ModEntry.DependencyRecovery.cs:219-244`) и
+  (`ModEntry.Dispatch.cs:29-41`, `Core/Deferred/OperationOutcomes.cs`) и
   дополнительные проверки владения/баланса/лимитов в обработчиках;
 - `OperationStreams` для дедупликации команд по `(peer, joinNonce, OpSeq,
   hash)` (`Core/Pipeline/OperationStreams.cs:165-218`);

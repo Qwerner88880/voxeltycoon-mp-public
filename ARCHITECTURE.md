@@ -121,7 +121,7 @@
 `PendingCommands` гостя хранит отправленные операции до ответа/подтверждения:
 5 с нижняя граница таймаута, до 30 с по RTT, после — `Unknown` и запрос
 исхода через `OutcomeQuery` (`src/VoxelTycoonMP/Core/Pipeline/PendingCommands.cs:48-59`,
-`src/VoxelTycoonMP/ModEntry/ModEntry.DependencyRecovery.cs:196-216`). Подтверждения мира и ack
+`src/VoxelTycoonMP/Core/Deferred/OperationOutcomes.cs`). Подтверждения мира и ack
 идут разными сообщениями; `OnConfirmed` может сработать раньше `OnAck`.
 
 ### 3.3. Сетевое и сессионное состояние
@@ -390,7 +390,7 @@ deferred может ретраиться в пределах TTL; после `Re
 `RevalidateDeferredAgainstPermissions`. Просроченная команда получает
 `DeferredExpired` (`patchtest --deferred-gate` проверяет payload-кап, чужой
 мир и не-Ready без вызова Handle/одним ack;
-`ModEntry.Dependencies.cs:68-210`, `ModEntry.DeferredConfirmations.cs:528-575`).
+`Core/Deferred/HostDeferredCommands.cs`).
 
 ### 5.7. Исходящая очередь и транспорт
 
