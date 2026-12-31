@@ -488,7 +488,8 @@ production/stats/city growth. Каждый шаг, включая ранние, 
 
 **Что это не гарантирует:**
 
-- `ResetStaticSessionState` не «сканирует» все статики. Это ручной список;
+- Данные в `SessionData`, `WorldSessionData`, `PartyData` и `WorldData` забываются сами. Остальное
+  `ResetStaticSessionState` не «сканирует»: это короткий ручной список (допуск, права, окна, `SharedState`);
   `tools/static_state_baseline.txt` — храповик на 825 имён, а не
   доказательство сброса/корректности.
 - Ранние сбросы больше не являются особой зоной без `try`: все идут через
