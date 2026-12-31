@@ -36,6 +36,9 @@ internal sealed class RemovedPiece
 
 	private readonly BuildingExtraDto _extra;
 
+	// место в маршрутах машин
+	private readonly VehicleDestinationLocation _place;
+
 	// погрузчик, снесённый раньше своего склада: склад его в списке уже не держит
 	private readonly int _storageId;
 
@@ -52,6 +55,7 @@ internal sealed class RemovedPiece
 		_city = building.City;
 		_authorGuid = AuthorshipRegistry.AuthorOf(building);
 		_extra = building is VehicleStation or VehicleDepot ? BuildingExtraSync.Capture(building) : null;
+		_place = building is VehicleStation station ? station.Location : (building as VehicleDepot)?.Location;
 		_storageId = building is ConveyorConnector { StorageBuilding: not null } connector ? connector.StorageBuilding.Id : 0;
 		using var stream = new MemoryStream();
 		using (var writer = new StateBinaryWriter(stream, leaveOpen: true))
@@ -87,6 +91,12 @@ internal sealed class RemovedPiece
 		// город мостит землю под своей постройкой сам, но только если не считает её замощённой
 		building.RemoveCover();
 		building.City = _city;
+		// игра удаляет снесённое только в конце кадра, а до того место считает занятым:
+		// возвращённая станция завела бы второе, и маршруты остались бы на мёртвом
+		if (_place != null && _place.Building != null && _place.Building.IsDestroyed)
+		{
+			UnityEngine.Object.DestroyImmediate(_place.Building.gameObject);
+		}
 		BuildingExtraSync.ApplyLocation(building, _extra);
 		if (building is StorageNetworkBuilding node)
 		{

@@ -42,6 +42,10 @@ internal static partial class RollbackTaintTests
         string removed = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Journal", "RemovedBuilding.cs"));
         Check("rollback: removed buildings come back through the game's own save reader, in current formats",
             removed.Contains("manager.Read(reader)") && removed.Contains("CurrentFormats()") && removed.Contains("manager.GenerateId() < lastId"));
+        string piece = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Journal", "RemovedPiece.cs"));
+        int freed = piece.IndexOf("DestroyImmediate(_place.Building.gameObject)", StringComparison.Ordinal);
+        Check("rollback: a station gets its own stop back, not a second one with the same name",
+            freed > 0 && piece.IndexOf("BuildingExtraSync.ApplyLocation(building", StringComparison.Ordinal) > freed);
         Check("rollback: a lossy rollback is never announced as a full one",
             journal.Contains("Outcome == RollbackOutcome.Partial") && journal.Contains("mp_action_rolled_back_partly")
             && !update.Contains("mp_action_failed_rolled_back"));
