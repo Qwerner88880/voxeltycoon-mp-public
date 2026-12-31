@@ -51,7 +51,7 @@ internal static partial class RollbackTaintTests
             removed.IndexOf("InvalidateDelayedRoutes()") is var forget and > 0 && forget < removed.IndexOf("Read(manager, missing);"));
         string impact = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "OperationImpact.cs"));
         Check("removal: a station with a vehicle on its own tracks is refused, as in the game",
-            impact.Contains("target.GetChild(i) is Track { CanBeRemovedSafe: false }"));
+            impact.Contains("child is Track { CanBeRemovedSafe: false } || HasOccupiedTracks(child)"));
         string wires = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "WireSync.cs"));
         Check("wires: a wire known to one pole only is completed, and only the badge failure is tolerated",
             wires.Contains("FindWire(poleA, poleB).HasValue && FindWire(poleB, poleA).HasValue") && wires.Contains("when (pole._wires.Contains(wire))"));
