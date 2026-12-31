@@ -16,6 +16,11 @@ public sealed partial class LiveTestScript
 {
 	private Lab _caseLab;
 
+	// опоры убирает следующий кадр: игра не умеет снести опору в том же кадре, где с неё сняли значок
+	private readonly List<Pole> _casePoles = new();
+
+	private int _casePolesFrame;
+
 	private int _caseDays;
 
 	private bool RunRollbackCase(string name, out string reason)
@@ -71,10 +76,17 @@ public sealed partial class LiveTestScript
 			.Where(station => station.IsBuilt && Enumerable.Range(0, station.ChildrenCount).Any(i => station.GetChild(i) is Track { CanBeRemovedSafe: false }) == occupied);
 	}
 
-	// шаг ждёт поезда у вокзала: см. Tick
-	private static bool CaseMustWait(string name)
+	// Шаг ждёт (см. Tick) поезда у вокзала или нужного места дня лаборатории: пока входит гость, игра стоит.
+	// Не дождался — строки шага нет, и вердикт это провалит
+	private bool CaseMustWait(string name)
 	{
-		return name == "occupied_station" && !Stations(true).Any();
+		return name switch
+		{
+			"occupied_station" => !Stations(true).Any(),
+			"lab_rollback" => _caseLab != null && (_caseLab.State != LabState.Researching || _caseLab.Progress < 0.2f),
+			"lab_day" or "lab_complete" => _caseFeeding || _caseLab != null && _caseLab.State == LabState.Researching,
+			_ => false
+		};
 	}
 
 	private string OccupiedStation()
@@ -97,28 +109,19 @@ public sealed partial class LiveTestScript
 		return poles;
 	}
 
-	private static void RemovePoles(IEnumerable<int> ids)
-	{
-		foreach (int id in ids)
-		{
-			LazyManager<BuildingManager>.Current.FindById(id)?.Remove(true);
-		}
-	}
-
 	private string WithPoles(int count, Func<Pole[], string> check)
 	{
 		bool suppressed = DemolitionSync.SuppressSend;
 		DemolitionSync.SuppressSend = true;
-		var ids = new int[0];
 		try
 		{
 			var poles = PlacePoles(count);
-			ids = poles.Select(pole => pole.Id).ToArray();
+			_casePoles.AddRange(poles);
+			_casePolesFrame = UnityEngine.Time.frameCount;
 			return check(poles);
 		}
 		finally
 		{
-			RemovePoles(ids);
 			DemolitionSync.SuppressSend = suppressed;
 		}
 	}
@@ -210,6 +213,17 @@ public sealed partial class LiveTestScript
 
 	private void TickRollbackCases()
 	{
+		if (_casePoles.Count > 0 && UnityEngine.Time.frameCount > _casePolesFrame + 1)
+		{
+			bool suppressed = DemolitionSync.SuppressSend;
+			DemolitionSync.SuppressSend = true;
+			foreach (var pole in _casePoles.Where(pole => pole != null && !pole.IsDestroyed))
+			{
+				pole.Remove(true);
+			}
+			_casePoles.Clear();
+			DemolitionSync.SuppressSend = suppressed;
+		}
 		if (_caseFeeding && _caseLab.State == LabState.WaitingForResources)
 		{
 			Feed(_caseLab);
