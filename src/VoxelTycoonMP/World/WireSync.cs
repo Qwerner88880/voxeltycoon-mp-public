@@ -341,12 +341,33 @@ public static class WireSync
 		try
 		{
 			var wire = poleA.ConnectTo(poleB);
-			wire.Apply();
+			AddWire(poleA, wire);
+			AddWire(poleB, wire);
 			poleA.UpdateAnglesAndWires(true);
 		}
 		finally
 		{
 			Applying = applying;
+		}
+	}
+
+	// Значок «опора ни с чем не соединена» игра снимает при первом проводе, а забывает о нём только в конце
+	// кадра: второй провод в том же кадре снимал бы его ещё раз и падал.
+	private static void AddWire(Pole pole, Wire wire)
+	{
+		if (pole._wires.Count > 0)
+		{
+			pole._wires.Add(wire);
+			return;
+		}
+		try
+		{
+			pole.ApplyWire(wire);
+		}
+		catch (InvalidOperationException ex)
+		{
+			// провод к этому месту уже в списке опоры
+			MpLog.Swallowed("WireSync.AddWire: значок уже снят", ex);
 		}
 	}
 

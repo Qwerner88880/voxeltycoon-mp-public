@@ -144,6 +144,12 @@ internal sealed class RemovedBuilding
 		DemolitionSync.SuppressSend = true;
 		try
 		{
+			// Пути пассажиров и почты игра помнит по номерам станций, а номера вернутся прежние: новый пассажир
+			// получил бы путь к снесённой станции, и игра перестала бы создавать их во всём мире.
+			if (batch.Any(removed => removed._stations.Count > 0))
+			{
+				LazyManager<CachedRoutePathfinder>.Current.InvalidateDelayedRoutes();
+			}
 			Read(manager, missing);
 			foreach (var piece in missing)
 			{
