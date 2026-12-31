@@ -31,6 +31,31 @@ public partial class VehiclePositionStream
 		_probeHeadMax = _probeJumpMax = 0f;
 	}
 
+	// что было до и после постановки этого кадра
+	private readonly struct RenderStep
+	{
+		public readonly Vector3? Before, After;
+
+		public readonly TrackPosition FrontBefore, RearBefore;
+
+		public readonly bool Flipped;
+
+		public RenderStep(Vector3? before, Vector3? after, TrackPosition frontBefore, TrackPosition rearBefore, bool flipped)
+		{
+			Before = before;
+			After = after;
+			FrontBefore = frontBefore;
+			RearBefore = rearBefore;
+			Flipped = flipped;
+		}
+	}
+
+	private void ProbeRender(Vehicle vehicle, ClientSample a, ClientSample b, in RenderStep render)
+	{
+		ProbeHead(vehicle, a);
+		ProbeJump(a, b, render);
+	}
+
 	private void ProbeHead(Vehicle vehicle, ClientSample sample)
 	{
 		if (++_probeSkip < HeadProbeEvery)
@@ -51,15 +76,20 @@ public partial class VehiclePositionStream
 	}
 
 	// то же правило скачка, что в MeasureRenderStep; дорогие оправдания проверяются только при большом шаге
-	private void ProbeJump(float step, ClientSample a, ClientSample b, bool flipChanged, TrackPosition frontBefore, TrackPosition rearBefore)
+	private void ProbeJump(ClientSample a, ClientSample b, in RenderStep render)
 	{
-		if (step <= 2f || flipChanged)
+		if (!render.Before.HasValue || !render.After.HasValue)
+		{
+			return;
+		}
+		float step = (render.After.Value - render.Before.Value).magnitude;
+		if (step <= 2f || render.Flipped)
 		{
 			return;
 		}
 		float speed = (b?.Velocity ?? a.Velocity) * Math.Max(0, (int)a.GameSpeed);
 		if (step <= AllowedRenderStep(speed) || ReversedBetween(a, b) || TeleportedBetween(a, b)
-			|| SwapExcused(step, speed, frontBefore, rearBefore, a))
+			|| SwapExcused(step, speed, render.FrontBefore, render.RearBefore, a))
 		{
 			return;
 		}

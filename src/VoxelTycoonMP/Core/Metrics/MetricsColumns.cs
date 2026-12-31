@@ -44,11 +44,11 @@ internal static class MetricsCsv
 	public static string Format(double[] row, string slowSection, string verdict)
 	{
 		var text = new StringBuilder(512);
-		for (int i = 0; i < (int)Col.Count; i++)
+		foreach (double value in row)
 		{
-			if (!double.IsNaN(row[i]) && !double.IsInfinity(row[i]))
+			if (!double.IsNaN(value) && !double.IsInfinity(value))
 			{
-				text.Append(Math.Round(row[i], 3).ToString(CultureInfo.InvariantCulture));
+				text.Append(Math.Round(value, 3).ToString(CultureInfo.InvariantCulture));
 			}
 			text.Append(',');
 		}

@@ -60,13 +60,13 @@ internal static class MetricsVerdict
 	public static Verdict Overall(double[] row)
 	{
 		var worst = Verdict.None;
-		for (int i = 0; i < (int)Col.Count; i++)
+		for (var column = Col.TimeS; column < Col.Count; column++)
 		{
-			if (i == (int)Col.MismatchMaxS)
+			if (column == Col.MismatchMaxS)
 			{
 				continue;
 			}
-			var verdict = Of((Col)i, row[i]);
+			var verdict = Of(column, row[(int)column]);
 			if (verdict > worst)
 			{
 				worst = verdict;
