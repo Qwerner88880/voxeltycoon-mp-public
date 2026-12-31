@@ -13,7 +13,7 @@ internal static class LinkCheckGuest
 {
 	private const float AskAgainSeconds = 5f;
 
-	private const float StuckAskAgainSeconds = 60f;
+	private const float IdleAskAgainSeconds = 60f;
 
 	// за раз, чтобы починка большого расхождения не остановила кадр
 	private const int MaxRepairsPerAnswer = 100;
@@ -34,6 +34,9 @@ internal static class LinkCheckGuest
 		public int DifferingParts;
 
 		public bool Stuck;
+
+		// ответ хоста не дал ни починки, ни того, что ждёт второго подтверждения: частые вопросы ничего не изменят
+		public bool Idle;
 
 		public readonly Dictionary<int, int> PartTries = new();
 
@@ -135,7 +138,7 @@ internal static class LinkCheckGuest
 		{
 			World.Current.Mismatches++;
 		}
-		if (NewsUnderway() || now - state.AskedAt < (state.Stuck ? StuckAskAgainSeconds : AskAgainSeconds))
+		if (NewsUnderway() || now - state.AskedAt < (state.Idle ? IdleAskAgainSeconds : AskAgainSeconds))
 		{
 			return;
 		}
@@ -159,6 +162,7 @@ internal static class LinkCheckGuest
 		state.Misses = 0;
 		state.DifferingParts = 0;
 		state.Stuck = false;
+		state.Idle = false;
 		state.PartTries.Clear();
 		state.Confirmations.Forget();
 	}
@@ -209,6 +213,7 @@ internal static class LinkCheckGuest
 		var ids = differing.Where(id => !RouteEditSync.IsBeingEdited(id)).Select(id => id.ToString()).ToList();
 		var confirmed = state.Confirmations.Confirm(ids, Time.unscaledTime, WorldSyncHost.MaxZonesPerRequest, out int hopeless);
 		NoteStuck(state, ids, confirmed, hopeless);
+		state.Idle = ids.Count > 0 && NothingToDo(ids.Count, confirmed.Count, hopeless);
 		return confirmed.ConvertAll(int.Parse);
 	}
 
@@ -265,6 +270,7 @@ internal static class LinkCheckGuest
 		differing.AddRange(missing);
 		var confirmed = new HashSet<string>(state.Confirmations.Confirm(differing, Time.unscaledTime, MaxRepairsPerAnswer, out int hopeless));
 		NoteStuck(state, differing, confirmed, hopeless);
+		state.Idle = state.PartTries.Count >= state.DifferingParts && NothingToDo(differing.Count, confirmed.Count, hopeless);
 		if (confirmed.Count == 0)
 		{
 			return;
@@ -274,6 +280,13 @@ internal static class LinkCheckGuest
 		World.Current.Repairs += confirmed.Count;
 		MpLog.Info($"LINK-HEAL: {state.Kind.Name} +{missing.Count} -{extra.Count}: {string.Join(" ", confirmed.Take(3))}");
 		state.Kind.Repair(missing, extra);
+	}
+
+	/// <summary>Чинить нечего и ждать нечего. Так бывает и без единого расхождения в списке: у хозяина постройки,
+	/// которой у гостя нет, сверять не с чем — её возвращает сверка построек.</summary>
+	internal static bool NothingToDo(int differing, int confirmed, int hopeless)
+	{
+		return confirmed == 0 && hopeless == differing;
 	}
 
 	private static void NoteStuck(KindState state, List<string> differing, ICollection<string> confirmed, int hopeless)

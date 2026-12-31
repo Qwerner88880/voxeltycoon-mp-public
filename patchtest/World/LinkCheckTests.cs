@@ -72,6 +72,8 @@ internal static class LinkCheckTests
     {
         var tries = new Dictionary<int, int>();
         var all = Enumerable.Range(1, 40).ToList();
+        Check("idle: чинить нечего — спрашиваем редко", LinkCheckGuest.NothingToDo(0, 0, 0) && LinkCheckGuest.NothingToDo(3, 0, 3));
+        Check("idle: ждём подтверждения или чиним — спрашиваем часто", !LinkCheckGuest.NothingToDo(3, 0, 2) && !LinkCheckGuest.NothingToDo(3, 1, 2));
         var first = LinkCheckGuest.NextParts(tries, all);
         Check("parts: за раз не больше, чем примет хост", first.Count == WorldSyncHost.MaxZonesPerRequest);
         Check("parts: начатые участки спрашиваем подряд", LinkCheckGuest.NextParts(tries, all).SequenceEqual(first));
