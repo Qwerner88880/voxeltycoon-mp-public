@@ -147,7 +147,7 @@ internal sealed class RemovedBuilding
 			Read(manager, missing);
 			foreach (var piece in missing)
 			{
-				piece.Settle(manager);
+				piece.Settle(manager, batch[0].Losses);
 			}
 			CityGrowthSync.SuppressRestore = true;
 			foreach (var piece in missing)
@@ -189,9 +189,9 @@ internal sealed class RemovedBuilding
 		int lastId = manager.GenerateId();
 		// чтение разбирает запись по версиям форматов открытого сохранения, а записано по нынешним
 		var opened = SaveSerializer.Current;
-		SwitchSerializer(CurrentFormats());
 		try
 		{
+			SwitchSerializer(CurrentFormats());
 			manager.Read(reader);
 		}
 		finally

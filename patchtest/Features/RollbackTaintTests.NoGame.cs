@@ -46,7 +46,7 @@ internal static partial class RollbackTaintTests
             removed.Contains("SwitchSerializer(opened)") && removed.Contains("SuppressRestore = suppressRestore"));
         string piece = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Journal", "RemovedPiece.cs"));
         Check("rollback: a pole comes back with its wires, not through a recipe it does not have",
-            piece.Contains("WireSync.Connect(pole, other)") && !removed.Contains("root is Pole"));
+            piece.Contains("WireSync.Connect(pole, other)") && piece.Contains("losses.Add($\"wire of ") && !removed.Contains("root is Pole"));
         int freed = piece.IndexOf("DestroyImmediate(_place.Building.gameObject)", StringComparison.Ordinal);
         Check("rollback: a station gets its own stop back, not a second one with the same name",
             freed > 0 && piece.IndexOf("BuildingExtraSync.ApplyLocation(building", StringComparison.Ordinal) > freed);

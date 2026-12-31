@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -82,7 +83,7 @@ internal sealed class RemovedPiece
 	}
 
 	/// <summary>То, что при загрузке мира читают уже не здания, а их соседи: город, места стоянок, склады.</summary>
-	internal void Settle(BuildingManager manager)
+	internal void Settle(BuildingManager manager, List<string> losses)
 	{
 		var building = manager.FindById(Id);
 		if (building.Parent == null && _parentId != 0)
@@ -114,7 +115,7 @@ internal sealed class RemovedPiece
 		}
 		if (building is Pole pole)
 		{
-			Wire(manager, pole);
+			Wire(manager, pole, losses);
 		}
 		// пустая строка — общая постройка, null — автора не знали
 		if (_authorGuid != null)
@@ -123,7 +124,7 @@ internal sealed class RemovedPiece
 		}
 	}
 	// провода игра в сохранение не пишет, а землю вокруг опоры отмечает только при постройке
-	private void Wire(BuildingManager manager, Pole pole)
+	private void Wire(BuildingManager manager, Pole pole, List<string> losses)
 	{
 		using (var area = Area.Square(pole.Origin, pole.PoweringRadius))
 		{
@@ -137,6 +138,12 @@ internal sealed class RemovedPiece
 			if (manager.FindById(id) is Pole other)
 			{
 				WireSync.Connect(pole, other);
+			}
+			else
+			{
+				// снесённые раньше возвращаются позже и сами тянут провод к стоящим, поэтому пропасть
+				// может только провод к опоре, которой в мире нет
+				losses.Add($"wire of {RemovedBuilding.Describe(pole)} to pole {id}");
 			}
 		}
 	}
