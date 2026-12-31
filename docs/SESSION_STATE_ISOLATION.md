@@ -25,7 +25,7 @@
 
 Где тип забывает данные не только с концом сетевой игры (`ClearRegistries`, выход из мира, загрузка сейва), там остался явный вызов его `Reset`.
 
-`WorldSessionData<T>` забывается и на старте нового мира, и с концом сетевой игры: `WorldSyncHost`, `WorldSyncClient`, `StateHeal`, `BuildingResyncRequests`, `PendingCommands`. Выгрузка мира и мода по-прежнему зовёт `ModEntry.ResetWorldSync`.
+`WorldSessionData<T>` забывается и на старте нового мира, и с концом сетевой игры: `WorldSyncHost`, `WorldSyncClient`, `LinkCheckHost`, `LinkCheckGuest`, `StateHeal`, `BuildingResyncRequests`, `PendingCommands`. Выгрузка мира и мода по-прежнему зовёт `ModEntry.ResetWorldSync`.
 
 В приложении ниже у переведённых типов названы прежние методы сброса и поля: сами поля теперь лежат во вложенных `State`.
 
