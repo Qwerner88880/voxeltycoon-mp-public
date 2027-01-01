@@ -86,8 +86,9 @@ def save_print(path):
     return brief(open(path, "rb").read())
 
 
+@functools.lru_cache(None)
 def game_print(game):
-    """Отпечаток игры: имена, размеры и время её библиотек и содержимого."""
+    """Отпечаток игры: имена, размеры и время её библиотек и содержимого. Весь прогон помнит первый ответ, как и save_print."""
     files = [os.path.join(folder, f) for part in ("VoxelTycoon_Data/Managed", "Content/base") for folder, _, names in os.walk(os.path.join(game, part)) for f in names]
     return brief(json.dumps([game] + sorted([f, os.path.getsize(f), os.path.getmtime(f)] for f in files)).encode())
 
@@ -212,6 +213,13 @@ def forget(line, names=None):
     if gone:
         write({key: value for key, value in before.items() if key not in gone})
     return gone
+
+
+def full_speed():
+    """Процессу без окна Windows даёт медленные ядра; здесь — отказ от этого для себя (подробнее в Runner)."""
+    if os.name == "nt":
+        kernel = ctypes.windll.kernel32
+        kernel.SetProcessInformation(ctypes.c_void_p(-1), 4, (ctypes.c_uint32 * 3)(1, 1, 0), 12)
 
 
 def room(budget):
@@ -561,6 +569,7 @@ def main():
     args = parser.parse_args()
     args.game = args.game or game_folder(args.line)
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    full_speed()
     # fixture_mint не проверяет, а готовит сохранение
     known = scenarios()
     wrong = [n for n in args.names if n not in known]

@@ -58,6 +58,7 @@ def prints(*patterns):
 def now(line):
     """На чём проверяем: файлы мода и отдельно всё, чем проверяем."""
     stand.save_print.cache_clear()
+    stand.game_print.cache_clear()
     tools = prints("simgame/**/*.cs", "simgame/**/*.csproj", "simgame/*.py", "simgame/build.sh", "GameLine.props", "tools/gen_locales.py",
                    "tools/livetest/*.py", "tools/livetest/LiveTest.ps1")
     tools["game"] = stand.game_print(stand.game_folder(line))

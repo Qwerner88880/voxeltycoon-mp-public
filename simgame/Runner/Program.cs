@@ -20,8 +20,14 @@ internal static class Program
     [DllImport(Mono)] private static extern IntPtr mono_domain_assembly_open(IntPtr domain, [MarshalAs(UnmanagedType.LPUTF8Str)] string file);
     [DllImport(Mono)] private static extern int mono_jit_exec(IntPtr domain, IntPtr assembly, int count, IntPtr[] arguments);
 
+    [DllImport("kernel32")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32")] private static extern bool SetProcessInformation(IntPtr process, int kind, uint[] throttling, int size);
+
     private static int Main(string[] args)
     {
+        // программу без окна Windows держит в экономном режиме, на медленных ядрах: вдвое дольше. Отказываемся для своего процесса
+        // (4 — ProcessPowerThrottling: версия 1, управляем скоростью исполнения, экономия выключена); приоритет остаётся ниже обычного
+        SetProcessInformation(GetCurrentProcess(), 4, new uint[] { 1, 1, 0 }, 12);
         if (args.Length < 1)
         {
             Console.Error.WriteLine("SimRunner <SimGame.exe> --game <folder> --engine <folder> --home <folder> ...");
