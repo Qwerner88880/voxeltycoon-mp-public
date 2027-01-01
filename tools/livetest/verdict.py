@@ -2086,6 +2086,18 @@ def judge_wreck(step_id, step, contract, host_lines, guest_lines, say, fail):
         return
     vehicle = (ok.get("target") or "").split(":")[-1]
     gone = step["kind"] == "remove_wreck"
+    if step.get("name") == "track" and step["role"].startswith("guest"):
+        # игра не даёт снести дорогу под машиной; вернулась ли дорога гостю, видно по сверке построек
+        denied = any("DEMOLISH-DENIED: track_occupied" in line and ok["wall"] - 0.5 <= (wall_seconds(line) or 0.0) <= ok["wall"] + DELIVERY_WINDOW
+                     for line in host_lines)
+        wrecked = any(vehicle in [entry.split("@")[0] for entry in fields["at"].split(";")]
+                      for lines in (host_lines, guest_lines) for _, fields in marked(lines, "LIVETEST-WRECKS", ok["wall"]))
+        if not denied or wrecked:
+            fail("ПРОВАЛ (а): действие id={} crash track: {}".format(
+                step_id, "машина {} разбилась".format(vehicle) if wrecked else "хост не отказал в сносе занятой дороги"))
+            return
+        say("  ok id={} crash track: хост не дал снести дорогу под машиной {}, она цела".format(step_id, vehicle))
+        return
     window = COLLISION_WINDOW if step.get("name") == "crossing" else DELIVERY_WINDOW
     places = []
     for side, lines in (("хоста", host_lines), ("гостя", guest_lines)):
@@ -2922,7 +2934,7 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
     leaving = [i for i, step in enumerate(steps or [], start=1) if step.get("role") == guest_role and step["kind"] in WORLD_CONTROL_KINDS]
     if leaving and steps[leaving[-1] - 1]["kind"] == "load_save":
         gone = next((a["wall"] for a in guest["actions"].get(leaving[-1], []) if a.get("ok") == "1" and a.get("wall") is not None), None)
-        together = [state for state in guest["states"] if gone is not None and state.get("wall") is not None and state["wall"] <= gone]
+        together = [state for state in guest["states"] if gone is not None and state.get("wall") is not None and state["wall"] < gone - 0.5]
         guest_state = together[-1] if together else guest_state
     state_expect = expect_for(expect)
     if mode != "hostonly":
@@ -2947,6 +2959,12 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
                     closest = min(timed_host, key=lambda s: abs(s["wall"] - guest_wall))
                     if abs(closest["wall"] - guest_wall) <= TWIN_SNAPSHOT_SECONDS:
                         picked = closest
+                    # снос между снимками хоста гость мог ещё не увидеть: настоящая разница есть и со снимком до гостя
+                    earlier = max((s for s in timed_host if s["wall"] <= guest_wall), key=lambda s: s["wall"], default=None)
+                    count = lambda s: s["counters"].get("trackedBuildings")
+                    if earlier is not None and guest_wall - earlier["wall"] <= PAIR_SNAPSHOT_LAG_SECONDS \
+                            and count(picked) != count(guest_state) == count(earlier):
+                        picked = earlier
                     if picked is not host_state:
                         pairing_note = "хост сверен снимком на watermark гостя: Δ{:.0f} с вместо Δ{:.0f} с у последнего".format(
                             abs(picked["wall"] - guest_wall), abs(host_state["wall"] - guest_wall))

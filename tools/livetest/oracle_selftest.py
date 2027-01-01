@@ -2223,6 +2223,55 @@ def main():
     cases.append(("(а) рельсы гостя: замена соседа взята за новую", wired_case("a-wired-replaced", replacement="150.00"), (), 1, "за электрификацию хост списал 60"))
     cases.append(("(а) рельсы гостя: у сторон разные", wired_case("a-wired-differs", guest_hash="dddd1111"), (), 1, "рельсы с электрификацией разные"))
 
+    # авария: машина разбита у обеих сторон и лежит в одном месте; обломки убираются у обеих
+    def wreck_case(name, kind="crash name=car", guest_at="7@100,1,200", host_after="7@100,1,200"):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=5 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=5 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] + ["t=150 kind={} role=host".format(kind)])
+        append_to(host_log, [
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind={} role=host target=vehicle:7 ok=1 reason=ok".format(kind.split()[0])),
+            stamped(201, "LIVETEST-WRECKS t=151 role=host count=1 at=" + host_after)])
+        append_to(guest_log, [stamped(202, "LIVETEST-WRECKS t=152 role=guest count=1 at=" + guest_at)])
+        return case
+
+    cases.append(("(а) авария видна обеим сторонам", wreck_case("a-wreck-pass"), (), 0, "разбита у обеих сторон"))
+    cases.append(("(а) авария: обломки у гостя в другом месте", wreck_case("a-wreck-apart", guest_at="7@100,1,223"), (), 1, "лежит у хоста"))
+    cases.append(("(а) авария: гость о ней не узнал", wreck_case("a-wreck-lost", guest_at="-"), (), 1, "у гостя машина 7 не разбита"))
+    cases.append(("(а) обломки убраны у обеих сторон", wreck_case("a-wreck-removed", "remove_wreck", "-", "-"), (), 0, "нет у обеих сторон"))
+    cases.append(("(а) обломки у гостя остались", wreck_case("a-wreck-stays", "remove_wreck", host_after="-"), (), 1, "у гостя машина 7 не убрана"))
+
+    # платный взрыв гостя: цена списана и хост его применил; земля после него одна
+    def tool_case(name, charged="900.00", applied="TNTIntent APPLIED", ground="aaaa1111", mode="5"):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=7 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=7 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS]
+              + ["t=150 kind=tnt_tool name={} role=guest".format(mode), "t=160 kind=tool_state role=guest", "t=210 kind=tool_state role=host"])
+        def shot(role, number, digest):
+            return stamped(210, "LIVETEST-TOOLSTATE id={} role={} center=1,1 ground={} color=1 roads=1 others=1 crossings=0".format(number, role, digest))
+        append_to(guest_log, [
+            stamped(200, "LIVETEST-TNTTOOL t=150 role=guest at=1,1,1 asked=5 radius=5 price=100.00 extraRoads=0 allowed=True why=- paid=True "
+                         "before=1000.00 charged={} after=1000.00 ground=1".format(charged)),
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=tnt_tool role=guest target=5 ok=1 reason=ok"),
+            shot("guest", 6, "aaaa1111"), stamped(210, "LIVETEST-ACTION t=160 id=6 kind=tool_state role=guest target=? ok=1 reason=ok")])
+        append_to(host_log, [
+            stamped(201, "OP op=1 " + applied),
+            shot("host", 7, ground), stamped(210, "LIVETEST-ACTION t=210 id=7 kind=tool_state role=host target=? ok=1 reason=ok")])
+        return case
+
+    cases.append(("(а) платный взрыв гостя", tool_case("a-tool-pass"), (), 0, "списано 100"))
+    cases.append(("(а) платный взрыв: списано не то", tool_case("a-tool-price", charged="950.00"), (), 1, "цена 100, было 1000, стало 950"))
+    cases.append(("(а) платный взрыв: хост его не применил", tool_case("a-tool-lost", applied="TNTIntent REJECTED"), (), 1, "у хоста нет «TNTIntent APPLIED»"))
+    cases.append(("(а) платный взрыв с чужой ценой не отклонён", tool_case("a-tool-refuse", mode="refuse"), (), 1, "у хоста нет «TNT-DENIED»"))
+    cases.append(("(а) после взрыва земля разная", tool_case("a-tool-ground", ground="bbbb1111"), (), 1, "у сторон разное — ground"))
+
     # вода 0.90: копание у берега обязано затопить клетку у обеих сторон одинаково
     def water_case(name, guest_wet=81, guest_hash="cccc1111"):
         case = clone(base, os.path.join(root, name))

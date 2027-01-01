@@ -130,6 +130,7 @@ tools\verify_all.cmd
 | `patchtest/`, `protocoltest/` | автоматические проверки |
 | `hosttest/` | запуск тестов, которым не нужна игра |
 | `simtest/` | симулятор хоста и гостей без игры, см. [STATUS.md](simtest/STATUS.md) |
+| `simgame/` | настоящая игра без окна для быстрых проверок, см. [README.md](simgame/README.md) |
 | `tools/` | сборка, локализация, аудит, живой стенд |
 | `PROTOCOL.md` | протокол и классификация сообщений |
 

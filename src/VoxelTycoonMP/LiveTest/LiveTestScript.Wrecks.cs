@@ -45,9 +45,33 @@ public sealed partial class LiveTestScript
 		MpLog.Info($"LIVETEST-WRECKS t={elapsed:0} role={LiveTest.Role} count={wrecked.Count} at={(wrecked.Count == 0 ? "-" : string.Join(";", wrecked))}");
 	}
 
-	private bool Crash(string how, out string reason)
+	private bool Crash(string how, bool guest, out string reason)
 	{
-		return how == "crossing" ? StallOnCrossing(out reason) : BlastUnder(how, out reason);
+		return how switch
+		{
+			"crossing" => StallOnCrossing(out reason),
+			"track" => RemoveRoadUnder(guest, out reason),
+			_ => BlastUnder(how, out reason)
+		};
+	}
+
+	// Дорога исчезла из-под машины: у хоста машина разбивается. Гостю хост обязан отказать, как бульдозеру игры;
+	// машину берём стоящую — едущая покинула бы кусок, пока просьба идёт
+	private bool RemoveRoadUnder(bool guest, out string reason)
+	{
+		foreach (Vehicle vehicle in LazyManager<VehicleManager>.Current.GetAll().ToList())
+		{
+			if (vehicle is Car && vehicle.CanWreck && !vehicle.IsInDepot && guest == vehicle.Velocity < 0.05f && vehicle.Company == Company.Current
+				&& vehicle.FrontBound.Connection?.Track is Road road && road.IsBuilt && road.Parent == null && road.Company == vehicle.Company)
+			{
+				_actionTarget = $"vehicle:{vehicle.Id}";
+				road.Remove(true);
+				reason = guest ? "sent" : vehicle.IsWrecked ? "ok" : "road_removed_vehicle_intact";
+				return guest || vehicle.IsWrecked;
+			}
+		}
+		reason = "nobody_on_own_road";
+		return false;
 	}
 
 	private bool BlastUnder(string how, out string reason)

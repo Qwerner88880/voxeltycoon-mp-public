@@ -202,6 +202,7 @@ def main():
     args.game = args.game or (os.path.dirname(REPO) if args.line == "0.90" else os.environ.get("VTMP_GAME_089")
                               or os.path.join(os.path.dirname(REPO), "mp_poc_work", "_game089_full_20261226"))
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+    # fixture_mint не проверяет, а готовит сохранение; guest_unlink судят по строке шага, о чём сказано в его шапке
     known = {os.path.splitext(os.path.basename(p))[0]: p for p in sorted(glob.glob(os.path.join(SCENARIOS, "*.txt")) + glob.glob(os.path.join(OWN, "*.txt")))}
     wrong = [n for n in args.names if n not in known]
     if wrong:
@@ -211,7 +212,7 @@ def main():
     os.makedirs(RUNS, exist_ok=True)
     began, bad = time.time(), 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        jobs = [pool.submit(Run(known[name], i, args).play) for i, name in enumerate(args.names or known)]
+        jobs = [pool.submit(Run(known[name], i, args).play) for i, name in enumerate(args.names or [n for n in known if n not in ("fixture_mint", "guest_unlink")])]
         for job in concurrent.futures.as_completed(jobs):
             run, code, took, fails = job.result()
             bad += code != 0

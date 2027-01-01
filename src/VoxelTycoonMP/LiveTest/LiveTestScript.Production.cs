@@ -55,7 +55,7 @@ public sealed partial class LiveTestScript
 				var office = LazyManager<BuildingRecipeManager>.Current.GetAll().ToList().Find(recipe => recipe?.Building is Headquarters);
 				return PlaceBuilding(action, actor, office, out _, out reason);
 			case "crash":
-				return Crash(action.Name, out reason);
+				return Crash(action.Name, guest, out reason);
 			case "remove_wreck":
 				return RemoveWreck(guest, out reason);
 			case "stale_flip":
