@@ -44,7 +44,8 @@ public static class PendingCommands
 	private static readonly object _gate = new();
 
 	// Команды принадлежат загруженному миру. После обрыва гость получает мир заново и считает команды
-	// с единицы, а хост прежний поток забыл: исход старой команды узнать уже не у кого
+	// с единицы, а хост прежний поток забыл: исход старой команды узнать уже не у кого.
+	// Конец сетевой игры без смены мира — то же самое
 	private sealed class Journal
 	{
 		public readonly Dictionary<long, Entry> Pending = new();
@@ -52,7 +53,7 @@ public static class PendingCommands
 		public readonly Dictionary<string, long> AppliedBuildKeys = new();
 	}
 
-	private static readonly WorldData<Journal> World = new(_gate);
+	private static readonly WorldSessionData<Journal> World = new(_gate);
 
 	private static Dictionary<long, Entry> Pending => World.Current.Pending;
 
@@ -745,16 +746,7 @@ public static class PendingCommands
 				+ $"(seq={message.OpSeq})");
 	}
 
-	/// <summary>Сброс между сессиями: Sent/Unknown записи и appliedBuildKeys не
-	/// переживают смену мира — новые низкие OpSeq коллидировали бы со старыми.</summary>
-	public static void Reset()
-	{
-		lock (_gate)
-		{
-			Pending.Clear();
-			AppliedBuildKeys.Clear();
-		}
-	}
+	public static void Reset() => World.Reset();
 
 	// Ожидает свежих версий для повтора: Sent либо уже переведённая таймаутом в Unknown.
 	// Ответ needs-refresh приходит и позже пяти секунд (отложенная команда ждёт свои

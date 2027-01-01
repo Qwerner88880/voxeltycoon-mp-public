@@ -11,11 +11,41 @@ namespace VoxelTycoonMP.Patches;
 // Состояние синхронизации времени: скорость и пауза хоста, расхождение мировых часов клиента и плавная его компенсация.
 public static class TimeSyncState
 {
-	public static float? HostTimeScale;
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		public float? HostTimeScale;
 
-	public static bool? HostForcedPause;
+		public bool? HostForcedPause;
 
-	public static bool ApplyingFromNetwork;
+		public bool ApplyingFromNetwork;
+
+		// Дрейф: шаг только при |err| > 1 мировой-секунды или force; между heartbeat'ами —
+		// плавная погоня с ограниченной скоростью (никогда не перелетает ноль).
+		// с сессией: при повторном заходе в тот же мир WorldInstanceId не меняется и ResetClock не зовётся,
+		// а простой между сессиями вошёл бы в первую пробу дрейфом
+		public readonly WorldClockDrift Drift = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	public static float? HostTimeScale
+	{
+		get => Session.Current.HostTimeScale;
+		set => Session.Current.HostTimeScale = value;
+	}
+
+	public static bool? HostForcedPause
+	{
+		get => Session.Current.HostForcedPause;
+		set => Session.Current.HostForcedPause = value;
+	}
+
+	public static bool ApplyingFromNetwork
+	{
+		get => Session.Current.ApplyingFromNetwork;
+		set => Session.Current.ApplyingFromNetwork = value;
+	}
 
 	private static readonly FieldInfo OffsetField = typeof(TimeManager).GetField("_offset", BindingFlags.Instance | BindingFlags.NonPublic);
 
@@ -25,27 +55,9 @@ public static class TimeSyncState
 	private static AccessTools.FieldRef<VoxelTycoon.Game.UI.ModernUI.TimeControls,
 		VoxelTycoon.Game.UI.ModernUI.TimeControls.TimeScale> _timeScaleRef;
 
-	// Дрейф: шаг только при |err| > 1 мировой-секунды или force; между heartbeat'ами —
-	// плавная погоня с ограниченной скоростью (никогда не перелетает ноль).
-	private static readonly WorldClockDrift Drift = new();
-
 	public static void ResetClock()
 	{
-		Drift.Reset();
-	}
-
-	// Сброс между сессиями: несброшенные хостовые значения переживали сессию
-	// и доводились до клиента следующей сессии прямо во время загрузки мира.
-	// Дрейф сбрасываем по той же причине: при повторном заходе в тот же мир
-	// WorldInstanceId не меняется, ResetClock не вызывается, и протухшие
-	// baseline/EWMA входили бы в первую пробу новой сессии (elapsed между
-	// сессиями — простой, а не дрейф)
-	public static void Reset()
-	{
-		HostTimeScale = null;
-		HostForcedPause = null;
-		ApplyingFromNetwork = false;
-		ResetClock();
+		Session.Current.Drift.Reset();
 	}
 
 	public static void ApplyWorldClock(double hostWorldTime, bool force = false)
@@ -66,8 +78,8 @@ public static class TimeSyncState
 			// Пока пинг не измерен (RttMs=0) компенсации нет — поведение прежнее
 			double hostTimeNow = hostWorldTime + PingSync.RttMs / 2000.0 * timeManager.TimeScale;
 			double error = hostTimeNow - timeManager.WorldTimeAsDouble;
-			Drift.Observe(error, Time.realtimeSinceStartup);
-			double correction = Drift.Decide(error, force, Time.realtimeSinceStartup);
+			Session.Current.Drift.Observe(error, Time.realtimeSinceStartup);
+			double correction = Session.Current.Drift.Decide(error, force, Time.realtimeSinceStartup);
 			if (correction != 0.0)
 			{
 				OffsetField.SetValue(timeManager, (double)OffsetField.GetValue(timeManager) + correction);

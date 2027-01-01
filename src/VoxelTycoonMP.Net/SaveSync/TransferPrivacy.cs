@@ -14,7 +14,18 @@ internal static class TransferPrivacy
 {
 	/// <summary>Идёт запись санитизированного снимка для передачи. Авто-свойство:
 	/// единственный писатель — Begin() в TransferCopies.Create на главном потоке.</summary>
-	public static bool Active { get; private set; }
+	private sealed class State
+	{
+		public bool Active;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	public static bool Active
+	{
+		get => Session.Current.Active;
+		private set => Session.Current.Active = value;
+	}
 
 	public static IDisposable Begin()
 	{
@@ -23,10 +34,7 @@ internal static class TransferPrivacy
 		return new Scope(previous);
 	}
 
-	public static void Reset()
-	{
-		Active = false;
-	}
+	public static void Reset() => Session.Reset();
 
 	private sealed class Scope : IDisposable
 	{

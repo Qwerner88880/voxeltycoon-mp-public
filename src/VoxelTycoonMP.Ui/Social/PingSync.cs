@@ -8,28 +8,33 @@ namespace VoxelTycoonMP.Ui;
 // Измерение пинга: клиент до хоста и хост до каждого клиента.
 public static class PingSync
 {
-	private static float _lastSend;
-
-	private static readonly Dictionary<int, float> _pendingPings = new();
-
 	private const int MaxPendingPings = 8;
 
 	internal const int MaxPingEchoJsonLength = 16 * 1024;
 
-	public static int RttMs { get; private set; }
-
-	/// <summary>Конец сессии: пинг и неотвеченные замеры прошлого хоста новому не принадлежат.</summary>
-	public static void Reset()
+	// пинг и неотвеченные замеры прошлого хоста новой сетевой игре не принадлежат
+	private sealed class State
 	{
-		RttMs = 0;
-		_lastSend = 0f;
-		_pendingPings.Clear();
-		_hostProbeSentAt.Clear();
+		public int RttMs;
+
+		public float LastSend;
+
+		public readonly Dictionary<int, float> PendingPings = new();
+
+		public readonly Dictionary<int, HostProbe> HostProbeSentAt = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	public static int RttMs
+	{
+		get => Session.Current.RttMs;
+		private set => Session.Current.RttMs = value;
 	}
 
 	public static void UpdateClient(NetSession net)
 	{
-		if (net == null || !net.IsActive || net.IsHost || !net.IsConnected || Time.unscaledTime - _lastSend < 2f)
+		if (net == null || !net.IsActive || net.IsHost || !net.IsConnected || Time.unscaledTime - Session.Current.LastSend < 2f)
 		{
 			return;
 		}
@@ -40,7 +45,7 @@ public static class PingSync
 		{
 			return;
 		}
-		_lastSend = Time.unscaledTime;
+		Session.Current.LastSend = Time.unscaledTime;
 		// Приоритет — транспортный RTT от Steam: без прикладной очереди, это настоящий
 		// пинг. Прикладной ping-pong (сеть + очереди + кадры обеих машин) остаётся
 		// фолбэком для транспорта без RTT (TCP).
@@ -50,11 +55,11 @@ public static class PingSync
 			return;
 		}
 		int frameCount = Time.frameCount;
-		_pendingPings[frameCount] = Time.realtimeSinceStartup;
-		if (_pendingPings.Count > MaxPendingPings)
+		Session.Current.PendingPings[frameCount] = Time.realtimeSinceStartup;
+		if (Session.Current.PendingPings.Count > MaxPendingPings)
 		{
 			int oldestKey = int.MaxValue;
-			foreach (int pingSeq in _pendingPings.Keys)
+			foreach (int pingSeq in Session.Current.PendingPings.Keys)
 			{
 				if (pingSeq < oldestKey)
 				{
@@ -63,7 +68,7 @@ public static class PingSync
 			}
 			if (oldestKey != int.MaxValue)
 			{
-				_pendingPings.Remove(oldestKey);
+				Session.Current.PendingPings.Remove(oldestKey);
 			}
 		}
 		// MpJson (NullValueHandling.Ignore): raw JsonConvert гонял 4КБ (все null-поля!)
@@ -72,7 +77,7 @@ public static class PingSync
 		{
 			Type = MsgType.Ping,
 			CursorSeq = frameCount,
-			WorldTime = _pendingPings[frameCount],
+			WorldTime = Session.Current.PendingPings[frameCount],
 			RttMs = RttMs
 		}));
 	}
@@ -86,8 +91,6 @@ public static class PingSync
 
 		public float SentAt;
 	}
-
-	private static readonly Dictionary<int, HostProbe> _hostProbeSentAt = new();
 
 	private static int _hostProbeCounter;
 
@@ -103,7 +106,8 @@ public static class PingSync
 		try
 		{
 			List<int> expired = null;
-			foreach (var probe in _hostProbeSentAt)
+			var probes = Session.Current.HostProbeSentAt;
+			foreach (var probe in probes)
 			{
 				if (now - probe.Value.SentAt > 10f)
 				{
@@ -114,13 +118,13 @@ public static class PingSync
 			{
 				for (int i = 0; i < expired.Count; i++)
 				{
-					_hostProbeSentAt.Remove(expired[i]);
+					probes.Remove(expired[i]);
 				}
 			}
 			foreach (int peerKey in peerKeys)
 			{
 				int probeId = --_hostProbeCounter;
-				_hostProbeSentAt[probeId] = new HostProbe { PeerKey = peerKey, SentAt = now };
+				probes[probeId] = new HostProbe { PeerKey = peerKey, SentAt = now };
 				NetSession.SendToPeerKey(peerKey, MpJson.Serialize(new NetMessage
 				{
 					Type = MsgType.Ping,
@@ -136,7 +140,7 @@ public static class PingSync
 
 	private static void HandleHostProbeEcho(NetMessage msg, int peerKey)
 	{
-		if (_hostProbeSentAt.TryGetValue(msg.CursorSeq, out var probe))
+		if (Session.Current.HostProbeSentAt.TryGetValue(msg.CursorSeq, out var probe))
 		{
 			if (probe.PeerKey != peerKey)
 			{
@@ -144,7 +148,7 @@ public static class PingSync
 				// адресат ещё может ответить и получить свой замер
 				return;
 			}
-			_hostProbeSentAt.Remove(msg.CursorSeq);
+			Session.Current.HostProbeSentAt.Remove(msg.CursorSeq);
 			float rtt = Time.unscaledTime - probe.SentAt;
 			if (rtt is > 0f and < 30f)
 			{
@@ -181,9 +185,9 @@ public static class PingSync
 	{
 		try
 		{
-			if (_pendingPings.TryGetValue(msg.CursorSeq, out var sentAt) && sentAt > 0f)
+			if (Session.Current.PendingPings.TryGetValue(msg.CursorSeq, out var sentAt) && sentAt > 0f)
 			{
-				_pendingPings.Remove(msg.CursorSeq);
+				Session.Current.PendingPings.Remove(msg.CursorSeq);
 				float rtt = Time.realtimeSinceStartup - sentAt;
 				RttMs = Mathf.Max(0, (int)(rtt * 1000f));
 			}

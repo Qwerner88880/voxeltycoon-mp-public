@@ -39,7 +39,7 @@ internal static class BuildingResyncRequests
 		public float LastResyncBatchSentAt = -999f;
 	}
 
-	private static readonly WorldData<State> World = new();
+	private static readonly WorldSessionData<State> World = new();
 
 	internal static void Reset()
 	{

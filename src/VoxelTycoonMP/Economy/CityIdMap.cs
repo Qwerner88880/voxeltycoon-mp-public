@@ -16,20 +16,24 @@ internal static class CityIdMap
 	// город живёт в одной точке: допуск на округление и сдвиг якоря между сборками
 	private const int PositionTolerance = 12;
 
-	private static readonly Dictionary<int, int> _hostToLocal = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		public readonly Dictionary<int, int> HostToLocal = new();
 
-	// обратная карта для ToHost: O(1)-перевод вместо обхода _hostToLocal по значениям и детерминированный
-	// выбор вместо «первого совпавшего по порядку обхода словаря»; держится зеркально прямой при Learn/Reset
-	private static readonly Dictionary<int, int> _localToHost = new();
+		// обратная карта для ToHost: O(1)-перевод вместо обхода _hostToLocal по значениям и детерминированный
+		// выбор вместо «первого совпавшего по порядку обхода словаря»; держится зеркально прямой при Learn/Reset
+		public readonly Dictionary<int, int> LocalToHost = new();
 
-	// города хоста, которых по координатам здесь нет: Find возвращает null, а не чужой город с тем же номером
-	private static readonly HashSet<int> _absent = new();
+		// города хоста, которых по координатам здесь нет: Find возвращает null, а не чужой город с тем же номером
+		public readonly HashSet<int> Absent = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	public static void Reset()
 	{
-		_hostToLocal.Clear();
-		_localToHost.Clear();
-		_absent.Clear();
+		Session.Reset();
 	}
 
 	/// <summary>Номер локального города клиента в нумерации хоста — для всего, что клиент отправляет хосту
@@ -37,7 +41,7 @@ internal static class CityIdMap
 	/// городу с тем же номером, то есть к другому городу. На хосте карта пуста — номер как есть.</summary>
 	public static int ToHost(int localCityId)
 	{
-		return _localToHost.TryGetValue(localCityId, out var hostCityId) ? hostCityId : localCityId;
+		return Session.Current.LocalToHost.TryGetValue(localCityId, out var hostCityId) ? hostCityId : localCityId;
 	}
 
 	/// <summary>Город по номеру из сообщения хоста; null — такого города здесь нет (без исключения).</summary>
@@ -48,11 +52,11 @@ internal static class CityIdMap
 		{
 			return null;
 		}
-		if (_absent.Contains(hostCityId))
+		if (Session.Current.Absent.Contains(hostCityId))
 		{
 			return null;
 		}
-		int localId = _hostToLocal.TryGetValue(hostCityId, out var mapped) ? mapped : hostCityId;
+		int localId = Session.Current.HostToLocal.TryGetValue(hostCityId, out var mapped) ? mapped : hostCityId;
 		// Перебор, а не FindById: на неизвестном номере тот бросает исключение, и у гостя, открывшего регион,
 		// их набегал миллион. Городов в мире десятки, обёртка Cities список не копирует
 		var cities = manager.Cities;
@@ -95,19 +99,19 @@ internal static class CityIdMap
 		}
 		if (best != null && bestDistance <= (long)PositionTolerance * PositionTolerance)
 		{
-			_absent.Remove(hostCityId);
-			if (!_hostToLocal.TryGetValue(hostCityId, out var known) || known != best.Id)
+			Session.Current.Absent.Remove(hostCityId);
+			if (!Session.Current.HostToLocal.TryGetValue(hostCityId, out var known) || known != best.Id)
 			{
 				// прежний локальный город этого города хоста уходит: снять его обратную запись, если она ещё наша
 				// (её мог перехватить другой город хоста, столкнувшийся с тем же локальным в допуске)
-				if (_localToHost.TryGetValue(known, out var claimedBy) && claimedBy == hostCityId)
+				if (Session.Current.LocalToHost.TryGetValue(known, out var claimedBy) && claimedBy == hostCityId)
 				{
-					_localToHost.Remove(known);
+					Session.Current.LocalToHost.Remove(known);
 				}
-				_hostToLocal[hostCityId] = best.Id;
+				Session.Current.HostToLocal[hostCityId] = best.Id;
 				// при столкновении двух городов хоста за один локальный обратная запись остаётся за тем, кто последним
 				// изменил привязку; Find по прямой карте при этом по-прежнему работает для обоих, как и до обратной карты
-				_localToHost[best.Id] = hostCityId;
+				Session.Current.LocalToHost[best.Id] = hostCityId;
 				if (best.Id != hostCityId)
 				{
 					MpLog.Info($"CITY-MAP: город хоста {hostCityId} -> локальный {best.Id} ({best.Name})");
@@ -116,15 +120,15 @@ internal static class CityIdMap
 			return;
 		}
 		// такого города по координатам здесь нет (регион ещё не открыт у нас): прежняя привязка по номеру неверна
-		if (_hostToLocal.TryGetValue(hostCityId, out var stale))
+		if (Session.Current.HostToLocal.TryGetValue(hostCityId, out var stale))
 		{
-			_hostToLocal.Remove(hostCityId);
-			if (_localToHost.TryGetValue(stale, out var claimedBy) && claimedBy == hostCityId)
+			Session.Current.HostToLocal.Remove(hostCityId);
+			if (Session.Current.LocalToHost.TryGetValue(stale, out var claimedBy) && claimedBy == hostCityId)
 			{
-				_localToHost.Remove(stale);
+				Session.Current.LocalToHost.Remove(stale);
 			}
 		}
-		if (_absent.Add(hostCityId))
+		if (Session.Current.Absent.Add(hostCityId))
 		{
 			MpLog.Info($"CITY-MAP: города хоста {hostCityId} @ {x},{z} нет в этом мире (регион не открыт?)");
 		}

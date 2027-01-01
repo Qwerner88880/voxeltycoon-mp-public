@@ -37,10 +37,19 @@ public partial class NetSession
 	public static ConcurrentQueue<string> ParkedHead => GetShared(KeyParkedHead, () => new ConcurrentQueue<string>());
 
 	// клиентские метрики порядка (ORDER HEALTH)
-	private static long _orderGapCount;
-	private static long _worldFramesSeen;
-	private static long _worldSeqSkippedByBoundary;
-	private static long _lastWorldSeqSeen;
+	// метрики порядка World-кадров одной сетевой игры
+	private sealed class OrderState
+	{
+		public long GapCount;
+
+		public long WorldFramesSeen;
+
+		public long SkippedByBoundary;
+
+		public long LastWorldSeqSeen;
+	}
+
+	private static readonly SessionData<OrderState> Order = new();
 
 	// Только метрика порядка; фильтр границы сейва (WorldSeq <= SkipWorldSeqUpTo)
 	// делает вызывающий — ему нужен ещё модовый IsServiceWorldType.
@@ -48,24 +57,26 @@ public partial class NetSession
 	{
 		if (wlSeq != 0)
 		{
-			if (wlSeq <= _lastWorldSeqSeen && _lastWorldSeqSeen != 0)
+			var order = Order.Current;
+			if (wlSeq <= order.LastWorldSeqSeen && order.LastWorldSeqSeen != 0)
 			{
-				System.Threading.Interlocked.Increment(ref _orderGapCount);
-				MpLog.Error($"ORDER-GAP: WLSeq {wlSeq} <= последнего {_lastWorldSeqSeen} — регресс транспорта/полос");
+				System.Threading.Interlocked.Increment(ref order.GapCount);
+				MpLog.Error($"ORDER-GAP: WLSeq {wlSeq} <= последнего {order.LastWorldSeqSeen} — регресс транспорта/полос");
 			}
-			_lastWorldSeqSeen = wlSeq;
-			System.Threading.Interlocked.Increment(ref _worldFramesSeen);
+			order.LastWorldSeqSeen = wlSeq;
+			System.Threading.Interlocked.Increment(ref order.WorldFramesSeen);
 		}
 	}
 
 	public static void NoteBoundarySkip()
 	{
-		System.Threading.Interlocked.Increment(ref _worldSeqSkippedByBoundary);
+		System.Threading.Interlocked.Increment(ref Order.Current.SkippedByBoundary);
 	}
 
 	public static string DescribeOrderHealth()
 	{
-		return $"world={_worldFramesSeen} gaps={_orderGapCount} boundarySkipped={_worldSeqSkippedByBoundary} lastWL={_lastWorldSeqSeen}";
+		var order = Order.Current;
+		return $"world={order.WorldFramesSeen} gaps={order.GapCount} boundarySkipped={order.SkippedByBoundary} lastWL={order.LastWorldSeqSeen}";
 	}
 
 	// граница сейва — World-кадры с WorldSeq <= S уже в сейве.
@@ -109,15 +120,12 @@ public partial class NetSession
 	// сравниваем мы только кадры одной сессии.
 	public static void ResetWorldSeqSeen()
 	{
-		_lastWorldSeqSeen = 0;
+		Order.Current.LastWorldSeqSeen = 0;
 	}
 
+	// счётчики порядка забываются сами (SessionData); граница сейва лежит в слоте AppDomain
 	public static void ResetOrderState()
 	{
-		_orderGapCount = 0;
-		_worldFramesSeen = 0;
-		_worldSeqSkippedByBoundary = 0;
-		_lastWorldSeqSeen = 0;
 		SharedState.Set(KeySkipWorldSeqUpTo, 0L);
 	}
 	private sealed class BufferedFrame

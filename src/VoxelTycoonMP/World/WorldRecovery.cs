@@ -8,39 +8,39 @@ namespace VoxelTycoonMP;
 // Клиент: добор недостающих объектов мира у хоста — повтор запросов и общий таймаут.
 public static class WorldRecovery
 {
-	private static bool _clientApplyBroken;
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		public bool ClientApplyBroken;
 
-	private static bool _resyncRequested;
+		public bool ResyncRequested;
 
-	private static bool _resyncGotBuildings;
+		public bool ResyncGotBuildings;
 
-	private static bool _resyncGotVehicles;
+		public bool ResyncGotVehicles;
 
-	// повторная отправка неотвеченных запросов + общий таймаут ресинка
-	private static float _brokenAt;
+		// повторная отправка неотвеченных запросов + общий таймаут ресинка
+		public float BrokenAt;
 
-	private static float _nextResendAt;
+		public float NextResendAt;
 
-	// флоты получены, но успешный BuildConfirmed так и не пришёл: с этого момента
-	// тикает второй таймаут (без него клиент мог зависать в broken бессрочно —
-	// объект, исключённый из дозапроса как unrestorable, больше не доставляется)
-	private static float _awaitConfirmSince;
+		// флоты получены, но успешный BuildConfirmed так и не пришёл: с этого момента
+		// тикает второй таймаут (без него клиент мог зависать в broken бессрочно —
+		// объект, исключённый из дозапроса как unrestorable, больше не доставляется)
+		public float AwaitConfirmSince;
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	private const float ResendInterval = 10f;
 
 	private const float ResyncTimeout = 120f;
 
-	public static bool ClientApplyBroken => _clientApplyBroken;
+	public static bool ClientApplyBroken => Session.Current.ClientApplyBroken;
 
 	public static void Reset()
 	{
-		_clientApplyBroken = false;
-		_resyncRequested = false;
-		_resyncGotBuildings = false;
-		_resyncGotVehicles = false;
-		_brokenAt = 0f;
-		_nextResendAt = 0f;
-		_awaitConfirmSince = 0f;
+		Session.Reset();
 	}
 
 	/// <summary>Каждый тик клиента: перепосылаем запрос, ответ на который не пришёл
@@ -48,38 +48,38 @@ public static class WorldRecovery
 	/// за таймаутом всего ресинка.</summary>
 	public static void Tick()
 	{
-		if (!_clientApplyBroken)
+		if (!Session.Current.ClientApplyBroken)
 		{
 			return;
 		}
 		try
 		{
 			float now = Time.unscaledTime;
-			if (!_resyncRequested)
+			if (!Session.Current.ResyncRequested)
 			{
 				// флоты получены — перепосылать нечего, но слепо ждать BuildConfirmed
 				// нельзя: при невосстановимом объекте подтверждение не придёт никогда
-				if (_awaitConfirmSince > 0f && now - _awaitConfirmSince > ResyncTimeout)
+				if (Session.Current.AwaitConfirmSince > 0f && now - Session.Current.AwaitConfirmSince > ResyncTimeout)
 				{
 					MpLog.Error($"CLIENT-APPLY no BuildConfirmed within {ResyncTimeout}s after fleets — нужен ручной ре-джойн");
 					ModEntry.NotifyStatic(MpStrings.Get("mp_apply_fail_resync"));
-					_awaitConfirmSince = 0f;
+					Session.Current.AwaitConfirmSince = 0f;
 				}
 				return;
 			}
-			if (now - _brokenAt > ResyncTimeout)
+			if (now - Session.Current.BrokenAt > ResyncTimeout)
 			{
 				MpLog.Error($"CLIENT-APPLY resync timeout ({ResyncTimeout}s) — нужен ручной ре-джойн");
 				ModEntry.NotifyStatic(MpStrings.Get("mp_apply_fail_resync"));
-				_resyncRequested = false;
+				Session.Current.ResyncRequested = false;
 				return;
 			}
-			if (now < _nextResendAt)
+			if (now < Session.Current.NextResendAt)
 			{
 				return;
 			}
-			_nextResendAt = now + ResendInterval;
-			if (!_resyncGotBuildings)
+			Session.Current.NextResendAt = now + ResendInterval;
+			if (!Session.Current.ResyncGotBuildings)
 			{
 				ModEntry.Net?.SendToHost(MpJson.Serialize(new NetMessage
 				{
@@ -87,7 +87,7 @@ public static class WorldRecovery
 				}));
 				MpLog.Dbg("CLIENT-APPLY: resend BuildingResyncRequest");
 			}
-			if (!_resyncGotVehicles)
+			if (!Session.Current.ResyncGotVehicles)
 			{
 				ModEntry.Net?.SendToHost(MpJson.Serialize(new NetMessage
 				{
@@ -104,16 +104,16 @@ public static class WorldRecovery
 
 	public static void BreakClientApply(string reason)
 	{
-		if (_clientApplyBroken)
+		if (Session.Current.ClientApplyBroken)
 		{
 			return;
 		}
-		_clientApplyBroken = true;
-		_resyncRequested = true;
-		_resyncGotBuildings = false;
-		_resyncGotVehicles = false;
-		_brokenAt = Time.unscaledTime;
-		_nextResendAt = Time.unscaledTime + ResendInterval;
+		Session.Current.ClientApplyBroken = true;
+		Session.Current.ResyncRequested = true;
+		Session.Current.ResyncGotBuildings = false;
+		Session.Current.ResyncGotVehicles = false;
+		Session.Current.BrokenAt = Time.unscaledTime;
+		Session.Current.NextResendAt = Time.unscaledTime + ResendInterval;
 		MpLog.Info($"CLIENT-APPLY broken: {reason} — requesting resync of this client only");
 		ModEntry.NotifyStatic(MpStrings.Get("mp_apply_fail_resync"));
 		try
@@ -135,20 +135,20 @@ public static class WorldRecovery
 
 	public static void MarkResyncProgress(bool buildings)
 	{
-		if (_clientApplyBroken && _resyncRequested)
+		if (Session.Current.ClientApplyBroken && Session.Current.ResyncRequested)
 		{
 			if (buildings)
 			{
-				_resyncGotBuildings = true;
+				Session.Current.ResyncGotBuildings = true;
 			}
 			else
 			{
-				_resyncGotVehicles = true;
+				Session.Current.ResyncGotVehicles = true;
 			}
-			if (_resyncGotBuildings && _resyncGotVehicles)
+			if (Session.Current.ResyncGotBuildings && Session.Current.ResyncGotVehicles)
 			{
-				_resyncRequested = false;
-				_awaitConfirmSince = Time.unscaledTime;
+				Session.Current.ResyncRequested = false;
+				Session.Current.AwaitConfirmSince = Time.unscaledTime;
 				MpLog.Info("CLIENT-APPLY: fleets received; awaiting actual BuildConfirmed to clear broken flag");
 			}
 		}
@@ -156,12 +156,12 @@ public static class WorldRecovery
 
 	public static void OnBuildConfirmedSuccess()
 	{
-		if (_clientApplyBroken && !ModEntry.HasResyncPending)
+		if (Session.Current.ClientApplyBroken && !ModEntry.HasResyncPending)
 		{
 			// настоящий гейт завершённости — ModEntry._resyncPendingRefs: раньше флаг
 			// снимался по первому успешному BuildConfirmed даже при висящих resync-сегментах
-			_clientApplyBroken = false;
-			_awaitConfirmSince = 0f;
+			Session.Current.ClientApplyBroken = false;
+			Session.Current.AwaitConfirmSince = 0f;
 			MpLog.Info("CLIENT-APPLY restored: BuildConfirmed applied, no pending resync");
 		}
 	}

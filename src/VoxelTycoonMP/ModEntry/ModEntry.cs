@@ -426,8 +426,16 @@ public partial class ModEntry : Mod
 
 	internal static bool ReplayingJournal;
 
-	// свежесть сущностей по подтверждениям World (ключи как у ObjectVersions)
-	internal static readonly Dictionary<string, long> LastTouchedByWorldSeq = new();
+	private sealed class TouchState
+	{
+		public readonly Dictionary<string, long> ByKey = new();
+	}
+
+	private static readonly SessionData<TouchState> Touch = new();
+
+	// свежесть сущностей по подтверждениям World (ключи как у ObjectVersions). Новый хост
+	// нумерует заново: старые метки навсегда запретили бы ReconcileZones сносить лишние здания
+	internal static Dictionary<string, long> LastTouchedByWorldSeq => Touch.Current.ByKey;
 
 	internal static void NoteWorldTouched(string key, long worldSeq)
 	{

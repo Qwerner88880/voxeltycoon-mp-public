@@ -13,48 +13,47 @@ namespace VoxelTycoonMP;
 // Маршруты: запись в сообщение, рассылка с хоста, применение у клиента (создание, изменение, удаление).
 public class RouteSync
 {
-	/// <summary>Сброс между сессиями: отложенные маршруты не должны переживать
-	/// выгрузку мира — ID машин переиспользуются, чужой отложенный маршрут
-	/// мог бы примениться к несвязанной машине в новой игре.</summary>
-	public static void Reset()
-	{
-		_pendingRoutes.Clear();
-		_debouncedRoutes.Clear();
-		// метки «id создан локально и не подтверждён хостом» не переживают сессию:
-		// id маршрутов в новом мире переиспользуются. Раньше чистились только из
-		// чужого RouteEditSync.Reset — одиночный вызов этого сброса протаскивал их дальше
-		ClientCreatedIds.Clear();
-		// флаги глушения и метка дебаунса принадлежат сессии не меньше словарей выше:
-		// сейчас каждый сайт восстанавливает их try/finally, но межсессионный сброс
-		// должен держать контракт сам — пережившее сессию true навсегда глушило бы
-		// события/рассылку маршрутов в новой партии (класс утечки, против которого
-		// весь блок ResetStaticSessionState)
-		SuppressSendDuringApply = false;
-		SuppressRouteEvents = false;
-		_lastRouteDebounceFlush = 0f;
-	}
-
 	private static readonly FieldInfo RouteIdField = typeof(VehicleRoute).GetField("<Id>k__BackingField",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
 	private static readonly FieldInfo RouteColorField = typeof(VehicleRoute).GetField("<Color>k__BackingField",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
-	private static readonly Dictionary<int, VehicleRoute> _debouncedRoutes = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		public readonly Dictionary<int, List<RouteDto>> PendingRoutes = new();
 
-	private static float _lastRouteDebounceFlush;
+		public readonly Dictionary<int, VehicleRoute> DebouncedRoutes = new();
+
+		/// <summary>Клиент: id маршрутов, созданных игроком локально и ещё не подтверждённых хостом.</summary>
+		public readonly HashSet<int> ClientCreatedIds = new();
+
+		public bool SuppressSendDuringApply;
+
+		public bool SuppressRouteEvents;
+
+		public float LastRouteDebounceFlush;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	internal static HashSet<int> ClientCreatedIds => Session.Current.ClientCreatedIds;
+
+	public static bool SuppressSendDuringApply
+	{
+		get => Session.Current.SuppressSendDuringApply;
+		set => Session.Current.SuppressSendDuringApply = value;
+	}
+
+	public static bool SuppressRouteEvents
+	{
+		get => Session.Current.SuppressRouteEvents;
+		set => Session.Current.SuppressRouteEvents = value;
+	}
 
 	private static readonly MethodInfo RaiseRouteChangedEventMethod = typeof(VehicleRouteManager).GetMethod("RaiseRouteChangedEvent",
 		BindingFlags.Instance | BindingFlags.NonPublic);
-
-	public static bool SuppressSendDuringApply;
-
-	public static bool SuppressRouteEvents;
-
-	/// <summary>Клиент: id маршрутов, созданных игроком локально и ещё не подтверждённых хостом.</summary>
-	internal static readonly HashSet<int> ClientCreatedIds = new();
-
-	private static readonly Dictionary<int, List<RouteDto>> _pendingRoutes = new();
 
 	public static RouteDto CaptureRoute(VehicleRoute route)
 	{
@@ -279,7 +278,7 @@ public class RouteSync
 		}
 		try
 		{
-			_debouncedRoutes[route.Id] = route;
+			Session.Current.DebouncedRoutes[route.Id] = route;
 			// Правка маршрута САМИМ хостом (UI/драйвер) не проходит op-поток и
 			// общим путём не журналируется: без записи краш-восстановление
 			// теряло маршрут, созданный после сейва (страж hostkill_journal).
@@ -313,21 +312,22 @@ public class RouteSync
 	{
 		try
 		{
-			if (_debouncedRoutes.Count == 0)
+			if (Session.Current.DebouncedRoutes.Count == 0)
 			{
 				return;
 			}
 			float now = Time.unscaledTime;
-			if (now - _lastRouteDebounceFlush < 0.25f)
+			if (now - Session.Current.LastRouteDebounceFlush < 0.25f)
 			{
 				return;
 			}
-			_lastRouteDebounceFlush = now;
-			foreach (var route in _debouncedRoutes.Values)
+			Session.Current.LastRouteDebounceFlush = now;
+			var debounced = Session.Current.DebouncedRoutes;
+			foreach (var route in debounced.Values)
 			{
 				SendRoute(route, removed: false);
 			}
-			_debouncedRoutes.Clear();
+			debounced.Clear();
 		}
 		catch (Exception ex)
 		{
@@ -1027,11 +1027,11 @@ public class RouteSync
 
 	public static void OnVehicleSpawned(int vehicleId)
 	{
-		if (_pendingRoutes.Count == 0 || !_pendingRoutes.TryGetValue(vehicleId, out var pending))
+		if (Session.Current.PendingRoutes.Count == 0 || !Session.Current.PendingRoutes.TryGetValue(vehicleId, out var pending))
 		{
 			return;
 		}
-		_pendingRoutes.Remove(vehicleId);
+		Session.Current.PendingRoutes.Remove(vehicleId);
 		foreach (var route in pending)
 		{
 			MpLog.Info($"Route retry: applying pending route {route.Id} for spawned vehicle {vehicleId}");
@@ -1041,15 +1041,15 @@ public class RouteSync
 
 	public static void OnVehicleRemoved(int vehicleId)
 	{
-		_pendingRoutes.Remove(vehicleId);
+		Session.Current.PendingRoutes.Remove(vehicleId);
 	}
 
 	private static void DeferRoute(RouteDto dto, int vehicleId)
 	{
-		if (!_pendingRoutes.TryGetValue(vehicleId, out var pending))
+		if (!Session.Current.PendingRoutes.TryGetValue(vehicleId, out var pending))
 		{
 			pending = new List<RouteDto>();
-			_pendingRoutes[vehicleId] = pending;
+			Session.Current.PendingRoutes[vehicleId] = pending;
 		}
 		pending.Add(dto);
 	}
@@ -1060,7 +1060,7 @@ public class RouteSync
 	private static void PurgePendingRoutes(int routeId)
 	{
 		List<int> emptyKeys = null;
-		foreach (var entry in _pendingRoutes)
+		foreach (var entry in Session.Current.PendingRoutes)
 		{
 			var pending = entry.Value;
 			for (int dtoIndex = pending.Count - 1; dtoIndex >= 0; dtoIndex--)
@@ -1082,7 +1082,7 @@ public class RouteSync
 		}
 		for (int keyIndex = 0; keyIndex < emptyKeys.Count; keyIndex++)
 		{
-			_pendingRoutes.Remove(emptyKeys[keyIndex]);
+			Session.Current.PendingRoutes.Remove(emptyKeys[keyIndex]);
 		}
 	}
 

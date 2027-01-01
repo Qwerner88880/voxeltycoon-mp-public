@@ -30,7 +30,6 @@ public static class CompanyResearchSync
 			if (progressDays >= research.Days)
 			{
 				CompanyResearch.Complete(companyGuid, research.AssetId);
-				ResearchManagerExtensions.InvalidateCache();
 				try
 				{
 					var researches = rm.GetAll();

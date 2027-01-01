@@ -8,25 +8,48 @@ namespace VoxelTycoonMP;
 // Клиент: какая компания назначена этому игроку и переключение игры на неё.
 public static class CompanyClient
 {
-	private static bool _pending;
+	private sealed class State
+	{
+		public bool Pending;
 
-	public static string MyCompanyGuid { get; private set; }
+		public string MyCompanyGuid;
+
+		public string MyIdentityGuid;
+
+		public CompanyRegistry.Snapshot Snapshot;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	private static bool _pending
+	{
+		get => Session.Current.Pending;
+		set => Session.Current.Pending = value;
+	}
+
+	public static string MyCompanyGuid
+	{
+		get => Session.Current.MyCompanyGuid;
+		private set => Session.Current.MyCompanyGuid = value;
+	}
 
 	// Личность, которую хост подтвердил и закрепил за этим клиентом (PlayerIdentityGuid
 	// из CompanyAssignment — он же PlayerGuid собственной привязки в снимке компаний).
 	// Локальная заявка MpSettings.IdentityGuid могла быть переназначена хостом (Steam-
 	// закрепление), поэтому фильтры сейва/снапшота сравнивают именно с этой личностью.
-	public static string MyIdentityGuid { get; private set; }
-
-	public static CompanyRegistry.Snapshot Snapshot { get; private set; }
-
-	public static void Reset()
+	public static string MyIdentityGuid
 	{
-		MyCompanyGuid = null;
-		MyIdentityGuid = null;
-		Snapshot = null;
-		_pending = false;
+		get => Session.Current.MyIdentityGuid;
+		private set => Session.Current.MyIdentityGuid = value;
 	}
+
+	public static CompanyRegistry.Snapshot Snapshot
+	{
+		get => Session.Current.Snapshot;
+		private set => Session.Current.Snapshot = value;
+	}
+
+	public static void Reset() => Session.Reset();
 
 	/// <summary>Гость переподключился из мира: назначение пришло ещё в старый мир, а хост второй раз
 	/// его не пришлёт. Оно переживает выгрузку и применится, когда загрузится новый мир.</summary>

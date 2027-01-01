@@ -51,10 +51,16 @@ internal static class TrackFloodGuard
 		public readonly Queue<long> ChargedOrder = new();
 	}
 
-    // ключ — личность игрока, не соединение: переподключение не обнуляет ведро
-    private static readonly Dictionary<string, Bucket> _buckets = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		// ключ — личность игрока, не соединение: переподключение не обнуляет ведро
+		public readonly Dictionary<string, Bucket> Buckets = new();
 
-    private static float _nextSweepAt;
+		public float NextSweepAt;
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	// часы подменяются в тестах (patchtest --guards): Time.unscaledTime вне игры недоступен
 	internal static Func<float> Clock = () => Time.unscaledTime;
@@ -81,10 +87,10 @@ internal static class TrackFloodGuard
 		float now = Clock();
 		SweepIdleBuckets(now);
 		string who = IdentityOf(peerKey);
-		if (!_buckets.TryGetValue(who, out var bucket))
+		if (!Session.Current.Buckets.TryGetValue(who, out var bucket))
 		{
 			bucket = new Bucket { At = now };
-			_buckets[who] = bucket;
+			Session.Current.Buckets[who] = bucket;
 		}
 		// повтор той же операции (отложенный ретрай Handle из Dependencies) не платит дважды
 		if (useOpSeqDedupe && msg.OpSeq != 0 && bucket.Charged.Contains(msg.OpSeq))
@@ -132,13 +138,13 @@ internal static class TrackFloodGuard
 	// амортизирует рост: мёртвое ведро живёт не дольше IdleBucketSeconds + SweepIntervalSeconds
 	private static void SweepIdleBuckets(float now)
 	{
-		if (now < _nextSweepAt)
+		if (now < Session.Current.NextSweepAt)
 		{
 			return;
 		}
-		_nextSweepAt = now + SweepIntervalSeconds;
+		Session.Current.NextSweepAt = now + SweepIntervalSeconds;
 		List<string> idle = null;
-		foreach (var pair in _buckets)
+		foreach (var pair in Session.Current.Buckets)
 		{
 			if (now - pair.Value.At >= IdleBucketSeconds)
 			{
@@ -149,9 +155,14 @@ internal static class TrackFloodGuard
 		{
 			for (int i = 0; i < idle.Count; i++)
 			{
-				_buckets.Remove(idle[i]);
+				Session.Current.Buckets.Remove(idle[i]);
 			}
 		}
+	}
+
+	public static void Reset()
+	{
+		Session.Reset();
 	}
 
 	private static string IdentityOf(int peerKey)
@@ -170,11 +181,5 @@ internal static class TrackFloodGuard
 		}
 		string guid = PlayerRegistry.IdentityGuidOfPeer(peerKey);
 		return string.IsNullOrEmpty(guid) ? $"p{peerKey}" : $"g{guid}";
-	}
-
-	public static void Reset()
-	{
-		_buckets.Clear();
-		_nextSweepAt = 0f;
 	}
 }

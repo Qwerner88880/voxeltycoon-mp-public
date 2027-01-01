@@ -31,6 +31,7 @@ internal static partial class SessionResetTests
             CheckNewWorldReplacesAllWorldData();
             CheckGuestKeepsHostCompanies();
             CheckNextHostGetsCleanClientState();
+            CheckSessionEndForgetsOperationData();
             CheckLoaderForwardsLifecycle();
             CheckSessionInventoryDoc();
             return _failed == 0 ? 0 : 1;
@@ -191,15 +192,20 @@ internal static partial class SessionResetTests
                 if (!typeof(WorldData).IsAssignableFrom(field.FieldType)) continue;
                 Check("WORLD: " + type.Name + "." + field.Name + " is readonly", field.IsInitOnly);
                 object holder = field.GetValue(null);
-                before[type.Name] = new KeyValuePair<object, object>(holder, CurrentOf(holder));
+                before[type.Name + "." + field.Name] = new KeyValuePair<object, object>(holder, CurrentOf(holder));
             }
         }
         var party = new HashSet<string>();
+        var session = new HashSet<string>();
+        var linked = new HashSet<string>();
         foreach (var pair in before)
         {
-            if (pair.Value.Key.GetType().GetGenericTypeDefinition() == typeof(PartyData<>)) party.Add(pair.Key);
+            Type kind = pair.Value.Key.GetType().GetGenericTypeDefinition();
+            if (kind == typeof(PartyData<>)) party.Add(pair.Key);
+            if (kind == typeof(SessionData<>)) session.Add(pair.Key);
+            if (kind == typeof(WorldSessionData<>)) linked.Add(pair.Key);
         }
-        Check("WORLD: world data found (" + (before.Count - party.Count) + ")", before.Count - party.Count >= 7);
+        Check("WORLD: world data found (" + (before.Count - party.Count - session.Count) + ")", before.Count - party.Count - session.Count >= 7);
         Check("WORLD: party data found (" + party.Count + ")", party.Count >= 8);
         StartWorld(start);
         foreach (var pair in before)
@@ -208,6 +214,10 @@ internal static partial class SessionResetTests
             if (party.Contains(pair.Key))
             {
                 Check("WORLD: " + pair.Key + " got from the host survives the start of the world", !replaced);
+            }
+            else if (session.Contains(pair.Key))
+            {
+                Check("WORLD: " + pair.Key + " of the network session survives the start of the world", !replaced);
             }
             else
             {
@@ -220,6 +230,44 @@ internal static partial class SessionResetTests
             Check("WORLD: " + name + " is forgotten when the world closes",
                 !ReferenceEquals(before[name].Value, CurrentOf(before[name].Key)));
         }
+        typeof(ModEntry).GetMethod("ResetStaticSessionState", BindingFlags.NonPublic | BindingFlags.Static)
+            .Invoke(null, new object[] { false });
+        foreach (string name in session)
+        {
+            Check("WORLD: " + name + " is forgotten when the network session ends",
+                !ReferenceEquals(before[name].Value, CurrentOf(before[name].Key)));
+        }
+        CheckSessionDataOutlivesWorld();
+        CheckWorldSessionData();
+        Check("WORLD: world data of the session found (" + linked.Count + ")", linked.Count >= 4);
+    }
+
+    private static readonly WorldSessionData<List<int>> LinkedProbe = new();
+
+    // Сверка мира живёт, пока живы и мир, и сеть: закрытие партии её не трогает
+    private static void CheckWorldSessionData()
+    {
+        LinkedProbe.Current.Add(1);
+        WorldData.CloseParty();
+        Check("WORLD+SESSION: a closed party keeps it", LinkedProbe.Current.Count == 1);
+        WorldData.StartNewWorld();
+        Check("WORLD+SESSION: a new world forgets it", LinkedProbe.Current.Count == 0);
+        LinkedProbe.Current.Add(1);
+        WorldData.EndSession();
+        Check("WORLD+SESSION: the end of the network game forgets it", LinkedProbe.Current.Count == 0);
+    }
+
+    // Вид данных решает, когда они забываются: перепутать виды — потерять очередь гостя при загрузке мира
+    private static readonly SessionData<List<int>> Probe = new();
+
+    private static void CheckSessionDataOutlivesWorld()
+    {
+        Probe.Current.Add(1);
+        WorldData.StartNewWorld();
+        WorldData.CloseParty();
+        Check("SESSION: a new world and a closed party keep the network data", Probe.Current.Count == 1);
+        WorldData.EndSession();
+        Check("SESSION: the end of the network game forgets it", Probe.Current.Count == 0);
     }
 
     private static void CloseWorld(bool endSession)
@@ -282,6 +330,22 @@ internal static partial class SessionResetTests
         reset.Invoke(null, new object[] { false });
         Check("RESET: commands to the next host carry no previous world id", MultiplayerState.ClientWorldInstanceId == null);
         Check("RESET: world counter of the previous host cleared", MultiplayerState.ClientWorldSeq == 0);
+    }
+
+    // Данные, у которых больше нет отдельного шага сброса: следующая сетевая игра их не видит
+    private static void CheckSessionEndForgetsOperationData()
+    {
+        ModEntry.NoteWorldTouched("session-probe", 42);
+        Chronicle.Apply(MpJson.Serialize(new Chronicle.Event { EventId = 990001, SessionId = "probe" }));
+        int revision = Chronicle.Revision;
+        MutationJournal.Open();
+        bool before = ModEntry.LastTouchedByWorldSeq.Count > 0 && Chronicle.LastEventId == 990001 && MutationJournal.Usable;
+        MethodInfo reset = typeof(ModEntry).GetMethod("ResetStaticSessionState", BindingFlags.NonPublic | BindingFlags.Static);
+        reset.Invoke(null, new object[] { false });
+        Check("RESET: touch marks, chronicle and mutation journal forgotten",
+            before && ModEntry.LastTouchedByWorldSeq.Count == 0 && Chronicle.LastEventId == 0 && !MutationJournal.Usable);
+        // окно хроники перестраивается по смене ревизии: молча опустевшая лента осталась бы на экране
+        Check("RESET: emptied chronicle changes its revision", Chronicle.Revision != revision);
     }
 
     private static void CheckWorldIdentitySplit()

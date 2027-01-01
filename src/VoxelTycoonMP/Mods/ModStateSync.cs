@@ -30,29 +30,26 @@ internal static class ModStateSync
 	private static readonly MethodInfo ReadMethod =
 		typeof(Mod).GetMethod("Read", BindingFlags.Instance | BindingFlags.NonPublic);
 
-	private static readonly Dictionary<string, ulong> _sentHash = new();
-
-	private static readonly HashSet<string> _failedKeys = new();
-
-	private static readonly HashSet<string> _oversizedKeys = new();
-
-	// пак -> сколько раз запись состояния (Mod.Write в Capture) не удалась. Error пишется
-	// только первый раз за сессию: постоянно падающий пак иначе печатал бы MpLog.Error
-	// каждые IntervalSeconds до конца сессии — файл-журнал, консоль Unity и собеседник
-	// при ShareLogs, у Error троттлинга нет (F1; как _snapshotFailures/F7 в ModFieldSync).
-	// Каденс повторов при этом не трогаем (M-72). Накопленные повторы видны в Describe
-	private static readonly Dictionary<string, int> _writeFailures = new();
-
-	private static float _lastTickAt;
-
-	public static void Reset()
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
 	{
-		_sentHash.Clear();
-		_failedKeys.Clear();
-		_oversizedKeys.Clear();
-		_writeFailures.Clear();
-		_lastTickAt = 0f;
+		public readonly Dictionary<string, ulong> SentHash = new();
+
+		public readonly HashSet<string> FailedKeys = new();
+
+		public readonly HashSet<string> OversizedKeys = new();
+
+		// пак -> сколько раз запись состояния (Mod.Write в Capture) не удалась. Error пишется
+		// только первый раз за сессию: постоянно падающий пак иначе печатал бы MpLog.Error
+		// каждые IntervalSeconds до конца сессии — файл-журнал, консоль Unity и собеседник
+		// при ShareLogs, у Error троттлинга нет (F1; как _snapshotFailures/F7 в ModFieldSync).
+		// Каденс повторов при этом не трогаем (M-72). Накопленные повторы видны в Describe
+		public readonly Dictionary<string, int> WriteFailures = new();
+
+		public float LastTickAt;
 	}
+
+	private static readonly SessionData<State> Session = new();
 
 	public static ulong HashOf(byte[] data)
 	{
@@ -77,11 +74,11 @@ internal static class ModStateSync
 			return;
 		}
 		float now = UnityEngine.Time.unscaledTime;
-		if (now - _lastTickAt < IntervalSeconds)
+		if (now - Session.Current.LastTickAt < IntervalSeconds)
 		{
 			return;
 		}
-		_lastTickAt = now;
+		Session.Current.LastTickAt = now;
 		var changed = Capture(onlyChanged: true);
 		if (changed.Count > 0)
 		{
@@ -140,7 +137,7 @@ internal static class ModStateSync
 					continue;
 				}
 				string key = ActivePackResolver.SlotKeyOf(pack.Id);
-				if (_failedKeys.Contains(key) || _oversizedKeys.Contains(key))
+				if (Session.Current.FailedKeys.Contains(key) || Session.Current.OversizedKeys.Contains(key))
 				{
 					continue;
 				}
@@ -178,12 +175,12 @@ internal static class ModStateSync
 				}
 				if (bytes.Length > MaxBytesPerPack)
 				{
-					_oversizedKeys.Add(key);
+					Session.Current.OversizedKeys.Add(key);
 					MpLog.Error($"MOD-STATE: состояние мода {pack.Title} слишком велико ({bytes.Length} Б), не синхронизируется");
 					continue;
 				}
 				ulong hash = HashOf(bytes);
-				if (onlyChanged && _sentHash.TryGetValue(key, out ulong previous) && previous == hash)
+				if (onlyChanged && Session.Current.SentHash.TryGetValue(key, out ulong previous) && previous == hash)
 				{
 					continue;
 				}
@@ -192,7 +189,7 @@ internal static class ModStateSync
 				// следующим TickHost, а не ждать следующего изменения хеша.
 				if (onlyChanged)
 				{
-					_sentHash[key] = hash;
+					Session.Current.SentHash[key] = hash;
 				}
 				result[key] = bytes;
 			}
@@ -220,7 +217,7 @@ internal static class ModStateSync
 		for (int i = 0; i < count; i++)
 		{
 			string key = msg.ModStateKeys[i];
-			if (_failedKeys.Contains(key) || !installed.TryGetValue(key, out var pack))
+			if (Session.Current.FailedKeys.Contains(key) || !installed.TryGetValue(key, out var pack))
 			{
 				continue;
 			}
@@ -241,7 +238,7 @@ internal static class ModStateSync
 			}
 			catch (Exception ex)
 			{
-				_failedKeys.Add(key);
+				Session.Current.FailedKeys.Add(key);
 				MpLog.Error($"MOD-STATE: не удалось применить состояние мода {pack.Title}, синхронизация пака отключена: "
 					+ $"{ex.InnerException?.Message ?? ex.Message}");
 			}
@@ -254,8 +251,8 @@ internal static class ModStateSync
 	/// ModFieldSync.NoteSnapshotFailure (F7).</summary>
 	private static void NoteWriteFailure(string key, string title, Exception error)
 	{
-		_writeFailures.TryGetValue(key, out int count);
-		_writeFailures[key] = count + 1;
+		Session.Current.WriteFailures.TryGetValue(key, out int count);
+		Session.Current.WriteFailures[key] = count + 1;
 		if (count == 0)
 		{
 			MpLog.Error($"MOD-STATE: мод {title} не отдал состояние, попытка будет повторена (дальше тихо): {error.InnerException?.Message ?? error.Message}");
@@ -264,7 +261,7 @@ internal static class ModStateSync
 
 	private static string WriteFailureNote(string key)
 	{
-		return _writeFailures.TryGetValue(key, out int count) ? $", сбоев записи: {count}" : "";
+		return Session.Current.WriteFailures.TryGetValue(key, out int count) ? $", сбоев записи: {count}" : "";
 	}
 
 	/// <summary>Для отчёта сведений: у каких модов есть состояние и синхронизируется ли оно.</summary>
@@ -288,10 +285,10 @@ internal static class ModStateSync
 				string key = ActivePackResolver.SlotKeyOf(pack.Id);
 				// стабильно падающий по Write пак — не «состояния нет»: его сбои видны
 				// счётчиком WriteFailureNote, как сбои съёмки в ModFieldSync.Describe (F1)
-				string status = _failedKeys.Contains(key) ? "ОТКЛЮЧЕНО после сбоя"
-					: _oversizedKeys.Contains(key) ? "слишком велико, не синхронизируется"
-					: _sentHash.ContainsKey(key) ? "синхронизируется"
-					: _writeFailures.ContainsKey(key) ? "состояние не снимается"
+				string status = Session.Current.FailedKeys.Contains(key) ? "ОТКЛЮЧЕНО после сбоя"
+					: Session.Current.OversizedKeys.Contains(key) ? "слишком велико, не синхронизируется"
+					: Session.Current.SentHash.ContainsKey(key) ? "синхронизируется"
+					: Session.Current.WriteFailures.ContainsKey(key) ? "состояние не снимается"
 					: "состояния нет (чистый патч) или ещё не снималось";
 				stateful++;
 				text.AppendLine($"  {pack.Title}: кодовых модов {mods.Count}, {status}{WriteFailureNote(key)}");

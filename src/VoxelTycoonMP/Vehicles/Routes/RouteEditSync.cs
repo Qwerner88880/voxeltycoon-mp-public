@@ -12,7 +12,13 @@ namespace VoxelTycoonMP;
 // Правка расписания: клиент шлёт новое расписание, хост проверяет права и применяет к маршруту или машине.
 public static class RouteEditSync
 {
-	private static readonly Dictionary<int, float> _dirty = new();
+	// забывается вместе с сетевой игрой: поле в State отдельно сбрасывать не нужно
+	private sealed class State
+	{
+		public readonly Dictionary<int, float> Dirty = new();
+	}
+
+	private static readonly SessionData<State> Session = new();
 
 	private const float QuietSeconds = 1f;
 
@@ -21,7 +27,7 @@ public static class RouteEditSync
 	/// ClientCreatedIds чистит собственный RouteSync.Reset.</summary>
 	public static void Reset()
 	{
-		_dirty.Clear();
+		Session.Reset();
 	}
 
 	/// <summary>VT205-18: отклонённая хостом правка больше не должна уходить повторно:
@@ -34,7 +40,7 @@ public static class RouteEditSync
 		}
 		for (int i = 0; i < vehicleIds.Length; i++)
 		{
-			_dirty.Remove(vehicleIds[i]);
+			Session.Current.Dirty.Remove(vehicleIds[i]);
 		}
 	}
 
@@ -112,7 +118,7 @@ public static class RouteEditSync
 		}
 		try
 		{
-			_dirty[vehicle.Id] = Time.unscaledTime + QuietSeconds;
+			Session.Current.Dirty[vehicle.Id] = Time.unscaledTime + QuietSeconds;
 		}
 		catch (Exception ex)
 		{
@@ -122,12 +128,12 @@ public static class RouteEditSync
 
 	public static void Update(NetSession net)
 	{
-		if (net == null || !net.IsActive || _dirty.Count == 0)
+		if (net == null || !net.IsActive || Session.Current.Dirty.Count == 0)
 		{
 			return;
 		}
 		List<int> ready = null;
-		foreach (var dirty in _dirty)
+		foreach (var dirty in Session.Current.Dirty)
 		{
 			if (Time.unscaledTime >= dirty.Value)
 			{
@@ -141,7 +147,7 @@ public static class RouteEditSync
 		}
 		foreach (int vehicleId in ready)
 		{
-			_dirty.Remove(vehicleId);
+			Session.Current.Dirty.Remove(vehicleId);
 			try
 			{
 				var vehicle = FindVehicle(vehicleId);
