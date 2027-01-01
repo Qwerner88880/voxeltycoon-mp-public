@@ -1417,6 +1417,7 @@ public static partial class TrackSync
 		}
 	}
 
+	// Сбой списания не глотается: пути без оплаты не остаются, команда откатывается.
 	private static void ChargeHost(Company company, double price)
 	{
 		// HostApplySide (не Net.IsHost): краш-реплей идёт до BeginHosting и
@@ -1428,26 +1429,19 @@ public static partial class TrackSync
 		{
 			return;
 		}
-		try
+		long eventId = ((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
+		// null-гард company уже отработал выше: здесь компания обязана быть
+		string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
+		if (!EconomyRouter.Post(eventId, companyGuid, EconomyRouter.Category.Build, 0.0 - price, "track opseq"))
 		{
-			long eventId = ((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
-			// null-гард company уже отработал выше: здесь компания обязана быть
-			string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
-			if (!EconomyRouter.Post(eventId, companyGuid, EconomyRouter.Category.Build, 0.0 - price, "track opseq"))
-			{
-				MpLog.Info($"LEDGER dup suppressed: track charge opseq={eventId}");
-				return;
-			}
-			MutationJournal.NoteMoney(price, company.Id);
-			company.AddMoney(0.0 - price, BudgetItem.Buildings, false);
-			if (LiveTest.Active)
-			{
-				MpLog.Info(FormattableString.Invariant($"LIVETEST-TRACK-CHARGE host_price={price:F2} balance_after={company.Money:F2}"));
-			}
+			MpLog.Info($"LEDGER dup suppressed: track charge opseq={eventId}");
+			return;
 		}
-		catch (Exception ex)
+		MutationJournal.NoteMoney(price, company.Id);
+		company.AddMoney(0.0 - price, BudgetItem.Buildings, false);
+		if (LiveTest.Active)
 		{
-			MpLog.Error($"TrackSync charge failed: {ex.Message}");
+			MpLog.Info(FormattableString.Invariant($"LIVETEST-TRACK-CHARGE host_price={price:F2} balance_after={company.Money:F2}"));
 		}
 	}
 }

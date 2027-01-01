@@ -88,11 +88,11 @@ internal static class DemolitionRefund
 			{
 				continue;
 			}
-			owner.AddMoney(sum, BudgetItem.Buildings, important: false);
 			// в журнале мутаций сумма — то, что списано с компании: откат возвращает её.
-			// Возврат начислен, поэтому в журнал уходит он же с обратным знаком — откат
+			// Возврат начисляется, поэтому в журнал уходит он же с обратным знаком — откат
 			// забирает возврат, а не начисляет его второй раз
 			MutationJournal.NoteMoney(0.0 - sum, owner.Id);
+			owner.AddMoney(sum, BudgetItem.Buildings, important: false);
 			if (LiveTest.Active)
 			{
 				MpLog.Info(FormattableString.Invariant($"LIVETEST-REFUND host_refund={sum:F2} balance_after={owner.Money:F2}"));

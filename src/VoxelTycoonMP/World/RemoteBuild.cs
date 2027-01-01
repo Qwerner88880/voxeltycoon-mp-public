@@ -884,31 +884,26 @@ internal sealed class RemoteBuild
 		return CompanyResolver.Resolve(dtoCompanyId) ?? Company.Current;
 	}
 
+	// Сбой списания не глотается: постройка без оплаты не остаётся, команда откатывается.
 	private static void ChargeHostForRemoteBuild(Company company, Building building, double exactPrice = 0.0)
 	{
 		if (!ModEntry.HostApplySide || building == null)
 		{
 			return;
 		}
-		try
+		double chargeAmount = (double.IsNaN(exactPrice) || double.IsInfinity(exactPrice)) ? building.Price : exactPrice;
+		if (chargeAmount == 0.0)
 		{
-			double chargeAmount = (double.IsNaN(exactPrice) || double.IsInfinity(exactPrice)) ? building.Price : exactPrice;
-			if (chargeAmount != 0.0)
-			{
-				long eventId = ((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
-				string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
-				if (!EconomyRouter.Post(eventId, companyGuid, EconomyRouter.Category.Build, 0.0 - chargeAmount, "build opseq"))
-				{
-					MpLog.Info($"LEDGER dup suppressed: build charge opseq={eventId}");
-					return;
-				}
-				MutationJournal.NoteMoney(chargeAmount, company.Id);
-				company.AddMoney(0.0 - chargeAmount, BudgetItem.Buildings, false);
-			}
+			return;
 		}
-		catch (Exception ex)
+		long eventId = ((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
+		string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
+		if (!EconomyRouter.Post(eventId, companyGuid, EconomyRouter.Category.Build, 0.0 - chargeAmount, "build opseq"))
 		{
-			MpLog.Error($"ChargeHostForRemoteBuild failed: {ex.Message}");
+			MpLog.Info($"LEDGER dup suppressed: build charge opseq={eventId}");
+			return;
 		}
+		MutationJournal.NoteMoney(chargeAmount, company.Id);
+		company.AddMoney(0.0 - chargeAmount, BudgetItem.Buildings, false);
 	}
 }

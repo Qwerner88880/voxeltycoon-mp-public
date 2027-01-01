@@ -311,6 +311,8 @@ public static class EconomyIntents
 			Applying = true;
 			try
 			{
+				// закрыть регион обратно нельзя: после сбоя вернуть деньги значило бы отдать его даром
+				MutationJournal.NoteResearchOrRegion("region unlock");
 				regionManager.UnlockRegion(region);
 				// GenerateChunks() убран из публичного API игры (обновление игры
 				// UnlockRegion теперь сам помечает чанки через приватный
@@ -430,8 +432,9 @@ public static class EconomyIntents
 			MpOpContext.Reject("no_money_region");
 			return;
 		}
-		company.AddMoney(0.0 - regionPrice, 0, false);
+		// запись раньше списания: AddMoney сначала меняет баланс и только потом может упасть
 		MutationJournal.NoteMoney(regionPrice, company.Id, 0);
+		company.AddMoney(0.0 - regionPrice, 0, false);
 		string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
 		if (!string.IsNullOrEmpty(companyGuid))
 		{
@@ -481,10 +484,10 @@ public static class EconomyIntents
 			MpOpContext.Reject("no_money_region");
 			return false;
 		}
-		payer.AddMoney(0.0 - regionPrice, 0, false);
-		// журнал инверсий: UnlockRegion ниже может бросить — Rollback вернёт
-		// деньги за лицензию (раньше они терялись при откаченном регионе)
+		// запись раньше списания: AddMoney сначала меняет баланс и только потом может упасть.
+		// Вернутся деньги, только пока регион закрыт: открытие помечает операцию неоткатной
 		MutationJournal.NoteMoney(regionPrice, payer.Id, 0);
+		payer.AddMoney(0.0 - regionPrice, 0, false);
 		return true;
 	}
 
@@ -580,8 +583,8 @@ public static class EconomyIntents
 				}
 				return;
 			}
-			company.AddMoney(0.0 - price, 0, false);
 			MutationJournal.NoteMoney(price, company.Id, 0);
+			company.AddMoney(0.0 - price, 0, false);
 			DepositClaims.RecordPurchase(depositId, guid, price);
 			MpLog.Info($"DEPOSIT-SLOT bought: deposit {depositId} company {guid.Substring(0, 8)} price {price:F0}");
 			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)
