@@ -89,7 +89,7 @@ STATE_KINDS = {"build_signal": "SignalSyncMsg", "remove_signal": "SignalSyncMsg"
                "region_license": "RegionUnlockIntent", "own_route": "RouteEditIntent",
                "guest_refit": "VehicleUnitStorageIntent", "guest_replace": "ReplacementSettingsIntent",
                "guest_swap": "DeviceSwapIntent", "guest_unlink": "RouteUnlinkIntent",
-               "guest_tow": "VehicleTowIntent", "guest_deposit": "DepositSlotIntent",
+               "guest_tow": "VehicleTowIntent", "guest_edit": "VehicleEditIntent", "guest_flip": "ConveyorFlipIntent", "guest_deposit": "DepositSlotIntent",
                "guest_electrify": "RailElectrificationIntent", "guest_filter": "FilterIntent",
                "guest_stop": "VehicleSetEnabledIntent", "guest_start": "VehicleSetEnabledIntent",
                "guest_link_off": "StorageLinkIntent", "guest_link_on": "StorageLinkIntent",
@@ -3059,6 +3059,9 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
                 deviation = abs(hv - gv)
                 lines_side.append("{} х={} г={}".format(label, num(hv), num(gv)))
                 overridden = want is not None
+                if overridden:
+                    # названо, на сколько у хоста больше: другое число, и ноль тоже, — провал
+                    deviation = abs(hv - gv - want)
                 limit = tolerance if not overridden else 0.0
                 if deviation > limit + 1e-9:
                     if field in NOTE_FIELDS and not overridden:
@@ -3222,7 +3225,7 @@ EXPECTED_PROBE = {"build_factory": 1, "build_hq": 1, "build_depot": 1, "build_ro
                   "guest_refit": 1, "guest_replace": 1, "guest_swap": 1,
                   "guest_electrify": 1, "guest_filter": 1, "guest_stop": 1, "guest_start": 1,
                   "guest_link_off": 1, "guest_link_on": 1, "guest_fund": 1, "guest_hq": 1,
-                  "guest_unlink": 1, "guest_tow": 1, "guest_deposit": 1, "guest_removal_ask": 1,
+                  "guest_unlink": 1, "guest_tow": 1, "guest_edit": 1, "guest_flip": 1, "guest_deposit": 1, "guest_removal_ask": 1,
                   "guest_removal_cancel": 1, "guest_removal_confirm": 1, "guest_removal_status": 1}
 
 

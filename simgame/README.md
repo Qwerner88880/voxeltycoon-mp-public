@@ -72,8 +72,8 @@ python simgame/stand.py crash1 basic    # сценарии по именам, б
 | Переезды и шлагбаумы | `crossing_water` |
 | Поезд сбил машину, взрыв под машиной и поездом, снос дороги под машиной, затопленная дорога, уборка обломков | `crash1`, `crash2`, `crash_water` |
 | Взрывчатка, копание, вода | `walk_tnt`, `crossing_water`, `game0901` |
-| Машины: покупка, продажа, маршрут, буксировка, груз, стоп и пуск | `guest_route`, `late14`, `guest_commands`, `guest_commands2` |
-| Шахты, заводы, рецепты, фильтры, склады и связи между ними | `production1`, `storage1`, `guest_commands2` |
+| Машины: покупка, продажа, состав, маршрут, снятие с маршрута, буксировка, груз, стоп и пуск | `guest_route`, `late14`, `guest_commands`, `guest_commands2`, `guest_unlink` |
+| Шахты, заводы, рецепты, фильтры, разворот конвейера, склады и связи между ними | `production1`, `storage1`, `guest_commands2` |
 | Города, займы, штаб-квартира | `city1`, `late12`, `guest_commands2` |
 | Исследования | `guest_commands`, `separate_progress` |
 | Банкротство | `bankruptcy`, `bankruptcy_coop` |

@@ -11,6 +11,7 @@ t=44 kind=device_off role=guest
 t=54 kind=device_on role=guest
 t=62 kind=research_set role=guest
 t=78 kind=guest_tow role=guest
+t=83 kind=guest_edit role=guest
 t=88 kind=guest_removal_ask role=guest
 t=99 kind=guest_removal_cancel role=guest
 t=112 kind=guest_removal_ask role=guest

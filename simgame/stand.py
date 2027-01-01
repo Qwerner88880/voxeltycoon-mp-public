@@ -51,6 +51,8 @@ EXTRA = {
     # на скорости 8 завод наполняет опустошённый склад раньше, чем гость его увидит
     "storage1": {"Speed": "1"},
 }
+# пустой маршрут остаётся у хоста, как в обычной игре, а у гостей убирается: это одно расхождение ждём, других быть не должно
+EXPECTED = {"guest_unlink": ["--expect", "routes=1"]}
 # переезды с шлагбаумом, вода и платный взрыв появились в 0.90
 ONLY_090 = {"crash1", "crash_water", "crossing_water", "walk_tnt", "game0901", "game0901_separate"}
 DEFAULTS = {"Save": "imkizygiv45.cloud.sav", "Speed": "8", "Duration": "240", "JoinDelay": "45", "StartDelay": "25",
@@ -392,7 +394,7 @@ class Run:
             log = os.path.join(self.folder, "home-" + role, "Player.log")
             if os.path.exists(log):
                 shutil.copy(log, os.path.join(self.folder, role, "Player.log"))
-        judge = subprocess.run([sys.executable, os.path.join(REPO, "tools/livetest/verdict.py"), self.folder], capture_output=True, text=True,
+        judge = subprocess.run([sys.executable, os.path.join(REPO, "tools/livetest/verdict.py"), self.folder, *EXPECTED.get(self.name, [])], capture_output=True, text=True,
                                encoding="utf-8", env=dict(os.environ, PYTHONUTF8="1"))
         for role in {r for r, _ in self.processes.values()}:
             shutil.rmtree(os.path.join(self.folder, "home-" + role), ignore_errors=True)
@@ -422,7 +424,7 @@ def main():
     args.game = args.game or (os.path.dirname(REPO) if args.line == "0.90" else os.environ.get("VTMP_GAME_089")
                               or os.path.join(os.path.dirname(REPO), "mp_poc_work", "_game089_full_20261226"))
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
-    # fixture_mint не проверяет, а готовит сохранение; guest_unlink судят по строке шага, о чём сказано в его шапке
+    # fixture_mint не проверяет, а готовит сохранение
     known = {os.path.splitext(os.path.basename(p))[0]: p for p in sorted(glob.glob(os.path.join(SCENARIOS, "*.txt")) + glob.glob(os.path.join(OWN, "*.txt")))}
     wrong = [n for n in args.names if n not in known]
     if wrong:
@@ -431,7 +433,7 @@ def main():
         shutil.rmtree(RUNS, ignore_errors=True)
     os.makedirs(RUNS, exist_ok=True)
     began, bad = time.time(), 0
-    names = args.names or [n for n in known if n not in ("fixture_mint", "guest_unlink") and not (args.line == "0.89" and n in ONLY_090)]
+    names = args.names or [n for n in known if n != "fixture_mint" and not (args.line == "0.89" and n in ONLY_090)]
     runs = [Run(known[name], args) for name in names]
     # длинные вперёд: иначе в конце все ждут одну
     runs.sort(key=lambda r: -(r.number_of("KillHostAt") + r.number_of("KillGuestAt")) * 2 - (0 if "HostOnly" in r.options else r.number_of("Duration") + 100 * r.number_of("Guests")))

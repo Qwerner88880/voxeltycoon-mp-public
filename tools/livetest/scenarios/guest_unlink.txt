@@ -1,4 +1,5 @@
 # Гость снимает с маршрута единственную машину. Пустой маршрут хост хранит, как обычная игра, а у гостей он убирается:
-# разница routes на 1 в сверке сторон (б) здесь ожидаема, судить по строке действия (а).
+# разница routes на 1 в сверке сторон (б) здесь ожидаема: судье её называют ключом --expect routes=1.
 # Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\guest_unlink.txt -Duration 90
+t=60 kind=build_factory role=host
 t=20 kind=guest_unlink role=guest

@@ -1,14 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Cities;
 using VoxelTycoon.Deposits;
 using VoxelTycoon.Game.UI;
+using VoxelTycoon.Tools;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Conveyors;
 using VoxelTycoon.Tracks.Rails;
+using VoxelTycoon.UI;
 using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
@@ -36,6 +39,8 @@ public sealed partial class LiveTestScript
 			"guest_swap" => SwapPorts(),
 			"guest_unlink" => Unlink(),
 			"guest_tow" => Tow(),
+			"guest_edit" => EditConsist(),
+			"guest_flip" => FlipConveyor(actor),
 			"guest_deposit" => BuyDepositPlace(actor),
 			"guest_electrify" => Electrify(actor),
 			"guest_stop" => SwitchVehicle(false),
@@ -156,6 +161,57 @@ public sealed partial class LiveTestScript
 			}
 		}
 		return (null, null, "vehicle_and_depot_not_found");
+	}
+
+	// Машина в депо: последняя часть состава меняется на другую модель. Окно настоящее, нажата его кнопка
+	private static (Func<bool>, Action, string) EditConsist()
+	{
+		foreach (var vehicle in LazyManager<VehicleManager>.Current.GetAll().ToList().Where(v => v.IsInDepot && v.Consist.Items.Count > 0).OrderBy(v => v.Id))
+		{
+			var depot = vehicle.Depot;
+			var old = vehicle.Consist.Items.ToList().Last().Original;
+			var other = LazyManager<VehicleRecipeManager>.Current.GetAll().ToList()
+				.FirstOrDefault(r => r != old && r.VehicleType == old.VehicleType && !r.Hidden && depot.CanServeVehicleRecipe(r));
+			if (other == null)
+			{
+				continue;
+			}
+			int id = vehicle.Id;
+			return (() => VehicleSync.FindByIdSafe(id)?.Consist.Items.ToList().Last().Original == other, () =>
+			{
+				// то же, что кнопка правки в окне депо
+				var draft = depot.CreateVehicle();
+				draft.Name = vehicle.Name;
+				draft.CopyConsistFrom(vehicle.Consist, VehicleUnit.CloneOptions.Cargo | VehicleUnit.CloneOptions.Stats, false);
+				EditVehicleWindow.ShowFor(vehicle, draft, depot);
+				var window = UIManager.Current.FindWindow<EditVehicleWindow>();
+				var last = draft.Consist.Items.ToList().Last();
+				draft.Consist.Remove(last);
+				draft.Consist.Add(other, last.LiveryName);
+				AccessTools.Method(typeof(EditVehicleWindow), "DoPrimaryAction").Invoke(window, null);
+				window.Close();
+			}, null);
+		}
+		return (null, null, "vehicle_in_depot_not_found");
+	}
+
+	// Инструмент разворота без мыши: лента выбрана вызовом, дальше он сам находит всю цепочку
+	private static (Func<bool>, Action, string) FlipConveyor(Company actor)
+	{
+		var tool = new ConveyorFlipperTool();
+		var conveyor = FirstOwned<Conveyor>(actor, c => c.PathCount > 0 && !ConveyorHelper.IsImmutable(c));
+		if (conveyor == null)
+		{
+			return (null, null, "conveyor_not_found");
+		}
+		var path = conveyor.GetPath(0);
+		bool wanted = !path.IsFlipped;
+		return (() => path.IsFlipped == wanted, () =>
+		{
+			AccessTools.Method(typeof(ConveyorFlipperTool), "CaptureAll").Invoke(tool, new object[] { path });
+			AccessTools.Method(typeof(ConveyorFlipperTool), "FlipAll").Invoke(tool, null);
+			tool.Deactivate(false);
+		}, null);
 	}
 
 	// Инструмент копит рельсы и шлёт их раз в кадр; без мыши последний шаг делаем за него

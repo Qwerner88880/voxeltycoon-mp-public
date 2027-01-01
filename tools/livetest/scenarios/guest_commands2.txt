@@ -10,3 +10,4 @@ t=62 kind=guest_link_off role=guest
 t=74 kind=guest_link_on role=guest
 t=86 kind=guest_fund role=guest
 t=98 kind=guest_hq role=guest
+t=110 kind=guest_flip role=guest
