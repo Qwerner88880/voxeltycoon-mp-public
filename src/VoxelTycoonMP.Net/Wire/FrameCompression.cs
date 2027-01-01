@@ -144,6 +144,13 @@ internal static class FrameCompression
 		return raw == 0 ? "ещё не сжималось" : $"{raw / 1024} КБ -> {wire / 1024} КБ (в {(double)raw / Math.Max(1, wire):0.0} раза меньше)";
 	}
 
+	/// <summary>Накопительно: исходный объём сжатых кадров и ушедший в сеть.</summary>
+	internal static void ReadTotals(out long raw, out long wire)
+	{
+		raw = Interlocked.Read(ref _rawTotal);
+		wire = Interlocked.Read(ref _wireTotal);
+	}
+
 	/// <summary>Сколько JSON-байт сжато и сколько ушло в сеть с прошлого вызова.</summary>
 	public static string TakeSummary()
 	{

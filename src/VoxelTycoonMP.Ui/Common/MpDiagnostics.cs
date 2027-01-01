@@ -220,6 +220,7 @@ public static class MpDiagnostics
 			sb.AppendLine($"Контракты: активных {activeContracts}");
 			sb.AppendLine($"Отправлено за сессию: {NetSession.TotalsSummary()}");
 			sb.AppendLine($"Сжатие JSON: {FrameCompression.TotalsSummary()}");
+			MpMetrics.Describe(sb);
 		}
 		catch (Exception ex)
 		{

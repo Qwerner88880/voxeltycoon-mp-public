@@ -65,6 +65,7 @@ public partial class NetSession
 
 	internal void DeliverFrame(int peerKey, int generation, byte kind, byte[] payload)
 	{
+		NoteWire(received: true, kind, payload?.Length ?? 0);
 		bool jsonFrame = kind == FrameKindJson || kind == FrameKindJsonDeflate;
 		if (jsonFrame && payload == null)
 		{

@@ -57,6 +57,23 @@ public static class PendingCommands
 
 	private static Dictionary<long, Entry> Pending => World.Current.Pending;
 
+	/// <summary>Команды, по которым ещё нет ответа хоста.</summary>
+	internal static int WaitingCount
+	{
+		get
+		{
+			int waiting = 0;
+			foreach (var entry in Pending.Values)
+			{
+				if (entry.State is State.Sent or State.Acknowledged)
+				{
+					waiting++;
+				}
+			}
+			return waiting;
+		}
+	}
+
 	private static Dictionary<string, long> AppliedBuildKeys => World.Current.AppliedBuildKeys;
 
 	private const float TimeoutSeconds = 5f;
