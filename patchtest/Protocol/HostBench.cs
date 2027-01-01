@@ -44,8 +44,6 @@ internal sealed class HostBench : IDisposable
         {
             ModEntry.Net = net;
             InstanceField.SetValue(null, instance);
-            LastRetry.SetValue(null, lastRetry);
-            Running.SetValue(null, running);
             JournalPath.SetValue(null, path);
             ClearCommands();
             Running.SetValue(null, running);

@@ -146,6 +146,6 @@ internal static partial class EveryCommandTests
         }
         after = Everything(state);
         Check($"{message.Type}: {what}, a late fault leaves no half of it ({before} -> {after}, last save {(MpTaint.Active ? "is loaded" : "is not needed")})",
-            MpTaint.Active || broken.Code == NetSession.OpResultCodes.Rejected && after == before);
+            broken.Code != NetSession.OpResultCodes.Ok && (MpTaint.Active || broken.Code == NetSession.OpResultCodes.Rejected && after == before));
     }
 }

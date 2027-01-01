@@ -1,7 +1,8 @@
-# Команды гостя, до которых не доходят другие сценарии: замена, груз вагона, порты устройства, исследование, отвязка от
-# маршрута, буксировка, снос станции на маршруте (хост спрашивает: сначала отказаться, потом согласиться) и вопрос
-# об исходе сноса. Проводов нет: инструмент WiringTool в игре есть, но открыть его игроку нечем.
-# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\guest_commands.txt -Duration 190
+# Команды гостя, до которых не доходят другие сценарии: замена, груз вагона, порты устройства, исследование, буксировка,
+# снос станции на маршруте (хост спрашивает: сначала отказаться, потом согласиться) и вопрос об исходе сноса.
+# Если на втором вопросе у станции стоит поезд, хост честно запретит снос и шаг подтверждения не пройдёт: повторить.
+# Проводов нет: инструмент WiringTool в игре есть, но открыть его игроку нечем.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\guest_commands.txt -Duration 200
 t=60 kind=build_factory
 t=20 kind=guest_replace role=guest
 t=28 kind=guest_refit role=guest
@@ -9,10 +10,9 @@ t=36 kind=guest_swap role=guest
 t=44 kind=device_off role=guest
 t=54 kind=device_on role=guest
 t=62 kind=research_set role=guest
-t=70 kind=guest_unlink role=guest
 t=78 kind=guest_tow role=guest
-t=86 kind=guest_removal_ask role=guest
-t=94 kind=guest_removal_cancel role=guest
-t=106 kind=guest_removal_ask role=guest
-t=114 kind=guest_removal_confirm role=guest
-t=124 kind=guest_removal_status role=guest
+t=88 kind=guest_removal_ask role=guest
+t=99 kind=guest_removal_cancel role=guest
+t=112 kind=guest_removal_ask role=guest
+t=123 kind=guest_removal_confirm role=guest
+t=134 kind=guest_removal_status role=guest

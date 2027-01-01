@@ -181,6 +181,11 @@ public sealed partial class LiveTestScript
 		{
 			return (null, null, "removal_dialog_not_open");
 		}
+		if (confirm && !RemovalFlow.HasPendingOp)
+		{
+			// в окне запрета кнопки согласия нет
+			return (null, null, "removal_forbidden_by_host");
+		}
 		var station = _askedRemoval;
 		return (() => RemovalConfirmDialog.Window == null && !RemovalFlow.HasPendingOp && confirm == (station == null || !station.IsBuilt), () =>
 		{

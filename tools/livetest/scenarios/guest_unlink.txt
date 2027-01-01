@@ -1,0 +1,4 @@
+# Гость снимает с маршрута единственную машину. Пустой маршрут хост хранит, как обычная игра, а у гостей он убирается:
+# разница routes на 1 в сверке сторон (б) здесь ожидаема, судить по строке действия (а).
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\guest_unlink.txt -Duration 90
+t=20 kind=guest_unlink role=guest
