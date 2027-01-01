@@ -1,0 +1,22 @@
+company 1 100
+join A 11 session-A owner-A 1
+join B 12 session-B owner-B 1
+command A 1 spend:80:0
+= A 1 ok 1
+command B 1 spend:80:0
+= B 1 rejected 1
+command B 2 cell:7:3
+= B 2 ok 2
+command A 1 spend:80:0
+= A 1 ok 1
+command A 1 spend:81:0
+= A 1 ContentMismatch 2
+command B 1 spend:80:0
+= B 1 rejected 2
+command A 2 earn:15:0
+= A 2 ok 3
+command B 2 cell:7:3
+= B 2 ok 2
+cell:3=7
+company:1:loans=0
+company:1:money=35

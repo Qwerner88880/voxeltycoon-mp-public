@@ -78,6 +78,7 @@ internal static class Program
             ("--deferred-gate", DeferredGateTests.Run),
             ("--operation-faults", OperationFaultTests.Run),
             ("--every-command", EveryCommandTests.Run),
+            ("--simulator", SimulatorTests.Run),
             ("--inbound-budget", InboundBudgetTests.Run),
             ("--identity", IdentityWireTests.Run),
             ("--nonce-binding", NonceBindingTests.Run),

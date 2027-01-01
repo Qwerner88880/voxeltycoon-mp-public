@@ -77,11 +77,3 @@ internal sealed class EventLoop(VirtualClock clock, Trace trace)
 
 /// <summary>Дошли до события из --stop-at.</summary>
 internal sealed class StopRequested : Exception;
-
-/// <summary>Провал проверки. Код и ключ объекта не меняются от запуска к запуску: по ним сокращается запись.</summary>
-internal sealed class SimFailure(string code, string key, string details) : Exception($"{code} {key}: {details}")
-{
-    public string Code => code;
-
-    public string Key => key;
-}

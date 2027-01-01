@@ -33,6 +33,8 @@ internal static class Registry
     private static void PlayFixture(CaseContext context, string path)
     {
         var (header, inputs) = InputFile.Read(path);
+        string script = Path.ChangeExtension(path, ".host.txt");
+        context.KeepHostScript = header.ExpectCode == null;
         try
         {
             context.Play(new ScriptSource(inputs));
@@ -43,11 +45,16 @@ internal static class Registry
             return;
         }
         context.Check(header.ExpectCode == null, "fixture", $"{header.ExpectCode} {header.ExpectKey} did not happen");
-        string answers = Path.ChangeExtension(path, ".answers.txt");
-        if (File.Exists(answers))
+        if (context.KeepHostScript)
         {
-            var values = context.World.Host.Values.Where(pair => pair.Key != MinimalWorld.Loans(1)).OrderBy(pair => pair.Key, StringComparer.Ordinal);
-            context.SameList(File.ReadAllLines(answers), context.World.Answers.Concat(values.Select(pair => $"{pair.Key}={pair.Value}")), "answers");
+            var values = context.World.Host.Values.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}");
+            var now = context.World.HostScript.Concat(values).ToArray();
+            if (context.Directory != null)
+            {
+                Files.Write(Path.Combine(context.Directory, "host.txt"), string.Join("\n", now) + "\n");
+            }
+            context.Check(File.Exists(script), "host script", $"{Path.GetFileName(script)} is missing: run with --out and copy host.txt");
+            context.SameList(File.ReadAllLines(script), now, "host script");
         }
     }
 }

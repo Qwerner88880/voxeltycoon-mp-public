@@ -9,7 +9,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using VoxelTycoonMP;
 using VoxelTycoonMP.Net;
 
@@ -22,7 +21,6 @@ internal static class OperationFaultTests
     private const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
     private const int PeerKey = 88031;
     private const int BrokenPeer = 88032;
-    private const int SecondPeer = 88033;
     private const string Nonce = "operation-fault-test";
     private const string Json = "{\"fault\":1}";
     private const long Seq = 1;
@@ -77,7 +75,7 @@ internal static class OperationFaultTests
         AbandonedNumber();
         try
         {
-            using var bench = new HostBench(Sent, PeerKey, SecondPeer);
+            using var bench = new HostBench(Sent, PeerKey);
             NetSession.PeerSenders[BrokenPeer] = (_, _) => throw new InvalidOperationException("fault injection: peer");
             foreach (bool deferred in new[] { false, true })
             {
@@ -87,7 +85,6 @@ internal static class OperationFaultTests
                     RunCase(bench.Instance, deferred, fault, bench.Committed);
                 }
             }
-            SharedWithSimulator();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -164,71 +161,6 @@ internal static class OperationFaultTests
         }
         MutationJournal.Close();
         MpOpContext.EndOp();
-    }
-
-    // Запись симулятора (simtest) через настоящий конвейер: ответы и мир обязаны быть теми же, что в модели
-    private static void SharedWithSimulator()
-    {
-        string path = Path.Combine(RepositoryRoot(), "simtest", "Fixtures", "shared-commands");
-        var inputs = File.ReadAllLines(path + ".jsonl").Skip(1).Select(JObject.Parse).ToList();
-        OperationStreams.OnWorldStarted();
-        HostPeerRegistry.Clear();
-        NetSession.PeerSenders[SecondPeer] = NetSession.PeerSenders[PeerKey];
-        var peers = new Dictionary<string, int> { ["A"] = PeerKey, ["B"] = SecondPeer };
-        foreach (var peer in peers)
-        {
-            HostPeerRegistry.Open(peer.Value, peer.Key, "session-" + peer.Key);
-            HostPeerRegistry.SetPhase(peer.Value, HostPeerPhase.Ready);
-            HostPeerRegistry.MarkReady(peer.Value, out _);
-            OperationStreams.RegisterPeer(peer.Value, "session-" + peer.Key);
-        }
-        var world = new SortedDictionary<string, long>(StringComparer.Ordinal);
-        var sent = new Dictionary<(string, long), string>();
-        var seen = new List<string>();
-        foreach (var input in inputs)
-        {
-            string guest = (string)input["guest"];
-            long opSeq = (long?)input["opSeq"] ?? 0, amount = (long?)input["amount"] ?? 0;
-            switch ((string)input["event"])
-            {
-                case "company": world["company:1:money"] = amount; continue;
-                case "connect" or "drop": continue;
-            }
-            string json = (string)input["event"] == "repeat" ? sent[(guest, opSeq)] : $"{input["op"]}:{amount}:{input["cell"]}";
-            sent.TryAdd((guest, opSeq), json);
-            while (Sent.TryDequeue(out _)) { }
-            var message = new NetMessage { Type = MsgType.BuildIntent, JoinNonce = "session-" + guest, OpSeq = opSeq };
-            var begin = typeof(ModEntry).GetMethod("BeginHostOperation", Any);
-            if ((bool)begin.Invoke(null, new object[] { message, peers[guest], json }))
-            {
-                MutationJournal.NoteInvertibleTestProbe();
-                string[] parts = json.Split(':');
-                long money = world["company:1:money"];
-                if (parts[0] == "spend" && money < amount) MpOpContext.Reject("no_money");
-                else if (parts[0] == "cell") world["cell:" + parts[2]] = amount;
-                else world["company:1:money"] = money + (parts[0] == "earn" ? amount : -amount);
-                typeof(ModEntry).GetMethod("CompleteHostOperation", Any).Invoke(null, new object[] { message, peers[guest], json, true });
-            }
-            var ack = AckOf(WaitForAck());
-            string result = ack?.ResultCode switch
-            {
-                NetSession.OpResultCodes.Ok => "ok",
-                NetSession.OpResultCodes.Rejected => "rejected",
-                NetSession.OpResultCodes.ContentMismatch => "ContentMismatch",
-                _ => "code " + ack?.ResultCode
-            };
-            seen.Add($"{guest} {ack?.OpSeq} {result} {ack?.WorldSeq}");
-        }
-        seen.AddRange(world.Select(pair => $"{pair.Key}={pair.Value}"));
-        string[] expected = File.ReadAllLines(path + ".answers.txt");
-        Check($"SIMTEST: the real pipeline answers like the simulator ({string.Join("; ", seen)})", seen.SequenceEqual(expected));
-    }
-
-    private static string RepositoryRoot()
-    {
-        string directory = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(directory, "version.json"))) directory = Path.GetDirectoryName(directory);
-        return directory;
     }
 
     private static NetMessage Message() => new() { Type = MsgType.BuildIntent, JoinNonce = Nonce, OpSeq = Seq };
