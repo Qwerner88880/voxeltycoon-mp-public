@@ -1,0 +1,66 @@
+name: simtest-soak
+
+# Длинные случайные партии симулятора: ночью и вручную. Игра не нужна. В файлы попадают только записи упавших
+# партий — в них выдуманные игроки и номера.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: First seed (empty - the number of this run)
+        required: false
+      steps:
+        description: Actions in each party
+        default: '100000'
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        guests: [2, 4, 7]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build the simulator
+        run: dotnet build simtest/SimTest.csproj -c Release --nologo
+
+      - name: Play ten parties
+        env:
+          SEED: ${{ inputs.seed || github.run_number }}
+          STEPS: ${{ inputs.steps || '100000' }}
+          GUESTS: ${{ matrix.guests }}
+        run: |
+          failed=0
+          for i in $(seq 0 9); do
+            seed=$((SEED * 1000 + i))
+            dir="artifacts/simtest/$seed"
+            if dotnet run --no-build --project simtest/SimTest.csproj -c Release -- --suite soak --seed "$seed" --steps "$STEPS" --guests "$GUESTS" --out "$dir"; then
+              rm -rf "$dir"
+            else
+              failed=1
+            fi
+          done
+          exit $failed
+
+      - name: Keep recordings of failed parties
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: soak-${{ matrix.guests }}-guests
+          path: artifacts/simtest
+          retention-days: 14

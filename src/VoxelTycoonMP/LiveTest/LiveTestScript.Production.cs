@@ -62,7 +62,6 @@ public sealed partial class LiveTestScript
 				return RemoveWiredRail(action.Kind == "cut_wired_rail", guest, out reason);
 			case "water_dig":
 				return DigWater(actor, guest, out reason);
-			case "place_poles":
 			case var command when command.StartsWith("guest_", StringComparison.Ordinal):
 				return RunCommandAction(action, actor, guest, out reason);
 			default:

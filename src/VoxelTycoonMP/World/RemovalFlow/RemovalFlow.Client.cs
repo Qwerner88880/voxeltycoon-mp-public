@@ -232,6 +232,14 @@ public static partial class RemovalFlow
 		}
 	}
 
+#if VTMP_LIVETEST
+	/// <summary>Стенд: переспросить исход последней операции, не дожидаясь двух минут молчания хоста.</summary>
+	internal static void AskLastStatus()
+	{
+		SendStatusRequest(ModEntry.Net, _nextRequestId);
+	}
+#endif
+
 	public static void ResetClient()
 	{
 		lock (PendingOps)

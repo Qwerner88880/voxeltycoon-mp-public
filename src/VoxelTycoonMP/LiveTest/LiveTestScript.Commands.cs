@@ -5,7 +5,6 @@ using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Deposits;
-using VoxelTycoon.Electricity;
 using VoxelTycoon.Game.UI;
 using VoxelTycoon.Tracks;
 using VoxelTycoonMP.Ui;
@@ -18,20 +17,11 @@ public sealed partial class LiveTestScript
 {
 	private const string CommandPrefix = "command:";
 
-	private const string PlacedPole = "base/wooden.pole";
-
 	// цель шага → сделано ли то, о чём просили
 	private readonly Dictionary<string, Func<bool>> _commandProbes = new();
 
 	private bool RunCommandAction(ScriptAction action, Company actor, bool guest, out string reason)
 	{
-		if (action.Kind == "place_poles")
-		{
-			var poles = PlacePoles(2);
-			_actionTarget = "building:" + KeyOfBuilding(poles[1]);
-			reason = "ok";
-			return true;
-		}
 		if (!guest)
 		{
 			reason = "command_guest_only";
@@ -42,13 +32,13 @@ public sealed partial class LiveTestScript
 			"guest_refit" => Refit(),
 			"guest_replace" => ReplacementRule(),
 			"guest_swap" => SwapPorts(),
-			"guest_wire" => ConnectPoles(),
 			"guest_unlink" => Unlink(),
 			"guest_tow" => Tow(),
 			"guest_deposit" => BuyDepositPlace(actor),
 			"guest_removal_ask" => AskRemoval(),
 			"guest_removal_cancel" => AnswerRemoval(confirm: false),
 			"guest_removal_confirm" => AnswerRemoval(confirm: true),
+			"guest_removal_status" => (() => !RemovalFlow.HasPendingOp, RemovalFlow.AskLastStatus, null),
 			_ => (null, null, "unknown_kind")
 		};
 		if (missing != null)
@@ -58,7 +48,7 @@ public sealed partial class LiveTestScript
 		}
 		_actionTarget = $"{CommandPrefix}{action.Kind}:{action.Index}";
 		_commandProbes[_actionTarget] = done;
-		if (action.Kind is "guest_removal_cancel" or "guest_removal_confirm")
+		if (action.Kind is "guest_removal_cancel" or "guest_removal_confirm" or "guest_removal_status")
 		{
 			// окно закрывается сразу, поэтому «до» и «после» сравнивать нечего: судят снимки и ответ хоста
 			change();
@@ -123,23 +113,10 @@ public sealed partial class LiveTestScript
 		return (null, null, "device_with_two_ports_not_found");
 	}
 
-	private static (Func<bool>, Action, string) ConnectPoles()
-	{
-		var poles = LazyManager<BuildingManager>.Current.GetAll().ToList().OfType<Pole>()
-			.Where(pole => pole.IsBuilt && pole._wires.Count == 0 && pole.AssetId == AssetIdOf(PlacedPole)).ToList();
-		if (poles.Count < 2)
-		{
-			return (null, null, "free_poles_not_found");
-		}
-		return (() => WireSync.Joined(poles[0], poles[1]), () => poles[0].ConnectTo(poles[1]).Apply(), null);
-	}
-
-	private static int AssetIdOf(string uri) => Manager<AssetLibrary>.Current.Get<Pole>(uri).AssetId;
-
 	private static (Func<bool>, Action, string) Unlink()
 	{
-		var vehicle = WorkingVehicles().FirstOrDefault(v => v.Route.Vehicles.Count > 1);
-		return vehicle == null ? (null, null, "shared_route_not_found") : (() => vehicle.Route == null, () => EconomyIntents.SendUnlink(vehicle), null);
+		var vehicle = WorkingVehicles().LastOrDefault();
+		return vehicle == null ? (null, null, "vehicle_on_route_not_found") : (() => vehicle.Route == null, () => EconomyIntents.SendUnlink(vehicle), null);
 	}
 
 	private static (Func<bool>, Action, string) Tow()
