@@ -106,6 +106,7 @@ public static class World
     {
         if (!part.Running) return;
         part.Running = false;
+        if (part.Listed) Loop.Left();
         Run(part, part.Messages?.OnDisable);
     }
 
@@ -114,12 +115,20 @@ public static class World
         if (message == null) return;
         try
         {
-            message(part.Component);
+            if (Costs.On) Timed(part, message);
+            else message(part.Component);
         }
         catch (Exception error)
         {
             Output.Exception(error, part.Component);
         }
+    }
+
+    // отдельно: замыкание внутри Run выделяло бы память на каждый вызов и без замеров
+    private static void Timed(Part part, Action<object> message)
+    {
+        string name = part.Component.GetType().Name;
+        Costs.Measure(name == "UpdateBehaviour" ? part.Node.Name : name, () => message(part.Component));
     }
 
     public static void WakeTree(Node node)

@@ -2332,7 +2332,12 @@ def judge_backup_restore(lines, say, fail):
     tracked = lambda part: [state["counters"].get("trackedBuildings") for state in map(parse_state, part) if state]
     before, after = tracked(lines[made:restored]), tracked(lines[restored:])
     built = sum(1 for line in lines[made:restored] if "LIVETEST-ACTION" in line and "kind=build_" in line and "ok=1" in line)
-    if not before or not after or not built or after[0] != before[-1] - built:
+    # первый снимок после возврата снят через 10 с, и город успевает перестроиться: точнее — сколько построек прочитано из файла
+    build = next((i for i, line in enumerate(lines[made:restored]) if "kind=build_" in line and "ok=1" in line), 0)
+    saved = [state["counters"].get("buildings") for state in map(parse_state, lines[made:made + build]) if state]
+    loaded = next((float(m.group(1)) for m in (re.search(r"BuildingRegistry: rebuilt ([1-9]\d*) buildings", line) for line in lines[restored:]) if m), None)
+    exact = bool(saved) and loaded == saved[-1]
+    if not before or not after or not built or after[0] != before[-1] - built and not exact:
         fail("ПРОВАЛ (е5): после копии построено {}, было построек {}, после возврата {} — это не мир из копии".format(
             built, before[-1:], after[:1]))
         return

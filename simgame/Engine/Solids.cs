@@ -22,7 +22,9 @@ public sealed class Solid
 
     public Collider Collider => (Collider)Part.Owner;
     public bool On => Part.Enabled && Part.Node.ActiveInHierarchy;
-    public bool Trigger => Part.Get("trigger", false);
+    public bool Trigger;
+    // клетки сетки, в которых он записан
+    public int X1, X2, Z1, Z2;
 }
 
 public static class Solids
@@ -93,9 +95,12 @@ public static class Solids
         {
             solid.Dirty = false;
             if (!All.ContainsKey(solid.Part)) continue;
-            Leave(solid);
             Measure(solid);
             int x1 = Floor(solid.Min.x), x2 = Floor(solid.Max.x), z1 = Floor(solid.Min.z), z2 = Floor(solid.Max.z);
+            // машина почти всегда остаётся в тех же клетках
+            if (solid.Cells.Count > 0 && solid.X1 == x1 && solid.X2 == x2 && solid.Z1 == z1 && solid.Z2 == z2) continue;
+            Leave(solid);
+            (solid.X1, solid.X2, solid.Z1, solid.Z2) = (x1, x2, z1, z2);
             if ((long)(x2 - x1 + 1) * (z2 - z1 + 1) > Many)
             {
                 Large.Add(solid);
@@ -118,6 +123,7 @@ public static class Solids
 
     private static void Measure(Solid solid)
     {
+        solid.Trigger = solid.Part.Get("trigger", false);
         Vector3 center, size;
         switch (solid.Collider)
         {
@@ -375,8 +381,6 @@ public static class Solids
         return null;
     }
 
-    private static bool Meet(int one, int two) => (_layers ??= ReadLayers())[one] >> two << 31 != 0;
-
     // Какие слои касаются друг друга, записано в настройках физики игры
     private static uint[] ReadLayers()
     {
@@ -394,6 +398,29 @@ public static class Solids
         throw new InvalidOperationException("the table of physics layers is not found");
     }
 
+    private static readonly List<Solid> Close = new();
+
+    // То же, что Near, для касаний: слой, датчик и границы проверяются раньше, чем включён ли объект
+    private static void Gather(Solid mine, List<Solid> into)
+    {
+        int mark = ++_mark;
+        uint meets = (_layers ??= ReadLayers())[mine.Part.Node.Layer];
+        void Look(List<Solid> list)
+        {
+            foreach (var solid in list)
+            {
+                if (solid.Mark == mark) continue;
+                solid.Mark = mark;
+                if (solid == mine || !(mine.Trigger || solid.Trigger) || (meets >> solid.Part.Node.Layer & 1) == 0) continue;
+                if (solid.Min.x > mine.Max.x || solid.Max.x < mine.Min.x || solid.Min.y > mine.Max.y || solid.Max.y < mine.Min.y || solid.Min.z > mine.Max.z || solid.Max.z < mine.Min.z) continue;
+                if (solid.On) into.Add(solid);
+            }
+        }
+        Look(Large);
+        int x1 = Floor(mine.Min.x), x2 = Floor(mine.Max.x), z1 = Floor(mine.Min.z), z2 = Floor(mine.Max.z);
+        for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++) if (Grid.TryGetValue((x, z), out var list)) Look(list);
+    }
+
     // Один шаг: кто кого коснулся с прошлого раза. Зовётся после FixedUpdate, как в Unity
     public static void Step()
     {
@@ -405,9 +432,10 @@ public static class Solids
             foreach (var part in body.Node.Parts)
             {
                 if (part.Owner is not Collider || !All.TryGetValue(part, out var mine) || !mine.On) continue;
-                foreach (var other in Near(mine.Min, mine.Max, -1, QueryTriggerInteraction.Collide).ToList())
+                Close.Clear();
+                Gather(mine, Close);
+                foreach (var other in Close)
                 {
-                    if (other == mine || !(mine.Trigger || other.Trigger) || !Meet(mine.Part.Node.Layer, other.Part.Node.Layer)) continue;
                     var pair = Pair(mine, other);
                     if (now.ContainsKey(pair) || BodyOver(other.Place) == body || Ignored.Contains(pair)) continue;
                     if (Cross(mine.Center, mine.Half, mine.Turn, other.Center, other.Half, other.Turn)) now[pair] = 0;
@@ -464,7 +492,11 @@ public static class ColliderStub
 
     public static bool get_isTrigger(Collider self) => Body.Of(self).Get("trigger", false);
 
-    public static void set_isTrigger(Collider self, bool value) => Body.Of(self).Set("trigger", value);
+    public static void set_isTrigger(Collider self, bool value)
+    {
+        Body.Of(self).Set("trigger", value);
+        Solids.Of(self).Trigger = value;
+    }
 
     public static Rigidbody get_attachedRigidbody(Collider self) => Solids.BodyOver(Node.Of(self).Place)?.Owner as Rigidbody;
 

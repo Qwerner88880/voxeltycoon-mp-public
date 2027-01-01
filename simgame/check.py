@@ -53,8 +53,8 @@ def main():
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--no-build", action="store_true", help="мод уже собран")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
-    # прогон берёт около 4 ГБ памяти и трёх потоков
-    parser.add_argument("--jobs", type=int, default=max(1, min(7, (os.cpu_count() or 4) // 4)))
+    parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом; по умолчанию решает stand.py по памяти")
+    parser.add_argument("--big", action="store_true", help="на больших сохранениях с полными ожиданиями, как на стенде: долго и много памяти")
     args = parser.parse_args()
     if args.list:
         for name, (scenarios, _) in TOPICS.items():
@@ -77,7 +77,8 @@ def main():
         if built.returncode:
             print("мод не собрался:\n" + "\n".join((built.stdout + built.stderr).splitlines()[-15:]))
             return 1
-    return subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line]).returncode
+    return subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line,
+                           *(["--world", "big", "--mode", "strict"] if args.big else [])]).returncode
 
 
 if __name__ == "__main__":

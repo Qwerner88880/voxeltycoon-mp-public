@@ -8,11 +8,13 @@
 Перед первым запуском и после правок мода: bash simgame/build.sh [0.89|0.90]
 Код выхода 1 — есть проваленные сценарии."""
 import argparse
+import ctypes
 import concurrent.futures
 import glob
 import os
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -28,10 +30,26 @@ OWN = os.path.join(HERE, "scenarios")
 SAVES = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "VoxelTycoon", "VoxelTycoon", "Saves")
 TEST_SAVE = "vtmp-livetest.sav"
 SLOTS = 8
+# Сценарии, которые сами строят всё, что проверяют: им хватает новой игры с одним регионом, это быстрее всего.
+# Остальным нужны шахты, станции и едущие поезда, у них обрезанная копия сохранения
+FRESH = {"basic", "bankruptcy", "bankruptcy_coop", "city1", "fault_vehicle_purchase", "game0901_separate", "guest_route", "guestbuild1", "guestbuild2",
+         "guestdemolish1", "hostkill1", "hostkill_journal", "late8", "mods_window", "pause_save", "rename1",
+         "rights1", "separate1", "separate_progress", "separate_trio", "signals1", "trioguest1", "ui_history_demo", "wired_rail"}
+# Здесь судья меряет доли секунды (шлагбаум перед поездом): кадры нужны те же, что на стенде
+SMOOTH = {"crash1", "crossing_water", "game0901"}
+# что стоит в новой игре к началу сценария: штаб, завод с исследованием, депо с грузовиком и поездом на маршрутах, рельсы
+FRESH_STEPS = ["build_hq", "build_factory", "build_depot name=car", "buy_vehicle", "own_route", "build_rail", "build_depot", "buy_train", "assign_route",
+               "build_wired_rail", "research_set"]
+WORLDS = os.path.join(HERE, "bin", "worlds")
+# Память: сколько гигабайт берёт одна сторона партии и сколько можно занять всем прогонам вместе
+SIDE = {"small": 0.8, "big": 2.4}
+BUDGET = 10
 # чего нет в шапке сценария
 EXTRA = {
     "separate_rejoin": {"KillHostAt": "285"},
     "ui_history_demo": {"HostOnly": "1"},
+    # на скорости 8 завод наполняет опустошённый склад раньше, чем гость его увидит
+    "storage1": {"Speed": "1"},
 }
 # переезды с шлагбаумом, вода и платный взрыв появились в 0.90
 ONLY_090 = {"crash1", "crossing_water", "walk_tnt", "game0901", "game0901_separate"}
@@ -64,11 +82,141 @@ def options_of(path):
     return options
 
 
+# сколько игра идёт после последнего шага: full — столько же, сколько положено на стенде, fast — на доставку и одну сверку
+TAIL = {"full": 45, "fast": 25}
+# когда по общим часам мир готов у хоста и у первого гостя
+HOST_READY, GUEST_READY = 30, 76
+
+
+def shorten(options, path, mode):
+    """Не ждать впустую: партия кончается через TAIL после последнего шага любой стороны. Возвращает, когда может уйти хост.
+    Обрывы, падения и выходы в меню живут по своим часам — их длину не трогаем."""
+    text = open(path, encoding="utf-8-sig").read()
+    if mode == "strict" or "HostOnly" in options or options["KillGuestAt"] != "0" or options["KillHostAt"] != "0":
+        return 0
+    last = {"host": 0.0}
+    for step, rest in re.findall(r"(?m)^\s*t=([\d.]+)(.*)", text):
+        role = re.search(r"role=(\w+)", rest)
+        role = role.group(1) if role else "host"
+        last[role] = max(last.get(role, 0.0), float(step))
+    if len(re.findall(r"(?m)^\s*t=", text)) == 0:
+        # сценарий без шагов смотрит, как едут машины
+        return 0
+    gap = float(options["GuestGap"])
+    ends = [HOST_READY + last["host"]] + [GUEST_READY + gap * (int(role[5:] or 1) - 1) + t for role, t in last.items() if role.startswith("guest")]
+    if not re.search(r"(?m)^\s*t=.*kind=(?:to_menu|load_save)\s.*role=guest", text):
+        options["Duration"] = str(int(max(20, min(float(options["Duration"]), max(ends) + TAIL[mode] - GUEST_READY))))
+    return HOST_READY + last["host"] + TAIL[mode]
+
+
+def room(asked, world):
+    """Сколько партий рядом: не больше BUDGET гигабайт на всех, и не меньше 8 свободных остаётся игроку."""
+    if asked:
+        return asked
+    free = 16
+    if os.name == "nt":
+        class Memory(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [(n, ctypes.c_uint64) for n in ("total", "free", "a", "b", "c", "d", "e")]
+        memory = Memory(size=ctypes.sizeof(Memory))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory))
+        free = memory.free / 2 ** 30
+    return int(max(1, min((os.cpu_count() or 4) // 4, min(BUDGET, free - 8) // (2 * SIDE[world]))))
+
+
+_taken = set()
+
+
+def ports():
+    """Сдвиг портов партии: мод слушает 25566 и 25567. Выше 49152 порты раздаёт Windows, туда не заходим."""
+    shift = 500 + os.getpid() % 200 * 100
+    while True:
+        shift = shift + 10 if shift < 23000 else 500
+        if shift in _taken:
+            continue
+        try:
+            for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+                for port in (25566, 25567):
+                    with socket.socket(socket.AF_INET, kind) as probe:
+                        probe.bind(("0.0.0.0", port + shift))
+        except OSError:
+            continue
+        _taken.add(shift)
+        return shift
+
+
+def programs(args):
+    sub = "0.89/" if args.line == "0.89" else ""
+    return ["dotnet", os.path.join(HERE, "Runner/bin/Release/net8.0/SimRunner.dll"), os.path.join(HERE, "Host/bin/%sRelease/net48/SimGame.exe" % sub),
+            "--game", args.game, "--engine", os.path.join(HERE, "bin", sub, "engine"), "--mods", os.path.join(HERE, "bin", sub, "mods")]
+
+
+def mint(name, args, steps, source=None):
+    """Сыграть одного хоста и забрать его сохранение: им начинают сценарии. Лежит в bin/worlds, делается один раз."""
+    home = os.path.join(RUNS, "worlds", name)
+    for folder in ("Saves", "host"):
+        os.makedirs(os.path.join(home, folder), exist_ok=True)
+    script = os.path.join(home, "script.txt")
+    steps = ["t=%d kind=%s role=host" % (4 + 3 * i, kind) for i, kind in enumerate(steps + ["host_save"])]
+    open(script, "w").write("\n".join(steps) + "\n")
+    duration = 4 + 3 * len(steps) + 5
+    command = programs(args) + ["--home", home, "--ports", str(ports()), "--limit", str(duration + 60), "--deadline", "200"]
+    if source:
+        shutil.copy(source, os.path.join(home, "Saves", TEST_SAVE))
+        command += ["--crop", "4"]
+    else:
+        command += ["--around", "1"]
+    command += ["--no-remote-mods", "--mp-livetest", "role=host", "run=" + home, "start=1", "duration=%d" % duration, "fps=30", "shot=0", "steam=0", "life=1",
+                "save=" + TEST_SAVE if source else "newgame=1", "speed=%d" % (0 if source else 8), "name=LT-Host", "identity=" + "a" * 32, "script=" + script]
+    with open(os.path.join(home, "out.txt"), "w", encoding="utf-8") as out:
+        subprocess.run(command, cwd=args.game, stdout=out, stderr=subprocess.STDOUT, creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0)
+    text = open(os.path.join(home, "out.txt"), encoding="utf-8", errors="replace").read()
+    logs = "".join(open(f, encoding="utf-8", errors="replace").read() for f in glob.glob(os.path.join(home, "host", "mp*.log")))
+    cropped = re.search(r"cropped: .*", text)
+    if len(re.findall(r"LIVETEST-ACTION .*ok=1", logs)) != len(steps) or source and not cropped:
+        raise SystemExit("мир %s не получился, смотри %s" % (name, os.path.relpath(home, REPO)))
+    print("готов мир %s %s" % (name, cropped.group(0) if cropped else ""))
+    os.makedirs(WORLDS, exist_ok=True)
+    made = os.path.join(WORLDS, name + ".sav")
+    shutil.move(max(glob.glob(os.path.join(home, "Saves", "*.sav")), key=os.path.getmtime), made)
+    return made
+
+
+def small(save, args):
+    """Лёгкая копия сохранения: регионы с постройками игроков, один соседний и часть поездов. Без имени — новая игра."""
+    source = os.path.join(SAVES, save) if save else None
+    name = "%s-%s-%d-%d" % (save[:-4], args.line, os.path.getsize(source), int(os.path.getmtime(source))) if save else "fresh-" + args.line
+    made = os.path.join(WORLDS, name + ".sav")
+    return made if os.path.exists(made) else mint(name, args, [] if save else FRESH_STEPS, source)
+
+
+def spent(process):
+    """Сколько секунд процессора и гигабайт памяти (пик) взял завершённый процесс."""
+    if os.name != "nt":
+        return 0.0, 0.0
+    times = (ctypes.c_uint64 * 4)()
+    ctypes.windll.kernel32.GetProcessTimes(ctypes.c_void_p(int(process._handle)), *[ctypes.byref(times, 8 * i) for i in range(4)])
+
+    class Memory(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_uint32), ("faults", ctypes.c_uint32)] + [(n, ctypes.c_size_t) for n in ("peak", "now", "a", "b", "c", "d", "e", "f")]
+    memory = Memory(size=ctypes.sizeof(Memory))
+    ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(int(process._handle)), ctypes.byref(memory), memory.size)
+    return (times[3] + times[2]) / 1e7, memory.peak / 2 ** 30
+
+
 class Run:
-    def __init__(self, scenario, number, args):
-        self.scenario, self.number, self.args = scenario, number, args
+    def __init__(self, scenario, args, again=False):
+        # повтор после неудачи идёт с полными сроками стенда
+        self.again = again
+        if again:
+            args = argparse.Namespace(**dict(vars(args), mode="strict"))
+        self.scenario, self.args = scenario, args
         self.name = os.path.splitext(os.path.basename(scenario))[0]
         self.options = options_of(scenario)
+        self.small = args.world == "small"
+        if self.small and self.name in FRESH:
+            self.options["Save"] = ""
+        self.ports = ports()
+        self.linger = shorten(self.options, scenario, args.mode)
         self.folder = os.path.join(RUNS, time.strftime("%Y%m%d-%H%M%S-") + self.name)
         self.clock = os.path.join(self.folder, "clock.bin")
         self.identity = {}
@@ -77,6 +225,13 @@ class Run:
 
     def number_of(self, key):
         return int(float(self.options[key]))
+
+    def world(self, save):
+        return small(save, self.args) if self.small else os.path.join(SAVES, save)
+
+    def saves(self):
+        named = [self.options["Save"], self.options["SecondSave"], *re.findall(r"[\w-]+\.sav\b", open(self.scenario, encoding="utf-8-sig").read())]
+        return {n for n in named if n and os.path.exists(os.path.join(SAVES, n))} | ({""} if not self.options["Save"] else set())
 
     def write_clock(self, slot, value):
         with open(self.clock, "r+b", buffering=0) as handle:
@@ -95,27 +250,33 @@ class Run:
             # сохранения, к которым сценарий переходит сам: папка у всех сторон стенда одна
             for name in set(re.findall(r"[\w-]+\.sav\b", open(self.scenario, encoding="utf-8-sig").read())):
                 if os.path.exists(os.path.join(SAVES, name)):
-                    shutil.copy(os.path.join(SAVES, name), os.path.join(home, "Saves", name))
+                    shutil.copy(self.world(name), os.path.join(home, "Saves", name))
         if role == "host" and life == 1:
-            shutil.copy(os.path.join(SAVES, self.options["Save"]), os.path.join(home, "Saves", TEST_SAVE))
+            shutil.copy(self.world(self.options["Save"]), os.path.join(home, "Saves", TEST_SAVE))
             if self.options["SecondSave"]:
-                shutil.copy(os.path.join(SAVES, self.options["SecondSave"]), os.path.join(home, "Saves", "vtmp-livetest-b.sav"))
+                shutil.copy(self.world(self.options["SecondSave"]), os.path.join(home, "Saves", "vtmp-livetest-b.sav"))
         line = ["role=" + role, "run=" + self.folder, "start=" + self.options["StartDelay"], "duration=%d" % duration,
                 "lag=" + self.options["Lag"], "jitter=" + self.options["Jitter"], "fps=30", "shot=0", "follow=moving", "steam=0",
                 "script=" + self.scenario, "life=%d" % life]
+        linger = ["--linger", str(self.linger)] if role == "host" and self.linger else []
+        if self.small:
+            linger += ["--around", "2"]
         identity = self.identity.setdefault(role, uuid.uuid4().hex)
         if role == "host":
             line += ["save=" + save, "speed=" + self.options["Speed"], "name=LT-Host", "identity=" + identity]
         else:
             line += ["join=127.0.0.1", "name=LT-Guest" + role[5:], "identity=" + identity]
-        sub = "0.89/" if self.args.line == "0.89" else ""
-        command = ["dotnet", os.path.join(HERE, "Runner/bin/Release/net8.0/SimRunner.dll"),
-                   os.path.join(HERE, "Host/bin/%sRelease/net48/SimGame.exe" % sub),
-                   "--game", self.args.game, "--engine", os.path.join(HERE, "bin", sub, "engine"), "--home", home,
-                   "--mods", os.path.join(HERE, "bin", sub, "mods"), "--ports", str(1000 + os.getpid() % 40 * 1000 + self.number * 10),
-                   "--clock", self.clock, "--slot", str(slot), "--offset", str(offset), "--origin", self.origin,
-                   "--limit", str(duration + 400), "--stuck", "120", "--deadline", str(self.args.deadline),
-                   "--no-remote-mods", "--mp-livetest"] + line
+        command = programs(self.args) + ["--home", home, "--ports", str(self.ports), "--clock", self.clock, "--slot", str(slot),
+                   "--offset", str(offset), "--origin", self.origin, "--limit", str(duration + 400), "--stuck", "120",
+                   "--deadline", str(self.args.deadline), *linger, "--no-remote-mods", "--mp-livetest"] + line
+        if self.args.mode == "fast" and self.name not in SMOOTH:
+            command[3:3] = ["--step", str(1 / 15)]
+        if self.args.profile:
+            command[3:3] = ["--profile", os.path.join(self.folder, role, "profile%d.txt" % life)]
+        if self.args.costs:
+            command[3:3] = ["--costs", os.path.join(self.folder, role, "costs%d.txt" % life)]
+            if self.args.time:
+                command[3:3] = ["--time", self.args.time]
         self.write_clock(slot, offset)
         out = open(os.path.join(self.folder, role, "out%d.txt" % life), "w", encoding="utf-8")
         flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0
@@ -178,6 +339,7 @@ class Run:
                     open(os.path.join(self.folder, "hostkill.txt"), "w").write("host not killed: no checkpoint")
                 kill_host = 0
             time.sleep(0.1)
+        self.cost = [(role, *spent(p)) for role, p in self.processes.values()]
         for role in {r for r, _ in self.processes.values()}:
             log = os.path.join(self.folder, "home-" + role, "Player.log")
             if os.path.exists(log):
@@ -195,11 +357,17 @@ class Run:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*")
-    parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом; по умолчанию все вместе берут не больше %d ГБ" % BUDGET)
+    parser.add_argument("--mode", default="full", choices=["fast", "full", "strict"],
+                        help="full — уходить после последнего шага и сверки; fast — ещё короче и 15 кадров в секунде игры вместо 30; strict — как настоящий стенд, с полными ожиданиями")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
     parser.add_argument("--game", help="папка игры; по умолчанию та же, что у build.sh")
-    parser.add_argument("--deadline", type=int, default=400, help="сколько секунд живёт один процесс, не больше")
+    parser.add_argument("--deadline", type=int, default=900, help="сколько секунд живёт один процесс, не больше")
     parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--world", default="small", choices=["small", "big"], help="small — лёгкие копии сохранений: только регионы с постройками игроков; big — сохранения целиком")
+    parser.add_argument("--profile", action="store_true", help="то же по методам, снимками стека; игра под ним может упасть")
+    parser.add_argument("--time", help="вместе с --costs: какие методы замерить отдельно, Тип.Метод через запятую")
+    parser.add_argument("--costs", action="store_true", help="записать, на что ушло время: costs1.txt у каждой стороны")
     args = parser.parse_args()
     args.game = args.game or (os.path.dirname(REPO) if args.line == "0.90" else os.environ.get("VTMP_GAME_089")
                               or os.path.join(os.path.dirname(REPO), "mp_poc_work", "_game089_full_20261226"))
@@ -213,15 +381,31 @@ def main():
         shutil.rmtree(RUNS, ignore_errors=True)
     os.makedirs(RUNS, exist_ok=True)
     began, bad = time.time(), 0
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        jobs = [pool.submit(Run(known[name], i, args).play) for i, name in enumerate(args.names or [n for n in known if n not in ("fixture_mint", "guest_unlink") and not (args.line == "0.89" and n in ONLY_090)])]
-        for job in concurrent.futures.as_completed(jobs):
+    names = args.names or [n for n in known if n not in ("fixture_mint", "guest_unlink") and not (args.line == "0.89" and n in ONLY_090)]
+    runs = [Run(known[name], args) for name in names]
+    # длинные вперёд: иначе в конце все ждут одну
+    runs.sort(key=lambda r: -(r.number_of("KillHostAt") + r.number_of("KillGuestAt")) * 2 - (0 if "HostOnly" in r.options else r.number_of("Duration") + 100 * r.number_of("Guests")))
+    if args.world == "small":
+        for save in sorted(set().union(*(r.saves() for r in runs))):
+            small(save, args)
+    with concurrent.futures.ThreadPoolExecutor(room(args.jobs, args.world)) as pool:
+        jobs = {pool.submit(r.play) for r in runs}
+        while jobs:
+            job = next(concurrent.futures.as_completed(jobs))
+            jobs.remove(job)
             run, code, took, fails = job.result()
-            bad += code != 0
-            print("%s %-22s %4.0f с  %s" % ("ОК    " if code == 0 else "ПРОВАЛ", run.name, took, "" if code == 0 else os.path.relpath(run.folder, REPO)))
+            # короткая партия может кончиться, пока изменение ещё в пути: решает такая же, но с полными сроками
+            replay = code != 0 and args.mode != "strict" and not run.again
+            bad += code != 0 and not replay
+            word = "ЕЩЁ РАЗ" if replay else "ПРОВАЛ " if code else "ОК     "
+            print("%s %-22s %4.0f с  %s%s" % (word, run.name, took, "(с полными сроками) " if run.again else "", os.path.relpath(run.folder, REPO) if code else ""))
+            if replay:
+                jobs.add(pool.submit(Run(run.scenario, args, again=True).play))
+            if args.costs:
+                print("         " + ", ".join("%s: процессор %.0f с, память %.2f ГБ" % c for c in run.cost))
             for line in fails[:6]:
                 print("         " + line[:260])
-    print("сценариев %d, провалов %d, %.0f с" % (len(jobs), bad, time.time() - began))
+    print("сценариев %d, провалов %d, %.0f с" % (len(runs), bad, time.time() - began))
     return 1 if bad else 0
 
 

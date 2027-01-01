@@ -41,18 +41,43 @@ internal static class Session
 
         var watch = Stopwatch.StartNew();
         string scene = "";
-        double due = 0;
+        double due = 0, linger = Number(options, "linger", 0f), crop = Number(options, "crop", 0f);
         if (options.TryGetValue("profile", out string profile)) Sampler.Start(profile);
+        Costs.On = options.TryGetValue("costs", out string costs);
+        if (options.TryGetValue("time", out string timed)) Surroundings.Timed = timed.Split(',');
+        Surroundings.Around = (int)Number(options, "around", 0f);
+        bool played = false;
         Watch(Number(options, "stuck", 60f), Number(options, "deadline", 600f));
         while (Clock.Unscaled < limit && !Engine.Game.QuitRequested)
         {
-            meeting?.Wait(Clock.Unscaled);
+            // все гости ушли, дела хоста кончились: дальше смотреть не на что
+            if (linger > 0 && Clock.Unscaled > linger && Clock.Frame % 15 == 0 && meeting?.Alone == true)
+            {
+                linger = 0;
+                Finish();
+            }
+            Costs.Measure("# wait for others", () =>
+            {
+                // меню открывается само по себе: ждать остальных нужно, когда начинается игра
+                if (Clock.Frame > 0) meeting?.Wait(Clock.Unscaled);
+            });
             double began = watch.Elapsed.TotalSeconds;
-            Loop.Frame(step);
+            Costs.Measure("# frame itself", () => Loop.Frame(step));
             double took = watch.Elapsed.TotalSeconds - began;
             if (took > 1) Console.WriteLine($"[{watch.Elapsed.TotalSeconds:0.0}] frame {Clock.Frame} took {took:0.0} s");
+            if (Costs.On && !played && scene == "GameScene" && !Joining() && Clock.Frame % 300 == 0)
+            {
+                played = true;
+                Costs.Report(costs, $"{watch.Elapsed.TotalSeconds:0.0} s, {Clock.Unscaled:0} s of the game, world is loaded");
+            }
+            if (crop > 0 && Clock.Unscaled > crop)
+            {
+                crop = 0;
+                Surroundings.Crop();
+            }
             if (scene != Scenes.Name)
             {
+                if (Costs.On) Costs.Report(costs, $"{watch.Elapsed.TotalSeconds:0.0} s, {Clock.Unscaled:0} s of the game, left {scene}");
                 scene = Scenes.Name;
                 Console.WriteLine($"[{watch.Elapsed.TotalSeconds:0.0}] scene {scene}");
             }
@@ -63,10 +88,11 @@ internal static class Session
                 // долгий кадр не навёрстываем: в игре после заминки время тоже не ускоряется
                 due = Math.Max(due + step / speed, watch.Elapsed.TotalSeconds);
                 double ahead = due - watch.Elapsed.TotalSeconds;
-                if (ahead > 0.001) Thread.Sleep((int)(ahead * 1000));
+                if (ahead > 0.001) Costs.Measure("# real-time pace", () => Thread.Sleep((int)(ahead * 1000)));
             }
         }
         meeting?.Leave();
+        if (Costs.On) Costs.Report(costs, $"{watch.Elapsed.TotalSeconds:0.0} s, end");
         Console.WriteLine($"{Clock.Frame} frames, {Clock.Unscaled:0.0} s of the game in {watch.Elapsed.TotalSeconds:0.0} s, {Output.Errors} errors");
         if (options.TryGetValue("missing", out string names))
         {
@@ -94,6 +120,9 @@ internal static class Session
         }
         return _state?.Invoke() is "Connecting" or "ReceivingCheckpoint" or "LoadingWorld";
     }
+
+    // время прогона вышло: закрывает игру сам мод, как и без спешки
+    private static void Finish() => _mod?.GetType("VoxelTycoonMP.Net.SharedState", true).GetMethod("Set", new[] { typeof(string), typeof(object) }).Invoke(null, new object[] { "VTMP.LiveTest.duration", "1" });
 
     private static void Watch(float patience, float deadline)
     {

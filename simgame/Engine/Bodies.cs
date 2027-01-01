@@ -115,6 +115,8 @@ public class Part : Body
     public bool Awoken;
     public bool Started;
     public bool Running;
+    // стоит в списках кадра (Loop)
+    public bool Listed;
     public Messages Messages;
 
     public Component Component => (Component)Owner;

@@ -24,22 +24,26 @@ public static class Loop
         public bool Busy;
     }
 
-    private static readonly List<Part> Scripts = new();
+    private static readonly List<Part> Fixed = new(), Each = new(), Late = new();
     private static readonly List<Part> Fresh = new();
     private static readonly List<Routine> Routines = new();
     private static readonly ConditionalWeakTable<Coroutine, Routine> ByHandle = new();
-    private static bool _sorted = true;
+    private static bool _sorted = true, _gone;
 
     public static Action BeforeFrame;
 
-    public static int ScriptCount => Scripts.Count;
+    // кто-то выключен или уничтожен: списки почистит следующий кадр
+    public static void Left() => _gone = true;
 
     public static void Join(Part part)
     {
         if (!part.Started || part.Messages.Start != null && !part.Started) Fresh.Add(part);
         if (part.Messages.Update == null && part.Messages.LateUpdate == null && part.Messages.FixedUpdate == null) return;
-        if (Scripts.Contains(part)) return;
-        Scripts.Add(part);
+        if (part.Listed) return;
+        part.Listed = true;
+        if (part.Messages.FixedUpdate != null) Fixed.Add(part);
+        if (part.Messages.Update != null) Each.Add(part);
+        if (part.Messages.LateUpdate != null) Late.Add(part);
         if (part.Messages.Order != 0) _sorted = false;
     }
 
@@ -61,22 +65,34 @@ public static class Loop
         Fresh.Clear();
     }
 
-    private static void Each(Func<Messages, Action<object>> pick)
+    private static void Tidy(List<Part> list, bool sort)
     {
-        int count = Scripts.Count;
-        for (int i = 0; i < count && i < Scripts.Count; i++)
+        if (_gone) list.RemoveAll(p => !p.Listed);
+        if (!sort) return;
+        var ordered = list.OrderBy(p => p.Messages.Order).ToList();
+        list.Clear();
+        list.AddRange(ordered);
+    }
+
+    private static void Unlist(List<Part> list)
+    {
+        foreach (var part in list) if (!part.Running || !Body.Alive(part.Component)) part.Listed = false;
+    }
+
+    private static void Call(List<Part> list, Func<Messages, Action<object>> pick)
+    {
+        int count = list.Count;
+        for (int i = 0; i < count && i < list.Count; i++)
         {
-            var part = Scripts[i];
+            var part = list[i];
             if (!part.Running || !Body.Alive(part.Component)) continue;
-            var message = pick(part.Messages);
-            if (message == null) continue;
             if (!part.Started)
             {
                 part.Started = true;
                 World.Run(part, part.Messages.Start);
                 if (!part.Running || !Body.Alive(part.Component)) continue;
             }
-            World.Run(part, message);
+            World.Run(part, pick(part.Messages));
         }
     }
 
@@ -84,30 +100,36 @@ public static class Loop
     {
         Clock.Step(seconds);
         BeforeFrame?.Invoke();
-        Scenes.Advance();
-        Scripts.RemoveAll(p => !Body.Alive(p.Component) || !p.Running);
-        if (!_sorted)
+        Costs.Measure("# Scenes.Advance", Scenes.Advance);
+        if (_gone || !_sorted)
         {
+            if (_gone)
+            {
+                Unlist(Fixed);
+                Unlist(Each);
+                Unlist(Late);
+            }
+            Tidy(Fixed, !_sorted);
+            Tidy(Each, !_sorted);
+            Tidy(Late, !_sorted);
+            _gone = false;
             _sorted = true;
-            var ordered = Scripts.OrderBy(p => p.Messages.Order).ToList();
-            Scripts.Clear();
-            Scripts.AddRange(ordered);
         }
         StartFresh();
         for (int guard = 0; Clock.Fixed + Clock.FixedDelta <= Clock.Now && guard < 20; guard++)
         {
             Clock.Fixed += Clock.FixedDelta;
-            Each(m => m.FixedUpdate);
-            Solids.Step();
+            Call(Fixed, m => m.FixedUpdate);
+            Costs.Measure("# Solids.Step", Solids.Step);
             Resume(r => r.AfterFixed);
         }
         if (Clock.Now - Clock.Fixed > 1.0) Clock.Fixed = Clock.Now;
-        Each(m => m.Update);
+        Call(Each, m => m.Update);
         Resume(r => !r.EndOfFrame && !r.AfterFixed);
-        UnitySynchronizationContext.ExecuteTasks();
-        Each(m => m.LateUpdate);
+        Costs.Measure("# tasks", UnitySynchronizationContext.ExecuteTasks);
+        Call(Late, m => m.LateUpdate);
         Resume(r => r.EndOfFrame);
-        World.Sweep();
+        Costs.Measure("# Sweep", World.Sweep);
     }
 
     public static Coroutine Begin(MonoBehaviour owner, IEnumerator steps)
@@ -155,6 +177,13 @@ public static class Loop
         Routines.RemoveAll(r => r.Done);
     }
 
+    private static bool Move(IEnumerator step)
+    {
+        bool more = false;
+        Costs.Measure("yield " + step.GetType().DeclaringType?.Name + step.GetType().Name, () => more = step.MoveNext());
+        return more;
+    }
+
     private static void Advance(Routine routine)
     {
         routine.Ready = null;
@@ -166,7 +195,7 @@ public static class Loop
             while (!routine.Done)
             {
                 var step = routine.Steps.Peek();
-                if (!step.MoveNext())
+                if (!(Costs.On ? Move(step) : step.MoveNext()))
                 {
                     routine.Steps.Pop();
                     if (routine.Steps.Count == 0) routine.Done = true;

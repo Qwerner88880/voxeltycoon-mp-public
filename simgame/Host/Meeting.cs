@@ -1,27 +1,39 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace SimGame;
 
 // Общие часы сторон одного прогона: никто не уходит вперёд других больше чем на пару кадров.
-// Файл — по 8 байтов на сторону: её время. Кто закончил, пишет бесконечность.
+// Файл — по 8 байтов на сторону: её время. Кто закончил, пишет бесконечность. Стороны видят его как общую память:
+// запись через поток файла стоила дороже самого кадра.
 internal sealed class Meeting
 {
     private const double Ahead = 0.07, Patience = 30;
 
+    [DllImport("kernel32", SetLastError = true)] private static extern IntPtr CreateFileMapping(SafeFileHandle file, IntPtr security, uint protect, uint high, uint low, string name);
+    [DllImport("kernel32", SetLastError = true)] private static extern IntPtr MapViewOfFile(IntPtr mapping, uint access, uint high, uint low, UIntPtr size);
+
+    [DllImport("winmm")] private static extern uint timeBeginPeriod(uint milliseconds);
+
     private readonly FileStream _file;
+    private readonly IntPtr _shared;
+    private readonly int _slots;
     private readonly int _slot;
     private readonly double _offset;
-    private readonly byte[] _all;
 
     public Meeting(string file, int slot, double offset)
     {
+        timeBeginPeriod(1);
         _slot = slot;
         _offset = offset;
         _file = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite, 1);
-        _all = new byte[_file.Length];
+        _slots = (int)_file.Length / 8;
+        _shared = MapViewOfFile(CreateFileMapping(_file.SafeFileHandle, IntPtr.Zero, 4, 0, 0, null), 6, 0, 0, UIntPtr.Zero);
+        if (_shared == IntPtr.Zero) throw new IOException("can not share " + file + ", error " + Marshal.GetLastWin32Error());
     }
 
     public void Wait(double mine)
@@ -30,7 +42,8 @@ internal sealed class Meeting
         Write(mine);
         double before = double.NaN;
         var still = Stopwatch.StartNew();
-        for (int i = 0; ; i++)
+        var waited = Stopwatch.StartNew();
+        while (true)
         {
             double slowest = Slowest();
             if (slowest >= mine - Ahead) return;
@@ -41,26 +54,27 @@ internal sealed class Meeting
             }
             // другая сторона занята внутри кадра, а может, ждёт нас по сети: стоять вечно нельзя
             else if (still.Elapsed.TotalSeconds > Patience) return;
-            if (i < 50) Thread.SpinWait(200);
-            else Thread.Sleep(i < 200 ? 0 : 1);
+            // Sleep(1) без timeBeginPeriod спит до 30 мс: уснул один, за ним другой, и так всю партию по очереди
+            if (waited.ElapsedMilliseconds < 20) Thread.SpinWait(300);
+            else Thread.Sleep(1);
         }
     }
 
+    public bool Alone => double.IsPositiveInfinity(Slowest());
+
     public void Leave() => Write(double.PositiveInfinity);
+
+    private unsafe ref long At(int slot) => ref *((long*)_shared + slot);
 
     private double Slowest()
     {
-        _file.Position = 0;
-        int read = _file.Read(_all, 0, _all.Length);
         double slowest = double.PositiveInfinity;
-        for (int i = 0; i + 8 <= read; i += 8) if (i / 8 != _slot) slowest = Math.Min(slowest, BitConverter.ToDouble(_all, i));
+        for (int i = 0; i < _slots; i++) if (i != _slot) slowest = Math.Min(slowest, BitConverter.Int64BitsToDouble(Interlocked.Read(ref At(i))));
         return slowest;
     }
 
     private void Write(double time)
     {
-        _file.Position = _slot * 8;
-        _file.Write(BitConverter.GetBytes(time), 0, 8);
-        _file.Flush();
+        Interlocked.Exchange(ref At(_slot), BitConverter.DoubleToInt64Bits(time));
     }
 }
