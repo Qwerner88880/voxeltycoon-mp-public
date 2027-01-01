@@ -553,7 +553,7 @@ class Run:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*")
-    parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом; по умолчанию все вместе берут не больше %d ГБ" % BUDGET)
+    parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом, не больше; предел памяти (--memory) действует и с ним")
     parser.add_argument("--mode", default="full", choices=["fast", "full", "strict"],
                         help="full — уходить после последнего шага и сверки; fast — ещё короче и 15 кадров в секунде игры вместо 30; strict — как настоящий стенд, с полными ожиданиями")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
@@ -590,7 +590,7 @@ def main():
         for save in sorted(set().union(*(r.saves() for r in runs))):
             small(save, args)
     # пускаем первую по списку партию, которой хватает места: рядом с тяжёлой помещаются две лёгкие
-    most, limit = args.jobs or max(1, (os.cpu_count() or 4) * 2 // 5), 1e9 if args.jobs else room(args.memory)
+    most, limit = args.jobs or max(1, (os.cpu_count() or 4) * 2 // 5), room(args.memory)
     flaky, passed, queue, jobs, held = {}, [], runs[:], {}, {}
     with concurrent.futures.ThreadPoolExecutor(most) as pool:
         while queue or jobs:

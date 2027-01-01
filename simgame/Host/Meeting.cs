@@ -12,7 +12,8 @@ namespace SimGame;
 // запись через поток файла стоила дороже самого кадра.
 internal sealed class Meeting
 {
-    private const double Ahead = 0.07, Patience = 30;
+    // Spin — сколько миллисекунд ждать, не засыпая: кадр короче, а дольше — только жечь процессор, нужный другим партиям
+    private const double Ahead = 0.07, Patience = 30, Spin = 0.3;
 
     [DllImport("kernel32", SetLastError = true)] private static extern IntPtr CreateFileMapping(SafeFileHandle file, IntPtr security, uint protect, uint high, uint low, string name);
     [DllImport("kernel32", SetLastError = true)] private static extern IntPtr MapViewOfFile(IntPtr mapping, uint access, uint high, uint low, UIntPtr size);
@@ -55,7 +56,7 @@ internal sealed class Meeting
             // другая сторона занята внутри кадра, а может, ждёт нас по сети: стоять вечно нельзя
             else if (still.Elapsed.TotalSeconds > Patience) return;
             // Sleep(1) без timeBeginPeriod спит до 30 мс: уснул один, за ним другой, и так всю партию по очереди
-            if (waited.ElapsedMilliseconds < 3) Thread.SpinWait(300);
+            if (waited.Elapsed.TotalMilliseconds < Spin) Thread.SpinWait(300);
             else Thread.Sleep(1);
         }
     }
