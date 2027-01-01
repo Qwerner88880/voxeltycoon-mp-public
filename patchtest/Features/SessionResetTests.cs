@@ -27,6 +27,7 @@ internal static partial class SessionResetTests
             CheckResetStepIsolation();
             CheckActualResetClearsRepresentativeState();
             CheckWorldIdentitySplit();
+            CheckHostPieces();
             CheckNewWorldForgetsPreviousOne();
             CheckNewWorldReplacesAllWorldData();
             CheckGuestKeepsHostCompanies();
@@ -100,13 +101,11 @@ internal static partial class SessionResetTests
 
     private static void CheckActualResetClearsRepresentativeState()
     {
-        FieldInfo joinField = typeof(ModEntry).GetField("_joinGateBuffer",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        var joinBuffer = (IDictionary)joinField?.GetValue(null);
+        var joinBuffer = (IDictionary)JoinGateBuffer.Buffers;
         MethodInfo reset = typeof(ModEntry).GetMethod("ResetStaticSessionState",
             BindingFlags.NonPublic | BindingFlags.Static);
-        Check("RESET: reset hooks found", joinField != null && joinBuffer != null && reset != null);
-        if (joinField == null || joinBuffer == null || reset == null)
+        Check("RESET: reset hooks found", joinBuffer != null && reset != null);
+        if (joinBuffer == null || reset == null)
         {
             return;
         }
@@ -133,7 +132,7 @@ internal static partial class SessionResetTests
             escaped = true;
         }
         Check("RESET: ResetStaticSessionState completes", !escaped);
-        Check("RESET: join-gate buffer cleared", joinBuffer.Count == 0);
+        Check("RESET: join-gate buffer cleared", JoinGateBuffer.Buffers.Count == 0);
         Check("RESET: Permissions reset to defaults", Permissions.Buildings);
         Check("RESET: TrackBuildSync state reset", !TrackBuildSync.BuildingTracks);
         Check("RESET: flatten undo cleared", TrackBuildSync.FlattenUndoStore.Take(777) == null);

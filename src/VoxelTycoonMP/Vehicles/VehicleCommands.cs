@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using VoxelTycoon;
 using VoxelTycoon.Tracks;
@@ -8,9 +8,9 @@ using VoxelTycoonMP.Patches;
 namespace VoxelTycoonMP;
 
 // Клиентские операции с вагонами: покупка, вкл/выкл, правка состава, чистка зомби.
-public partial class ModEntry
+internal static class VehicleCommands
 {
-	private static void CleanupZombieVehicles()
+	internal static void CleanupZombieVehicles()
 	{
 		try
 		{
@@ -65,7 +65,7 @@ public partial class ModEntry
 		{
 			return true;
 		}
-		if (!NetText.TryCleanName(name, out string clean) && !ReplayingJournal)
+		if (!NetText.TryCleanName(name, out string clean) && !ModEntry.ReplayingJournal)
 		{
 			MpLog.Info($"VEHICLE-INTENT-DENIED: vehicle name too long ({name.Length})");
 			MpOpContext.Reject("rename_too_long");
@@ -75,12 +75,7 @@ public partial class ModEntry
 		return true;
 	}
 
-	// Тестовый seam (InternalsVisibleTo PatchTest / live fault-injection): вызывается
-	// после CreateVehicle + журнальной записи и до остальной части handler-а.
-	// Сетевых данных не содержит; в production остаётся null.
-	internal static Action AfterVehicleCreated;
-
-	private ApplyResult TryPurchaseVehicleForClient(NetMessage msg, out Vehicle createdVehicle)
+	internal static ApplyResult TryPurchaseVehicleForClient(NetMessage msg, out Vehicle createdVehicle)
 	{
 		createdVehicle = null;
 		try
@@ -116,11 +111,11 @@ public partial class ModEntry
 			}
 			// реплей доверяет журналу: владение депо прошло до краха, а ActorCompany
 			// в реплее пуст — EnsureCanModify отверг бы запись
-			if (!ReplayingJournal && !OwnershipPolicy.EnsureCanModifyBuilding(MpOpContext.ActorCompany(), depot, "vehicle purchase depot"))
+			if (!ModEntry.ReplayingJournal && !OwnershipPolicy.EnsureCanModifyBuilding(MpOpContext.ActorCompany(), depot, "vehicle purchase depot"))
 			{
 				return ApplyResult.Rejected;
 			}
-			var buyerCompany = CompanyOfActorOrFallback(msg.Vehicle.CompanyId);
+			var buyerCompany = CommandHelpers.CompanyOfActorOrFallback(msg.Vehicle.CompanyId);
 			if (buyerCompany == null)
 			{
 				MpLog.Error("VehiclePurchaseIntent: no actor company resolvable");
@@ -134,13 +129,13 @@ public partial class ModEntry
 			{
 				return ApplyResult.Rejected;
 			}
-			var purchasedVehicle = createdVehicle = ReplayingJournal
+			var purchasedVehicle = createdVehicle = ModEntry.ReplayingJournal
 				? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)
 				: depot.CreateVehicle();
 			// Создание машины теперь имеет инверсию: Failed ниже откатит её
 			// полноценным Rollback, а не ручным Remove с Rejected без отката.
 			MutationJournal.NoteBuiltVehicle(purchasedVehicle.Id);
-			AfterVehicleCreated?.Invoke();
+			ModEntry.AfterVehicleCreated?.Invoke();
 			purchasedVehicle.Company = buyerCompany;
 			if (!string.IsNullOrEmpty(msg.Vehicle.Name))
 			{
@@ -155,7 +150,7 @@ public partial class ModEntry
 				return ApplyResult.Failed;
 			}
 			double price = purchasedVehicle.GetPrice(false);
-			if (!CanAfford(buyerCompany, price))
+			if (!CommandHelpers.CanAfford(buyerCompany, price))
 			{
 				MpLog.Error($"VehiclePurchaseIntent: not enough money ({price} > {buyerCompany.Money}), rolling back");
 				createdVehicle = null;
@@ -163,7 +158,7 @@ public partial class ModEntry
 			}
 			// авторство машины: актёр операции; в реплее
 			// не перезаписываем — автор уже зафиксирован в мете до краха
-			if (!ReplayingJournal)
+			if (!ModEntry.ReplayingJournal)
 			{
 				AuthorshipRegistry.RecordVehicle(purchasedVehicle.Id, ActorIdentityGuid());
 			}
@@ -176,7 +171,7 @@ public partial class ModEntry
 				{
 					// полный eventId (playerId<<40|opSeq), не голый opSeq: леджер
 					// переживает ретраи/реплей без межигроковых коллизий
-					long ledgerEventId = ((long)NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
+					long ledgerEventId = ((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
 					if (!EconomyRouter.Post(ledgerEventId, actor.Guid,
 						EconomyRouter.Category.VehicleBuy, 0.0 - price, $"purchase vehicle {purchasedVehicle.Id}"))
 					{
@@ -211,7 +206,7 @@ public partial class ModEntry
 	// не прошёл бы, а мутация (машина, заменённый состав) осталась бы бесплатно
 	private static bool LedgerEventBooked()
 	{
-		return EconomyRouter.Contains(((long)NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq);
+		return EconomyRouter.Contains(((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq);
 	}
 
 	// Проверки до сборки машины: запись леджера этой операции ещё не проведена, и денег хватает.
@@ -223,7 +218,7 @@ public partial class ModEntry
 			MpLog.Error("VehiclePurchaseIntent: ledger event already booked, rejecting before the purchase");
 			return false;
 		}
-		if (!CanAfford(buyerCompany, requestedPrice))
+		if (!CommandHelpers.CanAfford(buyerCompany, requestedPrice))
 		{
 			MpLog.Error($"VehiclePurchaseIntent: not enough money ({requestedPrice} > {buyerCompany.Money}), ignoring");
 			return false;
@@ -240,7 +235,7 @@ public partial class ModEntry
 			MpLog.Error("VehicleEditIntent: ledger event already booked, rejecting before the edit");
 			return false;
 		}
-		if (!CanAfford(company, priceDifference))
+		if (!CommandHelpers.CanAfford(company, priceDifference))
 		{
 			MpLog.Error(
 				$"VehicleEditIntent: not enough money ({priceDifference} needed, "
@@ -257,7 +252,7 @@ public partial class ModEntry
 		return OwnershipPolicy.ActorIdentityOfCurrentOp();
 	}
 
-	private static ApplyResult TrySetVehicleEnabledForClient(NetMessage msg)
+	internal static ApplyResult TrySetVehicleEnabledForClient(NetMessage msg)
 	{
 		try
 		{
@@ -297,7 +292,7 @@ public partial class ModEntry
 					VehicleExtensions_SetIsEnabled_Patch.Applying = prevApplying;
 				}
 			}
-			var net = Net;
+			var net = ModEntry.Net;
 			// убранной машины уже нет — о ней сказало сообщение об удалении
 			if (net != null && net.IsActive && net.HasAudience() && msg.VehicleOrder != VehicleOrder.RemoveWreck)
 			{
@@ -340,7 +335,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void ApplyVehicleEnabled(NetMessage msg)
+	internal static void ApplyVehicleEnabled(NetMessage msg)
 	{
 		try
 		{
@@ -363,7 +358,7 @@ public partial class ModEntry
 
 	// Хост: правка состава машины в депо по просьбе клиента. Состав сначала собирается на
 	// черновой машине и только потом переносится на настоящую; разница в цене списывается/возвращается.
-	private ApplyResult TryEditVehicleForClient(NetMessage msg)
+	internal static ApplyResult TryEditVehicleForClient(NetMessage msg)
 	{
 		try
 		{
@@ -394,7 +389,7 @@ public partial class ModEntry
 			}
 			// реплей доверяет журналу (актора в реестре нет — EnsureCanModifyUnit
 			// отверг бы уже проведённую до краха правку)
-			if (!ReplayingJournal && !OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), originalVehicle, "vehicle edit"))
+			if (!ModEntry.ReplayingJournal && !OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), originalVehicle, "vehicle edit"))
 			{
 				return ApplyResult.Rejected;
 			}
@@ -464,7 +459,7 @@ public partial class ModEntry
 
 	private static ApplyResult RenameVehicleForClient(Vehicle vehicle, string name)
 	{
-		if (!ReplayingJournal && !OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), vehicle, "vehicle rename"))
+		if (!ModEntry.ReplayingJournal && !OwnershipPolicy.EnsureCanModifyUnit(MpOpContext.ActorCompany(), vehicle, "vehicle rename"))
 		{
 			return ApplyResult.Rejected;
 		}
@@ -605,7 +600,7 @@ public partial class ModEntry
 			var actor = MpOpContext.ActorCompany();
 			if (actor != null)
 			{
-				long ledgerEventId = ((long)NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
+				long ledgerEventId = ((long)ModEntry.NetSafeActorPlayerId() << 40) | MpOpContext.CurrentOpSeq;
 				if (!EconomyRouter.Post(ledgerEventId, actor.Guid,
 					EconomyRouter.Category.VehicleBuy, 0.0 - priceDifference, $"edit vehicle {vehicle.Id}"))
 				{

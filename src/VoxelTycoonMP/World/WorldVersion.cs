@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using UnityEngine;
 using VoxelTycoon.Serialization;
 using VoxelTycoonMP.Net;
+using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
@@ -95,4 +96,32 @@ internal static class WorldVersion
 	{
 		return !string.IsNullOrEmpty(world) && !string.IsNullOrEmpty(currentGame) && world != currentGame;
 	}
-}
+
+	// Мир начинали на другой версии игры. Первое открытие на новой версии — окно; дальше о том же
+	// напоминают уведомление и строка в комнате хоста
+	internal static void Warn()
+	{
+		string current = ModCompatibility.GameVersion();
+		string saved = TakeFirstOpening(current);
+		if (saved != null)
+		{
+			MpLog.Info($"WORLD-VERSION: мир сохранён на игре {saved}, открыт на {current}");
+			if (!LiveTest.Active)
+			{
+				MpConfirmDialogs.ShowWorldVersion(saved, current);
+			}
+		}
+		else
+		{
+			Remind();
+		}
+	}
+	// и хосту, и гостю: гость узнаёт версию мира из скачанного сейва
+	internal static void Remind()
+	{
+		string current = ModCompatibility.GameVersion();
+		if (FromOtherGame(current))
+		{
+			ModEntry.NotifyStatic(MpStrings.Get("mp_world_version_line", OriginGame, current));
+		}
+	}}

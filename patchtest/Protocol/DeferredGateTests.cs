@@ -31,16 +31,14 @@ internal static class DeferredGateTests
     {
         _failed = 0;
         Console.WriteLine("-- Deferred shared gate --");
-        FieldInfo listField = typeof(ModEntry).GetField("_deferredCommands",
-            BindingFlags.NonPublic | BindingFlags.Static);
         FieldInfo lastRetryField = typeof(ModEntry).GetField("_lastDeferredCommandRetry",
             BindingFlags.NonPublic | BindingFlags.Static);
-        Check("GATE: deferred queue/lastRetry fields found", listField != null && lastRetryField != null);
-        if (listField == null || lastRetryField == null)
+        Check("GATE: deferred queue/lastRetry fields found", lastRetryField != null);
+        if (lastRetryField == null)
         {
             return 1;
         }
-        var list = (IList)listField.GetValue(null);
+        var list = (IList)HostDeferredCommands.Queue;
         var savedQueue = new ArrayList();
         foreach (object item in list) savedQueue.Add(item);
         float savedLastRetry = (float)lastRetryField.GetValue(null);
@@ -69,11 +67,11 @@ internal static class DeferredGateTests
             SessionController.Transition(SessionRole.Host, SessionState.Hosting, "deferred-gate-test");
 
             Check("GATE: context policy requires Hosting/Ready",
-                ModEntry.ShouldRetryDeferredInContext(true, HostPeerPhase.Ready)
-                && !ModEntry.ShouldRetryDeferredInContext(false, HostPeerPhase.Ready)
-                && !ModEntry.ShouldRetryDeferredInContext(true, HostPeerPhase.WaitingReady)
-                && !ModEntry.ShouldRetryDeferredInContext(true, HostPeerPhase.Transferring)
-                && !ModEntry.ShouldRetryDeferredInContext(true, null));
+                DeferredPolicy.ShouldRetryInContext(true, HostPeerPhase.Ready)
+                && !DeferredPolicy.ShouldRetryInContext(false, HostPeerPhase.Ready)
+                && !DeferredPolicy.ShouldRetryInContext(true, HostPeerPhase.WaitingReady)
+                && !DeferredPolicy.ShouldRetryInContext(true, HostPeerPhase.Transferring)
+                && !DeferredPolicy.ShouldRetryInContext(true, null));
 
             RunCase(list, lastRetryField, acks, "payload over cap", PeerKey, Nonce,
                 new NetMessage
@@ -156,7 +154,7 @@ internal static class DeferredGateTests
         OperationStreams.Defer(peerKey, nonce, seq);
         msg.JoinNonce = nonce;
         msg.OpSeq = seq;
-        var cmd = new ModEntry.DeferredCommand
+        var cmd = new DeferredCommand
         {
             Json = json,
             Msg = msg,

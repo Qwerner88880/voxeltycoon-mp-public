@@ -263,7 +263,7 @@ internal static partial class InputFuzzTests
         Check("T-19/W-02: IPv6/endpoint is redacted",
             !MpLog.RedactSharedText("peer [::1]:7777 and [::ffff:192.0.2.1]:9000").Contains("::1"));
         string root = FindRoot();
-        string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
+        string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Session", "LogShareRelay.cs"));
         Check("T-19: TickLogShare allows explicit opt-in or LiveTest bypass",
             update.Contains("(MpSettings.Data.ShareLogs || LiveTest.Active) && Net != null && Net.IsActive"));
         int enabledAt = update.IndexOf("bool enabled = (MpSettings.Data.ShareLogs || LiveTest.Active)", StringComparison.Ordinal);
@@ -272,7 +272,7 @@ internal static partial class InputFuzzTests
         Check("T-19: TickLogShare early return precedes TakeShareLines and send",
             enabledAt >= 0 && takeAt > enabledAt && sendAt > takeAt
             && update.Substring(enabledAt, takeAt - enabledAt).Contains("if (!enabled"));
-        string social = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Social.cs"));
+        string social = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Session", "SocialMessages.cs"));
         string settingsWindow = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Windows", "MpSettingsWindow.cs"));
         string strings = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Ui", "Common", "MpStrings.cs"));
         string mplog = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "Logging", "MpLog.cs"));

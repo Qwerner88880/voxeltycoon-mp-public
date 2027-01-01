@@ -26,13 +26,18 @@ internal static class EconHypothesisTests
 		try
 		{
 			string root = FindRoot();
-			string intents = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs"));
+			string intents = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Intents.cs"))
+				+ File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "DeviceIntents.cs"))
+				+ File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "StorageLinkIntents.cs"))
+				+ File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "MoneyIntents.cs"))
+				+ File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "VehicleIntents.cs"))
+				+ File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Vehicles", "ReplacementSettingsIntents.cs"));
 			string steps = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Economy", "CityFundIntentSteps.cs"));
 			string contracts = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Contracts", "ContractRegistry.cs"));
 			string research = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Net", "Company", "CompanyResearch.cs"));
 			string helper = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP.Patches", "Economy", "Research", "ResearchCompanyHelper.cs"));
-			string hq = intents.Substring(intents.IndexOf("private static void HandleHqUpgradeIntent", StringComparison.Ordinal));
-			hq = hq.Substring(0, hq.IndexOf("private const float MaxReplacementMoneyThreshold", StringComparison.Ordinal));
+			string hq = intents.Substring(intents.IndexOf("static void HandleHqUpgradeIntent", StringComparison.Ordinal));
+			hq = hq.Substring(0, hq.IndexOf("static void HandleLoanIntent", StringComparison.Ordinal));
 			Check("H-4: NoteUncovered до HQ Upgrade/SetLevel, catch -> Fail при mutated",
 				hq.Contains("MutationJournal.NoteUncovered(\"hq upgrade; not invertible\")")
 				&& hq.IndexOf("NoteUncovered(\"hq upgrade; not invertible\")", StringComparison.Ordinal)

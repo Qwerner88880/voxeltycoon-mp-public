@@ -59,7 +59,7 @@ internal sealed class RemoteBuild
 				return false;
 			}
 			var actorCompany = isHostApply
-				? ModEntry.CompanyOfActorOrFallback(msg.CompanyId)
+				? CommandHelpers.CompanyOfActorOrFallback(msg.CompanyId)
 				: ClientCompanyOfRemoteBuild(msg.CompanyId);
 			if (actorCompany == null)
 			{
@@ -67,7 +67,7 @@ internal sealed class RemoteBuild
 				MpOpContext.Reject("no_company_context");
 				return false;
 			}
-			var standing = ModEntry.ResolveBuildingRefMsg(msg);
+			var standing = CommandHelpers.ResolveBuildingRefMsg(msg);
 			if (standing != null)
 			{
 				MpLog.Dbg($"Remote build: already exists at {msg.X},{msg.Y},{msg.Z}, skipping (duplicate)");
@@ -101,7 +101,7 @@ internal sealed class RemoteBuild
 		if (isHostApply)
 			{
 				totalBuildPrice = HostPriceOfRemoteBuild(msg, newBuilding, actorCompany);
-				if (!ModEntry.CanAfford(actorCompany, totalBuildPrice))
+				if (!CommandHelpers.CanAfford(actorCompany, totalBuildPrice))
 				{
 					MpLog.Info($"BUILD-DENIED: host price {totalBuildPrice:F0} unaffordable (client claimed {msg.BuildPrice:F0})");
 					MpOpContext.Reject("not_enough_money");
@@ -338,7 +338,7 @@ internal sealed class RemoteBuild
 			return null;
 		}
 		MpLog.Error($"Remote build: unknown asset {msg.AssetId}");
-		ModEntry.NoteUnrestorableBuild(msg);
+		ResyncDependencies.NoteUnrestorable(msg);
 		return null;
 	}
 

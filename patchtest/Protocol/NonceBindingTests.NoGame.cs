@@ -27,9 +27,9 @@ internal static partial class NonceBindingTests
         string root = FindRoot();
         string pending = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "PendingCommands.cs"));
         string update = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Update.cs"));
-        string session = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.Handlers.Session.cs"));
+        string session = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Session", "SessionMessages.cs"));
         string streams = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Pipeline", "OperationStreams.cs"));
-        string recovery = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "ModEntry", "ModEntry.DependencyRecovery.cs"));
+        string recovery = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "Core", "Deferred", "OperationOutcomes.cs"));
         string removalHost = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "RemovalFlow", "RemovalFlow.Host.cs"));
         string removalStore = File.ReadAllText(Path.Combine(root, "src", "VoxelTycoonMP", "World", "RemovalFlow", "RemovalPlanStore.cs"));
 
@@ -50,7 +50,7 @@ internal static partial class NonceBindingTests
             pending.Contains("if (!IsLateAckAfterApplied(resultCode))")
             && pending.Contains("pending.State = State.Sent;"));
         Check("SOURCE: OutcomeQuery/OperationSummary use canonical peer nonce and address the response",
-            session.Contains("SendOperationSummary(senderPeerKey);")
+            session.Contains("OperationOutcomes.SendSummary(senderPeerKey);")
             && session.Contains("PendingCommands.IsOwnOperationSummary(msg, MultiplayerState.ClientJoinNonce)")
             && session.Contains("HostPeerRegistry.Find(senderPeerKey)?.JoinNonce")
             && recovery.Contains("JoinNonce = nonce,"));

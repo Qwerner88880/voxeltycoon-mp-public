@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using UnityEngine;
 using VoxelTycoon.Game.UI.ModernUI;
 using VoxelTycoon.Modding;
 using VoxelTycoon.UI;
@@ -15,21 +16,6 @@ namespace VoxelTycoonMP;
 // перенос делает tools/localize_fields.py.
 public partial class ModEntry : Mod
 {
-	internal sealed class DeferredCommand
-	{
-		public string Json;
-
-		public NetMessage Msg;
-
-		public int PeerKey;
-
-		public string Hash;
-
-		public float QueuedAt;
-
-		public long Bytes;
-	}
-
 	public enum ClientIntentDecision
 	{
 		RunOriginal,
@@ -67,89 +53,68 @@ public partial class ModEntry : Mod
 
 	/// <summary>Пауза ожидания отключившегося игрока — для UI-сигнатур (кнопка
 	/// «продолжить без игрока» в PlayersWindow должна перестраивать окно).</summary>
-	internal static bool PausedForDisconnect => _instance != null && _instance._pausedForDisconnect;
+	internal static bool PausedForDisconnect => _instance != null && _instance._disconnectPause.IsActive;
 
-	private bool _pausedForJoin;
+	private readonly JoinPause _joinPause = new();
 
-	private static bool _sessionClosedByHost;
+	private readonly DisconnectPause _disconnectPause = new();
+
+	private GuestCatchUp _guestCatchUpOrNull;
+
+	private GuestCatchUp _guestCatchUp => _guestCatchUpOrNull ??= new GuestCatchUp(_productionSync, _conveyorSync,
+		_knownRouteIds, _joinPause, _disconnectPause)
+		.Bind(() => _liveTest.Script, FlushJoinGateBuffer, BroadcastPartyState);
+
+	private LiveTestWorld _liveTestOrNull;
+
+	private LiveTestWorld _liveTest => _liveTestOrNull ??= new LiveTestWorld(_reconnect);
+
+	private HealthLog _healthLogOrNull;
+
+	private HealthLog _healthLog => _healthLogOrNull ??= new HealthLog(_vehicleSync);
+
+	private MultiplayerUiTick _uiTickOrNull;
+
+	private MultiplayerUiTick _uiTick => _uiTickOrNull ??= new MultiplayerUiTick(roster => _cursorSync.AppendPlayerAttempts(roster),
+		TryConvergedClientCacheSave);
+
+	private readonly CargoBinaryBridge _cargoBridge = new();
+
+	private FrameWatch _frameWatchOrNull;
+
+	private FrameWatch _frameWatch => _frameWatchOrNull ??= new FrameWatch(() => _updatesSeen, _dependencyWaits,
+		_conveyorSync);
+
+	private RouteEvents _routeEventsOrNull;
+
+	private RouteEvents _routeEvents => _routeEventsOrNull ??= new RouteEvents(_knownRouteIds);
+
+	internal static bool IsRunning => _instance != null;
+
+	internal static bool _sessionClosedByHost;
 
 	private readonly HashSet<int> _knownRouteIds = new();
 
-	private bool _hostOverrodePause;
-
-	private bool _applyingJoinPause;
-
-	private static readonly object _ghostRelayLock = new();
-
-	private static readonly Dictionary<int, string> _ghostRelayLatest = new();
-
-	private static float _lastGhostRelayFlush;
-
-	private static float _hostPumpMaxMs;
-
-	internal static HashSet<string> _resyncPendingRefs;
-
-	internal static readonly HashSet<int> _unrestorableAssets = new();
-
-	private static readonly List<string> _lostResyncObjects = new();
-
-	private static readonly Dictionary<int, (float SaveAt, float CopyAt)> _saveRequestAt = new();
-
-	private static readonly HashSet<int> _saveDialogOpenFor = new();
-
 	internal static int _resyncRequestSeq;
-
-	private static readonly List<DeferredCommand> _deferredCommands = new();
-
-	private const float DeferredRetrySeconds = 10f;
-
-	// TTL отложенных команд/подтверждений (300 с); internal — читается патчтестом (LatencyTests, T4b)
-	internal const float DeferredTtlSeconds = 300f;
-
-	private const int DeferredCap = 64;
-
-	// Один гость не должен занимать всю общую очередь: при 16 на пира
-	// четыре пира всё ещё могут заполнить глобальный cap, но не один.
-	internal const int DeferredCommandPeerCap = 16;
-
-	private const long DeferredCommandByteLimit = 8L * 1024 * 1024;
-
-	private const long DeferredCommandPeerByteLimit = 4L * 1024 * 1024;
-
-	internal static readonly List<string> _deferredConfirmations = new();
-
-	private static readonly Dictionary<string, string> _deferredConfirmWorldIds = new();
-
-	private DependencyRegistry _dependencyRegistry;
-
-	private static readonly Dictionary<string, BuildingRefDto[]> _deferredConfirmRefs = new();
-
-	private static readonly HashSet<string> _deferredRecovery = new();
-
-	private static DependencyRemovalJournal _removalJournal;
-
-	private static readonly Dictionary<string, DependencyRegistry.DepKind[]> _deferredConfirmDepKinds =
-		new();
-
-	private static readonly Dictionary<string, int[]> _deferredConfirmDepConnections = new();
-
-	private static readonly Dictionary<string, float> _deferredConfirmFirstAt = new();
-
-	private static float _deferredLastPassMs;
-
-	private static float _deferredMaxOpMs;
-
-	private const int DeferredSliceMaxOps = 8;
-
-	private const float DeferredSliceBudgetSeconds = 0.004f;
 
 	private readonly RemoteBuild _remoteBuild = new();
 
-	private static readonly Dictionary<int, List<string>> _joinGateBuffer = new();
-
-	private const int JoinGateBufferLimit = 32;
-
-	private const long JoinGateBufferByteLimit = 8L * 1024 * 1024;
+	// служебные типы World-полосы, не являющиеся подтверждениями мира
+	private static bool IsServiceWorldType(MsgType t)
+	{
+		// ack-кадры НЕсут текущий WorldSeq хоста — сразу после джойна
+		// он равен S, и граница входа молча ДРОПАЛА отказы/needs-refresh/join-gate:
+		// игрок не видел причину, ретрай needs-refresh не случался. Подтверждения
+		// мира (BuildConfirmed и пр.) дропаются границей как раньше — они в сейве.
+		return t is MsgType.DependencyStatus
+			or MsgType.DependencyQuery
+			or MsgType.OperationSummary
+			or MsgType.VersionSync
+			or MsgType.PermissionSync
+			or MsgType.PartyRules
+			or MsgType.OperationResult
+			or MsgType.ActionDenied;
+	}
 
 	public static readonly List<Type> AppliedPatches = new();
 
@@ -494,7 +459,70 @@ public partial class ModEntry : Mod
 
 	public static ConveyorSync Conveyor => _instance?._conveyorSync;
 
-	internal static bool HasResyncPending => _resyncPendingRefs?.Count > 0;
+	// Сколько секунд прошло с последнего сброса цикла автосейва (или с загрузки мира).
+	// Нужно окну «Игроки» для полосы и обратного отсчёта; сам таймер не меняет.
+	public static float AutosaveCycleElapsedSeconds
+	{
+		get
+		{
+			if (_instance == null || MpMeta.Current.AutosaveMinutes <= 0 || _instance._uiTick.LastAutosaveAt <= 0f)
+			{
+				return 0f;
+			}
+			return Math.Max(0f, Time.unscaledTime - _instance._uiTick.LastAutosaveAt);
+		}
+	}
+
+	private readonly HostAutosave _hostAutosave = new();
+
+	private DependencyWakeups _wakeupsOrNull;
+
+	private DependencyWakeups _wakeups => _wakeupsOrNull ??= new DependencyWakeups(_dependencyWaits, _conveyorSync);
+
+	public static void NotifyOwnersRemovedInstance(List<(string key, int id)> owners)
+	{
+		try
+		{
+			_instance?._wakeups.NotifyOwnersRemoved(owners);
+		}
+		catch (Exception ex)
+		{
+			MpLog.Dbg($"ModEntry.NotifyOwnersRemovedInstance: _instance.NotifyOwnersRemoved failed: {ex.Message}");
+		}
+	}
+
+	// тосты и тост из патчей и окон — одна точка входа
+	internal static void NotifyStatic(string message)
+	{
+		MpToasts.Show(message);
+	}
+
+	public static void ShowNotification(string message)
+	{
+		NotifyStatic(message);
+	}
+
+	internal static float _nextActionDeniedToastAt;
+
+	// Тестовый seam (InternalsVisibleTo PatchTest / live fault-injection): вызывается
+	// после CreateVehicle + журнальной записи и до остальной части handler-а.
+	// Сетевых данных не содержит; в production остаётся null.
+	internal static Action AfterVehicleCreated;
+
+	// для обработчиков сообщений, которым нужно состояние живого экземпляра
+	internal static CursorSync Cursors => _instance?._cursorSync;
+
+	internal static ReconnectDriver Reconnect => _instance?._reconnect;
+
+	internal static bool IsWaitingForLeaver(string recoveryKey)
+	{
+		return _instance != null && _instance._disconnectPause.IsWaitingFor(recoveryKey);
+	}
+
+	internal static void ResolveLateLeave(int peerKey, string recoveryKey, string playerName)
+	{
+		_instance?.ResolveLateIntentionalLeave(peerKey, recoveryKey, playerName);
+	}
 
 	private void TryApplyPatch(Type patchClass)
 	{
@@ -514,7 +542,7 @@ public partial class ModEntry : Mod
 	{
 		if (Net == null || !Net.IsActive)
 		{
-			Notify(MpStrings.Get("mp_mp_not_active"));
+			MpToasts.Show(MpStrings.Get("mp_mp_not_active"));
 		}
 		else
 		{

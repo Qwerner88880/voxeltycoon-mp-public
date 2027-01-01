@@ -21,7 +21,7 @@ using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
 
-// Жизненный цикл мода: Initialize/Deinitialize, чтение-запись состояния, старт игры, пауза при потере хоста.
+// Жизненный цикл мода: Initialize/Deinitialize, чтение-запись состояния, старт игры, подписки на её события.
 public partial class ModEntry
 {
 	private Action<Research> _researchHandler;
@@ -44,83 +44,7 @@ public partial class ModEntry
 
 	private Action<bool> _pausedHandler;
 
-	private readonly Dictionary<int, int> _lastVehicleRouteIds = new();
-
 	private string _pendingIntentMode;
-
-	private float _lastFrameAt;
-
-	private int _gc0;
-
-	private int _gc1;
-
-	private int _gc2;
-
-	private float _lastFreezeLogAt;
-
-	private static void PauseWorldForLostHost()
-	{
-		try
-		{
-			TimeSyncState.ApplyingFromNetwork = true;
-			try
-			{
-				if (LazyManager<TimeManager>.IsInitialized)
-				{
-					LazyManager<TimeManager>.Current.ForcedPause = true;
-				}
-			}
-			finally
-			{
-				TimeSyncState.ApplyingFromNetwork = false;
-			}
-			MpLog.Info("LINK-LOST: мир поставлен на паузу до ответа хоста");
-		}
-		catch (Exception ex)
-		{
-			MpLog.Error($"PauseWorldForLostHost: {ex.Message}");
-		}
-	}
-
-	private static void UnfreezeAfterHostReturn()
-	{
-		try
-		{
-			if (!MultiplayerState.ClientFrozen)
-			{
-				return;
-			}
-			MultiplayerState.ClientFrozen = false;
-			ReconnectOverlay.CloseOverlay();
-			try
-			{
-				// OnHostReturned, а не просто Stop: хост ожил без реджойна — вернуть
-				// клиенту Ready, иначе он остаётся в Reconnecting до конца сессии
-				_instance?._reconnect.OnHostReturned();
-			}
-			catch (Exception ex)
-			{
-				MpLog.Dbg($"ModEntry.UnfreezeAfterHostReturn: _reconnect.OnHostReturned failed: {ex.Message}");
-			}
-			TimeSyncState.ApplyingFromNetwork = true;
-			try
-			{
-				if (LazyManager<TimeManager>.IsInitialized && !TimeSyncState.HostForcedPause.HasValue)
-				{
-					LazyManager<TimeManager>.Current.ForcedPause = false;
-				}
-			}
-			finally
-			{
-				TimeSyncState.ApplyingFromNetwork = false;
-			}
-			MpLog.Info("LINK-RECOVERED: заморозка снята — хост отвечает");
-		}
-		catch (Exception ex)
-		{
-			MpLog.Error($"UnfreezeAfterHostReturn: {ex.Message}");
-		}
-	}
 
 	// Копия мода из прошлого мира, которую игра забыла разобрать: из списков игры она убрана, здесь
 	// снимается то, что пережило бы её, — патчи (повторная установка их удваивает) и обработчик выхода
@@ -221,10 +145,8 @@ public partial class ModEntry
 		MultiplayerState.WorldInstanceId = Guid.NewGuid().ToString("N");
 		BuildingRegistry.Initialize();
 		BuildingRegistry.Rebuild();
-		_lastVehicleRouteIds.Clear();
-		_saveRequestAt.Clear();
-		_saveRequestQueue.Clear();
-		_saveDialogFreshCopy.Clear();
+		_routeEvents.ForgetVehicleRoutes();
+		SaveRequests.OnNewWorld();
 		RemovalFlow.ResetClient();
 		RemovalConfirmDialog.Reset();
 		OperationStreams.OnWorldStarted();
@@ -253,7 +175,7 @@ public partial class ModEntry
 				MpOpContext.Reject("no_rights_tracks");
 				return;
 			}
-			var company = CompanyOfActorOrFallback(payload.CompanyId);
+			var company = CommandHelpers.CompanyOfActorOrFallback(payload.CompanyId);
 			if (company == null && (CompanyRegistry.IsSeparate || ReplayingJournal))
 			{
 				MpLog.Info("REMOVAL-APPLY-DENIED: track payload without company");
@@ -326,9 +248,7 @@ public partial class ModEntry
 
 	protected override void OnGameStarted()
 	{
-		// первый кадр после загрузки мира не «фриз»: _lastFrameAt переживает загрузку
-		// и отсчитывал 20-30 с создания мира как FRAME FREEZE (замер, а не ошибка мода)
-		_lastFrameAt = 0f;
+		_frameWatch.ForgetLastFrame();
 		MpLog.Info($"ModEntry initialized: {ActivePackLabel()}, build {MpLog.BuildId}");
 		ModCompatibility.CacheGameVersion();
 		GameFiles.Prepare();
@@ -354,8 +274,8 @@ public partial class ModEntry
 		// от тихой деградации после обновлений Steam)
 		StartupStep("reflection smoke", () => ReflectionSmoke.Run());
 		StartupStep("map overlay start", MapOverlayController.OnWorldStarted);
-		StartupStep("update watch", WatchFirstUpdates);
-		StartupStep("world generation log", LogWorldGeneration);
+		StartupStep("update watch", _frameWatch.WatchFirstUpdates);
+		StartupStep("world generation log", WorldGenerationLog.LogWorldGeneration);
 		StartupStep("crash journal replay", ReplayJournalAfterCrash);
 		if (_pendingIntentMode != null)
 		{
@@ -399,45 +319,13 @@ public partial class ModEntry
 			// один вызов на хоста в любой конфигурации: с аудиторией маршруты должны
 			// быть запомнены ДО OnClientReady (внутри него ResyncWorldFor шлёт все
 			// маршруты), без аудитории наборы нужны tombstone-веткам позже в сессии
-			StartupStep("remember routes", RememberExistingRoutes);
+			StartupStep("remember routes", _routeEvents.RememberExistingRoutes);
 			if (Net.HasAudience())
 			{
-				StartupStep("on client ready", () => OnClientReady());
+				StartupStep("on client ready", () => _guestCatchUp.OnClientReady());
 			}
-			StartupStep("zombie cleanup", CleanupZombieVehicles);
+			StartupStep("zombie cleanup", VehicleCommands.CleanupZombieVehicles);
 		}
-	}
-
-	private void WatchFirstUpdates()
-	{
-		SceneController.Current.StartCoroutine(ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent));
-	}
-
-	// Игроки сообщали о разных биомах у хоста и гостя. Биом игра считает из настроек мира (они приходят
-	// в сейве) и файлов биомов на диске, а файлы базовой игры при входе не сверяются: разные файлы под
-	// одним номером версии дают разную землю. map — биомы сеткой вокруг старта: совпал у хоста и гостя —
-	// земля одна; разошёлся — виноватого видно в остальной строке
-	private static void LogWorldGeneration()
-	{
-		var settings = WorldSettings.Current;
-		var biomes = new List<string>();
-		foreach (var biome in GameBiomes.ForGeneration)
-		{
-			biomes.Add($"{Path.GetFileNameWithoutExtension(GameBiomes.Uri(biome))}({GameBiomes.Traits(biome)};"
-				+ $"{ColorUtility.ToHtmlStringRGB(biome.CoverColor)})");
-		}
-		const int step = 100;
-		const int radius = 10 * step;
-		var map = new StringBuilder();
-		for (int x = -radius; x <= radius; x += step)
-		{
-			for (int z = -radius; z <= radius; z += step)
-			{
-				map.Append(GameBiomes.Uri(Manager<WorldManager>.Current.GetBiome(new Xz(x, z)))).Append('|');
-			}
-		}
-		MpLog.Info($"WORLD-GEN: game {Application.version}/{Application.buildGUID} seed={settings.Seed} generator={GameBiomes.Generator} "
-			+ $"region={settings.RegionSizeMultiplier:0.##} map={PositionBinary.Fnv1a(map.ToString()):x16} biomes={string.Join(", ", biomes)}");
 	}
 
 	// Зеркало ShutdownStep для старта мира: сбой одного шага не должен срывать
@@ -458,10 +346,10 @@ public partial class ModEntry
 	// Хост: правила пати и права по умолчанию из меты сейва, своя запись в списке игроков.
 	private static void LoadPartyRulesOnWorldStart()
 	{
-		// Каскад тот же, что Permissions.MetaSaveFilename (LoadHostPartyRules рассчитывает
+		// Каскад тот же, что Permissions.MetaSaveFilename (HostPartyRecords рассчитывает
 		// получить то же имя слота). Среднее звено мёртво только при вызове из OnGameStarted
 		// (там выше LastVerifiedSave обнулён), но живо при позднем вызове из настроек
-		// (MpSettingsTab -> BeginHosting -> LoadHostPartyRules): свежий мир после ручного
+		// (MpSettingsTab -> BeginHosting -> HostPartyRecords): свежий мир после ручного
 		// сейва/автосейва ещё не имеет CurrentSlotFilename, и LastVerifiedSave — единственное
 		// имя файла этого мира; слот загрузки — первый источник, когда мир открыт из файла
 		string saveFilename = MpWorldSave.CurrentSlotFilename ?? MultiplayerState.LastVerifiedSave ?? MultiplayerState.SelectedSaveFilename;
@@ -499,10 +387,7 @@ public partial class ModEntry
 		};
 		_pausedHandler = _ =>
 		{
-			if (_pausedForJoin && !_applyingJoinPause)
-			{
-				_hostOverrodePause = true;
-			}
+			_joinPause.NoteHostPauseChange();
 			BroadcastTimeSyncIfHost();
 		};
 		timeManager.TimeScaleChanged += _timeScaleHandler;
@@ -523,9 +408,9 @@ public partial class ModEntry
 			ResearchSync.OnResearchCompletedHost(research);
 		};
 		LazyManager<ResearchManager>.Current.ResearchCompleted += _researchHandler;
-		_vehicleChangedHandler = OnVehicleListChanged;
+		_vehicleChangedHandler = RouteEvents.OnVehicleListChanged;
 		LazyManager<VehicleManager>.Current.Changed += _vehicleChangedHandler;
-		_routeCreatedHandler = OnRouteCreated;
+		_routeCreatedHandler = _routeEvents.OnRouteCreated;
 		LazyManager<VehicleRouteManager>.Current.RouteCreated += _routeCreatedHandler;
 		_routeRemovedHandler = route =>
 		{
@@ -538,142 +423,11 @@ public partial class ModEntry
 		{
 			MpLog.Info($"Route event: changed id={route?.Id ?? -1} by vehicle {(vehicle != null ? vehicle.Id : (-1))}");
 			RouteSync.SendRouteDebounced(route);
-			SendClientRouteEdit(route, vehicle);
+			RouteEvents.SendClientRouteEdit(route, vehicle);
 		};
 		LazyManager<VehicleRouteManager>.Current.RouteChanged += _routeChangedHandler;
-		_routeSetHandler = OnRouteSet;
+		_routeSetHandler = _routeEvents.OnRouteSet;
 		LazyManager<VehicleRouteManager>.Current.RouteSet += _routeSetHandler;
-	}
-
-	private static void OnVehicleListChanged(Vehicle vehicle, VehicleManagerChangedEventType eventType)
-	{
-		// Раньше события сравнивались числами из декомпиляции (1 и 0) и были подписаны
-		// как «покупка» и «продажа». В игре Bought = 0, Edited = 1, Removed = 2: авторство
-		// клиентской покупки стиралось тем же событием Bought, а любая правка состава
-		// переписывала автора на хоста.
-		switch (eventType)
-		{
-			case VehicleManagerChangedEventType.Bought:
-				// авторство ЛОКАЛЬНЫХ покупок; покупку клиента TryPurchaseVehicleForClient
-				// записывает с актором ДО этого события — её не перезаписываем
-				//. В реплее автор уже лежит в мете.
-				if (!ReplayingJournal && vehicle != null && string.IsNullOrEmpty(AuthorshipRegistry.AuthorOfVehicle(vehicle.Id)))
-				{
-					AuthorshipRegistry.RecordVehicle(vehicle.Id, MpSettings.IdentityGuid);
-				}
-				break;
-			case VehicleManagerChangedEventType.Edited:
-				VehicleSync.SendLifecycleAdded(vehicle);
-				break;
-			case VehicleManagerChangedEventType.Removed:
-				// продажа/удаление — авторство машины больше не нужно
-				if (vehicle != null)
-				{
-					AuthorshipRegistry.ForgetVehicle(vehicle.Id);
-				}
-				break;
-		}
-	}
-
-	private void OnRouteCreated(VehicleRoute route)
-	{
-		_knownRouteIds.Add(route.Id);
-		MpLog.Info($"Route event: created id={route.Id} '{route.Name}'");
-		RouteSync.SendRoute(route, removed: false);
-		if (Net != null && Net.IsActive && !Net.IsHost && !RouteSync.SuppressRouteEvents && !RouteSync.SuppressSendDuringApply)
-		{
-			RouteSync.ClientCreatedIds.Add(route.Id);
-		}
-		SendClientRouteEdit(route, null);
-	}
-
-	/// <summary>Клиент: маршрут создан/изменён/назначен игроком ЛОКАЛЬНО (игра сама заводит именованный
-	/// маршрут, когда у машины набирается расписание). SendRoute на клиенте молчит, поэтому хост об
-	/// этом не узнавал вовсе: у него машина оставалась с «личным расписанием» без маршрута, и
-	/// остальные машины/игроки маршрута не видели. Отправляем снимок расписания машины хосту —
-	/// хост заведёт свой маршрут (id хоста) и снимет локальный id у клиента.</summary>
-	private static void SendClientRouteEdit(VehicleRoute route, Vehicle vehicle)
-	{
-		try
-		{
-			var net = Net;
-			if (net == null || !net.IsActive || net.IsHost || route == null || RouteSync.SuppressRouteEvents
-				|| RouteSync.SuppressSendDuringApply)
-			{
-				return;
-			}
-			var target = vehicle;
-			if (target == null)
-			{
-				var members = route.Vehicles;
-				if (members == null || members.Count == 0)
-				{
-					return;
-				}
-				target = members[0];
-			}
-			if (target == null || target.Route == null)
-			{
-				return;
-			}
-			RouteEditSync.MarkDirty(target);
-		}
-		catch (Exception swallowed)
-		{
-			MpLog.WorldFault("ModEntry.SendClientRouteEdit", swallowed);
-		}
-	}
-
-	private void OnRouteSet(Vehicle vehicle, VehicleRoute route)
-	{
-		if (route != null)
-		{
-			MpLog.Info($"Route event: set id={route.Id} on vehicle {(vehicle != null ? vehicle.Id : (-1))}");
-			if (vehicle != null)
-			{
-				try
-				{
-					_lastVehicleRouteIds[vehicle.Id] = route.Id;
-				}
-				catch (Exception ex)
-				{
-					MpLog.Dbg($"ModEntry.OnRouteSet failed: {ex.Message}");
-				}
-			}
-			RouteSync.SendRouteDebounced(route);
-			SendClientRouteEdit(route, vehicle);
-		}
-		else if (vehicle != null
-			&& vehicle.Route == null
-			&& !RouteSync.SuppressRouteEvents
-			&& _lastVehicleRouteIds.TryGetValue(vehicle.Id, out int previousRouteId))
-		{
-			// RouteSet(v,null) поднимается и при выходе из ЖИВОГО многоместного
-			// маршрута: раньше tombstone «removed» сносил его у клиентов вместе с
-			// задачами оставшихся машин. Живой маршрут — рассылаем
-			// целиком (клиенты обновят состав), tombstone — только для мёртвого
-			VehicleRoute liveRoute = null;
-			try
-			{
-				var routeManager = LazyManager<VehicleRouteManager>.Current;
-				liveRoute = routeManager?.FindById(previousRouteId);
-			}
-			catch (Exception exRoute)
-			{
-				MpLog.Dbg($"Route tombstone resolve: {exRoute.Message}");
-			}
-			if (liveRoute != null && liveRoute.Vehicles.Count > 0)
-			{
-				MpLog.Info(
-					$"Route event: unset vehicle {vehicle.Id} from LIVE route {previousRouteId} — re-broadcast instead of tombstone");
-				RouteSync.SendRouteDebounced(liveRoute);
-			}
-			else
-			{
-				MpLog.Info($"Route event: unset vehicle {vehicle.Id} from route {previousRouteId} (tombstone)");
-				RouteSync.SendRouteById(previousRouteId, removed: true);
-			}
-		}
 	}
 
 	private void AnnounceReadyInSameWorld()
@@ -683,7 +437,7 @@ public partial class ModEntry
 		if (sameWorld)
 		{
 			AnnounceClientReady();
-			RemindAboutWorldVersion();
+			WorldVersion.Remind();
 		}
 	}
 
@@ -715,7 +469,7 @@ public partial class ModEntry
 			if (again)
 			{
 				// как при потере хоста: мир, который сейчас заменят, стоит на паузе и команд не шлёт
-				PauseWorldForLostHost();
+				LostHostPause.PauseWorldForLostHost();
 				MultiplayerState.ClientFrozen = true;
 				_saveSync?.ForgetPieces();
 				NotifyStatic(MpStrings.Get("mp_world_reloading"));
@@ -767,41 +521,6 @@ public partial class ModEntry
 		MultiplayerState.JoinCancelled = false;
 	}
 
-	// Маршруты загруженного мира заносятся в известные, а составы — в
-	// _lastVehicleRouteIds: иначе else-ветка OnRouteSet для машин из сейва
-	// (UI-отвязка) молча пропускает и rebroadcast живого маршрута, и tombstone —
-	// состав маршрута расходится с клиентами. События RouteSet при загрузке
-	// приходят ДО подписки мода, поймать их иначе нельзя.
-	private void RememberExistingRoutes()
-	{
-		try
-		{
-			var routes = LazyManager<VehicleRouteManager>.Current.Routes;
-			for (int i = 0; i < routes.Count; i++)
-			{
-				var route = routes[i];
-				_knownRouteIds.Add(route.Id);
-				var vehicles = route.Vehicles;
-				if (vehicles == null)
-				{
-					continue;
-				}
-				for (int v = 0; v < vehicles.Count; v++)
-				{
-					var vehicle = vehicles[v];
-					if (vehicle != null)
-					{
-						_lastVehicleRouteIds[vehicle.Id] = route.Id;
-					}
-				}
-			}
-		}
-		catch (Exception ex)
-		{
-			MpLog.Dbg($"ModEntry.RememberExistingRoutes failed: {ex.Message}");
-		}
-	}
-
 	private static void BroadcastTimeSyncIfHost(bool forceClock = false)
 	{
 		if (Net != null && Net.IsActive && Net.IsHost)
@@ -850,176 +569,6 @@ public partial class ModEntry
 			MpLog.Swallowed("ModEntry.NetSafeActorPlayerId", swallowed);
 			return 0;
 		}
-	}
-
-	/// <summary>Убирает сетевой суффикс сетевой копии («_net», «_net2», «_net_638…») перед
-	/// расширением, оставляя имя слота хоста. Форматы — FreeNetworkCopyName (SaveSync.Receive).</summary>
-	private static string StripNetworkSuffix(string fileName)
-	{
-		try
-		{
-			string extension = Path.GetExtension(fileName);
-			string stem = Path.GetFileNameWithoutExtension(fileName);
-			int markerAt = stem.LastIndexOf("_net", StringComparison.Ordinal);
-			if (markerAt > 0 && IsNetworkTail(stem.Substring(markerAt + 4)))
-			{
-				return stem.Substring(0, markerAt) + extension;
-			}
-		}
-		catch (Exception swallowed)
-		{
-			MpLog.Swallowed("ModEntry.StripNetworkSuffix", swallowed);
-		}
-		return fileName;
-	}
-
-	private static bool IsNetworkTail(string tail)
-	{
-		if (tail.Length == 0)
-		{
-			return true;
-		}
-		int digitsStart = tail[0] == '_' ? 1 : 0;
-		if (digitsStart >= tail.Length)
-		{
-			return false;
-		}
-		for (int i = digitsStart; i < tail.Length; i++)
-		{
-			if (!char.IsDigit(tail[i]))
-			{
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private void CleanupTempNetSave()
-	{
-		try
-		{
-			string pendingNetSavePath = MultiplayerState.PendingNetSavePath;
-			if (string.IsNullOrEmpty(pendingNetSavePath))
-			{
-				return;
-			}
-			MultiplayerState.PendingNetSavePath = null;
-			string fileName = Path.GetFileName(pendingNetSavePath);
-			if (fileName.Contains("_net") && File.Exists(pendingNetSavePath))
-			{
-				try
-				{
-					// сетевой маркер — только суффикс «_net»/«_netN»/«_net_<ticks>» перед
-					// расширением: Replace("_net","") вырезал подстроку по всему имени
-					// (слот «my_net_world_net3» превращался в «myworld»), и кэш с overwrite:true
-					// мог затереть посторонний сейв, а точное сравнение имён в Offer ломало реконнект
-					string path = StripNetworkSuffix(MultiplayerState.CachedSaveFilename ?? fileName);
-					string cachePath = Path.Combine(SaveManager.SavesDirectory, Path.GetFileName(path));
-					if (MultiplayerState.ClientCacheEnabled && (!File.Exists(cachePath) || MultiplayerState.CachedSaveWorldSeq > 0))
-					{
-						File.Copy(pendingNetSavePath, cachePath, overwrite: true);
-						MultiplayerState.CachedSaveFilename = Path.GetFileName(cachePath);
-						MpLog.Info(
-							$"SAVE-CLEANUP: кэш-копия сохранена для мгновенного реконнекта ({Path.GetFileName(cachePath)}, "
-								+ $"worldSeq={MultiplayerState.CachedSaveWorldSeq})");
-					}
-				}
-				catch (Exception ex)
-				{
-					MpLog.Dbg($"SAVE-CLEANUP cache keep failed: {ex.Message}");
-				}
-				File.Delete(pendingNetSavePath);
-				MpLog.Info($"SAVE-CLEANUP: временный сетевой сейв удалён ({fileName})");
-			}
-			if (fileName.Contains("_net"))
-			{
-				// маркер снимаем и когда файла уже нет: запись в mp_pending_net.txt
-				// иначе доживала бы до SweepStale на следующем старте процесса
-				NetCopyMarker.Remove(fileName);
-			}
-			else
-			{
-				// имя без «_net» текущим кодом недостижимо (FreeNetworkCopyName всегда
-				// добавляет маркер), но при регрессе путь мог указывать на чужой сейв:
-				// удалять чужой файл хуже, чем сирота (SweepStale такие файлы тоже не
-				// трогает), поэтому не молчим, а фиксируем оставленный файл в логе
-				MpLog.Info($"SAVE-CLEANUP: имя без маркера «_net» — файл оставлен без удаления ({fileName})");
-			}
-			try
-			{
-				string metaPath = $"{pendingNetSavePath}.mpmeta.json";
-				if (fileName.Contains("_net") && File.Exists(metaPath))
-				{
-					File.Delete(metaPath);
-				}
-			}
-			catch (Exception ex)
-			{
-				MpLog.Dbg($"ModEntry.CleanupTempNetSave failed: {ex.Message}");
-			}
-			MultiplayerState.LastMpSaveFilename = null;
-			MultiplayerState.LastMpSaveHash = null;
-		}
-		catch (Exception ex)
-		{
-			MpLog.Error($"CleanupTempNetSave failed: {ex.Message}");
-		}
-	}
-
-	private static void TickTimed(string name, Action action)
-	{
-		var stopwatch = Stopwatch.StartNew();
-		try
-		{
-			action();
-		}
-		finally
-		{
-			stopwatch.Stop();
-			if (stopwatch.ElapsedMilliseconds > 100)
-			{
-				// замер, а не ошибка мода: Error забивал «последние ошибки» диагностики
-				MpLog.Info($"TICK SLOW: {name} {stopwatch.ElapsedMilliseconds}ms");
-			}
-		}
-	}
-
-	private void FreezeWatchdog()
-	{
-		// кадры загрузки мира — не фризы мода: игра создаёт/читает мир десятки секунд
-		if (SaveManager.LoadingMetadata != null)
-		{
-			_lastFrameAt = 0f;
-			return;
-		}
-		float now = Time.unscaledTime;
-		if (_lastFrameAt > 0f)
-		{
-			float freezeMs = (now - _lastFrameAt) * 1000f;
-			if (freezeMs > 500f && now - _lastFreezeLogAt > 5f)
-			{
-				_lastFreezeLogAt = now;
-				int gen0 = GC.CollectionCount(0);
-				int gen1 = GC.CollectionCount(1);
-				int gen2 = GC.CollectionCount(2);
-				string gcLine = (gen0 != _gc0 || gen1 != _gc1 || gen2 != _gc2)
-					? $"GC during frame! gen0:{gen0 - _gc0} gen1:{gen1 - _gc1} gen2:{gen2 - _gc2} "
-						+ $"heap={GC.GetTotalMemory(forceFullCollection: false) / 1048576}MB"
-					: $"no-GC (gen0/1/2 deltas 0), heap={GC.GetTotalMemory(forceFullCollection: false) / 1048576}MB";
-				string stateLine =
-					$"posPending={NetSession.PositionInbox?.Count ?? 0} deferredPending={_deferredConfirmations.Count} "
-						+ $"registryWaiting={_dependencyRegistry?.WaitingCount ?? 0} cargoBacklog={_conveyorSync.BacklogCount} "
-						+ $"loadingNetSave={SaveSync.LoadingNetSave} state={SessionController.State}";
-				// замер, а не ошибка мода: Error забивал «последние ошибки» диагностики
-				MpLog.Info(
-					$"FRAME FREEZE {(int)freezeMs}ms (deferPass={_deferredLastPassMs:0}ms maxOp={_deferredMaxOpMs:0}ms "
-						+ $"pumpMax={_hostPumpMaxMs:0}ms) | {gcLine} | {stateLine}");
-			}
-		}
-		_lastFrameAt = now;
-		_gc0 = GC.CollectionCount(0);
-		_gc1 = GC.CollectionCount(1);
-		_gc2 = GC.CollectionCount(2);
 	}
 
 	protected override void Deinitialize()

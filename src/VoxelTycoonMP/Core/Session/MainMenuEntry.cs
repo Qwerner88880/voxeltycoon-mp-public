@@ -102,7 +102,7 @@ public class MainMenuEntry : MainMenuMod
 							MpLog.Info($"LIVETEST: lobby dialog suppressed (code {code})");
 							return;
 						}
-						ModEntry.ShowNotification(MpStrings.Get("mp_lobby_created_toast") + " "
+						MpToasts.Show(MpStrings.Get("mp_lobby_created_toast") + " "
 							+ MpStrings.Get("mp_lobby_created_hint", code));
 					}
 					catch (Exception ex)

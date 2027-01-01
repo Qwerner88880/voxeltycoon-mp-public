@@ -21,7 +21,7 @@ internal static partial class LoanTests
     private static readonly List<(FieldInfo Field, object Previous)> _injected = new();
 
     private static readonly MethodInfo HandleLoanIntentMethod =
-        typeof(ModEntry).GetMethod("HandleLoanIntent", BindingFlags.Static | BindingFlags.NonPublic);
+        typeof(MoneyIntents).GetMethod("HandleLoanIntent", BindingFlags.Static | BindingFlags.NonPublic);
 
     private static long _nextOpSeq = 7000;
 
@@ -291,9 +291,9 @@ internal static partial class LoanTests
     private static void MoneySyncNegativeLoanCount()
     {
         var company = InstallWorld(1, "sup", money: 1000.0, loanCount: 0, maxLoanCount: 10);
-        var handler = typeof(ModEntry).GetMethod("HandleCase_MoneySync", BindingFlags.Instance | BindingFlags.NonPublic);
+        var handler = typeof(EconomyMessages).GetMethod("HandleCase_MoneySync", BindingFlags.Instance | BindingFlags.NonPublic);
         Check("moneysync: private HandleCase_MoneySync найден", handler != null);
-        var instance = (ModEntry)RuntimeHelpers.GetUninitializedObject(typeof(ModEntry));
+        var instance = (EconomyMessages)RuntimeHelpers.GetUninitializedObject(typeof(EconomyMessages));
 
         // Позитивный контроль: обычный LoanCount применяется.
         handler.Invoke(instance, new object[]

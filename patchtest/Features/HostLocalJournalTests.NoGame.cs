@@ -122,7 +122,7 @@ internal static partial class HostLocalJournalTests
 
         // Реплей каждого типа идёт штатным обработчиком интента; тип в таблице ToHost/Both.
         string classification = Read("src/VoxelTycoonMP.Net/Protocol/MessageClassification.cs");
-        string handlers = Read("src/VoxelTycoonMP/ModEntry/ModEntry.Handlers.Economy.cs");
+        string handlers = Read("src/VoxelTycoonMP/Economy/EconomyMessages.cs");
         Check("SOURCE: replayable message types stay in the protocol classification",
             classification.Contains("[MsgType.ContractIntent]")
             && classification.Contains("[MsgType.LoanIntent]")

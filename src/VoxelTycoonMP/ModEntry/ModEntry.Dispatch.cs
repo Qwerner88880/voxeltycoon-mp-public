@@ -157,7 +157,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void ApplyVersionSnapshots(NetMessage msg)
+	internal static void ApplyVersionSnapshots(NetMessage msg)
 	{
 		if (msg.SnapshotKeys == null || msg.SnapshotRoutes == null)
 		{
@@ -188,7 +188,7 @@ public partial class ModEntry
 		}
 	}
 
-	private static void RelayToOthers(NetMessage msg, int senderPeerKey)
+	internal static void RelayToOthers(NetMessage msg, int senderPeerKey)
 	{
 		try
 		{
@@ -199,7 +199,7 @@ public partial class ModEntry
 			// VT205-08: социальный релей — только канонические поля (allow-list) и
 			// с байтовым потолком; исходный NetMessage с мусором в чужих полях
 			// (600 КБ RenameName) больше не уходит каждому пиру.
-			string json = IsSocialRelayType(msg.Type) ? SerializeSocialRelay(msg) : MpJson.Serialize(msg);
+			string json = SocialRelay.IsSocialRelayType(msg.Type) ? SocialRelay.SerializeSocialRelay(msg) : MpJson.Serialize(msg);
 			if (json == null)
 			{
 				return;
@@ -219,48 +219,14 @@ public partial class ModEntry
 		}
 	}
 
-	private static bool BufferJoinGateCommand(int peerKey, string json)
-	{
-		try
-		{
-			if (!_joinGateBuffer.TryGetValue(peerKey, out var buffered))
-			{
-				buffered = new List<string>();
-				_joinGateBuffer[peerKey] = buffered;
-			}
-			if (buffered.Count >= JoinGateBufferLimit)
-			{
-				return false;
-			}
-			long bytes = 0;
-			for (int i = 0; i < buffered.Count; i++)
-			{
-				bytes += NetSession.RetainedJsonCost(buffered[i]);
-			}
-			if (bytes + NetSession.RetainedJsonCost(json) > JoinGateBufferByteLimit)
-			{
-				MpLog.Info($"JOIN-GATE: byte budget exceeded for peer {peerKey} — command not buffered");
-				return false;
-			}
-			buffered.Add(json);
-			return true;
-		}
-		catch (Exception swallowed)
-		{
-			MpLog.WorldFault("ModEntry.BufferJoinGateCommand", swallowed);
-			return false;
-		}
-	}
-
 	private void FlushJoinGateBuffer(int peerKey)
 	{
 		try
 		{
-			if (!_joinGateBuffer.TryGetValue(peerKey, out var buffered) || buffered.Count == 0)
+			if (!JoinGateBuffer.TryTake(peerKey, out var buffered))
 			{
 				return;
 			}
-			_joinGateBuffer.Remove(peerKey);
 			MpLog.Info($"JOIN-GATE: возвращаю {buffered.Count} буферизованных команд пира {peerKey} в общий конвейер");
 			// Ре-инъекция в Inbox с тегом gen|peer, а не прямой Handle(): прямой вызов
 			// обходил OperationStreams/MpOpContext — команды атрибутировались компании
@@ -294,6 +260,35 @@ public partial class ModEntry
 		catch (Exception ex)
 		{
 			MpLog.Error($"FlushJoinGateBuffer: {ex.Message}");
+		}
+	}
+
+	/// <summary>reason-id, если тип команды сейчас запрещён правами; null — разрешено.</summary>
+	/// <summary>reason-id, если тип команды сейчас запрещён правами; null — разрешено.</summary>
+	private static string PermissionDeniedReasonOf(MsgType type)
+	{
+		switch (MessageClassification.PermissionOf(type))
+		{
+			case MsgRequiredPermission.Buildings:
+				return Permissions.Buildings ? null : "no_rights_buildings";
+			case MsgRequiredPermission.Tracks:
+				return Permissions.Tracks ? null : "no_rights_tracks";
+			case MsgRequiredPermission.Demolish:
+				return Permissions.Demolish ? null : "no_rights_demolish";
+			case MsgRequiredPermission.Vehicles:
+				return Permissions.Vehicles ? null : "no_rights_vehicles";
+			case MsgRequiredPermission.Terrain:
+				return Permissions.Terrain ? null : "no_rights_terrain";
+			case MsgRequiredPermission.Electrification:
+				return Permissions.Electrification ? null : "no_rights_electrification";
+			case MsgRequiredPermission.Research:
+				return Permissions.Research ? null : "no_rights_research";
+			case MsgRequiredPermission.RegionLicense:
+				return Permissions.RegionLicense ? null : "no_rights_region_license";
+			case MsgRequiredPermission.Finance:
+				return Permissions.Finance ? null : "no_rights_finance";
+			default:
+				return null;
 		}
 	}
 }

@@ -356,7 +356,7 @@ internal static partial class PlayerBugTests
 		}
 		Check("обе точки применения называют автора правки",
 			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("BumpAll(MpOpContext.ActualTouched, netMessage.JoinNonce)")
-			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Dependencies.cs").Contains("BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce)"));
+			&& Source("src/VoxelTycoonMP/Core/Deferred/HostDeferredCommands.cs").Contains("BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce)"));
 	}
 
 	// Снос дороги гостем в раздельных компаниях: соседние куски перестраивал сам гость от чужого имени
@@ -413,7 +413,7 @@ internal static partial class PlayerBugTests
 		var restored = MpJson.Deserialize<NetMessage>(OpJournal.TextOf(purchase, received));
 		Check("журнал хоста: у покупки гостя записан номер, который дал хост", restored.Vehicle.Id == 36 && restored.Vehicle.Name == "Train");
 		Check("журнал хоста: остальные команды записаны как пришли", OpJournal.TextOf(new NetMessage { Type = MsgType.VehicleEditIntent }, received) == received);
-		Check("восстановление: машина получает записанный номер", Source("src/VoxelTycoonMP/ModEntry/ModEntry.Vehicles.cs")
+		Check("восстановление: машина получает записанный номер", Source("src/VoxelTycoonMP/Vehicles/VehicleCommands.cs")
 			.Contains("? VehicleSync.CreateWithId(depot, msg.Vehicle.Id)"));
 	}
 
@@ -679,7 +679,7 @@ internal static partial class PlayerBugTests
 		}
 		Check("кадров нет — оживляем один раз после ожидания", revivals == 1 && waited == ModManagerGuard.FramesToWait);
 		Check("проверка запускается на каждой загрузке мира",
-			Source("src/VoxelTycoonMP/ModEntry/ModEntry.Lifecycle.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
+			Source("src/VoxelTycoonMP/Core/Session/FrameWatch.cs").Contains("ModManagerGuard.Watch(() => _updatesSeen, ModManagerGuard.ReviveCurrent)")
 			&& Source("src/VoxelTycoonMP/ModEntry/ModEntry.Update.cs").Contains("_updatesSeen = true;"));
 	}
 

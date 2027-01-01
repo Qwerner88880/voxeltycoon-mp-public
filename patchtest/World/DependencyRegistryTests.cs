@@ -30,7 +30,7 @@ internal static class DependencyRegistryTests
 
         public static string KeyOf(DependencyRegistry.DependencyRef dep)
         {
-            return ModEntry.DependencyKeyOf(dep.Ref.AssetId, dep.Ref.X, dep.Ref.Y, dep.Ref.Z);
+            return DependencyKeys.Of(dep.Ref.AssetId, dep.Ref.X, dep.Ref.Y, dep.Ref.Z);
         }
     }
 
@@ -54,9 +54,9 @@ internal static class DependencyRegistryTests
         var reg1 = new DependencyRegistry(world1.Satisfier, clock1.Tick);
         reg1.Register("op1", new[] { Dep(1), Dep(2) });
         Check("T1 registered waits (not ready)", reg1.WaitingCount == 1 && reg1.ReadyCount == 0);
-        reg1.NotifyKeyReady(ModEntry.DependencyKeyOf(1, 1, 0, 1), 11); // ключ 1 жив
+        reg1.NotifyKeyReady(DependencyKeys.Of(1, 1, 0, 1), 11); // ключ 1 жив
         Check("T1 one key closed — still waiting", reg1.ReadyCount == 0);
-        reg1.NotifyKeyReady(ModEntry.DependencyKeyOf(2, 2, 0, 2), 22); // ключ 2 жив
+        reg1.NotifyKeyReady(DependencyKeys.Of(2, 2, 0, 2), 22); // ключ 2 жив
         Check("T1 both keys → Ready exactly once", reg1.ReadyCount == 1 && reg1.Wakeups == 1);
         var rec1 = reg1.DequeueReady();
         Check("T1 dequeue returns the op", rec1 != null && rec1.Json == "op1" && reg1.DequeueReady() == null);
@@ -68,7 +68,7 @@ internal static class DependencyRegistryTests
         reg2.Register("opA", new[] { Dep(5) });
         reg2.Register("opA", new[] { Dep(5) }); // повторно — не дублирует
         Check("T2 re-register idempotent", reg2.WaitingCount == 1);
-        reg2.NotifyKeyReady(ModEntry.DependencyKeyOf(5, 5, 0, 5), 55);
+        reg2.NotifyKeyReady(DependencyKeys.Of(5, 5, 0, 5), 55);
         Check("T2 single ready after idempotent register", reg2.ReadyCount == 1);
 
         // ---- Т3: владельцы ключей — удаление одного не роняет ключ другого ----
@@ -76,14 +76,14 @@ internal static class DependencyRegistryTests
         var world3 = new FakeWorld();
         var reg3 = new DependencyRegistry(world3.Satisfier, clock3.Tick);
         reg3.Register("opB", new[] { Dep(7) });
-        reg3.NotifyKeyReady(ModEntry.DependencyKeyOf(7, 7, 0, 7), 101); // владелец 101
-        reg3.NotifyKeyReady(ModEntry.DependencyKeyOf(7, 7, 0, 7), 102); // владелец 102 (пересечение футпринтов)
+        reg3.NotifyKeyReady(DependencyKeys.Of(7, 7, 0, 7), 101); // владелец 101
+        reg3.NotifyKeyReady(DependencyKeys.Of(7, 7, 0, 7), 102); // владелец 102 (пересечение футпринтов)
         var rec3 = reg3.DequeueReady();
         Check("T3 two owners → ready", rec3 != null && rec3.Json == "opB");
-        reg3.NotifyKeyGone(ModEntry.DependencyKeyOf(7, 7, 0, 7), 101); // один ушел — ключ жив
+        reg3.NotifyKeyGone(DependencyKeys.Of(7, 7, 0, 7), 101); // один ушел — ключ жив
         Check("T3 key survives one owner removal (no resubscribe)",
             reg3.Resubscribed == 0);
-        reg3.NotifyKeyGone(ModEntry.DependencyKeyOf(7, 7, 0, 7), 102); // все ушли — ключ мёртв
+        reg3.NotifyKeyGone(DependencyKeys.Of(7, 7, 0, 7), 102); // все ушли — ключ мёртв
         Check("T3 all owners gone → record back to waiting",
             reg3.WaitingCount == 1 && reg3.ReadyCount == 0);
 
@@ -93,7 +93,7 @@ internal static class DependencyRegistryTests
         var reg4 = new DependencyRegistry(world4.Satisfier, clock4.Tick);
         reg4.Register("opC", new[] { Dep(9) });
         // Ready через СОБЫТИЕ (готовность публикует только локальное применение)
-        reg4.NotifyKeyReady(ModEntry.DependencyKeyOf(9, 9, 0, 9), 91);
+        reg4.NotifyKeyReady(DependencyKeys.Of(9, 9, 0, 9), 91);
         var rec4 = reg4.DequeueReady();
         Check("T4 ready by event", rec4 != null);
         world4.LiveKeys.Remove("9|9,0,9"); // реальный объект исчез (снесли) — в мире его больше нет
@@ -106,7 +106,7 @@ internal static class DependencyRegistryTests
         var world5 = new FakeWorld();
         var reg5 = new DependencyRegistry(world5.Satisfier, clock5.Tick);
         reg5.Register("opD", new[] { Dep(12) });
-        reg5.BackgroundSweep(new[] { (ModEntry.DependencyKeyOf(12, 12, 0, 12), 121) });
+        reg5.BackgroundSweep(new[] { (DependencyKeys.Of(12, 12, 0, 12), 121) });
         Check("T5 background sweep transitions satisfied op to ready", reg5.ReadyCount == 1);
 
         // ---- Т6: миграция флага OFF: все ждущие json перенесены, реестр пуст ----
@@ -149,7 +149,7 @@ internal static class DependencyRegistryTests
         reg9.Register("opG", new[] { Dep(20) });
         reg9.BackgroundSweep(System.Linq.Enumerable.Empty<(string, int)>()); // зависимости нет
         Check("Ф1 sweep keeps subscription for MISSING key", reg9.WaitingCount == 1);
-        reg9.NotifyKeyReady(ModEntry.DependencyKeyOf(20, 20, 0, 20), 201); // зависимость появилась
+        reg9.NotifyKeyReady(DependencyKeys.Of(20, 20, 0, 20), 201); // зависимость появилась
         Check("Ф1 after sweep, NotifyKeyReady still wakes the op", reg9.ReadyCount == 1 && reg9.DequeueReady()?.Json == "opG");
 
         // ---- Т10 (Ф2): satisfier жив, но индекс владельцев пуст → Remaining честен ----
@@ -164,7 +164,7 @@ internal static class DependencyRegistryTests
         var world10b = new FakeWorld(); // объект реально отсутствует
         var reg10b = new DependencyRegistry(world10b.Satisfier, clock10.Tick);
         reg10b.Register("opI", new[] { Dep(31) });
-        reg10b.NotifyKeyReady(ModEntry.DependencyKeyOf(31, 31, 0, 31), 311); // индекс сказал «жив» (ложно)
+        reg10b.NotifyKeyReady(DependencyKeys.Of(31, 31, 0, 31), 311); // индекс сказал «жив» (ложно)
         var rec10b = reg10b.DequeueReady(); // Ready по индексу
         bool apply10b = rec10b != null && reg10b.TryBeginApplying(rec10b);
         Check("Ф2 stale-owner-index readiness is BLOCKED by real check", !apply10b);
@@ -193,11 +193,11 @@ internal static class DependencyRegistryTests
 
         // ---- Т13b (Ф1): ToDependencyRefs с ЯВНЫМИ kinds — не читает глобальный контекст ----
         var refs13b = new[] { new BuildingRefDto { AssetId = 60, X = 1, Y = 2, Z = 3, Rotation = 0 } };
-        var deps13b = ModEntry.ToDependencyRefs(refs13b,
+        var deps13b = DependencyKeys.ToRefs(refs13b,
             new[] { DependencyRegistry.DepKind.TrackConnection }, new[] { 2 });
         Check("Ф1b explicit kinds survive conversion (ignore global context)",
             deps13b[0].Kind == DependencyRegistry.DepKind.TrackConnection && deps13b[0].ConnectionIndex == 2);
-        var deps13c = ModEntry.ToDependencyRefs(refs13b, null, null);
+        var deps13c = DependencyKeys.ToRefs(refs13b, null, null);
         Check("Ф1b null kinds default to Building", deps13c[0].Kind == DependencyRegistry.DepKind.Building);
 
         // ---- Т14 (Ф2): безусловный бюджет — сплошные провалы предпроверки ----
@@ -209,7 +209,7 @@ internal static class DependencyRegistryTests
         for (int i14 = 0; i14 < 5; i14++)
         {
             reg14.RegisterWithFirstAt("opFail" + i14, new[] { Dep(70 + i14) }, 0f);
-            reg14.NotifyKeyReady(ModEntry.DependencyKeyOf(70 + i14, 70 + i14, 0, 70 + i14), 700 + i14); // Ready
+            reg14.NotifyKeyReady(DependencyKeys.Of(70 + i14, 70 + i14, 0, 70 + i14), 700 + i14); // Ready
         }
         // имитация цикла исполнителя с безусловным бюджетом (тот же код-паттерн):
         int attempts14 = 0;
@@ -243,7 +243,7 @@ internal static class DependencyRegistryTests
         clock16.Now = 100000f; // сколь угодно позже
         var exp16 = reg16.TakeExpired(300f);
         Check("Ф4 recovery record NEVER expires via TakeExpired", exp16 == null && reg16.WaitingCount == 1);
-        reg16.NotifyKeyReady(ModEntry.DependencyKeyOf(90, 90, 0, 90), 901);
+        reg16.NotifyKeyReady(DependencyKeys.Of(90, 90, 0, 90), 901);
         var rec16 = reg16.DequeueReady();
         Check("Ф4 recovery record wakes when dependency arrives", rec16 != null && rec16.Json == "opRec");
 

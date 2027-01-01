@@ -1,37 +1,48 @@
-using System;
+﻿using System;
 using System.Reflection;
 using VoxelTycoon;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP;
+
 // Обработчики сообщений экономики и производства: деньги, займы, статистика, устройства, хранилища, конвейеры.
-public partial class ModEntry
+internal sealed class EconomyMessages
 {
+	private readonly ProductionSync _productionSync;
+
+	private readonly ConveyorSync _conveyorSync;
+
+	internal EconomyMessages(ProductionSync productionSync, ConveyorSync conveyorSync)
+	{
+		_productionSync = productionSync;
+		_conveyorSync = conveyorSync;
+	}
+
 	// MsgType.StatsSync
-	private void HandleCase_StatsSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_StatsSync(NetMessage msg, int senderPeerKey)
 	{
 		StatsSync.Apply(msg.StatsJson);
 	}
 
 	// MsgType.WorldStateSync
-	private void HandleCase_WorldStateSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_WorldStateSync(NetMessage msg, int senderPeerKey)
 	{
 		WorldStateSync.Apply(msg.StatsJson);
 	}
 
 	// MsgType.CityFundIntent
-	private void HandleCase_CityFundIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_CityFundIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleCityFundIntent(msg, senderPeerKey);
+			MoneyIntents.HandleCityFundIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.StatsRequest
-	private void HandleCase_StatsRequest(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_StatsRequest(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			// адресные скоупы (город/здание) дешёвые и идут пачкой по открытым окнам —
 			// лимит только на полный снимок (~95 КБ)
@@ -50,81 +61,81 @@ public partial class ModEntry
 	}
 
 	// MsgType.HqUpgradeIntent
-	private void HandleCase_HqUpgradeIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_HqUpgradeIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleHqUpgradeIntent(msg, senderPeerKey);
+			MoneyIntents.HandleHqUpgradeIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.StorageLinkIntent
-	private void HandleCase_StorageLinkIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_StorageLinkIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleStorageLinkIntent(msg, senderPeerKey);
+			StorageLinkIntents.HandleStorageLinkIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.LoanIntent
-	private void HandleCase_LoanIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_LoanIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleLoanIntent(msg, senderPeerKey);
+			MoneyIntents.HandleLoanIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.DeviceRecipeIntent
-	private void HandleCase_DeviceRecipeIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_DeviceRecipeIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleDeviceIntent(msg, senderPeerKey, recipeMode: true);
+			DeviceIntents.HandleDeviceIntent(msg, senderPeerKey, recipeMode: true);
 		}
 	}
 
 	// MsgType.DeviceEnabledIntent
-	private void HandleCase_DeviceEnabledIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_DeviceEnabledIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
 			// X1: массовая замена Net.IsHost -> HostApplySide зацепила
 			// и вызовы — тоггл устройства шёл в recipe-ветку и затирал рецепт (RecipeId=0)
-			HandleDeviceIntent(msg, senderPeerKey, recipeMode: false);
+			DeviceIntents.HandleDeviceIntent(msg, senderPeerKey, recipeMode: false);
 		}
 	}
 
 	// MsgType.DeviceSwapIntent
-	private void HandleCase_DeviceSwapIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_DeviceSwapIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleDeviceSwapIntent(msg, senderPeerKey);
+			DeviceIntents.HandleDeviceSwapIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.FilterIntent
-	private void HandleCase_FilterIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_FilterIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleFilterIntent(msg, senderPeerKey);
+			DeviceIntents.HandleFilterIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.MineEnabledIntent
-	private void HandleCase_MineEnabledIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_MineEnabledIntent(NetMessage msg, int senderPeerKey)
 	{
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleMineEnabledIntent(msg, senderPeerKey);
+			DeviceIntents.HandleMineEnabledIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.CompanyResearchSync
-	private void HandleCase_CompanyResearchSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_CompanyResearchSync(NetMessage msg, int senderPeerKey)
 	{
 		if (!string.IsNullOrEmpty(msg.PlayerName))
 		{
@@ -133,38 +144,38 @@ public partial class ModEntry
 	}
 
 	// MsgType.ContractSync
-	private void HandleCase_ContractSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ContractSync(NetMessage msg, int senderPeerKey)
 	{
 		ContractSync.Apply(msg);
 	}
 
 	// MsgType.CompanySnapshot
-	private void HandleCase_CompanySnapshot(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_CompanySnapshot(NetMessage msg, int senderPeerKey)
 	{
 		CompanyClient.ApplySnapshot(msg);
 	}
 
 	// MsgType.AuthorshipSync
-	private void HandleCase_AuthorshipSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_AuthorshipSync(NetMessage msg, int senderPeerKey)
 	{
 		AuthorshipSync.Apply(msg);
 	}
 
 	// MsgType.CitySync
-	private void HandleCase_CitySync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_CitySync(NetMessage msg, int senderPeerKey)
 	{
 		// единственный формат CitySync — батчевый (шлёт Update); пустой батч ApplyBatch отсеивает сам
 		CitySync.ApplyBatch(msg);
 	}
 
 	// MsgType.StorageSnapshot
-	private void HandleCase_StorageSnapshot(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_StorageSnapshot(NetMessage msg, int senderPeerKey)
 	{
 		ProductionSync.ApplyStorages(msg);
 	}
 
 	// MsgType.DeviceStatesSync
-	private void HandleCase_DeviceStatesSync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_DeviceStatesSync(NetMessage msg, int senderPeerKey)
 	{
 		ProductionSync.ApplyDevices(msg);
 		if (msg.StorageSnapshot != null)
@@ -176,9 +187,9 @@ public partial class ModEntry
 	// Клиент увидел расхождение отпечатков данных мода и просит прислать эти данные заново
 	// (лицензии/места — вместе с наукой, контракты, авторство).
 	// MsgType.StateHealRequest
-	private void HandleCase_StateHealRequest(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_StateHealRequest(NetMessage msg, int senderPeerKey)
 	{
-		if (!Net.IsHost || string.IsNullOrEmpty(msg.StateHealGroups))
+		if (!ModEntry.Net.IsHost || string.IsNullOrEmpty(msg.StateHealGroups))
 		{
 			return;
 		}
@@ -224,9 +235,9 @@ public partial class ModEntry
 	}
 
 	// MsgType.ProductionResyncRequest
-	private void HandleCase_ProductionResyncRequest(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ProductionResyncRequest(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.Production, msg.VehicleId != 0 ? 1f : 10f))
 			{
@@ -249,32 +260,32 @@ public partial class ModEntry
 	}
 
 	// MsgType.StorageItemIntent
-	private void HandleCase_StorageItemIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_StorageItemIntent(NetMessage msg, int senderPeerKey)
 	{
-		HandleStorageItemIntent(msg, senderPeerKey);
+		DeviceIntents.HandleStorageItemIntent(msg, senderPeerKey);
 	}
 
 	// MsgType.VehicleUnitStorageIntent
-	private void HandleCase_VehicleUnitStorageIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_VehicleUnitStorageIntent(NetMessage msg, int senderPeerKey)
 	{
 		// HostApplySide: применение — только хост; краш-реплей тоже идёт как хост
-		if (HostApplySide)
+		if (ModEntry.HostApplySide)
 		{
-			HandleVehicleUnitStorageIntent(msg, senderPeerKey);
+			VehicleIntents.HandleVehicleUnitStorageIntent(msg, senderPeerKey);
 		}
 	}
 
 	// MsgType.ConveyorCargoSpawned / ConveyorCargoDespawned / ConveyorCargoBatch / ConveyorReset / ConveyorCargoCensus / ConveyorSegments /
 	// ConveyorSegmentSnapshot
-	private void HandleCase_ConveyorCargo(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ConveyorCargo(NetMessage msg, int senderPeerKey)
 	{
 		_conveyorSync.Handle(msg);
 	}
 
 	// MsgType.ConveyorResyncRequest
-	private void HandleCase_ConveyorResyncRequest(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ConveyorResyncRequest(NetMessage msg, int senderPeerKey)
 	{
-		if (Net.IsHost)
+		if (ModEntry.Net.IsHost)
 		{
 			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.Conveyor, 10f))
 			{
@@ -282,12 +293,12 @@ public partial class ModEntry
 			}
 			MpLog.Info(
 				$"Conveyor cargo resync requested by peer {senderPeerKey}{(msg.CargoLegacyResync ? " (LEGACY)" : " (v2 segments)")}");
-			_conveyorSync.HandleResyncRequest(Net, senderPeerKey, msg.CargoLegacyResync);
+			_conveyorSync.HandleResyncRequest(ModEntry.Net, senderPeerKey, msg.CargoLegacyResync);
 		}
 	}
 
 	// MsgType.RouteUnlinkIntent / LabResearchIntent / RegionUnlockIntent / DepositSlotIntent / ContractIntent
-	private void HandleCase_EconomyIntent(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_EconomyIntent(NetMessage msg, int senderPeerKey)
 	{
 		// HostApplySide: как TerrainEditIntent — краш-реплей должен идти хостовой
 		// веткой (заряд лицензии), Net в реплее может быть null
@@ -297,7 +308,7 @@ public partial class ModEntry
 	}
 
 	// MsgType.ResearchDone
-	private void HandleCase_ResearchDone(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_ResearchDone(NetMessage msg, int senderPeerKey)
 	{
 		ResearchSync.ApplyResearchCompleted(msg);
 	}
@@ -309,7 +320,7 @@ public partial class ModEntry
 		BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetSetMethod(nonPublic: true);
 
 	// MsgType.MoneySync
-	private void HandleCase_MoneySync(NetMessage msg, int senderPeerKey)
+	internal void HandleCase_MoneySync(NetMessage msg, int senderPeerKey)
 	{
 		// MoneySync — авторитарный broadcast ХОСТА (ToClient в таблице): на хосте чужой
 		// MoneySync не применяется — клиент мог бы выставить хостовой компании

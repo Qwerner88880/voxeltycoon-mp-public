@@ -251,32 +251,32 @@ internal static class GuardTests
 
         // РҐ1: РїРµСЂРІС‹Р№ Hello СЃРѕРµРґРёРЅРµРЅРёСЏ вЂ” РѕР±С‹С‡РЅС‹Р№ РІС…РѕРґ
         ResetAll();
-        Check("РҐ1 Hello РѕС‚ РЅРµРёР·РІРµСЃС‚РЅРѕРіРѕ СЃРѕРµРґРёРЅРµРЅРёСЏ РЅРµ СЃС‡РёС‚Р°РµС‚СЃСЏ РїРѕРІС‚РѕСЂРѕРј", !ModEntry.IsRepeatedHello(hello, 1, applyRateLimit: true));
+        Check("РҐ1 Hello РѕС‚ РЅРµРёР·РІРµСЃС‚РЅРѕРіРѕ СЃРѕРµРґРёРЅРµРЅРёСЏ РЅРµ СЃС‡РёС‚Р°РµС‚СЃСЏ РїРѕРІС‚РѕСЂРѕРј", !AdmissionMessages.IsRepeatedHello(hello, 1, applyRateLimit: true));
 
         // РҐ2: С‚РѕС‚ Р¶Рµ nonce РїРѕ С‚РѕРјСѓ Р¶Рµ СЃРѕРµРґРёРЅРµРЅРёСЋ вЂ” РґСѓР±Р»СЊ, РІС…РѕРґ РЅРµ РїРµСЂРµР·Р°РїСѓСЃРєР°РµС‚СЃСЏ
         ResetAll();
         HostPeerRegistry.Open(1, "Alice", "nonce-1");
-        Check("РҐ2 С‚РѕС‚ Р¶Рµ nonce вЂ” РґСѓР±Р»СЊ (РІ РёРіСЂРµ)", ModEntry.IsRepeatedHello(hello, 1, applyRateLimit: true));
-        Check("РҐ2 С‚РѕС‚ Р¶Рµ nonce вЂ” РґСѓР±Р»СЊ (РІРѕ РІСЂРµРјСЏ РІС…РѕРґР°)", ModEntry.IsRepeatedHello(hello, 1, applyRateLimit: false));
+        Check("РҐ2 С‚РѕС‚ Р¶Рµ nonce вЂ” РґСѓР±Р»СЊ (РІ РёРіСЂРµ)", AdmissionMessages.IsRepeatedHello(hello, 1, applyRateLimit: true));
+        Check("РҐ2 С‚РѕС‚ Р¶Рµ nonce вЂ” РґСѓР±Р»СЊ (РІРѕ РІСЂРµРјСЏ РІС…РѕРґР°)", AdmissionMessages.IsRepeatedHello(hello, 1, applyRateLimit: false));
         Check("РҐ2 РґСѓР±Р»СЊ РЅРµ С‚СЂР°С‚РёС‚ РѕРєРЅРѕ СЂРµРґР¶РѕР№РЅР°", HostRequestThrottle.Allow(1, HostRequestThrottle.Rejoin, 10f));
 
         // РҐ3: РїСѓСЃС‚РѕР№ nonce Рё РѕС‚СЃСѓС‚СЃС‚РІСѓСЋС‰РёР№ вЂ” РѕРґРЅРѕ Рё С‚Рѕ Р¶Рµ
         ResetAll();
         HostPeerRegistry.Open(1, "Alice", null);
-        Check("РҐ3 Hello Р±РµР· nonce Рє Р·Р°РїРёСЃРё Р±РµР· nonce вЂ” РґСѓР±Р»СЊ", ModEntry.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "" }, 1, applyRateLimit: true));
+        Check("РҐ3 Hello Р±РµР· nonce Рє Р·Р°РїРёСЃРё Р±РµР· nonce вЂ” РґСѓР±Р»СЊ", AdmissionMessages.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "" }, 1, applyRateLimit: true));
 
         // РҐ4: РЅРѕРІС‹Р№ nonce вЂ” Р·Р°РєРѕРЅРЅС‹Р№ СЂРµРґР¶РѕР№РЅ, РЅРѕ РЅРµ С‡Р°С‰Рµ СЂР°Р·Р° РІ 10 СЃ
         ResetAll();
         HostPeerRegistry.Open(1, "Alice", "nonce-1");
-        Check("РҐ4 РїРµСЂРІС‹Р№ СЂРµРґР¶РѕР№РЅ СЃ РЅРѕРІС‹Рј nonce РїСЂРѕС…РѕРґРёС‚", !ModEntry.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-2" }, 1, applyRateLimit: true));
+        Check("РҐ4 РїРµСЂРІС‹Р№ СЂРµРґР¶РѕР№РЅ СЃ РЅРѕРІС‹Рј nonce РїСЂРѕС…РѕРґРёС‚", !AdmissionMessages.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-2" }, 1, applyRateLimit: true));
         _now += 5f;
-        Check("РҐ4 РІС‚РѕСЂРѕР№ СЂРµРґР¶РѕР№РЅ С‡РµСЂРµР· 5 СЃ РѕС‚РєР»РѕРЅСЏРµС‚СЃСЏ", ModEntry.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-3" }, 1, applyRateLimit: true));
+        Check("РҐ4 РІС‚РѕСЂРѕР№ СЂРµРґР¶РѕР№РЅ С‡РµСЂРµР· 5 СЃ РѕС‚РєР»РѕРЅСЏРµС‚СЃСЏ", AdmissionMessages.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-3" }, 1, applyRateLimit: true));
         _now += 5.1f;
-        Check("РҐ4 СЂРµРґР¶РѕР№РЅ С‡РµСЂРµР· 10 СЃ РїРѕСЃР»Рµ РїРµСЂРІРѕРіРѕ РїСЂРѕС…РѕРґРёС‚", !ModEntry.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-4" }, 1, applyRateLimit: true));
+        Check("РҐ4 СЂРµРґР¶РѕР№РЅ С‡РµСЂРµР· 10 СЃ РїРѕСЃР»Рµ РїРµСЂРІРѕРіРѕ РїСЂРѕС…РѕРґРёС‚", !AdmissionMessages.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-4" }, 1, applyRateLimit: true));
 
         // РҐ5: Р»РёРјРёС‚ СЂРµРґР¶РѕР№РЅР° Сѓ РєР°Р¶РґРѕРіРѕ СЃРѕРµРґРёРЅРµРЅРёСЏ СЃРІРѕР№
         HostPeerRegistry.Open(2, "Bob", "nonce-b1");
-        Check("РҐ5 СЂРµРґР¶РѕР№РЅ РґСЂСѓРіРѕРіРѕ РёРіСЂРѕРєР° РЅРµ Р·Р°РґРµС‚ Р»РёРјРёС‚РѕРј РїРµСЂРІРѕРіРѕ", !ModEntry.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-b2" }, 2, applyRateLimit: true));
+        Check("РҐ5 СЂРµРґР¶РѕР№РЅ РґСЂСѓРіРѕРіРѕ РёРіСЂРѕРєР° РЅРµ Р·Р°РґРµС‚ Р»РёРјРёС‚РѕРј РїРµСЂРІРѕРіРѕ", !AdmissionMessages.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-b2" }, 2, applyRateLimit: true));
 
         // РҐ6: РїСѓС‚СЊ Р±РµР· Р»РёРјРёС‚Р° (РІС…РѕРґ С‡РµСЂРµР· SaveSync) РЅРµ РѕРіСЂР°РЅРёС‡РёРІР°РµС‚ С‡Р°СЃС‚РѕС‚Сѓ, РЅРѕ РґСѓР±Р»СЊ РІСЃС‘ СЂР°РІРЅРѕ Р»РѕРІРёС‚
         ResetAll();
@@ -284,7 +284,7 @@ internal static class GuardTests
         bool allPassed = true;
         for (int i = 2; i < 6; i++)
         {
-            allPassed &= !ModEntry.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-" + i }, 1, applyRateLimit: false);
+            allPassed &= !AdmissionMessages.IsRepeatedHello(new NetMessage { Type = MsgType.Hello, JoinNonce = "nonce-" + i }, 1, applyRateLimit: false);
         }
         Check("РҐ6 Р±РµР· Р»РёРјРёС‚Р° РЅРѕРІС‹Рµ nonce РїСЂРѕС…РѕРґСЏС‚ РїРѕРґСЂСЏРґ", allPassed);
     }

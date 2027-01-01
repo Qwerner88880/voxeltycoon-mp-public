@@ -36,7 +36,7 @@ public static class Device_SetRecipe_Patch
 					{
 						return false;
 					}
-					ModEntry.SendDeviceRecipeIntent(__instance, value);
+					DeviceIntents.SendDeviceRecipeIntent(__instance, value);
 					return false;
 			}
 		}

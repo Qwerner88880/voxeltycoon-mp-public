@@ -258,11 +258,9 @@ internal static class InboundBudgetTests
 
     private static void CheckJoinGateByteBudget()
     {
-        MethodInfo add = typeof(ModEntry).GetMethod("BufferJoinGateCommand",
+        MethodInfo add = typeof(JoinGateBuffer).GetMethod("TryAdd",
             BindingFlags.NonPublic | BindingFlags.Static);
-        FieldInfo field = typeof(ModEntry).GetField("_joinGateBuffer",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        var buffers = (System.Collections.IDictionary)field?.GetValue(null);
+        var buffers = (System.Collections.IDictionary)JoinGateBuffer.Buffers;
         Check("JOIN-GATE: byte-budget test hooks found", add != null && buffers != null);
         if (add == null || buffers == null)
         {
