@@ -29,6 +29,7 @@ namespace VoxelTycoonMP;
 //   host_save  хост сохраняет мир
 //   grant  хост добавляет денег компании гостя
 //   report  нажать «Собрать отчёт» в окне настроек мода; архив ложится в папку логов стороны
+//   look_here  метка «посмотри сюда»; preview  name=show|hide  призрак стройки (LiveTestScript.Presence.cs)
 //   settings_tab  name=show|hide  последняя вкладка окна настроек
 public sealed partial class LiveTestScript
 {
@@ -41,7 +42,7 @@ public sealed partial class LiveTestScript
 	private static bool IsToolKind(string kind)
 	{
 		return kind == "tnt_tool" || kind == "tool_state" || kind == "game_menu" || kind == "settings_tab" || kind == "report" || kind == "grant"
-			|| kind == "host_pause" || kind == "host_save" || kind == "mods_window";
+			|| kind == "look_here" || kind == "preview" || kind == "host_pause" || kind == "host_save" || kind == "mods_window";
 	}
 
 	private bool RunToolAction(ScriptAction action, out string reason)
@@ -52,6 +53,10 @@ public sealed partial class LiveTestScript
 		{
 			case "tnt_tool":
 				return UseTntTool(action.Name, out reason);
+			case "look_here":
+				return ShareLook(out reason);
+			case "preview":
+				return HoldPreview(action.Name == "show", out reason);
 			case "game_menu":
 				return ShowGameMenu(action.Name == "show", out reason);
 			case "settings_tab":

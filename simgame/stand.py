@@ -52,6 +52,8 @@ EXTRA = {
     "storage1": {"Speed": "1"},
 }
 # пустой маршрут остаётся у хоста, как в обычной игре, а у гостей убирается: это одно расхождение ждём, других быть не должно
+# гость приходит с другой сборкой мода: в партию он не попадёт, обе стороны уходят по часам хоста
+STRANGERS = {"version_refused"}
 EXPECTED = {"guest_unlink": ["--expect", "routes=1"]}
 # переезды с шлагбаумом, вода и платный взрыв появились в 0.90
 ONLY_090 = {"crash1", "crash_water", "crossing_water", "walk_tnt", "game0901", "game0901_separate"}
@@ -187,6 +189,27 @@ def programs(args):
             "--game", args.game, "--engine", os.path.join(HERE, "bin", sub, "engine"), "--mods", os.path.join(HERE, "bin", sub, "mods")]
 
 
+def stranger(mods):
+    """Копия мода с другим номером сборки: так выглядит гость, у которого стоит другая версия."""
+    other = mods + "_other"
+    shutil.rmtree(other, ignore_errors=True)
+    shutil.copytree(mods, other)
+    library = os.path.join(other, "multiplayer_poc", "VoxelTycoonMP.dll")
+    data = bytearray(open(library, "rb").read())
+    # номер сборки — первый GUID в метаданных: корень BSJB, за ним список потоков
+    root = data.index(b"BSJB")
+    at = root + 16 + struct.unpack_from("<I", data, root + 12)[0]
+    count, at = struct.unpack_from("<H", data, at + 2)[0], at + 4
+    for _ in range(count):
+        offset, name = struct.unpack_from("<I", data, at)[0], bytes(data[at + 8:data.index(0, at + 8)])
+        if name == b"#GUID":
+            data[root + offset] ^= 0xFF
+            open(library, "wb").write(data)
+            return other
+        at += 8 + (len(name) // 4 + 1) * 4
+    raise SystemExit("в моде не нашёлся номер сборки")
+
+
 def mint(name, args, steps, source=None):
     """Сыграть одного хоста и забрать его сохранение: им начинают сценарии. Лежит в bin/worlds, делается один раз."""
     home = os.path.join(RUNS, "worlds", name)
@@ -256,7 +279,9 @@ class Run:
         self.text = open(scenario, encoding="utf-8-sig").read()
         if args.mode == "fast" and self.name not in STEADY and self.options["KillHostAt"] == self.options["KillGuestAt"] == "0":
             self.text = squeeze(self.text, self.options)
-        self.ends = shorten(self.options, self.text, args.mode)
+        self.ends = shorten(self.options, self.text, "full" if self.name in STRANGERS else args.mode)
+        if self.name in STRANGERS:
+            self.ends["until"] = self.ends["host"]
         self.folder = os.path.join(RUNS, time.strftime("%Y%m%d-%H%M%S-") + self.name)
         self.clock = os.path.join(self.folder, "clock.bin")
         self.script = os.path.join(self.folder, "scenario.txt")
@@ -319,6 +344,8 @@ class Run:
         command = programs(self.args) + ["--home", home, "--ports", str(self.ports), "--clock", self.clock, "--slot", str(slot),
                    "--offset", str(offset), "--origin", self.origin, "--limit", str(duration + 400), "--stuck", "120",
                    "--deadline", str(self.args.deadline), *linger, "--no-remote-mods", "--mp-livetest"] + line
+        if self.name in STRANGERS and role != "host":
+            command[command.index("--mods") + 1] = stranger(command[command.index("--mods") + 1])
         if self.args.mode == "fast" and self.name not in SMOOTH:
             command[3:3] = ["--step", str(1 / 15)]
         if self.args.profile:
@@ -355,7 +382,7 @@ class Run:
             handle.write(struct.pack("<%dd" % SLOTS, *[float("inf")] * SLOTS))
         duration, guests, join = self.number_of("Duration"), self.number_of("Guests"), self.number_of("JoinDelay")
         only = "HostOnly" in o
-        mode = "hostonly" if only else "party%d" % guests if guests > 1 else "pair"
+        mode = "hostonly" if only else "refused" if self.name in STRANGERS else "party%d" % guests if guests > 1 else "pair"
         open(os.path.join(self.folder, "mode.txt"), "w").write(mode)
         kill_guest, kill_host = self.number_of("KillGuestAt"), self.number_of("KillHostAt")
         switches = len(re.findall(r"(?m)^\s*t=.*kind=(?:to_menu|load_save)\s.*role=guest", self.text))

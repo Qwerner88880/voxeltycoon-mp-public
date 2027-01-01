@@ -281,6 +281,7 @@ internal sealed class MpConfirmWindow : Frame
 		}
 		var window = UIManager.Current.CreateFrame<MpConfirmWindow>(Anchoring.Center);
 		window._onClosed = onClosed;
+		MpLog.Info($"CONFIRM: {kind} shown");
 		window.RectTransform.sizeDelta = new Vector2(RefPx(width), 0f);
 		var root = window.gameObject.AddComponent<Panel>();
 		root.CornersType = PanelCornerType.Round5;

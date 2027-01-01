@@ -346,6 +346,10 @@ public sealed partial class LiveTestScript
 			{
 				TickWrecks(elapsed);
 			}
+			if (ScenarioHas("look_here") || ScenarioHas("preview"))
+			{
+				TickPresence();
+			}
 			if (_watchesShore)
 			{
 				TickShore(elapsed);

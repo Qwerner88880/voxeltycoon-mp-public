@@ -74,6 +74,15 @@ internal class PresenceMarkers : MonoBehaviour
 		}
 	}
 
+	// Какие метки видны сейчас: читает самописец стенда
+	internal static List<(string Author, Vector3 At)> Shown()
+	{
+		lock (_gate)
+		{
+			return _markers.ConvertAll(marker => (marker.Content.text, marker.World));
+		}
+	}
+
 	public static void MoveCameraTo(Vector3 position)
 	{
 		try
@@ -90,8 +99,7 @@ internal class PresenceMarkers : MonoBehaviour
 	{
 		try
 		{
-			var net = ModEntry.Net;
-			if (net == null || !net.IsActive)
+			if (ModEntry.Net == null || !ModEntry.Net.IsActive)
 			{
 				return;
 			}
@@ -101,7 +109,23 @@ internal class PresenceMarkers : MonoBehaviour
 				ModEntry.ShowNotification(MpStrings.Get("mp_hover_world"));
 				return;
 			}
-			var point = new Vector3(voxel.Value.X + 0.5f, voxel.Value.Y + 1f, voxel.Value.Z + 0.5f);
+			SendLookHere(new Vector3(voxel.Value.X + 0.5f, voxel.Value.Y + 1f, voxel.Value.Z + 0.5f));
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"SendLookHere failed: {ex.Message}");
+		}
+	}
+
+	internal static void SendLookHere(Vector3 point)
+	{
+		try
+		{
+			var net = ModEntry.Net;
+			if (net == null || !net.IsActive)
+			{
+				return;
+			}
 			Add(point, MpSettings.DisplayName, MpSettings.PlayerColorOrAuto);
 			var message = new NetMessage
 			{

@@ -34,9 +34,10 @@ TOPICS = {
     "раздельные компании": (["separate1", "separate_contracts", "separate_deposit", "separate_license", "separate_progress"],
                             ["Separate", "Compan", "Contract", "Deposit", "Ownership"]),
     "права": (["rights1"], ["Permission", "Rights"]),
-    "вход и переподключение": (["rejoin1", "late15", "reenter3"], ["Join", "Session", "Save", "VoxelTycoonMP.Net", "ModEntry"]),
+    "вход и переподключение": (["rejoin1", "late15", "reenter3", "version_refused"], ["Join", "Session", "Save", "VoxelTycoonMP.Net", "ModEntry"]),
     "падение хоста": (["hostkill1", "hostkill_journal"], ["Journal", "Save", "Pipeline"]),
     "смена мира": (["hostswitch", "reloadworld", "pause_save", "backup"], ["Save", "ModEntry", "Mods"]),
+    "метки и призраки": (["presence"], ["Presence", "Preview", "GhostRelay", "SocialRelay"]),
     "трое игроков": (["trio1"], ["VoxelTycoonMP.Net", "Pipeline"]),
 }
 

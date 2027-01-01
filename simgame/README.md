@@ -80,6 +80,8 @@ python simgame/stand.py crash1 basic    # сценарии по именам, б
 | Раздельные компании: контракты, месторождения, регионы, чужое имущество | `separate1`, `separate_contracts`, `separate_deposit`, `separate_license` |
 | Права гостя | `rights1` |
 | Вход, обрыв, повторный вход, трое игроков | `rejoin1`, `late15`, `reenter3`, `trio1` |
+| Гость с другой сборкой мода | `version_refused` |
+| Метка «посмотри сюда» и призрак чужой стройки у троих | `presence` |
 | Хост упал и поднялся | `hostkill1`, `hostkill_guest`, `hostkill_journal` |
 | Пауза, сохранение, смена мира, запасная копия | `pause_save`, `hostswitch`, `reloadworld`, `backup` |
 

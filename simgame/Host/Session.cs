@@ -123,7 +123,13 @@ internal static class Session
     }
 
     // время прогона вышло: закрывает игру сам мод, как и без спешки
-    private static void Finish() => _mod?.GetType("VoxelTycoonMP.Net.SharedState", true).GetMethod("Set", new[] { typeof(string), typeof(object) }).Invoke(null, new object[] { "VTMP.LiveTest.duration", "1" });
+    private static void Finish()
+    {
+        var set = _mod?.GetType("VoxelTycoonMP.Net.SharedState", true).GetMethod("Set", new[] { typeof(string), typeof(object) });
+        set?.Invoke(null, new object[] { "VTMP.LiveTest.duration", "1" });
+        // гостя, которого не пустили в мир, закрывает меню
+        set?.Invoke(null, new object[] { "VTMP.LiveTest.GuestDeadline", 1.0 });
+    }
 
     private static void Watch(float patience, float deadline)
     {

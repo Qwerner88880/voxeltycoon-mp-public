@@ -166,7 +166,7 @@ public partial class SaveSync
 		if (message.Type == MsgType.VersionMismatch && !_net.IsHost)
 		{
 			AdmissionMessages.ShowVersionRefusal(message);
-			StopNetQuietly();
+			EndRefusedJoin();
 			return false;
 		}
 		if (message.Type == MsgType.AdmissionDenied && !_net.IsHost)
@@ -185,7 +185,7 @@ public partial class SaveSync
 			{
 				MpLog.Dbg($"SaveSync.PumpMessage failed: {exNet.Message}");
 			}
-			StopNetQuietly();
+			EndRefusedJoin();
 			return false;
 		}
 		bool isSaveMessage = message.Type is MsgType.SaveOffer
@@ -259,6 +259,17 @@ public partial class SaveSync
 		DrainBinaryChunks();
 		MultiplayerState.StatusText = MpStrings.Get("mp_sm_send_failed", "host transfer aborted");
 		MultiplayerState.Progress = -1;
+	}
+
+	// Хост отказал во входе. Роль гостя снимается здесь же, до остановки сети: остановка помечает попытку отменённой,
+	// и поток входа за ней уже не убирает — меню считало бы, что вход ещё идёт. Открытый мир ведёт ReconnectDriver
+	private void EndRefusedJoin()
+	{
+		if (SessionController.State is SessionState.Connecting or SessionState.ReceivingCheckpoint)
+		{
+			SessionController.ResetToSolo("refused by host");
+		}
+		StopNetQuietly();
 	}
 
 	private void StopNetQuietly()
@@ -357,7 +368,7 @@ public partial class SaveSync
 				// вход из меню этим закончен; в открытом мире (Reconnecting) попытку повторит ReconnectDriver
 				if (SessionController.State == SessionState.Connecting)
 				{
-					StopNetQuietly();
+					EndRefusedJoin();
 				}
 				break;
 			case MsgType.HostSaveResult:

@@ -2001,6 +2001,9 @@ COLLISION_WINDOW = 90.0
 # обломки разлетаются у каждой стороны по-своему, но лежать обязаны рядом
 WRECK_APART = 12.0
 TOOL_KINDS = ("tnt_tool", "tool_state", "game_menu", "settings_tab")
+PRESENCE_KINDS = ("look_here", "preview")
+# чужой призрак без обновлений гаснет сам через 2,5 секунды: отмена обязана дойти раньше
+PREVIEW_GONE = 2.0
 WIRED_KINDS = ("build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # деньги за шаг гостя обязаны пройти у хоста за столько секунд
 CROSSING_MONEY_WINDOW = 15.0
@@ -2035,6 +2038,57 @@ def step_done(step_id, step, contract, fail):
             step_id, step["kind"], step["role"], reasons or "в её логе нет LIVETEST-ACTION"))
         return None
     return ok
+
+
+def judge_presence(step_id, step, contract, sides, say, fail):
+    """Метку и призрак стройки видят все остальные, на том же месте и под именем показавшего; убранный призрак исчезает."""
+    ok = step_done(step_id, step, contract, fail)
+    if ok is None:
+        return
+    actor, kind = step["role"], step["kind"]
+    name = "LT-Host" if actor == "host" else "LT-Guest" + actor[5:]
+    hide = step.get("name") == "hide"
+    field = "marks" if kind == "look_here" else "previews"
+    for side, lines in sides.items():
+        if side == actor:
+            continue
+        until = ok["wall"] + (PREVIEW_GONE if hide else DELIVERY_WINDOW)
+        seen = [[entry.split("@") for entry in fields[field].split(";") if "@" in entry]
+                for _, fields in marked(lines, "LIVETEST-PRESENCE", None if hide else ok["wall"] - 0.5, until)]
+        mine = [[at for who, at in entries if who == name] for entries in seen]
+        if hide:
+            if not any(mine):
+                fail("ПРОВАЛ (а): действие id={} preview hide: {} призрака и не видел".format(step_id, side))
+                return
+            if mine[-1]:
+                fail("ПРОВАЛ (а): действие id={} preview hide: через {:.0f} с у {} призрак ещё виден".format(step_id, PREVIEW_GONE, side))
+                return
+            continue
+        want = [float(c) for c in ok["target"].split(",")]
+        places = [[float(c) for c in at.split(",")] for entries in mine for at in entries]
+        if not any(math.dist(want, place) < 0.5 for place in places):
+            fail("ПРОВАЛ (а): действие id={} {}: {} не видит показанного {} в {} (видел: {})".format(
+                step_id, kind, side, name, ok["target"], places[:3] or "ничего"))
+            return
+    say("  ok id={} {}{}: {} у всех остальных ({})".format(step_id, kind, " hide" if hide else "", "исчез" if hide else "видно",
+                                                          ", ".join(s for s in sides if s != actor)))
+
+
+def judge_refused(host, host_lines, guest_lines):
+    """Гость с другой сборкой мода: хост его не пускает и играет дальше, гость остаётся в меню и видит почему."""
+    report, fails = ["-- вход с другой сборкой мода --"], []
+    for good, text in (
+            (any("Hello with mismatched version/build" in line for line in host_lines), "хост заметил другую сборку"),
+            (not any("Client ready" in line or "Save requested" in line for line in host_lines), "хост не пустил гостя и мир ему не отдал"),
+            (any("Host rejected: version/build mismatch" in line for line in guest_lines), "гость получил отказ с версиями"),
+            (any("CONFIRM: VersionMismatch" in line for line in guest_lines), "гость увидел окно с объяснением"),
+            (not any("LIVETEST: world role=guest" in line for line in guest_lines), "мир у гостя не открывался"),
+            (any("SESSION_TRANSITION Client/Connecting -> Off/Solo" in line for line in guest_lines), "вход у гостя закончен, меню свободно"),
+            (any("LIVETEST-ACTION" in line and "ok=1" in line for line in host_lines), "хост после отказа играет дальше")):
+        report.append("  {} {}".format("ok" if good else "НЕТ", text))
+        if not good:
+            fails.append("ПРОВАЛ (отказ): не выполнено — " + text)
+    return report, fails
 
 
 def judge_crossing(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
@@ -2576,6 +2630,11 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             continue
         # Шаг гостя судится по логу гостя: он отправляет намерение, а хост применяет —
         # доставкой считает возвращённое хостом имя в пробе
+        if step_def is not None and step_def["kind"] in PRESENCE_KINDS:
+            actor = step_def["role"]
+            judge_presence(step_id, step_def, side_by_role(host, guest, step_def, contracts),
+                           dict(logs, host=host_lines), say, fail)
+            continue
         if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS + WIRED_KINDS + WRECK_KINDS + TOOL_KINDS:
             by_guest = step_def.get("role", "host").startswith("guest")
             if step_def["kind"] in WATER_KINDS:
@@ -3509,7 +3568,7 @@ def main():
     say()
     if host.get("log") and not host.get("world"):
         verdict.append("ПРОВАЛ: хост не дошёл до мира")
-    if guest.get("log"):
+    if guest.get("log") and mode != "refused":
         if not guest.get("world"):
             verdict.append("ПРОВАЛ: гость не вошёл в мир")
         elif not guest.get("ready"):
@@ -3553,7 +3612,13 @@ def main():
         other_reports[other] = role_report(run, other)
         if other_reports[other].get("log"):
             other_logs[other] = other_reports[other].get("lines", [])
-    if mode == "newgame":
+    if mode == "refused":
+        refused_lines, refused_fails = judge_refused(host, host_lines, guest_lines)
+        say()
+        for line in refused_lines:
+            say(line)
+        verdict.extend(refused_fails)
+    elif mode == "newgame":
         newgame_lines, newgame_fails = judge_newgame(run, host, host_lines)
         say()
         for line in newgame_lines:
