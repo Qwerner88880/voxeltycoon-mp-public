@@ -394,52 +394,65 @@ public static class OperationStreams
 			{
 				worldSeq = _worldSeq;
 			}
-			AdvancePrefix(stream);
-			// точечная эвикция терминальных записей под префиксом — словарь
-			// рос всю сессию и на 100к закрывался как «runaway».
-			// Окно 512 за префиксом (GetSummary читает 128)
-			long pruneBelow = stream.Prefix - 512;
-			if (pruneBelow > 0 && stream.Ops.Count > 1024)
+			try
 			{
-				List<long> pruneKeys = null;
-				foreach (var op in stream.Ops)
-				{
-					if (op.Key <= pruneBelow && op.Value.Outcome != 0)
-					{
-						(pruneKeys ??= new List<long>()).Add(op.Key);
-					}
-				}
-				if (pruneKeys != null)
-				{
-					for (int i = 0; i < pruneKeys.Count; i++)
-					{
-						stream.Ops.Remove(pruneKeys[i]);
-					}
-				}
+				PruneLocked(stream);
 			}
-			if (stream.Ops.Count <= 100000)
+			catch (Exception ex)
 			{
-				return;
+				// исход уже записан: сбой уборки, вылетев наружу, заставил бы откатить выполненную команду
+				MpLog.Error($"OPSTREAM player={stream.PlayerId}: cleanup after seq={opSeq} failed: {ex}");
 			}
-			MpLog.Error($"OPSTREAM runaway stream player={stream.PlayerId} ops={stream.Ops.Count} — closing");
-			_byNonce.Remove(stream.Nonce);
-			List<int> boundPeers = null;
-			foreach (var entry in _peerStream)
+		}
+	}
+
+	private static void PruneLocked(StreamRec stream)
+	{
+		AdvancePrefix(stream);
+		// точечная эвикция терминальных записей под префиксом — словарь
+		// рос всю сессию и на 100к закрывался как «runaway».
+		// Окно 512 за префиксом (GetSummary читает 128)
+		long pruneBelow = stream.Prefix - 512;
+		if (pruneBelow > 0 && stream.Ops.Count > 1024)
+		{
+			List<long> pruneKeys = null;
+			foreach (var op in stream.Ops)
 			{
-				if (entry.Value == stream)
+				if (op.Key <= pruneBelow && op.Value.Outcome != 0)
 				{
-					boundPeers ??= new List<int>();
-					boundPeers.Add(entry.Key);
+					(pruneKeys ??= new List<long>()).Add(op.Key);
 				}
 			}
-			if (boundPeers == null)
+			if (pruneKeys != null)
 			{
-				return;
+				for (int i = 0; i < pruneKeys.Count; i++)
+				{
+					stream.Ops.Remove(pruneKeys[i]);
+				}
 			}
-			foreach (int boundKey in boundPeers)
+		}
+		if (stream.Ops.Count <= 100000)
+		{
+			return;
+		}
+		MpLog.Error($"OPSTREAM runaway stream player={stream.PlayerId} ops={stream.Ops.Count} — closing");
+		_byNonce.Remove(stream.Nonce);
+		List<int> boundPeers = null;
+		foreach (var entry in _peerStream)
+		{
+			if (entry.Value == stream)
 			{
-				_peerStream.Remove(boundKey);
+				boundPeers ??= new List<int>();
+				boundPeers.Add(entry.Key);
 			}
+		}
+		if (boundPeers == null)
+		{
+			return;
+		}
+		foreach (int boundKey in boundPeers)
+		{
+			_peerStream.Remove(boundKey);
 		}
 	}
 

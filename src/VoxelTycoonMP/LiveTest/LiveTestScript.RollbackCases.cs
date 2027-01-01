@@ -6,6 +6,7 @@ using VoxelTycoon.Buildings;
 using VoxelTycoon.Electricity;
 using VoxelTycoon.Researches;
 using VoxelTycoon.Tracks;
+using VoxelTycoon.Tracks.Tasks;
 using VoxelTycoonMP.Net;
 
 namespace VoxelTycoonMP;
@@ -39,6 +40,7 @@ public sealed partial class LiveTestScript
 				"lab_day" => LabDayCounted(1),
 				"lab_last_day" => LastLabDay(),
 				"lab_complete" => LabCompleted(),
+				"route_kept" => RouteKept(),
 				_ => "unknown_case"
 			};
 		}
@@ -49,6 +51,30 @@ public sealed partial class LiveTestScript
 		}
 		reason = fault ?? "ok";
 		return fault == null;
+	}
+
+	// Игра не создаёт маршрут без имени: машина, снятая ради него с прежнего, обязана туда вернуться
+	private static string RouteKept()
+	{
+		var routes = LazyManager<VehicleRouteManager>.Current;
+		var route = routes.Routes.ToList().FirstOrDefault(r => r.Vehicles.Count == 1 && r.Vehicles[0].Schedule.GetTasks().Count > 1);
+		if (route == null)
+		{
+			return "no_route";
+		}
+		var vehicle = route.Vehicles[0];
+		int tasks = vehicle.Schedule.GetTasks().Count;
+		int count = routes.Routes.Count;
+		try
+		{
+			routes.Create("", vehicle);
+			return "created";
+		}
+		catch (ArgumentException)
+		{
+			return vehicle.Route == route && route.Vehicles.Contains(vehicle) && !route.IsDead
+				&& vehicle.Schedule.GetTasks().Count == tasks && routes.Routes.Count == count ? null : "route_lost";
+		}
 	}
 
 	private static RollbackOutcome DemolishAndRollBack(params Building[] targets)

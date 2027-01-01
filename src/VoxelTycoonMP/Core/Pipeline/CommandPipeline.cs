@@ -114,7 +114,7 @@ public static class CommandPipeline
 
 	internal sealed class State
 	{
-		// Тестовый seam (как ModEntry.AfterVehicleCreated): зовётся перед каждым шагом закрытия
+		// Тестовый seam (как ModEntry.AfterVehicleCreated): зовётся перед каждым шагом закрытия и после него
 		// операции и роняет его в проверках; в игре остаётся null.
 		public Action<string> BeforeFinishStep;
 	}
@@ -131,6 +131,7 @@ public static class CommandPipeline
 		{
 			BeforeFinishStep(step);
 			action();
+			BeforeFinishStep(step + "_done");
 		}
 		catch (Exception ex)
 		{

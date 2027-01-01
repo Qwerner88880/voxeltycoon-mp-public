@@ -19,6 +19,7 @@ internal static class OperationFaultTests
 {
     private const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
     private const int PeerKey = 88031;
+    private const int BrokenPeer = 88032;
     private const string Nonce = "operation-fault-test";
     private const string Json = "{\"fault\":1}";
     private const long Seq = 1;
@@ -60,6 +61,7 @@ internal static class OperationFaultTests
         {
             NetSession.StopOutbox();
             NetSession.PeerSenders[PeerKey] = (_, payload) => Sent.Enqueue(JsonConvert.DeserializeObject<NetMessage>(Encoding.UTF8.GetString(payload)));
+            NetSession.PeerSenders[BrokenPeer] = (_, _) => throw new InvalidOperationException("fault injection: peer");
             SharedState.Set("VTMP.IsHost", true);
             SharedState.Set("VTMP.IsActive", true);
             ModEntry.Net = new NetSession();
@@ -73,7 +75,7 @@ internal static class OperationFaultTests
 
             foreach (bool deferred in new[] { false, true })
             {
-                foreach (string fault in new[] { "none", "handler", "complete", "journal", "publish" })
+                foreach (string fault in new[] { "none", "handler", "complete", "complete_inside", "journal", "journal_done", "publish", "bad_frame", "bad_peer", "publish_done" })
                 {
                     committed.Clear();
                     running.SetValue(null, 1);
@@ -94,6 +96,7 @@ internal static class OperationFaultTests
             _steps.BeforeFinishStep = null;
             NetSession.StopOutbox();
             NetSession.PeerSenders.TryRemove(PeerKey, out _);
+            NetSession.PeerSenders.TryRemove(BrokenPeer, out _);
             if (savedSender != null) NetSession.PeerSenders[PeerKey] = savedSender;
             ModEntry.Net = savedNet;
             instanceField.SetValue(null, savedInstance);
@@ -132,6 +135,8 @@ internal static class OperationFaultTests
         _steps.BeforeFinishStep = step =>
         {
             steps.Add(step);
+            // уборка старых записей внутри Complete спотыкается о пустую запись, когда исход уже записан
+            if (step == "complete" && fault == "complete_inside") Ops()[Seq + 1] = null;
             if (step == fault) throw new InvalidOperationException("fault injection: " + step);
         };
         bool threw = false;
@@ -146,15 +151,16 @@ internal static class OperationFaultTests
             Console.WriteLine("  " + ex);
         }
         _steps.BeforeFinishStep = null;
+        Ops().Remove(Seq + 1);
 
-        bool applied = fault is "none" or "journal" or "publish";
+        bool applied = fault is not ("handler" or "complete");
         Check(label + "nothing escapes to the game", !threw);
         Check(label + "the world is rolled back only for a rejected command",
             MutationJournal.Outcome == (applied ? RollbackOutcome.Failed : RollbackOutcome.Full));
         Check(label + "the journal of changes is closed", !MutationJournal.Usable);
         Check(label + "a failed step does not stop the next ones",
-            !applied || steps.SequenceEqual(new[] { "complete", "journal", "publish" }));
-        Check(label + "crash replay never holds a cancelled command or a gap", committed.Count == (applied && fault != "journal" ? 1 : 0));
+            !applied || steps.Where(step => !step.EndsWith("_done")).SequenceEqual(new[] { "complete", "journal", "publish" }));
+        Check(label + "crash replay never holds a cancelled command or a gap", committed.Count == (applied && !fault.StartsWith("journal") ? 1 : 0));
         Check(label + "world number moves only for an applied command", OperationStreams.WorldSeq == (applied ? 1 : 0));
         Check(label + "nothing is left waiting", HostDeferredCommands.Queue.Count == 0 && OperationStreams.PendingCommandCount() == 0);
 
@@ -188,6 +194,8 @@ internal static class OperationFaultTests
     private static void Apply(string fault)
     {
         MutationJournal.NoteInvertibleTestProbe();
+        if (fault == "bad_frame") AddFrame(null, PeerKey);
+        if (fault == "bad_peer") AddFrame(Encoding.UTF8.GetBytes("{}"), BrokenPeer);
         NetSession.SendToPeerKey(PeerKey, MpJson.Serialize(new NetMessage { Type = MsgType.RenameIntent }));
         if (fault == "handler") throw new InvalidOperationException("fault injection: handler");
     }
@@ -215,6 +223,23 @@ internal static class OperationFaultTests
         handlers[MsgType.BuildIntent] = (_, _) => Apply(fault);
         try { instance.RetryDeferredCommands(Now, HostDeferredCommands.RetryCore); }
         finally { handlers[MsgType.BuildIntent] = original; }
+    }
+
+    private static IDictionary Ops()
+    {
+        var streams = (IDictionary)typeof(OperationStreams).GetField("_byNonce", Any).GetValue(null);
+        return (IDictionary)streams[Nonce].GetType().GetField("Ops", Any).GetValue(streams[Nonce]);
+    }
+
+    // сообщение гостям, которое не отправится: испорченное или игроку с оборванной связью
+    private static void AddFrame(byte[] payload, int peer)
+    {
+        var buffer = (IList)typeof(NetSession).GetField("_opBuffer", Any).GetValue(null);
+        object frame = Activator.CreateInstance(buffer.GetType().GetGenericArguments()[0], true);
+        frame.GetType().GetField("Kind", Any).SetValue(frame, (byte)1);
+        frame.GetType().GetField("Payload", Any).SetValue(frame, payload);
+        frame.GetType().GetField("Recipients", Any).SetValue(frame, new[] { peer });
+        buffer.Add(frame);
     }
 
     private static NetMessage AckOf(NetMessage[] messages) => messages.FirstOrDefault(m => m.Type == MsgType.OperationResult);
