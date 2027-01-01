@@ -161,6 +161,8 @@ BUILDINGS_NOISE_LOOKBACK_SECONDS = 60.0
 # Часы t в строках STATE/ACTION для этого не годятся: t отсчитывается от старта мира каждой
 # стороны, а гость входит в мир на полминуты позже хоста.
 DELIVERY_WINDOW = 30.0
+# Архив отчёта собирается в фоне, а часы simgame бегут быстрее настоящих
+REPORT_WINDOW = 120.0
 # Настенная метка строки журнала Unity: «19:10:23.257 …» — секунды суток с миллисекундами
 WALL = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.(\d{3})")
 
@@ -2117,6 +2119,10 @@ def judge_wreck(step_id, step, contract, host_lines, guest_lines, say, fail):
     if apart > WRECK_APART:
         fail("ПРОВАЛ (а): действие id={} crash: машина {} лежит у хоста в {}, у гостя в {}".format(step_id, vehicle, *places))
         return
+    if step.get("name") == "water" and not any(
+            vehicle in fields.get("wet", "-").split(";") for _, fields in marked(guest_lines, "LIVETEST-WRECKS", ok["wall"] - 0.5, ok["wall"] + window)):
+        fail("ПРОВАЛ (а): действие id={} crash water: у гостя рядом с машиной {} воды нет".format(step_id, vehicle))
+        return
     say("  ok id={} crash {}: машина {} разбита у обеих сторон, место расходится на {:.0f}".format(step_id, step.get("name"), vehicle, apart))
 
 
@@ -2582,8 +2588,13 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
                       host_lines, guest_lines, say, fail)
             continue
         if step_def is not None and step_def["kind"] == "report" and step_def["role"].startswith("guest"):
-            if step_done(step_id, step_def, guest, fail) is not None:
-                say("  ok id={} report: окно и отчёт у гостя открылись".format(step_id))
+            done = step_done(step_id, step_def, guest, fail)
+            if done is not None:
+                made = [int(fields["entries"]) for _, fields in marked(guest_lines, "LIVETEST-REPORT", done["wall"] - 0.5, done["wall"] + REPORT_WINDOW)]
+                if not made or not made[0]:
+                    fail("ПРОВАЛ (а): действие id={} report: {}".format(step_id, "архив отчёта не читается" if made else "отчёт не собрался"))
+                else:
+                    say("  ok id={} report: окно открылось, в архиве отчёта читаются все файлы ({})".format(step_id, made[0]))
             continue
         if step_def is not None and step_def.get("role", "host").startswith("guest"):
             judge_guest_action(step_id, step_def, guest, say, fail, host_lines, host, guest_lines,

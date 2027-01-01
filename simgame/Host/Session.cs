@@ -42,6 +42,7 @@ internal static class Session
         var watch = Stopwatch.StartNew();
         string scene = "";
         double due = 0, linger = Number(options, "linger", 0f), crop = Number(options, "crop", 0f);
+        double until = Number(options, "until", 0f), offset = Number(options, "offset", 0f);
         if (options.TryGetValue("profile", out string profile)) Sampler.Start(profile);
         Costs.On = options.TryGetValue("costs", out string costs);
         if (options.TryGetValue("time", out string timed)) Surroundings.Timed = timed.Split(',');
@@ -50,10 +51,10 @@ internal static class Session
         Watch(Number(options, "stuck", 60f), Number(options, "deadline", 600f));
         while (Clock.Unscaled < limit && !Engine.Game.QuitRequested)
         {
-            // все гости ушли, дела хоста кончились: дальше смотреть не на что
-            if (linger > 0 && Clock.Unscaled > linger && Clock.Frame % 15 == 0 && meeting?.Alone == true)
+            // все гости ушли и дела хоста кончились (linger) или вышел срок этой стороны (until), всё по общим часам
+            if (Clock.Frame % 15 == 0 && (linger > 0 && Clock.Unscaled + offset > linger && meeting?.Alone == true || until > 0 && Clock.Unscaled + offset > until))
             {
-                linger = 0;
+                linger = until = 0;
                 Finish();
             }
             Costs.Measure("# wait for others", () =>

@@ -22,7 +22,7 @@ TOPICS = {
     "снос и откат": (["rollback_cases", "guest_commands", "trioguest1"], ["Removal", "Demolish", "Rollback", "Mutation"]),
     "рельсы и сигналы": (["signals1", "wired_rail", "crossing_water"], ["Rail", "Signal", "Wire", "LinkCheck", "Crossing"]),
     "машины и маршруты": (["guest_route", "late14", "fault_vehicle_purchase", "guest_commands2"], ["Vehicle", "Route"]),
-    "аварии": (["crash1", "crash2"], ["Vehicle", "Wreck", "TNT"]),
+    "аварии": (["crash1", "crash2", "crash_water"], ["Vehicle", "Wreck", "TNT"]),
     "земля и взрывы": (["walk_tnt", "crossing_water"], ["Terrain", "TNT", "WorldZones"]),
     "производство и склады": (["production1", "storage1", "guest_commands", "guest_commands2"], ["Economy/Production", "Economy/Devices", "Economy/Mines", "Storage"]),
     "города и деньги": (["city1", "late12", "guest_commands2"], ["Cities", "Money", "Economy/Company", "Loan"]),
@@ -54,6 +54,8 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="мод уже собран")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
     parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом; по умолчанию решает stand.py по памяти")
+    parser.add_argument("--mode", default="full", choices=["fast", "full", "strict"], help="fast — для повседневных правок, full — перед слиянием")
+    parser.add_argument("--dry", action="store_true", help="только показать, что будет проверено")
     parser.add_argument("--big", action="store_true", help="на больших сохранениях с полными ожиданиями, как на стенде: долго и много памяти")
     args = parser.parse_args()
     if args.list:
@@ -71,6 +73,9 @@ def main():
         print("изменено файлов мода: %d" % len(files))
     names = [] if args.all else list(dict.fromkeys(s for n in chosen for s in TOPICS[n][0]))
     print("темы: " + ("все" if args.all else ", ".join(chosen)))
+    print("сценарии (%s): %s" % (len(names) or "все", ", ".join(names) or "—"))
+    if args.dry:
+        return 0
     if not args.no_build:
         bash = next((p for p in (r"C:\Program Files\Git\bin\bash.exe",) if os.path.exists(p)), shutil.which("bash"))
         built = subprocess.run([bash, "simgame/build.sh", args.line], cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -78,7 +83,7 @@ def main():
             print("мод не собрался:\n" + "\n".join((built.stdout + built.stderr).splitlines()[-15:]))
             return 1
     return subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line,
-                           *(["--world", "big", "--mode", "strict"] if args.big else [])]).returncode
+                           *(["--world", "big", "--mode", "strict"] if args.big else ["--mode", args.mode])]).returncode
 
 
 if __name__ == "__main__":

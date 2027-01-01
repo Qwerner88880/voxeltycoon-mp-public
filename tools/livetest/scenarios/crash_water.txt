@@ -1,0 +1,5 @@
+# Дорогу под едущей машиной заливает вода: игра разбивает машину у хоста, гость обязан увидеть обломки на том же месте
+# и воду на дороге. Потом хост убирает обломки. Вода появилась в игре 0.90.
+# Запуск: LiveTest.ps1 -Build -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\crash_water.txt -Duration 120
+t=80 kind=crash name=water role=host
+t=110 kind=remove_wreck role=host

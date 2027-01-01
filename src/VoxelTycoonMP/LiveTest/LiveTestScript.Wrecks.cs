@@ -11,13 +11,16 @@ using VoxelTycoonMP.Net;
 namespace VoxelTycoonMP;
 
 // Аварии на стенде: взрыв под едущей машиной и поездом (crash name=car|train), машина, заглохшая
-// на переезде перед поездом (crash name=crossing), и уборка обломков кнопкой окна (remove_wreck).
+// на переезде перед поездом (crash name=crossing), дорога под водой (crash name=water) и уборка обломков кнопкой окна (remove_wreck).
 // Разбивает машины сама игра; самописец обеих сторон говорит, кто разбит и где лежит
 public sealed partial class LiveTestScript
 {
 	private const float WreckListInterval = 10f;
 
 	private const int BlastRadius = 2;
+
+	// игра топит машину, когда вода выше её точек больше чем на клетку
+	private const int FloodDepth = 3;
 
 	private float _wreckListDueAt;
 
@@ -26,12 +29,17 @@ public sealed partial class LiveTestScript
 	private void TickWrecks(float elapsed)
 	{
 		var wrecked = new List<string>();
+		var wet = new List<int>();
 		foreach (Vehicle vehicle in LazyManager<VehicleManager>.Current.GetAll().ToList())
 		{
 			if (vehicle.IsWrecked)
 			{
 				Vector3 at = vehicle.Units[0].Transform.position;
 				wrecked.Add($"{vehicle.Id}@{at.x:0},{at.y:0},{at.z:0}");
+				if (WaterNear(at))
+				{
+					wet.Add(vehicle.Id);
+				}
 			}
 		}
 		// обломки ещё катятся: записываем состав сразу, место — по расписанию
@@ -42,7 +50,25 @@ public sealed partial class LiveTestScript
 		}
 		_wreckList = list;
 		_wreckListDueAt = elapsed + WreckListInterval;
-		MpLog.Info($"LIVETEST-WRECKS t={elapsed:0} role={LiveTest.Role} count={wrecked.Count} at={(wrecked.Count == 0 ? "-" : string.Join(";", wrecked))}");
+		MpLog.Info($"LIVETEST-WRECKS t={elapsed:0} role={LiveTest.Role} count={wrecked.Count} at={(wrecked.Count == 0 ? "-" : string.Join(";", wrecked))} "
+			+ $"wet={(wet.Count == 0 ? "-" : string.Join(";", wet))}");
+	}
+
+	// обломки отлетают от места, поэтому вода ищется рядом с ними
+	private static bool WaterNear(Vector3 at)
+	{
+		var world = Manager<WorldManager>.Current;
+		for (int x = -3; x <= 3; x++)
+		{
+			for (int z = -3; z <= 3; z++)
+			{
+				if (IsWater(world, new Xz(Mathf.FloorToInt(at.x) + x, Mathf.FloorToInt(at.z) + z), out _))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private bool Crash(string how, bool guest, out string reason)
@@ -51,6 +77,7 @@ public sealed partial class LiveTestScript
 		{
 			"crossing" => StallOnCrossing(out reason),
 			"track" => RemoveRoadUnder(guest, out reason),
+			"water" => Flood(out reason),
 			_ => BlastUnder(how, out reason)
 		};
 	}
@@ -71,6 +98,42 @@ public sealed partial class LiveTestScript
 			}
 		}
 		reason = "nobody_on_own_road";
+		return false;
+	}
+
+	// Вода поднялась над дорогой: её заливает тот же метод, которым игра растекает воду, а разбивает машину сама игра
+	// в следующем кадре, когда та поедет дальше
+	private bool Flood(out string reason)
+	{
+		var world = Manager<WorldManager>.Current;
+		foreach (Vehicle vehicle in LazyManager<VehicleManager>.Current.GetAll().ToList())
+		{
+			if (vehicle is not Car || !vehicle.CanWreck || vehicle.IsInDepot || vehicle.Velocity < 1f || vehicle.Company != Company.Current
+				|| vehicle.FrontBound.Connection?.Track is not Road { IsBuilt: true } road)
+			{
+				continue;
+			}
+			var cell = new Xz(road.Position.X, road.Position.Z);
+			if (world.GetHeight(cell) != road.Position.Y - 1)
+			{
+				// мост или насыпь: вода осталась бы внизу
+				continue;
+			}
+			_actionTarget = $"vehicle:{vehicle.Id}";
+			for (int x = 0; x < road.Size.X; x++)
+			{
+				for (int z = 0; z < road.Size.Z; z++)
+				{
+					for (int level = 0; level < FloodDepth; level++)
+					{
+						WaterSimulationSync.ApplyWaterFill(world, new Xz(cell.X + x, cell.Z + z), road.Position.Y - 1 + level);
+					}
+				}
+			}
+			reason = "ok";
+			return true;
+		}
+		reason = "nobody_on_ground_road";
 		return false;
 	}
 

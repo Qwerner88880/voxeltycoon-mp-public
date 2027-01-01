@@ -33,7 +33,7 @@ SLOTS = 8
 # Сценарии, которые сами строят всё, что проверяют: им хватает новой игры с одним регионом, это быстрее всего.
 # Остальным нужны шахты, станции и едущие поезда, у них обрезанная копия сохранения
 FRESH = {"basic", "bankruptcy", "bankruptcy_coop", "city1", "fault_vehicle_purchase", "game0901_separate", "guest_route", "guestbuild1", "guestbuild2",
-         "guestdemolish1", "hostkill1", "hostkill_journal", "late8", "mods_window", "pause_save", "rename1",
+         "guestdemolish1", "hostkill1", "hostkill_journal", "late5", "late8", "mods_window", "pause_save", "rename1",
          "rights1", "separate1", "separate_progress", "separate_trio", "signals1", "trioguest1", "ui_history_demo", "wired_rail"}
 # Здесь судья меряет доли секунды (шлагбаум перед поездом): кадры нужны те же, что на стенде
 SMOOTH = {"crash1", "crossing_water", "game0901"}
@@ -52,7 +52,7 @@ EXTRA = {
     "storage1": {"Speed": "1"},
 }
 # переезды с шлагбаумом, вода и платный взрыв появились в 0.90
-ONLY_090 = {"crash1", "crossing_water", "walk_tnt", "game0901", "game0901_separate"}
+ONLY_090 = {"crash1", "crash_water", "crossing_water", "walk_tnt", "game0901", "game0901_separate"}
 DEFAULTS = {"Save": "imkizygiv45.cloud.sav", "Speed": "8", "Duration": "240", "JoinDelay": "45", "StartDelay": "25",
             "Guests": "1", "GuestGap": "45", "KillGuestAt": "0", "RejoinDelay": "15", "KillHostAt": "0",
             "HostRelaunchDelay": "10", "SecondSave": "", "Lag": "40", "Jitter": "15"}
@@ -86,27 +86,42 @@ def options_of(path):
 TAIL = {"full": 45, "fast": 25}
 # когда по общим часам мир готов у хоста и у первого гостя
 HOST_READY, GUEST_READY = 30, 76
+# сколько после падения хоста гость ждёт его, переподключается и загружает мир (в шапке hostkill_guest: 75–96 секунд)
+GUEST_RETURNS = 96
 
 
 def shorten(options, path, mode):
-    """Не ждать впустую: партия кончается через TAIL после последнего шага любой стороны. Возвращает, когда может уйти хост.
-    Обрывы, падения и выходы в меню живут по своим часам — их длину не трогаем."""
+    """Не ждать впустую: каждая сторона уходит через TAIL после своего последнего шага, у каждого входа срок свой.
+    Возвращает сроки: до каких пор хост остаётся один (host, host2), сколько длится второй вход гостя (guest2), когда
+    гость уходит по общим часам (until). Выход в меню и загрузка другого мира у гостя живут по своим часам."""
     text = open(path, encoding="utf-8-sig").read()
-    if mode == "strict" or "HostOnly" in options or options["KillGuestAt"] != "0" or options["KillHostAt"] != "0":
-        return 0
-    last = {"host": 0.0}
-    for step, rest in re.findall(r"(?m)^\s*t=([\d.]+)(.*)", text):
-        role = re.search(r"role=(\w+)", rest)
-        role = role.group(1) if role else "host"
-        last[role] = max(last.get(role, 0.0), float(step))
-    if len(re.findall(r"(?m)^\s*t=", text)) == 0:
+    steps = re.findall(r"(?m)^\s*t=([\d.]+)(.*)", text)
+    if mode == "strict" or "HostOnly" in options or not steps:
         # сценарий без шагов смотрит, как едут машины
-        return 0
+        return {}
+    last = {}
+    for at, rest in steps:
+        role, life = re.search(r"role=(\w+)", rest), re.search(r"life=(\d+)", rest)
+        key = (role.group(1) if role else "host", int(life.group(1)) if life else 1)
+        last[key] = max(last.get(key, 0.0), float(at))
+    tail, when = TAIL[mode], lambda *key: last.get(key, 0.0)
+    wanders = re.search(r"(?m)^\s*t=.*kind=(?:to_menu|load_save)\s.*role=guest", text)
+    host_done = HOST_READY + when("host", 1)
+    if options["KillHostAt"] != "0":
+        killed = float(options["KillHostAt"])
+        ends = {"host2": killed + float(options["HostRelaunchDelay"]) + HOST_READY + when("host", 2) + tail}
+        if not wanders:
+            ends["until"] = max(killed + GUEST_RETURNS + when("guest", 2) + tail, ends["host2"])
+        return ends
+    if options["KillGuestAt"] != "0":
+        ready = float(options["KillGuestAt"]) + float(options["RejoinDelay"]) + GUEST_READY
+        # и хозяйские шаги после возврата гость обязан успеть увидеть
+        return {"host": max(host_done, ready) + tail, "guest2": int(max(when("guest", 2), host_done - ready) + tail)}
     gap = float(options["GuestGap"])
-    ends = [HOST_READY + last["host"]] + [GUEST_READY + gap * (int(role[5:] or 1) - 1) + t for role, t in last.items() if role.startswith("guest")]
-    if not re.search(r"(?m)^\s*t=.*kind=(?:to_menu|load_save)\s.*role=guest", text):
-        options["Duration"] = str(int(max(20, min(float(options["Duration"]), max(ends) + TAIL[mode] - GUEST_READY))))
-    return HOST_READY + last["host"] + TAIL[mode]
+    ends = [host_done] + [GUEST_READY + gap * (int(role[5:] or 1) - 1) + at for (role, _), at in last.items() if role.startswith("guest")]
+    if not wanders:
+        options["Duration"] = str(int(max(20, min(float(options["Duration"]), max(ends) + tail - GUEST_READY))))
+    return {"host": host_done + tail}
 
 
 def room(asked, world):
@@ -216,7 +231,7 @@ class Run:
         if self.small and self.name in FRESH:
             self.options["Save"] = ""
         self.ports = ports()
-        self.linger = shorten(self.options, scenario, args.mode)
+        self.ends = shorten(self.options, scenario, args.mode)
         self.folder = os.path.join(RUNS, time.strftime("%Y%m%d-%H%M%S-") + self.name)
         self.clock = os.path.join(self.folder, "clock.bin")
         self.identity = {}
@@ -258,7 +273,11 @@ class Run:
         line = ["role=" + role, "run=" + self.folder, "start=" + self.options["StartDelay"], "duration=%d" % duration,
                 "lag=" + self.options["Lag"], "jitter=" + self.options["Jitter"], "fps=30", "shot=0", "follow=moving", "steam=0",
                 "script=" + self.scenario, "life=%d" % life]
-        linger = ["--linger", str(self.linger)] if role == "host" and self.linger else []
+        linger = []
+        if role == "host" and self.ends.get("host" if life == 1 else "host2"):
+            linger = ["--linger", str(self.ends["host" if life == 1 else "host2"])]
+        elif role != "host" and "until" in self.ends:
+            linger = ["--until", str(self.ends["until"])]
         if self.small:
             linger += ["--around", "2"]
         identity = self.identity.setdefault(role, uuid.uuid4().hex)
@@ -327,7 +346,7 @@ class Run:
                 self.stop(1)
                 open(os.path.join(self.folder, "rejoin.txt"), "w").write("kill guest at %d" % now)
                 guest_back, kill_guest = now + self.number_of("RejoinDelay"), 0
-                self.start("guest", 3, guest_back, duration, 2)
+                self.start("guest", 3, guest_back, self.ends.get("guest2", duration), 2)
                 guest_back = None
             if kill_host and now >= kill_host:
                 saved = self.checkpoint()
@@ -390,6 +409,7 @@ def main():
             small(save, args)
     with concurrent.futures.ThreadPoolExecutor(room(args.jobs, args.world)) as pool:
         jobs = {pool.submit(r.play) for r in runs}
+        flaky = {}
         while jobs:
             job = next(concurrent.futures.as_completed(jobs))
             jobs.remove(job)
@@ -400,11 +420,14 @@ def main():
             word = "ЕЩЁ РАЗ" if replay else "ПРОВАЛ " if code else "ОК     "
             print("%s %-22s %4.0f с  %s%s" % (word, run.name, took, "(с полными сроками) " if run.again else "", os.path.relpath(run.folder, REPO) if code else ""))
             if replay:
+                flaky[run.name] = (fails or ["причина не названа"])[0]
                 jobs.add(pool.submit(Run(run.scenario, args, again=True).play))
             if args.costs:
                 print("         " + ", ".join("%s: процессор %.0f с, память %.2f ГБ" % c for c in run.cost))
             for line in fails[:6]:
                 print("         " + line[:260])
+    for name, why in flaky.items():
+        print("не с первого раза: %s — %s" % (name, why[:220]))
     print("сценариев %d, провалов %d, %.0f с" % (len(runs), bad, time.time() - began))
     return 1 if bad else 0
 
