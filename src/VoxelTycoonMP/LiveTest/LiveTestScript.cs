@@ -306,6 +306,10 @@ public sealed partial class LiveTestScript
 				{
 					break;
 				}
+				if (action.Kind == "rollback_case" && RunsHere(action) && CaseMustWait(action.Name))
+				{
+					break;
+				}
 				_nextIndex++;
 				// шаг другой жизни процесса (до или после перезапуска) не исполняется и не повторяется
 				if (action.Life != LiveTest.Life)
@@ -325,6 +329,7 @@ public sealed partial class LiveTestScript
 			}
 			FlushDeliverySnapshots(elapsed);
 			FlushUiReads(elapsed);
+			TickRollbackCases();
 			if (ScenarioHas("tool_state"))
 			{
 				WatchVehiclesAndCities();
@@ -1122,6 +1127,9 @@ public sealed partial class LiveTestScript
 				break;
 			case "sell_vehicle":
 				ok = SellVehicleAction(action, out reason);
+				break;
+			case "rollback_case":
+				ok = RunRollbackCase(action.Name, out reason);
 				break;
 			default:
 				ok = RunStateAction(action, actor, false, out reason);

@@ -112,6 +112,83 @@ public static class CommandPipeline
 		}
 	}
 
+	internal sealed class State
+	{
+		// Тестовый seam (как ModEntry.AfterVehicleCreated): зовётся перед каждым шагом закрытия и после него
+		// операции и роняет его в проверках; в игре остаётся null.
+		public Action<string> BeforeFinishStep;
+
+		// гостям не дошло изменение выполненной команды: GuestCatchUp пошлёт им состояние заново
+		public bool PublishLost;
+	}
+
+	private static readonly SessionData<State> Session = new();
+
+	internal static void BeforeFinishStep(string step) => Session.Current.BeforeFinishStep?.Invoke(step);
+
+	/// <summary>Шаг после OperationStreams.Complete. Успех уже записан и повторный Complete его не меняет, поэтому
+	/// сбой шага не отменяет операцию и не мешает следующим: откат оставил бы «успешную» команду без её изменений.</summary>
+	internal static void AfterCommit(string step, long opSeq, Action action, Action onFailure = null)
+	{
+		try
+		{
+			BeforeFinishStep(step);
+			action();
+			BeforeFinishStep(step + "_done");
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"OPSTREAM op seq={opSeq}: step '{step}' after commit failed, operation stays applied: {ex}");
+			onFailure?.Invoke();
+		}
+	}
+
+	/// <summary>Отправить гостям изменения выполненной команды. Сбой отправки — вторая попытка, потом полный пересыл.</summary>
+	internal static void Publish(long opSeq, long worldSeq)
+	{
+		int lost = 0;
+		void Send() => lost = NetSession.EndOpBuffer(flush: true, worldSeq);
+		AfterCommit("publish", opSeq, Send, () => AfterCommit("publish_again", opSeq, Send, () =>
+		{
+			NetSession.EndOpBuffer(flush: false, 0);
+			lost++;
+		}));
+		if (lost > 0)
+		{
+			Session.Current.PublishLost = true;
+		}
+	}
+
+	internal static bool PublishLost => Session.Current.PublishLost;
+
+	internal static bool TakePublishLost()
+	{
+		bool lost = Session.Current.PublishLost;
+		Session.Current.PublishLost = false;
+		return lost;
+	}
+
+	// сбой показа сообщения не должен оставить гостя без ответа, а команду — без исхода
+	internal static void NotifyRolledBack()
+	{
+		try
+		{
+			ModEntry.NotifyStatic(MutationJournal.Notice);
+		}
+		catch (Exception swallowed)
+		{
+			MpLog.Swallowed("CommandPipeline.NotifyRolledBack", swallowed);
+		}
+	}
+
+	/// <summary>Отказ после аварии: исход записывается, иначе повтор той же команды вечно считался бы ещё исполняемым.</summary>
+	internal static void RejectAbandoned(NetSession net, int peerKey, NetMessage command)
+	{
+		string reasonId = MpOpContext.PartialReason ?? MpOpContext.RejectReason ?? "apply_error";
+		OperationStreams.Complete(peerKey, command.JoinNonce, command.OpSeq, applied: false, out _, RejectReasonCodes.CodeOf(reasonId));
+		SendAck(net, peerKey, command, NetSession.OpResultCodes.Rejected, OperationStreams.WorldSeq, reasonId);
+	}
+
 	public static int AckCodeOf(OperationStreams.Verdict verdict)
 	{
 		switch (verdict)

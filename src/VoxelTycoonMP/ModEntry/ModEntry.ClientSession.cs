@@ -255,6 +255,7 @@ public partial class ModEntry
 		StateHeal.Reset();
 		LinkCheckHost.Reset();
 		LinkCheckGuest.Reset();
+		TerrainLinks.Reset();
 		BuildingResyncRequests.Reset();
 		WorldSyncStats.Reset();
 	}

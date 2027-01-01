@@ -23,6 +23,14 @@ internal sealed class LinkDigest
 		Count++;
 	}
 
+	/// <summary>Участок, сумма которого уже посчитана.</summary>
+	internal void AddPart(int part, WorldZones.Acc sum)
+	{
+		Parts[part] = sum;
+		Root = unchecked(Root + (long)sum.Sum);
+		Count += sum.Count;
+	}
+
 	internal bool Matches(NetMessage host)
 	{
 		return Root == host.ZoneRoot && Count == host.ChunkCount;

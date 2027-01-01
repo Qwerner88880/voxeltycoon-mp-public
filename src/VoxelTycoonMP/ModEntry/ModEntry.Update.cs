@@ -300,6 +300,7 @@ public partial class ModEntry
 		if (Net.IsHost && Net.HasAudience())
 		{
 			_guestCatchUp.ContinueReplayFlush();
+			_guestCatchUp.ResendLostChanges();
 		}
 		if (Net != null && Net.IsActive && !Net.IsHost)
 		{
@@ -848,18 +849,7 @@ public partial class ModEntry
 			}
 			if (applyResult == ApplyResult.Deferred)
 			{
-				NetSession.EndOpBuffer(flush: false, 0);
-				MpOpContext.EndOp();
-				OperationStreams.Defer(peerKey, netMessage.JoinNonce, netMessage.OpSeq);
-				if (!HostDeferredCommands.Enqueue(json, netMessage, peerKey, Time.unscaledTime))
-				{
-					OperationStreams.Complete(peerKey, netMessage.JoinNonce, netMessage.OpSeq, applied: false, out var rejectedWorldSeq,
-						RejectReasonCodes.CodeOf(MpOpContext.RejectReason ?? MpOpContext.PartialReason));
-					CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, rejectedWorldSeq,
-						MpOpContext.RejectReason ?? MpOpContext.PartialReason);
-				}
-				// команда не применена — заглушки, возникшие при её попытке, откатываются вместе с ней
-				VoxelTycoonMP.Patches.TrackBuildSync.DiscardDeferredRebuildJournals();
+				DeferHostOperation(netMessage, peerKey, json);
 				outcomeSettled = true;
 				return;
 			}
@@ -883,18 +873,24 @@ public partial class ModEntry
 			// клиентский JSON как источник актора/плательщика.
 			var journalActor = MpOpContext.CaptureJournalActor();
 			MpOpContext.EndOp();
+			if (operationApplied)
+			{
+				json = OpJournal.TextOf(netMessage, json);
+			}
+			CommandPipeline.BeforeFinishStep("complete");
 			OperationStreams.Complete(peerKey, netMessage.JoinNonce, netMessage.OpSeq,
 				operationApplied, out var appliedWorldSeq, operationReasonCode);
 			if (operationApplied)
 			{
-				json = OpJournal.TextOf(netMessage, json);
-				OpJournal.Append(appliedWorldSeq, json, journalActor);
+				// успех записан — откат больше невозможен
+				outcomeSettled = true;
+				// журнал без этой записи воспроизвёл бы мир с дырой: сбрасывается, остаётся последний сейв
+				CommandPipeline.AfterCommit("journal", netMessage.OpSeq,
+					() => OpJournal.Append(appliedWorldSeq, json, journalActor), OpJournal.ResetWorld);
 				// заглушки-замены, отложенные применением этой команды, — в журнал СТРОКОЙ после
 				// записи самой команды: иначе краш-реплей применял бы их до сноса на занятых клетках
 				VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
-				NetSession.EndOpBuffer(flush: true, appliedWorldSeq);
-				// буфер выпущен — операция опубликована, откат больше невозможен
-				outcomeSettled = true;
+				CommandPipeline.Publish(netMessage.OpSeq, appliedWorldSeq);
 			}
 			else
 			{
@@ -912,7 +908,7 @@ public partial class ModEntry
 					if (MutationJournal.Rollback())
 					{
 						MpLog.Info($"OPSTREAM op seq={netMessage.OpSeq} rolled back — honest failure, nothing published");
-						NotifyStatic(MpStrings.Get("mp_action_failed_rolled_back"));
+						CommandPipeline.NotifyRolledBack();
 					}
 					else
 					{
@@ -957,6 +953,7 @@ public partial class ModEntry
 				if (MutationJournal.Rollback())
 				{
 					MpLog.Info($"OPSTREAM op seq={netMessage.OpSeq} rolled back — post-processing failure");
+					CommandPipeline.NotifyRolledBack();
 				}
 				else
 				{
@@ -970,13 +967,29 @@ public partial class ModEntry
 			// оператор try и сам не бросает. Без этого клиент выясняет исход лишь таймаутом
 			// Unknown (5–30с) и опросом OutcomeQuery. Причина — переживающий EndOp исход
 			// операции, иначе generic apply_error
-			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected,
-				OperationStreams.WorldSeq, MpOpContext.PartialReason ?? MpOpContext.RejectReason ?? "apply_error");
+			CommandPipeline.RejectAbandoned(Net, peerKey, netMessage);
 		}
 		finally
 		{
 			MutationJournal.Close();
 		}
+	}
+
+	// Попытка не удалась из-за недостающей зависимости: команда ждёт в очереди, а если та полна — отклоняется.
+	private static void DeferHostOperation(NetMessage netMessage, int peerKey, string json)
+	{
+		NetSession.EndOpBuffer(flush: false, 0);
+		MpOpContext.EndOp();
+		OperationStreams.Defer(peerKey, netMessage.JoinNonce, netMessage.OpSeq);
+		if (!HostDeferredCommands.Enqueue(json, netMessage, peerKey, Time.unscaledTime))
+		{
+			OperationStreams.Complete(peerKey, netMessage.JoinNonce, netMessage.OpSeq, applied: false, out var rejectedWorldSeq,
+				RejectReasonCodes.CodeOf(MpOpContext.RejectReason ?? MpOpContext.PartialReason));
+			CommandPipeline.SendAck(Net, peerKey, netMessage, NetSession.OpResultCodes.Rejected, rejectedWorldSeq,
+				MpOpContext.RejectReason ?? MpOpContext.PartialReason);
+		}
+		// команда не применена — заглушки, возникшие при её попытке, откатываются вместе с ней
+		VoxelTycoonMP.Patches.TrackBuildSync.DiscardDeferredRebuildJournals();
 	}
 
 	// Клиент: подтверждение мира обработано без исключения — сломанное применение уводит

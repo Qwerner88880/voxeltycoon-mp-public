@@ -1349,6 +1349,8 @@ UI_KINDS = ("open_window", "chat", "read_chat", "players_window", "rights", "cit
             "history_demo", "history_show")
 # Банкротство: шаг обязан дать ok=1, а debt_state name=<вид> — увидеть ровно это (строка LIVETEST-DEBT)
 DEBT_KINDS = ("debt", "debt_month", "debt_choose", "debt_state", "debt_menu")
+# Ошибка отката, найденная в игре: шаг обязан дать ok=1; мир другой стороны он не меняет
+ROLLBACK_KINDS = ("rollback_case",)
 DEBT_VIEWS = {
     "clear": "forcedPause=False dialog=False loosing=False",
     "dialog": "forcedPause=True dialog=True loosing=False",
@@ -2424,6 +2426,14 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         if (steps[step_id - 1]["kind"] if steps is not None and 1 <= step_id <= len(steps) else None) == "probe":
             probe_step = steps[step_id - 1]
             judge_probe(step_id, probe_step, side_by_role(host, guest, probe_step), host, side_label(probe_step), say, fail)
+            continue
+        if step_def is not None and step_def["kind"] in ROLLBACK_KINDS:
+            done = host["actions"].get(step_id, [])
+            if any(a.get("ok") == "1" for a in done):
+                say("  ok id={} rollback_case {}".format(step_id, step_def.get("name")))
+            else:
+                fail("ПРОВАЛ (а): шаг id={} rollback_case {}: {}".format(
+                    step_id, step_def.get("name"), "; ".join(a.get("reason") or "без причины" for a in done) or "строки нет"))
             continue
         if step_def is not None and step_def["kind"] in DEBT_KINDS:
             by_guest = step_role.startswith("guest")

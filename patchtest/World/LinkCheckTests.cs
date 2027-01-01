@@ -20,10 +20,14 @@ internal static class LinkCheckTests
         PartOrder();
         Items();
         Owners();
+        Terrain();
+        UnreadTerrain();
+        Resend();
         Routes();
         Messages();
         LostChanges();
         CauseGoesAway();
+        OldTriesAreDropped();
         Console.WriteLine(_failed == 0 ? "LINK-CHECK: ALL OK" : $"LINK-CHECK: {_failed} FAILED");
         return _failed == 0 ? 0 : 1;
     }
@@ -116,9 +120,122 @@ internal static class LinkCheckTests
         Check("items: чего не хватает и что лишнее", missing.SequenceEqual(new[] { "a" }) && extra.SequenceEqual(new[] { "c" }));
         var order = LinkKind.CheckOrder(LinkKind.All()).Select(kind => kind.Name).ToList();
         Check($"kinds: светофоры и маршруты сверяются вдвое чаще ({string.Join(" ", order)})",
-            order.SequenceEqual(new[] { "sig", "rte", "wire", "sig", "rte", "own" }));
-        Check("kinds: имена видов разные и известны хосту", LinkKind.All().Select(kind => kind.Name).Distinct().Count() == 4
+            order.SequenceEqual(new[] { "sig", "rte", "wire", "sig", "rte", "own", "sig", "rte", "land" }));
+        Check("kinds: имена видов разные и известны хосту", LinkKind.All().Select(kind => kind.Name).Distinct().Count() == 5
             && LinkKind.Find(LinkKind.All(), "sig") is SignalLinks && LinkKind.Find(LinkKind.All(), "нет такого") == null);
+    }
+
+    private static void Terrain()
+    {
+        var hostLand = new Dictionary<(int, int), int>();
+        var guestLand = new Dictionary<(int, int), int>();
+        int Host(int x, int z) => hostLand.TryGetValue((x, z), out int height) ? height : 5;
+        int Guest(int x, int z) => guestLand.TryGetValue((x, z), out int height) ? height : 5;
+        var host = new TouchedCells();
+        var guest = new TouchedCells();
+        void Change(TouchedCells cells, Dictionary<(int, int), int> land, Func<int, int, int> read, int x, int z, int height)
+        {
+            cells.Touch(x, z, read);
+            land[(x, z)] = height;
+        }
+        bool Same()
+        {
+            host.Refresh(Host);
+            guest.Refresh(Guest);
+            var mine = new LinkDigest();
+            var theirs = new LinkDigest();
+            host.AddTo(mine);
+            guest.AddTo(theirs);
+            return mine.Root == theirs.Root && mine.Count == theirs.Count && mine.Parts.Count == theirs.Parts.Count;
+        }
+        var zones = new HashSet<int> { WorldZones.ZoneKey(1, 1), WorldZones.ZoneKey(-40, 7) };
+        (List<string> Missing, List<string> Extra) Compare()
+        {
+            var missing = new List<string>();
+            var extra = new List<string>();
+            guest.Compare(host.ItemsIn(zones), guest.ItemsIn(zones), missing, extra, Guest);
+            return (missing, extra);
+        }
+        Change(host, hostLand, Host, 1, 1, 7);
+        Change(guest, guestLand, Guest, 1, 1, 7);
+        Check("land: одна и та же правка совпадает", Same());
+        Change(host, hostLand, Host, -40, 7, 2);
+        Check("land: потерянная правка видна", !Same());
+        var found = Compare();
+        Check("land: чинить надо только её", found.Missing.SequenceEqual(new[] { "-40,7=2" }) && found.Extra.Count == 0);
+        Change(guest, guestLand, Guest, -40, 7, 2);
+        Check("land: после починки совпадает", Same());
+        Change(guest, guestLand, Guest, 2, 2, 9);
+        Check("land: правка только у гостя лишняя", !Same() && Compare().Extra.SequenceEqual(new[] { "2,2=9" }) && guest.BeforeOf(2, 2) == 5);
+        guestLand[(2, 2)] = 5;
+        guest.Touch(2, 2, Guest);
+        Check("land: возвращённая клетка забывается", !Same() && Compare().Extra.Count == 0 && Same());
+        guest = new TouchedCells();
+        Check("land: вошедшему позже чинить нечего", !Same() && Compare() is { Missing.Count: 0, Extra.Count: 0 } && Same());
+        Check("land: битые строки не проходят", !TouchedCells.TryParse("1,2", out _, out _, out _) && !TouchedCells.TryParse("a,2=3", out _, out _, out _)
+            && !TouchedCells.TryParse(null, out _, out _, out _) && TouchedCells.TryParse("-1,2=-3", out int px, out int pz, out int ph) && px == -1 && pz == 2 && ph == -3);
+    }
+
+    // Одна неудачная попытка прочитать высоту не должна навсегда оставить старую
+    private static void UnreadTerrain()
+    {
+        var land = new Dictionary<(int, int), int> { [(1, 2)] = 10, [(1, 3)] = 20 };
+        var unread = new HashSet<(int, int)>();
+        var reads = new List<(int, int)>();
+        int Read(int x, int z)
+        {
+            reads.Add((x, z));
+            return unread.Contains((x, z)) ? int.MinValue : land[(x, z)];
+        }
+        var zones = new HashSet<int> { WorldZones.ZoneKey(1, 2), WorldZones.ZoneKey(1, 3) };
+        var cells = new TouchedCells();
+        cells.Touch(1, 2, Read);
+        cells.Touch(1, 3, Read);
+        land[(1, 2)] = 12;
+        land[(1, 3)] = 22;
+        unread.Add((1, 2));
+        cells.Refresh(Read);
+        Check("land: соседняя клетка обновляется, несмотря на сбой", cells.ItemsIn(zones).SetEquals(new[] { "1,2=10", "1,3=22" }));
+        reads.Clear();
+        cells.Refresh(Read);
+        Check("land: повторно читается только непрочитанная клетка", reads.SequenceEqual(new[] { (1, 2) }));
+        unread.Clear();
+        cells.Refresh(Read);
+        var clean = new TouchedCells();
+        clean.Touch(1, 2, Read);
+        clean.Touch(1, 3, Read);
+        var digest = new LinkDigest();
+        var expected = new LinkDigest();
+        cells.AddTo(digest);
+        clean.AddTo(expected);
+        Check("land: после сбоев чтения высота догоняет настоящую", cells.ItemsIn(zones).SetEquals(new[] { "1,2=12", "1,3=22" })
+            && cells.Count == 2 && digest.Count == 2 && digest.Root == expected.Root);
+        reads.Clear();
+        cells.Refresh(Read);
+        Check("land: прочитанное заново не читается", reads.Count == 0);
+
+        unread.Add((1, 2));
+        var missing = new List<string>();
+        var extra = new List<string>();
+        cells.Compare(new HashSet<string>(), new HashSet<string> { "1,2=12" }, missing, extra, Read);
+        cells.Compare(new HashSet<string> { "1,2=15" }, new HashSet<string>(), missing, extra, Read);
+        Check("land: непрочитанную клетку не чинят наугад", missing.Count == 0 && extra.Count == 0);
+    }
+
+    private static void Resend()
+    {
+        var queue = new ResendQueue();
+        var sent = new List<string>();
+        bool broken = true;
+        queue.Add("1", () => sent.Add("1"));
+        queue.Add("2", () => { if (broken) throw new InvalidOperationException("test"); sent.Add("2"); });
+        queue.Add("3", () => sent.Add("3"));
+        var failed = new List<string>();
+        Check("resend: сбой одного гостя не мешает остальным", queue.Run(0, (name, ex) => failed.Add(name)) == 1
+            && sent.SequenceEqual(new[] { "1", "3" }) && failed.SequenceEqual(new[] { "2" }));
+        Check("resend: несработавшее ждёт, и всё дольше", !queue.Ready(19) && queue.Ready(20) && queue.Run(20, (name, ex) => { }) == 1 && !queue.Ready(59) && queue.Ready(60));
+        broken = false;
+        Check("resend: потом уходит только оно", queue.Run(60, (name, ex) => { }) == 0 && sent.SequenceEqual(new[] { "1", "3", "2" }));
     }
 
     private static void Owners()
@@ -228,6 +345,37 @@ internal static class LinkCheckTests
             }
         }
         Check("lost: гость, терявший каждое третье изменение, сходится с хостом во всех 20 прогонах", true);
+    }
+
+    // Десять часов партии, каждые три секунды чинится новое место: память о починенных обязана освобождаться
+    private static void OldTriesAreDropped()
+    {
+        var confirmations = new LinkConfirmations();
+        long before = GC.GetTotalMemory(true);
+        int most = 0;
+        int repaired = 0;
+        float now = 0;
+        for (int i = 0; i < 12000; i++)
+        {
+            var place = new[] { $"-1020806626@{i},3,{i % 500},2,-{520704310 + i}#0=-2079242967" };
+            confirmations.Confirm(place, now, 100, out _);
+            repaired += confirmations.Confirm(place, now + 2.5f, 100, out _).Count;
+            most = Math.Max(most, confirmations.RememberedTries);
+            now += 3;
+        }
+        long kept = (GC.GetTotalMemory(true) - before) / 1024;
+        Check($"memory: починено {repaired}, самое большее помним {most}, занято {kept} КБ", repaired == 12000 && most <= 700);
+        GC.KeepAlive(confirmations);
+
+        // ещё не чинящееся место старая запись держит: пауза после неудач не должна сбрасываться чисткой
+        var stubborn = new[] { "лампа" };
+        confirmations = new LinkConfirmations();
+        int tries = 0;
+        for (now = 0; now < 7200; now += 3)
+        {
+            tries += confirmations.Confirm(stubborn, now, 100, out _).Count;
+        }
+        Check($"memory: чистка не сбрасывает паузу застрявшего места ({tries} попыток за два часа)", tries is > 20 and < 35);
     }
 
     // Место не чинится, сколько ни пробуй, а потом причина исчезает сама. Без перезахода обязаны ожить все места,

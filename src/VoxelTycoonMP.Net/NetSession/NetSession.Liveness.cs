@@ -36,14 +36,24 @@ public partial class NetSession
 		}
 	}
 
+	/// <summary>Сколько байт поставлено в отправку за всё время.</summary>
+	public static long TotalSentBytes
+	{
+		get
+		{
+			long total = 0;
+			for (int i = 1; i <= 7; i++)
+			{
+				total += System.Threading.Interlocked.Read(ref TxBytesTotal[i]);
+			}
+			return total;
+		}
+	}
+
 	/// <summary>Отправлено за всё время: общий объём и по видам кадров.</summary>
 	public static string TotalsSummary()
 	{
-		long total = 0;
-		for (int i = 1; i <= 7; i++)
-		{
-			total += System.Threading.Interlocked.Read(ref TxBytesTotal[i]);
-		}
+		long total = TotalSentBytes;
 		long Kb(int index) => System.Threading.Interlocked.Read(ref TxBytesTotal[index]) / 1024;
 		return $"{total / 1024} КБ (JSON {Kb(1)}, позиции {Kb(5)}, груз {Kb(6)}, прочее/курсоры {Kb(7)})";
 	}

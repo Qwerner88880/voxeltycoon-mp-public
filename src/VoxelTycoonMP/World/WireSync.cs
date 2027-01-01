@@ -318,25 +318,68 @@ public static class WireSync
 		{
 			return false;
 		}
-		if (FindWire(poleA, poleB).HasValue)
+		if (Joined(poleA, poleB))
 		{
 			return true;
 		}
 		// VT205-16: провод необратим — помечаем журнал ДО ConnectTo/Apply, чтобы
 		// исключение в середине создания не «откатилось» вакуумным журналом.
 		MutationJournal.NoteUncovered("wire; not invertible");
+		Connect(poleA, poleB);
+		return true;
+	}
+
+	// провод записан у каждой опоры отдельно; известный только одной — не соединение
+	private static bool Joined(Pole poleA, Pole poleB)
+	{
+		return FindWire(poleA, poleB).HasValue && FindWire(poleB, poleA).HasValue;
+	}
+
+	/// <summary>Натянуть провод без рассылки; уже натянутый не удваивается, а записанный лишь у одной опоры
+	/// дописывается второй.</summary>
+	internal static void Connect(Pole poleA, Pole poleB)
+	{
+		if (Joined(poleA, poleB))
+		{
+			return;
+		}
+		bool applying = Applying;
 		Applying = true;
 		try
 		{
-			var wire = poleA.ConnectTo(poleB);
-			wire.Apply();
+			var wire = FindWire(poleA, poleB) ?? FindWire(poleB, poleA) ?? poleA.ConnectTo(poleB);
+			AddWire(poleA, wire);
+			AddWire(poleB, wire);
 			poleA.UpdateAnglesAndWires(true);
 		}
 		finally
 		{
-			Applying = false;
+			Applying = applying;
 		}
-		return true;
+	}
+
+	// Значок «опора ни с чем не соединена» игра снимает при первом проводе, а забывает о нём только в конце
+	// кадра: второй провод в том же кадре снимал бы его ещё раз и падал.
+	private static void AddWire(Pole pole, Wire wire)
+	{
+		if (pole._wires.Contains(wire))
+		{
+			return;
+		}
+		if (pole._wires.Count > 0)
+		{
+			pole._wires.Add(wire);
+			return;
+		}
+		try
+		{
+			pole.ApplyWire(wire);
+		}
+		catch (InvalidOperationException ex) when (pole._wires.Contains(wire))
+		{
+			// игра упала после записи провода, на значке; любой другой сбой летит дальше
+			MpLog.Swallowed("WireSync.AddWire: значок уже снят", ex);
+		}
 	}
 
 	/// <summary>Гость: убрать провод, которого у хоста нет. В игре отдельного сноса провода нет — он уходит

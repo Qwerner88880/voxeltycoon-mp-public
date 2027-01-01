@@ -498,7 +498,7 @@ public partial class NetSession
 		return true;
 	}
 
-	private static void BroadcastRawInternal(byte kind, byte[] payload, bool forceLowPriority = false)
+	private static bool BroadcastRawInternal(byte kind, byte[] payload, bool forceLowPriority = false)
 	{
 		bool priority = !forceLowPriority;
 		switch (kind)
@@ -533,8 +533,9 @@ public partial class NetSession
 		}
 		if (RouteDuringJoinWindow(kind, payload))
 		{
-			return;
+			return true;
 		}
+		bool delivered = true;
 		foreach (var peerObject in PeerObjects)
 		{
 			if (!ReceivesBroadcasts(peerObject.Key))
@@ -548,8 +549,10 @@ public partial class NetSession
 			catch (Exception ex)
 			{
 				MpLog.Dbg($"Broadcast write to a peer failed: {ex.Message}");
+				delivered = false;
 			}
 		}
+		return delivered;
 	}
 
 	private void BroadcastInternal(byte kind, byte[] payload, bool forceLowPriority = false)

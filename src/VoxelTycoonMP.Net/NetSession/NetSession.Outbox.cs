@@ -1243,7 +1243,8 @@ public partial class NetSession
 		}
 	}
 
-	public static void EndOpBuffer(bool flush, long worldSeq)
+	/// <returns>Сколько сообщений гостям пропало.</returns>
+	public static int EndOpBuffer(bool flush, long worldSeq)
 	{
 		_opBufferActive = false;
 		BufferedFrame[] bufferedFrames;
@@ -1258,64 +1259,84 @@ public partial class NetSession
 			{
 				MpLog.Info($"OPBUFFER: discarded {bufferedFrames.Length} confirmation(s) of failed operation");
 			}
-			return;
+			return 0;
 		}
+		int lost = 0;
 		foreach (var buffered in bufferedFrames)
 		{
-			byte[] payload = buffered.Payload;
-			if (buffered.Kind == FrameKindJson && worldSeq > 0)
+			try
 			{
-				try
+				if (!SendBuffered(buffered, worldSeq))
 				{
-					// рестамп — через тот же контракт MpJson, что и вся сериализация
-					// NetMessage (WrapCommand): голый JsonConvert при изменении настроек
-					// MpJson (конвертер/контракт) молча разошёлся бы с wire-форматом
-					var message = MpJson.Deserialize<NetMessage>(Encoding.UTF8.GetString(payload));
-					if (message != null)
-					{
-						message.WorldSeq = worldSeq;
-						payload = Encoding.UTF8.GetBytes(MpJson.Serialize(message));
-					}
-				}
-				catch (Exception exNet)
-				{
-					MpLog.Dbg($"NetSession.EndOpBuffer failed: {exNet.Message}");
+					lost++;
 				}
 			}
-			if (buffered.Recipients == null)
+			catch (Exception ex)
 			{
-				// ForceLow — форс BroadcastLow, переживший буферизацию (см. BufferedFrame):
-				// без него BroadcastRawInternal пересчитал бы приоритет по типу кадра
-				BroadcastRawInternal(buffered.Kind, payload, buffered.ForceLow);
-			}
-			else
-			{
-				if (RouteDuringJoinWindow(buffered.Kind, payload, buffered.Recipients))
-				{
-					continue;
-				}
-				int[] recipients = buffered.Recipients;
-				for (int i = 0; i < recipients.Length; i++)
-				{
-					int recipientPeerKey = recipients[i];
-					if (!PeerSenders.ContainsKey(recipientPeerKey))
-					{
-						MpLog.Dbg($"OPBUFFER: recipient {recipientPeerKey} gone, delivery skipped");
-						continue;
-					}
-					try
-					{
-						// подтверждение операции — КОНТРОЛЬНЫЙ кадр: раньше шло
-						// в low и стояло за периодическими снимками
-						SendReliableWithRetry(recipientPeerKey, buffered.Kind, payload, blocking: false,
-							$"OpBuffer:{recipientPeerKey}", -1, priority: true, 0);
-					}
-					catch (Exception ex)
-					{
-						MpLog.Dbg($"OPBUFFER delivery to {recipientPeerKey} failed: {ex.Message}");
-					}
-				}
+				// операция уже применена: один сбойный кадр не должен лишать гостей остальных
+				MpLog.Error($"OPBUFFER: frame kind={buffered?.Kind} not sent: {ex}");
+				lost++;
 			}
 		}
+		return lost;
+	}
+
+	// false — кому-то из гостей сообщение не ушло; ушедшие со связи не в счёт
+	private static bool SendBuffered(BufferedFrame buffered, long worldSeq)
+	{
+		byte[] payload = buffered.Payload;
+		if (buffered.Kind == FrameKindJson && worldSeq > 0)
+		{
+			try
+			{
+				// рестамп — через тот же контракт MpJson, что и вся сериализация
+				// NetMessage (WrapCommand): голый JsonConvert при изменении настроек
+				// MpJson (конвертер/контракт) молча разошёлся бы с wire-форматом
+				var message = MpJson.Deserialize<NetMessage>(Encoding.UTF8.GetString(payload));
+				if (message != null)
+				{
+					message.WorldSeq = worldSeq;
+					payload = Encoding.UTF8.GetBytes(MpJson.Serialize(message));
+				}
+			}
+			catch (Exception exNet)
+			{
+				MpLog.Dbg($"NetSession.EndOpBuffer failed: {exNet.Message}");
+			}
+		}
+		if (buffered.Recipients == null)
+		{
+			// ForceLow — форс BroadcastLow, переживший буферизацию (см. BufferedFrame):
+			// без него BroadcastRawInternal пересчитал бы приоритет по типу кадра
+			return BroadcastRawInternal(buffered.Kind, payload, buffered.ForceLow);
+		}
+		bool delivered = true;
+		if (RouteDuringJoinWindow(buffered.Kind, payload, buffered.Recipients))
+		{
+			return true;
+		}
+		int[] recipients = buffered.Recipients;
+		for (int i = 0; i < recipients.Length; i++)
+		{
+			int recipientPeerKey = recipients[i];
+			if (!PeerSenders.ContainsKey(recipientPeerKey))
+			{
+				MpLog.Dbg($"OPBUFFER: recipient {recipientPeerKey} gone, delivery skipped");
+				continue;
+			}
+			try
+			{
+				// подтверждение операции — КОНТРОЛЬНЫЙ кадр: раньше шло
+				// в low и стояло за периодическими снимками
+				SendReliableWithRetry(recipientPeerKey, buffered.Kind, payload, blocking: false,
+					$"OpBuffer:{recipientPeerKey}", -1, priority: true, 0);
+			}
+			catch (Exception ex)
+			{
+				MpLog.Error($"OPBUFFER delivery to {recipientPeerKey} failed: {ex.Message}");
+				delivered = false;
+			}
+		}
+		return delivered;
 	}
 }

@@ -9,6 +9,10 @@ public static class WorldManager_LowerHeight_Patch
 {
 	private static bool Prefix(Xyz xyz, bool emitDust, bool preview = false)
 	{
+		if (!preview)
+		{
+			TerrainLinks.Touch(xyz.X, xyz.Z);
+		}
 		if (!emitDust || preview || BuildCapture.Active || TrackCapture.Current != null)
 		{
 			return true;

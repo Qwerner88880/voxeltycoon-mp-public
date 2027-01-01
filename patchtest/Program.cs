@@ -76,6 +76,7 @@ internal static class Program
             ("--permissions", PermissionTests.Run),
             ("--deferred-quota", DeferredQuotaTests.Run),
             ("--deferred-gate", DeferredGateTests.Run),
+            ("--operation-faults", OperationFaultTests.Run),
             ("--inbound-budget", InboundBudgetTests.Run),
             ("--identity", IdentityWireTests.Run),
             ("--nonce-binding", NonceBindingTests.Run),

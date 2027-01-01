@@ -16,7 +16,7 @@ public static class StorageLinkIntents
 	// GetField в каждом сообщении только аллоцирует. Публичного lookup по id
 	// у StorageNetworkManager нет, поэтому рефлексия неизбежна; null при
 	// переименовании поля игрой уходит в reject ниже (fail-closed).
-	private static readonly FieldInfo IdToNodeField = typeof(StorageNetworkManager).GetField("_idToNode",
+	internal static readonly FieldInfo IdToNodeField = typeof(StorageNetworkManager).GetField("_idToNode",
 		BindingFlags.Instance | BindingFlags.NonPublic);
 
 	internal static void HandleStorageLinkIntent(NetMessage msg, int requesterPeerKey)

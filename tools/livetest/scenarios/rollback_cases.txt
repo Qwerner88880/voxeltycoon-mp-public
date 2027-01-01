@@ -1,0 +1,13 @@
+# Найденные в игре ошибки отката сноса, по шагу на каждую; без исправления шаг даёт ok=0.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\rollback_cases.txt -Duration 150
+# occupied_station ждёт, пока поезд встанет у вокзала; лаборатория работает день, снос срывается посреди дня
+t=20 kind=rollback_case name=half_wire
+t=22 kind=rollback_case name=two_wires
+t=24 kind=rollback_case name=station_routes
+t=30 kind=rollback_case name=lab_start
+t=32 kind=rollback_case name=lab_rollback
+t=50 kind=rollback_case name=lab_day
+t=52 kind=rollback_case name=lab_last_day
+t=70 kind=rollback_case name=lab_complete
+t=75 kind=rollback_case name=occupied_station
+t=77 kind=rollback_case name=route_kept

@@ -10,6 +10,10 @@ public static class WorldManager_FlattenHeight_Patch
 	private static bool Prefix(Xyz xyz, bool emitDust, out bool __state, bool preview = false)
 	{
 		__state = false;
+		if (!preview)
+		{
+			TerrainLinks.Touch(xyz.X, xyz.Z);
+		}
 		if (emitDust && !preview && TrackCapture.Current != null)
 		{
 			TrackBuildSync.RecordFlatten(xyz.X, xyz.Y, xyz.Z);

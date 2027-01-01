@@ -74,7 +74,8 @@ internal static class WorldZones
 		}
 		try
 		{
-			return building.City == null;
+			// штаб-квартира приписана к городу, но ставит её игрок: без сверки потерянная не вернулась бы до перезахода
+			return building.City == null || building is Headquarters;
 		}
 		catch (Exception swallowed)
 		{

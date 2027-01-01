@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Newtonsoft.Json;
 using UnityEngine;
 using VoxelTycoon;
@@ -22,6 +23,8 @@ internal sealed class GuestCatchUp
 	private const float ReplayFlushIntervalSeconds = 0.25f;
 
 	private const int ReplayFlushBatch = 120;
+
+	private static readonly SessionData<ResendQueue> Resends = new();
 
 	private readonly ProductionSync _productionSync;
 
@@ -127,14 +130,66 @@ internal sealed class GuestCatchUp
 	// адресная часть пост-готовности одному пиру: авторство, контракты, моды, мировой бит, летопись, история действий стенда
 	private void SendPostReadyState(int peerKey)
 	{
+		SendPartyState(peerKey);
+		SendChronicleSnapshot(peerKey);
+		SendLiveTestHistory(peerKey);
+	}
+
+	private static void SendPartyState(int peerKey)
+	{
 		AuthorshipSync.SendFull(peerKey);
 		ContractSync.SendFull(peerKey);
 		ModStateSync.SendFull(peerKey);
 		ModFieldSync.SendFull(peerKey);
 		SendReplacementPolicies(peerKey);
 		WorldSyncHost.SendBeatTo(peerKey);
-		SendChronicleSnapshot(peerKey);
-		SendLiveTestHistory(peerKey);
+	}
+
+	/// <summary>Хост: изменение выполненной команды не ушло гостям. Рассылки по изменению считают его доставленным и
+	/// сами не повторят, поэтому играющим уходит то же состояние, что и вошедшему. Пропавшие постройки, провода и
+	/// маршруты находит и постоянная сверка, грузы конвейеров — их собственный счёт событий.</summary>
+	internal void ResendLostChanges()
+	{
+		float now = Time.unscaledTime;
+		var queue = Resends.Current;
+		if (!CommandPipeline.PublishLost && queue.Count == 0 || MultiplayerState.JoinReplay || !queue.Ready(now))
+		{
+			return;
+		}
+		if (CommandPipeline.TakePublishLost())
+		{
+			MpLog.Error("PUBLISH-LOST: changes of an applied command did not reach the guests, sending them the state again");
+			QueueState(queue);
+		}
+		var watch = Stopwatch.StartNew();
+		long sentBefore = NetSession.TotalSentBytes;
+		int left = queue.Run(now, (name, ex) => MpLog.Error($"PUBLISH-LOST: '{name}' not sent, will try again: {ex}"));
+		MpLog.Info($"PUBLISH-LOST: state sent in {watch.Elapsed.TotalMilliseconds:0} ms, "
+			+ $"{(NetSession.TotalSentBytes - sentBefore) / 1024} KB queued, {left} part(s) left");
+	}
+
+	private void QueueState(ResendQueue queue)
+	{
+		queue.Clear();
+		foreach (int peerKey in HostPeerRegistry.AllPeerKeys())
+		{
+			queue.Add($"party state, peer {peerKey}", () => WhenReady(peerKey, SendPartyState));
+			queue.Add($"production, peer {peerKey}", () => WhenReady(peerKey, _productionSync.ForceFullSnapshotForPeer));
+			queue.Add($"versions, peer {peerKey}", () => WhenReady(peerKey, key => CommandPipeline.SendVersionSync(SessionContext.Net, key, null)));
+		}
+		queue.Add("research", ResearchSync.SendCompanyResearchSync);
+		queue.Add("wires", () => WireSync.SendAll(SessionContext.Net));
+		queue.Add("fleet", SendFleetAndLabs);
+		queue.Add("world state", WorldStateSync.SendFullSnapshotToAll);
+	}
+
+	// вышедшему слать нечего, а входящий получит всё, когда загрузится
+	private static void WhenReady(int peerKey, Action<int> send)
+	{
+		if (HostPeerRegistry.Find(peerKey)?.Phase == HostPeerPhase.Ready)
+		{
+			send(peerKey);
+		}
 	}
 
 	// Стенд прогона: вошедшему в готовность гостю — вся прежняя история LIVETEST-ACTION хоста
@@ -267,6 +322,11 @@ internal sealed class GuestCatchUp
 		{
 			_conveyorSync.FullResync(SessionContext.Net);
 		}
+		SendFleetAndLabs();
+	}
+
+	private static void SendFleetAndLabs()
+	{
 		if (Company.Current != null)
 		{
 			var vehicles = VehicleSync.AllVehicles();

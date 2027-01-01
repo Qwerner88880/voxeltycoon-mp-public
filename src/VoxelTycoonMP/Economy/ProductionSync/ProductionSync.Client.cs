@@ -623,6 +623,24 @@ public partial class ProductionSync
 		return true;
 	}
 
+	/// <summary>Пассажиры и почта в вагонах: маршрут каждого и число.</summary>
+	internal static IEnumerable<(CargoRoute Route, int Count)> TicketsInVehicles()
+	{
+		foreach (var vehicle in LazyManager<VehicleManager>.Current.GetAll().ToList())
+		{
+			foreach (var unit in vehicle.Units.ToList())
+			{
+				if (unit.Storage is ItemStorage storage && GetCargoesField()?.GetValue(storage) is List<Cargo> cargoes)
+				{
+					foreach (var cargo in cargoes)
+					{
+						yield return (cargo.Route, 1);
+					}
+				}
+			}
+		}
+	}
+
 	private static FieldInfo GetCargoesField()
 	{
 		return _cargoesField ??= typeof(ItemStorage).GetField("_cargoes",

@@ -207,6 +207,13 @@ public static class OperationImpact
 		}
 		else
 		{
+			// правило самой игры (BuildingRemoverHandler): вокзал с поездом на путях не сносят, иначе поезд разобьётся.
+			// Гость проверяет это в своём мире, а поезд мог прийти позже
+			if (HasOccupiedTracks(target))
+			{
+				Forbid(report, ForbidReason.Occupancy, $"track_occupied: vehicle on the tracks of {target.GetType().Name}");
+				return;
+			}
 			var depot = target as VehicleDepot;
 			if (depot != null)
 			{
@@ -232,6 +239,20 @@ public static class OperationImpact
 			report.IncompleteReasons.Add("building connections error");
 		}
 		report.VersionKeys.Add(ObjectVersions.ZoneKey(target.Position.X, target.Position.Z));
+	}
+
+	// в самой игре пути лежат прямо под вокзалом; глубже они могут оказаться у построек из других модов
+	private static bool HasOccupiedTracks(Building building)
+	{
+		for (int i = 0; i < building.ChildrenCount; i++)
+		{
+			var child = building.GetChild(i);
+			if (child is Track { CanBeRemovedSafe: false } || HasOccupiedTracks(child))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static OccupancyState CheckOccupancy(Track track, out string reason)

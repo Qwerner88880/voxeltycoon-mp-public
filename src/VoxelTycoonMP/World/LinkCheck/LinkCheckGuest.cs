@@ -15,9 +15,6 @@ internal static class LinkCheckGuest
 
 	private const float IdleAskAgainSeconds = 60f;
 
-	// за раз, чтобы починка большого расхождения не остановила кадр
-	private const int MaxRepairsPerAnswer = 100;
-
 	// участок, который столько раз спросили без толку, уступает очередь остальным
 	private const int MaxPartTries = 4;
 
@@ -285,7 +282,7 @@ internal static class LinkCheckGuest
 		// один предмет не бывает и лишним, и недостающим: общий список не путает стороны
 		var differing = new List<string>(extra);
 		differing.AddRange(missing);
-		var confirmed = new HashSet<string>(state.Confirmations.Confirm(differing, Time.unscaledTime, MaxRepairsPerAnswer, out int hopeless));
+		var confirmed = new HashSet<string>(state.Confirmations.Confirm(differing, Time.unscaledTime, state.Kind.RepairsPerAnswer, out int hopeless));
 		NoteStuck(state, differing, confirmed, hopeless);
 		NoteIdle(state, state.PartTries.Count >= state.DifferingParts && NothingToDo(differing.Count, confirmed.Count, hopeless));
 		if (confirmed.Count == 0)
