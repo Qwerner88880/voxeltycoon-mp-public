@@ -205,7 +205,7 @@ public sealed partial class LiveTestScript
 				int height = world.GetGroundHeight(new Xz(x, z));
 				Color32 shade = world.GetVoxel(new Xyz(x, height, z)).Color;
 				ground = Mix(ground, height);
-				heights.Append($"{x} {z} {height} {world.GetHeight(new Xz(x, z))}\n");
+				heights.Append($"{x} {z} {height} {world.GetHeight(new Xz(x, z))} {shade.r:x2}{shade.g:x2}{shade.b:x2}\n");
 				color = Mix(color, shade.r | shade.g << 8 | shade.b << 16);
 			}
 		}

@@ -764,6 +764,8 @@ public static class CameraStub
 {
     public static Camera get_main() => World.Everything().Where(n => n.Tag == "MainCamera" && n.ActiveInHierarchy).Select(n => World.Find(n, typeof(Camera))).FirstOrDefault(c => c is not null) as Camera;
 
+    public static float[] get_layerCullDistances(Camera self) => new float[32];
+
     // экран прогонов 1280 на 720; точка экрана — в пикселях от нижнего левого угла
     private static Vector3 View(Camera self, Vector3 position)
     {

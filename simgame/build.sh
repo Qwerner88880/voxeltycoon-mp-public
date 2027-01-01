@@ -26,5 +26,5 @@ if [ -z "$SIMGAME_KEEP_MOD" ]; then
   PYTHONUTF8=1 python ../tools/gen_locales.py --game-dir "$FAKE" > /dev/null
   cp "$FAKE"/Content/multiplayer_poc/localization/* "$MOD/localization/"
 fi
-echo "готово: Host/bin/${SUB}Release/net48/SimGame.exe"
 dotnet build Runner/Runner.csproj -c Release --nologo -v q
+echo "готово: Host/bin/${SUB}Release/net48/SimGame.exe"

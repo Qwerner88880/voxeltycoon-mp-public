@@ -25,9 +25,17 @@ internal static class Surroundings
     {
         var harmony = new Harmony("simgame.silence");
         var game = typeof(VoxelTycoon.Company).Assembly;
-        foreach (string name in new[] { "VoxelTycoon.Analytics.AnalyticsManager", "VoxelTycoon.Integrations.Steam.SteamManager" })
+        foreach (string name in new[] { "VoxelTycoon.Analytics.AnalyticsManager", "VoxelTycoon.Integrations.Steam.SteamManager", "VoxelTycoon.AssetManagement.SteamWorkshopHelper" })
         {
-            harmony.Patch(AccessTools.DeclaredMethod(game.GetType(name, true), "OnInitialize"), prefix: new HarmonyMethod(typeof(Surroundings), nameof(Skip)));
+            // игра 0.89 зовёт Steam каждый кадр и на выходе, не глядя, поднялся ли он
+            foreach (string step in new[] { "OnInitialize", "OnUpdate", "OnDeinitialize", "StartPlaytimeTracking", "StopPlaytimeTracking" })
+            {
+                var method = AccessTools.DeclaredMethod(game.GetType(name, true), step);
+                if (method != null)
+                {
+                    harmony.Patch(method, prefix: new HarmonyMethod(typeof(Surroundings), nameof(Skip)));
+                }
+            }
         }
         // игра обращается к службе без проверок, поэтому она есть, но не включена: записи она пропускает
         var instance = AccessTools.Field(typeof(AnalyticsService), "m_Instance");

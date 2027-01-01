@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
+using VoxelTycoon.Cities;
 using VoxelTycoon.Deposits;
 using VoxelTycoon.Game.UI;
 using VoxelTycoon.Tracks;
+using VoxelTycoon.Tracks.Conveyors;
+using VoxelTycoon.Tracks.Rails;
 using VoxelTycoonMP.Ui;
 
 namespace VoxelTycoonMP;
@@ -34,6 +37,14 @@ public sealed partial class LiveTestScript
 			"guest_unlink" => Unlink(),
 			"guest_tow" => Tow(),
 			"guest_deposit" => BuyDepositPlace(actor),
+			"guest_electrify" => Electrify(actor),
+			"guest_stop" => SwitchVehicle(false),
+			"guest_start" => SwitchVehicle(true),
+			"guest_filter" => ChangeFilter(actor),
+			"guest_link_off" => SwitchStorageLink(false),
+			"guest_link_on" => SwitchStorageLink(true),
+			"guest_fund" => FundCity(actor),
+			"guest_hq" => UpgradeHeadquarters(actor),
 			"guest_removal_ask" => AskRemoval(),
 			"guest_removal_cancel" => AnswerRemoval(confirm: false),
 			"guest_removal_confirm" => AnswerRemoval(confirm: true),
@@ -145,6 +156,67 @@ public sealed partial class LiveTestScript
 			}
 		}
 		return (null, null, "vehicle_and_depot_not_found");
+	}
+
+	// Инструмент копит рельсы и шлёт их раз в кадр; без мыши последний шаг делаем за него
+	private static (Func<bool>, Action, string) Electrify(Company actor)
+	{
+		var rail = FirstOwned<Rail>(actor, r => !r.Electrified);
+		return rail == null ? (null, null, "plain_rail_not_found") : (() => rail.Electrified, () =>
+		{
+			rail.ElectrificationMode = RailElectrificationMode.Right;
+			Patches.Rail_SetElectrificationMode_Patch.FlushPending();
+		}, null);
+	}
+
+	private static (Func<bool>, Action, string) SwitchVehicle(bool on)
+	{
+		var vehicle = WorkingVehicles().FirstOrDefault(v => v.IsEnabled != on);
+		return vehicle == null ? (null, null, "vehicle_to_switch_not_found") : (() => vehicle.IsEnabled == on, () => vehicle.SetIsEnabled(on), null);
+	}
+
+	private static (Func<bool>, Action, string) ChangeFilter(Company actor)
+	{
+		var item = Manager<AssetLibrary>.Current.GetAll<Item>().ToList().First();
+		var filter = FirstOwned<ConveyorFilter>(actor, f => f.Filter != item);
+		if (filter != null)
+		{
+			return (() => filter.Filter == item, () => filter.Filter = item, null);
+		}
+		var connector = FirstOwned<ConveyorConnector>(actor, c => c.Filter != item);
+		return connector == null ? (null, null, "filter_not_found") : (() => connector.Filter == item, () => connector.Filter = item, null);
+	}
+
+	private static (Func<bool>, Action, string) SwitchStorageLink(bool on)
+	{
+		var network = LazyManager<StorageNetworkManager>.Current;
+		foreach (var source in LazyManager<BuildingManager>.Current.GetAll().ToList().Where(b => b.IsBuilt).OfType<IStorageNetworkNode>())
+		{
+			var target = network.GetTargetNodes(source).ToList().FirstOrDefault(t => network.GetIsEnabled(source, t) != on);
+			if (target != null)
+			{
+				return (() => network.GetIsEnabled(source, target) == on, () => network.SetIsEnabled(source, target, on), null);
+			}
+		}
+		return (null, null, "storage_link_not_found");
+	}
+
+	private static (Func<bool>, Action, string) FundCity(Company actor)
+	{
+		var city = Manager<CityManager>.Current.Cities.ToList().FirstOrDefault(c => c.AcceptsFunding && actor.HasEnoughMoney(c.FundPrice));
+		return city == null ? (null, null, "city_to_fund_not_found")
+			: (() => !city.AcceptsFunding, () => Patches.CityFundIntentSender.SendCityFund(city, 0), null);
+	}
+
+	private static (Func<bool>, Action, string) UpgradeHeadquarters(Company actor)
+	{
+		var office = actor.Headquarters;
+		if (office == null || !office.CanUpgrade())
+		{
+			return (null, null, office == null ? "no_headquarters" : $"worth_{actor.Value:0}_of_{office.GetCompanyValue(office.Level + 1):0}");
+		}
+		int before = office.Level;
+		return (() => office.Level > before, () => Patches.HqUpgradeIntentSender.Send((byte)actor.Id), null);
 	}
 
 	private static (Func<bool>, Action, string) BuyDepositPlace(Company actor)

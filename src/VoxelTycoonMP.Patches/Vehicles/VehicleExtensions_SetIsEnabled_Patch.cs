@@ -82,6 +82,7 @@ public static class VehicleExtensions_SetIsEnabled_Patch
 					VehicleId = vehicle.Id,
 					VehicleEnabled = value
 				}));
+				ModEntry.HurryFleet();
 			}
 			catch (Exception ex)
 			{

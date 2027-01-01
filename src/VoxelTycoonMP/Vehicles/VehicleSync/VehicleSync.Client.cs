@@ -598,7 +598,7 @@ public partial class VehicleSync
 	{
 		Vector3 at = vehicle.Units[0].Transform.position;
 		LazyManager<ParticleManager>.Current.EmitCollision(at);
-		Manager<SoundManager>.Current.PlayCollision(at);
+		Manager<SoundManager>.Current.PlayOnce(new Sound { Clip = R.Audio.Raw.TrainBoom, SimultaneousLimit = 1 }, at);
 	}
 
 	private static void ApplyClientWreckExtras(Vehicle vehicle)
@@ -629,6 +629,12 @@ public partial class VehicleSync
 	// и не должно быть.
 	private void RemoveVehiclesAbsentAtHost(List<Vehicle> vehicles, HashSet<int> hostIdSet)
 	{
+		// внеочередные списки не в счёт: три подряд за секунду удалили бы только что купленную машину
+		if (Time.unscaledTime - _lastMissCheck < FleetIntervalSeconds / 2f)
+		{
+			return;
+		}
+		_lastMissCheck = Time.unscaledTime;
 		for (int i = 0; i < vehicles.Count; i++)
 		{
 			var localVehicle = vehicles[i];
@@ -808,7 +814,7 @@ public partial class VehicleSync
 		}
 	}
 
-	private static void ClearDepot(Vehicle vehicle)
+	internal static void ClearDepot(Vehicle vehicle)
 	{
 		try
 		{

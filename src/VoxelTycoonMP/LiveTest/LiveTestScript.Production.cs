@@ -51,6 +51,9 @@ public sealed partial class LiveTestScript
 				return RunTnt(action, actor, guest, out reason);
 			case "build_crossing":
 				return BuildCrossing(actor, guest, out reason);
+			case "build_hq":
+				var office = LazyManager<BuildingRecipeManager>.Current.GetAll().ToList().Find(recipe => recipe?.Building is Headquarters);
+				return PlaceBuilding(action, actor, office, out _, out reason);
 			case "crash":
 				return Crash(action.Name, out reason);
 			case "remove_wreck":

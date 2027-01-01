@@ -13,10 +13,11 @@ public partial class VehicleSync
 {
 	public static bool SuppressRestore;
 
-	// Об аварии гость узнаёт сразу: до очередной рассылки его копия ехала бы дальше ещё до восьми секунд
+	// Список машин уходит раз в восемь секунд и может обогнать только что посланную команду: об аварии гость
+	// узнавал поздно, а включённая машина снова стояла до следующего списка. Поэтому после них — сразу свежий
 	internal void HurryFleet()
 	{
-		_lastFleetSend = float.NegativeInfinity;
+		_fleetHurried = true;
 	}
 
 	public void UpdateHost(NetSession net)
@@ -26,7 +27,7 @@ public partial class VehicleSync
 			return;
 		}
 		TaskStateSync.UpdateHostFast(net);
-		bool fleetDue = Time.unscaledTime - _lastFleetSend >= FleetIntervalSeconds;
+		bool fleetDue = Time.unscaledTime - _lastFleetSend >= (_fleetHurried ? HurriedFleetSeconds : FleetIntervalSeconds);
 		// один интервал со стримом (раньше здесь был литерал 0.25 при
 		// SendIntervalSeconds=0.1 — фактическая частота расходилась с заявленной);
 		// интервал тем меньше, чем выше скорость игры: на ×N машина между пакетами
@@ -43,6 +44,7 @@ public partial class VehicleSync
 		if (fleetDue)
 		{
 			_lastFleetSend = Time.unscaledTime;
+			_fleetHurried = false;
 		}
 		try
 		{

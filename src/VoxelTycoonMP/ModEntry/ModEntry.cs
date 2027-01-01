@@ -124,6 +124,7 @@ public partial class ModEntry : Mod
 		typeof(Conveyor_Remove_Patch),
 		typeof(Vehicle_ExplodeUnits_Patch),
 		typeof(Vehicle_Wreck_Patch),
+		typeof(VehicleUnit_OnTriggerEnter_Patch),
 		typeof(Car_Spawn_Patch),
 		typeof(Train_Spawn_Patch),
 		typeof(VehicleStationDestination_Read_Patch),

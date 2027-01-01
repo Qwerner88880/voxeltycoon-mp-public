@@ -27,6 +27,8 @@ public partial class VehicleSync
 		AllVehiclesBroken = false;
 		_lastPositionSend = 0f;
 		_lastFleetSend = 0f;
+		_fleetHurried = false;
+		_lastMissCheck = 0f;
 		try
 		{
 			// _lastAcceptedSeq не переживает смену сессии — иначе клиент
@@ -41,11 +43,17 @@ public partial class VehicleSync
 
 	private const float FleetIntervalSeconds = 8f;
 
+	private const float HurriedFleetSeconds = 0.25f;
+
 	private const int FleetMissLimit = 3;
 
 	private float _lastPositionSend;
 
 	private float _lastFleetSend;
+
+	private bool _fleetHurried;
+
+	private float _lastMissCheck;
 
 	private readonly Dictionary<int, int> _fleetMisses = new();
 

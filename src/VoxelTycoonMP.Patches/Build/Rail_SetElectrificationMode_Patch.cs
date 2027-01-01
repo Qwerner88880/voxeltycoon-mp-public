@@ -92,7 +92,7 @@ public static class Rail_SetElectrificationMode_Patch
 
 	// Один пакет на действие: хост — один бамп, одна запись журнала и одна рассылка
 	// (по образцу Postfix FlipAll у конвейеров)
-	private static void FlushPending()
+	internal static void FlushPending()
 	{
 		var refs = _pendingRefs.ToArray();
 		_pendingRefs.Clear();

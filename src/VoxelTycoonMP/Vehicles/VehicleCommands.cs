@@ -304,6 +304,7 @@ internal static class VehicleCommands
 				};
 				MpOpContext.Tag(intent);
 				net.Broadcast(MpJson.Serialize(intent));
+				ModEntry.HurryFleet();
 			}
 			return ApplyResult.Applied;
 		}

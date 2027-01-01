@@ -110,7 +110,7 @@ class Run:
         command = ["dotnet", os.path.join(HERE, "Runner/bin/Release/net8.0/SimRunner.dll"),
                    os.path.join(HERE, "Host/bin/%sRelease/net48/SimGame.exe" % sub),
                    "--game", self.args.game, "--engine", os.path.join(HERE, "bin", sub, "engine"), "--home", home,
-                   "--mods", os.path.join(HERE, "bin", sub, "mods"), "--ports", str(1000 + self.number * 10),
+                   "--mods", os.path.join(HERE, "bin", sub, "mods"), "--ports", str(1000 + os.getpid() % 40 * 1000 + self.number * 10),
                    "--clock", self.clock, "--slot", str(slot), "--offset", str(offset), "--origin", self.origin,
                    "--limit", str(duration + 400), "--stuck", "120", "--deadline", str(self.args.deadline),
                    "--no-remote-mods", "--mp-livetest"] + line
@@ -195,10 +195,12 @@ def main():
     parser.add_argument("names", nargs="*")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
-    parser.add_argument("--game", default=os.path.dirname(REPO))
+    parser.add_argument("--game", help="папка игры; по умолчанию та же, что у build.sh")
     parser.add_argument("--deadline", type=int, default=400, help="сколько секунд живёт один процесс, не больше")
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args()
+    args.game = args.game or (os.path.dirname(REPO) if args.line == "0.90" else os.environ.get("VTMP_GAME_089")
+                              or os.path.join(os.path.dirname(REPO), "mp_poc_work", "_game089_full_20261226"))
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     known = {os.path.splitext(os.path.basename(p))[0]: p for p in sorted(glob.glob(os.path.join(SCENARIOS, "*.txt")) + glob.glob(os.path.join(OWN, "*.txt")))}
     wrong = [n for n in args.names if n not in known]

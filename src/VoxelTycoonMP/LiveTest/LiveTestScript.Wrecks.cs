@@ -82,7 +82,9 @@ public sealed partial class LiveTestScript
 			{
 				if (car.IsInDepot)
 				{
-					typeof(VehicleDepot).GetMethod("ReleaseVehicleInternal", AnyMember).Invoke(car.Depot, new object[] { car });
+					car.Depot.RemoveVehicle(car);
+					VehicleSync.ClearDepot(car);
+					car.gameObject.SetActive(true);
 				}
 				if (car.IsAttached)
 				{
