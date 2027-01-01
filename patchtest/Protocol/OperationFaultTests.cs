@@ -56,6 +56,9 @@ internal static class OperationFaultTests
         }
         Check("a number the guest gave up does not stop the cleanup", OperationStreams.Begin(peer, nonce, 10, "h10", out _) == OperationStreams.Verdict.NoRecord);
         for (long seq = 1501; seq <= 4000; seq++) Do(seq);
+        Check("a very late repeat of the given up number is not applied",
+            OperationStreams.Begin(peer, nonce, 3, "h3", out _) == OperationStreams.Verdict.NoRecord
+            && CommandPipeline.AckCodeOf(OperationStreams.Verdict.NoRecord) == NetSession.OpResultCodes.NoStream);
         Check("a command still running is not skipped", OperationStreams.Begin(peer, nonce, 1200, "h1200", out _) == OperationStreams.Verdict.DuplicatePending);
         Check("a recent command is still known", OperationStreams.Begin(peer, nonce, 3990, "h3990", out _) == OperationStreams.Verdict.DuplicateApplied);
         OperationStreams.Complete(peer, nonce, 1200, true, out _);

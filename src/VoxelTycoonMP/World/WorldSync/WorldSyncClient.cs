@@ -69,9 +69,7 @@ internal static class WorldSyncClient
 
 		public int SameDiffRounds;
 
-		public HashSet<string> ZoneKeyAccumulator;
-
-		public int ZoneKeyExpectedChunk;
+		public readonly ZoneAnswer ZoneKeys = new();
 
 		public readonly Dictionary<string, float> ExtraFirstSeenAt = new();
 
@@ -352,26 +350,11 @@ internal static class WorldSyncClient
 		{
 			return;
 		}
-		if (msg.ChunkIndex == 0)
-		{
-			World.Current.ZoneKeyAccumulator = new HashSet<string>();
-			World.Current.ZoneKeyExpectedChunk = 0;
-		}
-		if (World.Current.ZoneKeyAccumulator == null || msg.ChunkIndex != World.Current.ZoneKeyExpectedChunk)
+		var hostKeys = World.Current.ZoneKeys.Add(msg);
+		if (hostKeys == null)
 		{
 			return;
 		}
-		for (int i = 0; i < msg.BuildingRefs.Length; i++)
-		{
-			World.Current.ZoneKeyAccumulator.Add(msg.BuildingRefs[i]);
-		}
-		World.Current.ZoneKeyExpectedChunk = msg.ChunkIndex + 1;
-		if (msg.ChunkIndex + 1 < msg.ChunkCount)
-		{
-			return;
-		}
-		var hostKeys = World.Current.ZoneKeyAccumulator;
-		World.Current.ZoneKeyAccumulator = null;
 		World.Current.FleetSnapshotWorldSeq = msg.WorldSeq;
 		ReconcileZones(new HashSet<int>(msg.ZoneKeys), hostKeys);
 	}

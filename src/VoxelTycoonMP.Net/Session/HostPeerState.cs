@@ -41,6 +41,9 @@ public sealed class HostPeerState
 	// с дренированием FlushReplay. internal: берут только HostPeerRegistry.EnqueueReplay/FlushReplay
 	internal readonly object ReplayGate = new();
 
+	// ответы об участках собирает свой поток на каждый запрос: части двух ответов не должны перемешаться
+	internal readonly object ZoneAnswerGate = new();
+
 	public volatile bool ReplayOverflow;
 
 	public volatile bool IntentionalLeave;

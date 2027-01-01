@@ -330,7 +330,8 @@ public static class OperationStreams
 			// DuplicateStale остаётся — живёт через Outcome=3 записей
 			if (opSeq <= stream.Prefix)
 			{
-				MpLog.Error($"OPSTREAM journal corruption: seq={opSeq} <= prefix={stream.Prefix} but no record");
+				// обычное дело для очень позднего повтора: его запись уже убрана. Второй раз команда не исполняется
+				MpLog.Info($"OPSTREAM: seq={opSeq} is older than the kept history (prefix={stream.Prefix}), not applied");
 				return Verdict.NoRecord;
 			}
 			stream.Ops[opSeq] = new OpRec
