@@ -343,6 +343,27 @@ public static class MiscIntents
 		return false;
 	}
 
+	// Рельсы пакета, которым нужен новый режим, каждый один раз: повторная ссылка списывала бы его цену дважды.
+	// false = какого-то рельса в мире нет.
+	internal static bool TryPickRails(Building[] found, RailElectrificationMode mode, out List<Rail> rails)
+	{
+		rails = new List<Rail>();
+		var seen = new HashSet<Building>();
+		foreach (var building in found)
+		{
+			var rail = building as Rail;
+			if (rail == null)
+			{
+				return false;
+			}
+			if (seen.Add(rail) && rail.ElectrificationMode != mode)
+			{
+				rails.Add(rail);
+			}
+		}
+		return true;
+	}
+
 	public static void ApplyRailElectrification(NetMessage msg)
 	{
 		try
@@ -390,26 +411,16 @@ public static class MiscIntents
 			// а DeferApply выбрасывал бы буфер бродкаста целиком. Но-опы (уже в целевом
 			// режиме) выкидываем из пакета сразу — одиночный путь пропускал их тем же
 			// образом: без владения и без списания
-			var rails = new List<Rail>();
 			// одним батчем: одиночный поиск на рельс — это полный проход по миру на каждый
-			var foundRails = BuildCapture.FindByRefs(railRefs);
-			for (int railIndex = 0; railIndex < foundRails.Length; railIndex++)
+			if (!TryPickRails(BuildCapture.FindByRefs(railRefs), mode, out var rails))
 			{
-				var rail = foundRails[railIndex] as Rail;
-				if (rail == null)
-				{
-					// протухший RailRef раньше завершался молчаливым return — конвейер
-					// резолвил операцию как Applied, и клиент получал ack Ok по ничему
-					// не сделавшему действию без причины и повтора. Откладываем (как
-					// конвейер с несуществующим путём): рельс может ещё прийти, а по
-					// истечении TTL операция честно завершится отказом
-					MpOpContext.DeferApply("rail not found");
-					return;
-				}
-				if (rail.ElectrificationMode != mode)
-				{
-					rails.Add(rail);
-				}
+				// протухший RailRef раньше завершался молчаливым return — конвейер
+				// резолвил операцию как Applied, и клиент получал ack Ok по ничему
+				// не сделавшему действию без причины и повтора. Откладываем (как
+				// конвейер с несуществующим путём): рельс может ещё прийти, а по
+				// истечении TTL операция честно завершится отказом
+				MpOpContext.DeferApply("rail not found");
+				return;
 			}
 			if (rails.Count == 0)
 			{
