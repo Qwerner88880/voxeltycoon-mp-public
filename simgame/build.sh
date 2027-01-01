@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 LINE=${1:-0.90}
 GAME=${2:-$(cd ../.. && pwd)}
-SUB=; [ "$LINE" = 0.89 ] && { SUB=0.89/; [ -z "$2" ] && GAME=$(cd ../../mp_poc_work/_game089_full_20261226 && pwd); }
+SUB=; [ "$LINE" = 0.89 ] && { SUB=0.89/; [ -z "$2" ] && GAME=$(cd "${VTMP_GAME_089:-../../mp_poc_work/_game089_full_20261226}" && pwd); }
 M="$GAME/VoxelTycoon_Data/Managed"
 Q="-c Release --nologo -v q -p:GameLine=$LINE -p:MpSkipDeploy=true"
 dotnet build Patcher/Patcher.csproj -c Release --nologo -v q

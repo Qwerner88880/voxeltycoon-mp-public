@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,7 @@ def expect(name, good):
     print("%s %s" % ("OK    " if good else "ПРОВАЛ", name))
 
 
-def run(*arguments, red=(), crash=False):
+def run(*arguments, red=(), crash=False, during=None):
     """Запустить check.py с подменёнными партиями. Возвращает сыгранные сценарии (None — партий не было) и код выхода."""
     played = []
 
@@ -32,6 +33,8 @@ def run(*arguments, red=(), crash=False):
             return types.SimpleNamespace(returncode=0)  # сборка мода
         names = command[2:command.index("--jobs")]
         played.append(names)
+        if during:
+            during()
         if not crash:
             open(command[command.index("--passed") + 1], "w", encoding="utf-8").write("\n".join(n for n in names if n not in red))
         return types.SimpleNamespace(returncode=int(crash or any(n in red for n in names)))
@@ -44,6 +47,42 @@ def run(*arguments, red=(), crash=False):
     finally:
         check.subprocess.run, sys.argv = real, argv
     return (played[0] if played else None), code
+
+
+def direct(*arguments, outcome=0):
+    """Запустить stand.py с подменёнными партиями: outcome — чем кончается каждая, исключение — прогон прерван."""
+    class Party:
+        def __init__(self, scenario, args, again=False):
+            self.name, self.scenario, self.again = os.path.splitext(os.path.basename(scenario))[0], scenario, again
+            self.folder, self.options, self.cost = stand.REPO, {}, []
+
+        def number_of(self, _):
+            return 0
+
+        def weight(self):
+            return 1
+
+        def saves(self):
+            return set()
+
+        def play(self):
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return self, outcome, 0, []
+
+    real, argv, runs = stand.Run, sys.argv, stand.RUNS
+    stand.Run, stand.RUNS, sys.argv = Party, os.path.join(os.path.dirname(stand.GREEN), "runs"), ["stand.py", *arguments]
+    try:
+        with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO(), encoding="utf-8")):
+            return stand.main()
+    except (SystemExit, KeyboardInterrupt) as stop:
+        return stop
+    finally:
+        stand.Run, stand.RUNS, sys.argv = real, runs, argv
+
+
+def skipped(*arguments):
+    return run(*arguments) == (None, 0)
 
 
 def main():
@@ -80,6 +119,41 @@ def main():
         expect("тема, которой на 0.89 нет, не превращается во «все сценарии» и не считается пройденной", played is None and code == 1)
         played, _ = run("аварии")
         expect("на 0.90 тема играется целиком", set(played) == set(check.TOPICS["аварии"][0]))
+        run("права", "--again")
+        direct("rights1")
+        expect("успех у stand.py прежний успех не отменяет", skipped("права"))
+        direct("rights1", outcome=1)
+        expect("провал у stand.py отменяет", run("права")[0] == ["rights1"])
+        direct("rights1", outcome=KeyboardInterrupt())
+        expect("прерванный stand.py отменяет", run("права")[0] == ["rights1"])
+        expect("stand.py не играет на 0.89 сценарий версии 0.90", isinstance(direct("crash1", "--line", "0.89"), SystemExit))
+
+        # сценарии и игры — копии во временной папке: настоящие файлы не меняются
+        stand.SCENARIOS = shutil.copytree(stand.SCENARIOS, os.path.join(folder, "scenarios"))
+        text = os.path.join(stand.SCENARIOS, "rights1.txt")
+
+        def edit():
+            open(text, "a", encoding="utf-8").write("\n# правка\n")
+        run("права", "--again", during=edit)
+        expect("сценарий, изменённый во время прогона, играется снова", run("права")[0] == ["rights1"])
+        expect("и запоминается, когда больше не меняется", skipped("права"))
+        for line in ("0.89", "0.90"):
+            game = os.path.join(folder, line)
+            library = os.path.join(game, "VoxelTycoon_Data", "Managed", "VoxelTycoon.dll")
+            os.makedirs(os.path.dirname(library))
+            open(library, "w").write("1")
+        stand.game_folder = lambda line: os.path.join(folder, line)
+        run("права", "--line", "0.89")
+        run("права")
+        open(os.path.join(folder, "0.89", "VoxelTycoon_Data", "Managed", "VoxelTycoon.dll"), "w").write("12")
+        expect("обновление игры 0.89 сбрасывает её память, а 0.90 не трогает", skipped("права") and run("права", "--line", "0.89")[0] == ["rights1"])
+        stand.SAVES = os.path.join(folder, "saves")
+        os.makedirs(stand.SAVES)
+        save = os.path.join(stand.SAVES, stand.options_of(os.path.join(stand.SCENARIOS, "crash2.txt"))["Save"])
+        open(save, "w").write("1")
+        run("аварии")
+        open(save, "w").write("12")
+        expect("другое сохранение — сценарий играется снова", "crash2" in (run("аварии")[0] or []))
     return 1 if failed else 0
 
 

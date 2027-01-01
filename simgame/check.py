@@ -55,13 +55,21 @@ def prints(*patterns):
             for f in files if not {"bin", "obj"} & set(os.path.relpath(f, REPO).split(os.sep))}
 
 
+def stamp(path):
+    """Большой файл: имя, размер и время вместо содержимого."""
+    return [os.path.basename(path), os.path.getsize(path), os.path.getmtime(path)]
+
+
 def now(line):
     """На чём проверяем: файлы мода и отдельно всё, чем проверяем."""
-    tools = prints("simgame/**/*.cs", "simgame/*.py", "simgame/build.sh", "tools/livetest/*.py", "tools/livetest/LiveTest.ps1")
-    game = os.path.join(os.path.dirname(REPO), "VoxelTycoon_Data", "Managed", "VoxelTycoon.dll")
-    tools["game"] = os.path.getmtime(game) if os.path.exists(game) else 0
+    tools = prints("simgame/**/*.cs", "simgame/**/*.csproj", "simgame/*.py", "simgame/build.sh", "GameLine.props", "tools/gen_locales.py",
+                   "tools/livetest/*.py", "tools/livetest/LiveTest.ps1")
+    game = stand.game_folder(line)
+    tools["game"] = [game] + [stamp(os.path.join(folder, f)) for part in ("VoxelTycoon_Data/Managed", "Content/base")
+                              for folder, _, files in sorted(os.walk(os.path.join(game, part))) for f in sorted(files)]
     return {"line": line, "tools": hashlib.sha1(json.dumps(tools, sort_keys=True).encode()).hexdigest()[:16],
-            "mod": prints("src/**/*.cs", "src/*.csproj", "src/*.props", "src/*.json")}
+            "mod": prints("src/**/*.cs", "src/*.csproj", "src/*.props", "src/*.json"),
+            "scenarios": {name: scenario_print(name, path) for name, path in stand.scenarios().items()}}
 
 
 def parts_of(name):
@@ -73,15 +81,17 @@ def parts_of(name):
 def proved(name, before, state, mode):
     """Сценарий уже прошёл, и с тех пор не менялось ничего, что его касается. Общий файл, которого нет ни в одной теме, касается всех."""
     last = before.get(state["line"] + " " + name)
-    if not last or MODES.index(last["mode"]) < MODES.index(mode) or last["tools"] != state["tools"] or last["scenario"] != scenario_print(name):
+    if not last or MODES.index(last["mode"]) < MODES.index(mode) or last["tools"] != state["tools"] or last["scenario"] != state["scenarios"][name]:
         return False
     mine, known = parts_of(name), [p.lower() for _, parts in TOPICS.values() for p in parts]
     moved = [f.lower() for f in set(last["mod"]) | set(state["mod"]) if last["mod"].get(f) != state["mod"].get(f)]
     return not any(mine is None or any(p.lower() in f for p in mine) or not any(p in f for p in known) for f in moved)
 
 
-def scenario_print(name):
-    return "".join(prints("tools/livetest/scenarios/%s.txt" % name, "simgame/scenarios/%s.txt" % name).values())
+def scenario_print(name, path):
+    """Сам сценарий и сохранения, на которых он идёт."""
+    saves = stand.saves_of(stand.options_of(path), open(path, encoding="utf-8-sig").read())
+    return [hashlib.sha1(open(path, "rb").read()).hexdigest()[:16]] + [stamp(os.path.join(stand.SAVES, n)) for n in sorted(saves) if n]
 
 
 def changed():
@@ -157,11 +167,12 @@ def main():
     code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line, "--passed", passed,
                            *(["--world", "big", "--mode", "strict"] if args.big else ["--mode", args.mode])]).returncode
     # файлы могли измениться, пока шли партии, а с --no-build сборка может быть от других файлов: тогда записывать нечего
-    if not args.no_build and os.path.exists(passed) and now(args.line) == state:
-        before = stand.remembered()
-        for name in open(passed, encoding="utf-8").read().split():
-            before[args.line + " " + name] = {"mode": args.mode, "tools": state["tools"], "scenario": scenario_print(name), "mod": state["mod"]}
-        json.dump(before, open(stand.GREEN, "w", encoding="utf-8"))
+    if not args.no_build and os.path.exists(passed):
+        after = now(args.line)
+        if (after["tools"], after["mod"]) == (state["tools"], state["mod"]):
+            # изменённый во время прогона сценарий играл неизвестно какой текст: его успех не в счёт
+            same = [n for n in open(passed, encoding="utf-8").read().split() if after["scenarios"].get(n) == state["scenarios"][n]]
+            stand.remember({args.line + " " + n: {"mode": args.mode, "tools": state["tools"], "scenario": state["scenarios"][n], "mod": state["mod"]} for n in same})
     return code
 
 

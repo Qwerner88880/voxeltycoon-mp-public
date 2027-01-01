@@ -63,6 +63,22 @@ DEFAULTS = {"Save": "imkizygiv45.cloud.sav", "Speed": "8", "Duration": "240", "J
             "HostRelaunchDelay": "10", "SecondSave": "", "Lag": "40", "Jitter": "15"}
 
 
+def game_folder(line):
+    """Папка игры этой версии: та же, что у build.sh."""
+    return os.path.dirname(REPO) if line == "0.90" else os.environ.get("VTMP_GAME_089") or os.path.join(os.path.dirname(REPO), "mp_poc_work", "_game089_full_20261226")
+
+
+def scenarios():
+    """Имя сценария — его файл."""
+    return {os.path.splitext(os.path.basename(p))[0]: p for p in sorted(glob.glob(os.path.join(SCENARIOS, "*.txt")) + glob.glob(os.path.join(OWN, "*.txt")))}
+
+
+def saves_of(options, text):
+    """Сохранения, на которых идёт сценарий."""
+    named = [options["Save"], options["SecondSave"], *re.findall(r"[\w-]+\.sav\b", text)]
+    return {n for n in named if n and os.path.exists(os.path.join(SAVES, n))} | ({""} if not options["Save"] else set())
+
+
 def options_of(path):
     """Параметры запуска написаны в шапке сценария строкой LiveTest.ps1 …"""
     text, name = open(path, encoding="utf-8-sig").read(), os.path.basename(path)
@@ -159,11 +175,24 @@ def remembered():
     return json.load(open(GREEN, encoding="utf-8")) if os.path.exists(GREEN) else {}
 
 
+def remember(entries):
+    """Дописать прошедшие. Файл подменяется целиком: прерванная запись его не испортит."""
+    write({**remembered(), **entries})
+
+
+def write(entries):
+    with open(GREEN + ".new", "w", encoding="utf-8") as file:
+        json.dump(entries, file)
+    os.replace(GREEN + ".new", GREEN)
+
+
 def forget(line, names=None):
-    """Забыть, что сценарии проходили (без имён — все этой версии игры): начатая проверка прежний успех отменяет."""
-    kept = {key: value for key, value in remembered().items() if key.split(" ")[0] != line or names and key.split(" ")[1] not in names}
-    if os.path.exists(GREEN):
-        json.dump(kept, open(GREEN, "w", encoding="utf-8"))
+    """Забыть, что сценарии проходили (без имён — все этой версии игры), и вернуть забытое: начатая проверка прежний успех отменяет."""
+    before = remembered()
+    gone = {key: value for key, value in before.items() if key.split(" ")[0] == line and (not names or key.split(" ")[1] in names)}
+    if gone:
+        write({key: value for key, value in before.items() if key not in gone})
+    return gone
 
 
 def room(budget):
@@ -317,8 +346,7 @@ class Run:
         return small(save, self.args) if self.small else os.path.join(SAVES, save)
 
     def saves(self):
-        named = [self.options["Save"], self.options["SecondSave"], *re.findall(r"[\w-]+\.sav\b", self.text)]
-        return {n for n in named if n and os.path.exists(os.path.join(SAVES, n))} | ({""} if not self.options["Save"] else set())
+        return saves_of(self.options, self.text)
 
     def write_clock(self, slot, value):
         with open(self.clock, "r+b", buffering=0) as handle:
@@ -464,14 +492,16 @@ def main():
     parser.add_argument("--time", help="вместе с --costs: какие методы замерить отдельно, Тип.Метод через запятую")
     parser.add_argument("--costs", action="store_true", help="записать, на что ушло время: costs1.txt у каждой стороны")
     args = parser.parse_args()
-    args.game = args.game or (os.path.dirname(REPO) if args.line == "0.90" else os.environ.get("VTMP_GAME_089")
-                              or os.path.join(os.path.dirname(REPO), "mp_poc_work", "_game089_full_20261226"))
+    args.game = args.game or game_folder(args.line)
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     # fixture_mint не проверяет, а готовит сохранение
-    known = {os.path.splitext(os.path.basename(p))[0]: p for p in sorted(glob.glob(os.path.join(SCENARIOS, "*.txt")) + glob.glob(os.path.join(OWN, "*.txt")))}
+    known = scenarios()
     wrong = [n for n in args.names if n not in known]
     if wrong:
         raise SystemExit("нет такого сценария: " + ", ".join(wrong))
+    wrong = [n for n in args.names if args.line == "0.89" and n in ONLY_090]
+    if wrong:
+        raise SystemExit("в игре 0.89 этого нет: " + ", ".join(wrong))
     if not args.keep and os.path.isdir(RUNS):
         shutil.rmtree(RUNS, ignore_errors=True)
     os.makedirs(RUNS, exist_ok=True)
@@ -485,12 +515,14 @@ def main():
             small(save, args)
     # пускаем первую по списку партию, которой хватает места: рядом с тяжёлой помещаются две лёгкие
     most, limit = args.jobs or (os.cpu_count() or 4) * 2 // 5, 1e9 if args.jobs else room(args.memory)
-    flaky, passed, queue, jobs = {}, [], runs[:], {}
+    flaky, passed, queue, jobs, held = {}, [], runs[:], {}, {}
     with concurrent.futures.ThreadPoolExecutor(most) as pool:
         while queue or jobs:
             for run in queue[:]:
                 if len(jobs) < most and (not jobs or sum(r.weight() for r in jobs.values()) + run.weight() <= limit):
                     queue.remove(run)
+                    # пока партия не пройдена, прежний успех не в счёт: прогон могут прервать
+                    held.update(forget(args.line, [run.name]))
                     jobs[pool.submit(run.play)] = run
             job = next(concurrent.futures.as_completed(jobs))
             del jobs[job]
@@ -500,8 +532,9 @@ def main():
             bad += code != 0 and not replay
             if code == 0:
                 passed.append(run.name)
-            elif not replay:
-                forget(args.line, [run.name])
+                key = args.line + " " + run.name
+                if key in held:
+                    remember({key: held[key]})
             word = "ЕЩЁ РАЗ" if replay else "ПРОВАЛ " if code else "ОК     "
             print("%s %-22s %4.0f с  %s%s" % (word, run.name, took, "(с полными сроками) " if run.again else "", os.path.relpath(run.folder, REPO) if code else ""))
             if replay:
