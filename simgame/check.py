@@ -55,18 +55,12 @@ def prints(*patterns):
             for f in files if not {"bin", "obj"} & set(os.path.relpath(f, REPO).split(os.sep))}
 
 
-def stamp(path):
-    """Большой файл: имя, размер и время вместо содержимого."""
-    return [os.path.basename(path), os.path.getsize(path), os.path.getmtime(path)]
-
-
 def now(line):
     """На чём проверяем: файлы мода и отдельно всё, чем проверяем."""
+    stand.save_print.cache_clear()
     tools = prints("simgame/**/*.cs", "simgame/**/*.csproj", "simgame/*.py", "simgame/build.sh", "GameLine.props", "tools/gen_locales.py",
                    "tools/livetest/*.py", "tools/livetest/LiveTest.ps1")
-    game = stand.game_folder(line)
-    tools["game"] = [game] + [stamp(os.path.join(folder, f)) for part in ("VoxelTycoon_Data/Managed", "Content/base")
-                              for folder, _, files in sorted(os.walk(os.path.join(game, part))) for f in sorted(files)]
+    tools["game"] = stand.game_print(stand.game_folder(line))
     return {"line": line, "tools": hashlib.sha1(json.dumps(tools, sort_keys=True).encode()).hexdigest()[:16],
             "mod": prints("src/**/*.cs", "src/*.csproj", "src/*.props", "src/*.json"),
             "scenarios": {name: scenario_print(name, path) for name, path in stand.scenarios().items()}}
@@ -90,8 +84,8 @@ def proved(name, before, state, mode):
 
 def scenario_print(name, path):
     """Сам сценарий и сохранения, на которых он идёт."""
-    saves = stand.saves_of(stand.options_of(path), open(path, encoding="utf-8-sig").read())
-    return [hashlib.sha1(open(path, "rb").read()).hexdigest()[:16]] + [stamp(os.path.join(stand.SAVES, n)) for n in sorted(saves) if n]
+    saves = stand.saves_of(name, stand.options_of(path), stand.read(path))
+    return [stand.brief(open(path, "rb").read())] + [[n, stand.save_print(os.path.join(stand.SAVES, n))] for n in sorted(saves) if n]
 
 
 def changed():
@@ -163,11 +157,13 @@ def main():
     if os.path.exists(passed):
         os.remove(passed)
     # до конца прогона прежний успех не в счёт: провал или обрыв не должны прятаться за ним
-    stand.forget(args.line, names)
+    if not args.big:
+        stand.forget(args.line, names)
     code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line, "--passed", passed,
                            *(["--world", "big", "--mode", "strict"] if args.big else ["--mode", args.mode])]).returncode
     # файлы могли измениться, пока шли партии, а с --no-build сборка может быть от других файлов: тогда записывать нечего
-    if not args.no_build and os.path.exists(passed):
+    # успех на больших сохранениях не запоминается: на маленьких, где идёт обычная проверка, он ничего не доказывает
+    if not args.no_build and not args.big and os.path.exists(passed):
         after = now(args.line)
         if (after["tools"], after["mod"]) == (state["tools"], state["mod"]):
             # изменённый во время прогона сценарий играл неизвестно какой текст: его успех не в счёт

@@ -216,5 +216,7 @@ internal static class HostRequestThrottle
 
 	public const int LinkItems = 29;
 
+	public const int BuildGhostEnd = 30;
+
 	internal const int StatsTargetedBurst = 8;
 }

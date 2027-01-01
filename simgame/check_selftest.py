@@ -152,8 +152,41 @@ def main():
         save = os.path.join(stand.SAVES, stand.options_of(os.path.join(stand.SCENARIOS, "crash2.txt"))["Save"])
         open(save, "w").write("1")
         run("аварии")
-        open(save, "w").write("12")
-        expect("другое сохранение — сценарий играется снова", "crash2" in (run("аварии")[0] or []))
+        about = os.stat(save)
+        open(save, "w").write("2")
+        os.utime(save, ns=(about.st_atime_ns, about.st_mtime_ns))
+        expect("другое сохранение — сценарий играется снова, даже если размер и время те же", "crash2" in (run("аварии")[0] or []))
+
+        # лёгкие копии миров: вместо игры копию «делает» подмена
+        stand.WORLDS = os.path.join(folder, "worlds")
+        os.makedirs(stand.WORLDS)
+        made = []
+
+        def mint(name, *_):
+            made.append(name)
+            open(os.path.join(stand.WORLDS, name + ".sav"), "w").close()
+        stand.mint = mint
+        args = types.SimpleNamespace(line="0.90", game=os.path.join(folder, "0.90"))
+        first = stand.small(os.path.basename(save), args)
+        expect("готовая копия мира берётся второй раз", stand.small(os.path.basename(save), args) == first and len(made) == 1)
+        about = os.stat(save)
+        open(save, "w").write("3")
+        os.utime(save, ns=(about.st_atime_ns, about.st_mtime_ns))
+        stand.save_print.cache_clear()
+        second = stand.small(os.path.basename(save), args)
+        expect("другое сохранение с теми же размером и временем — новая копия, старая убрана", second != first and os.listdir(stand.WORLDS) == [os.path.basename(second)])
+        open(os.path.join(args.game, "VoxelTycoon_Data", "Managed", "VoxelTycoon.dll"), "w").write("123")
+        expect("игра обновилась — новая копия", stand.small(os.path.basename(save), args) != second)
+
+        run("права")
+        name = stand.options_of(os.path.join(stand.SCENARIOS, "rights1.txt"))["Save"]
+        open(os.path.join(stand.SAVES, name), "w").write("другое")
+        expect("сохранение, на котором сценарий не идёт, его не трогает", skipped("права"))
+        run("права", "--again", red=["rights1"])
+        run("права", "--big")
+        expect("успех на большой карте не прячет провал на маленькой", run("права")[0] == ["rights1"])
+        run("права", "--big")
+        expect("и не отменяет успех на маленькой", skipped("права"))
     return 1 if failed else 0
 
 

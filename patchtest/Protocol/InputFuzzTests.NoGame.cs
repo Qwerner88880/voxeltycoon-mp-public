@@ -75,6 +75,8 @@ internal static partial class InputFuzzTests
             session.Contains("HostRequestThrottle.Ping") && ping.Contains("MaxPingEchoJsonLength"));
         Check("LIMITS: Ping client and host-probe echo use different kinds",
             session.Contains("msg.CursorSeq < 0 ? HostRequestThrottle.PingProbeEcho : HostRequestThrottle.Ping"));
+        Check("LIMITS: the end of a building preview is counted apart from its updates",
+            build.Contains("msg.GhostValid ? HostRequestThrottle.BuildGhost : HostRequestThrottle.BuildGhostEnd, 0.05f"));
         Check("LIMITS: BuildGhost throttle and raw JSON cap present",
             build.Contains("HostRequestThrottle.BuildGhost") && build.Contains("rawGhostJson.Length > MaxGhostJsonLength"));
         Check("LIMITS: TerrainTrimFailed throttle present", terrainVerify.Contains("HostRequestThrottle.TerrainTrimReport"));

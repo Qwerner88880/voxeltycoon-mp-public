@@ -10,7 +10,10 @@
 import argparse
 import ctypes
 import concurrent.futures
+import functools
 import glob
+import hashlib
+import inspect
 import json
 import os
 import re
@@ -73,10 +76,28 @@ def scenarios():
     return {os.path.splitext(os.path.basename(p))[0]: p for p in sorted(glob.glob(os.path.join(SCENARIOS, "*.txt")) + glob.glob(os.path.join(OWN, "*.txt")))}
 
 
-def saves_of(options, text):
-    """Сохранения, на которых идёт сценарий."""
-    named = [options["Save"], options["SecondSave"], *re.findall(r"[\w-]+\.sav\b", text)]
-    return {n for n in named if n and os.path.exists(os.path.join(SAVES, n))} | ({""} if not options["Save"] else set())
+def brief(content):
+    return hashlib.sha1(content).hexdigest()[:16]
+
+
+@functools.lru_cache(None)
+def save_print(path):
+    """Отпечаток содержимого: размер и время у другого сохранения могут совпасть. Весь прогон помнит первый ответ, новый — после cache_clear."""
+    return brief(open(path, "rb").read())
+
+
+def game_print(game):
+    """Отпечаток игры: имена, размеры и время её библиотек и содержимого."""
+    files = [os.path.join(folder, f) for part in ("VoxelTycoon_Data/Managed", "Content/base") for folder, _, names in os.walk(os.path.join(game, part)) for f in names]
+    return brief(json.dumps([game] + sorted([f, os.path.getsize(f), os.path.getmtime(f)] for f in files)).encode())
+
+
+def saves_of(name, options, text, world="small"):
+    """Сохранения, на которых идёт сценарий: из параметров и шагов, а не из пояснений. Пустое имя — новая игра."""
+    steps = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    own = "" if world == "small" and name in FRESH else options["Save"]
+    named = [own, options["SecondSave"], *re.findall(r"[\w-]+\.sav\b", steps)]
+    return {n for n in named if n and os.path.exists(os.path.join(SAVES, n))} | ({""} if not own else set())
 
 
 def options_of(path):
@@ -266,7 +287,10 @@ def mint(name, args, steps, source=None):
     duration = 4 + 3 * len(steps) + 5
     command = programs(args) + ["--home", home, "--ports", str(ports()), "--limit", str(duration + 60), "--deadline", "200"]
     if source:
+        before = save_print(source)
         shutil.copy(source, os.path.join(home, "Saves", TEST_SAVE))
+        if save_print(os.path.join(home, "Saves", TEST_SAVE)) != before:
+            raise SystemExit("сохранение %s меняется прямо сейчас, запусти ещё раз" % os.path.basename(source))
         command += ["--crop", "4"]
     else:
         command += ["--around", "1"]
@@ -289,9 +313,21 @@ def mint(name, args, steps, source=None):
 def small(save, args):
     """Лёгкая копия сохранения: регионы с постройками игроков, один соседний и часть поездов. Без имени — новая игра."""
     source = os.path.join(SAVES, save) if save else None
-    name = "%s-%s-%d-%d" % (save[:-4], args.line, os.path.getsize(source), int(os.path.getmtime(source))) if save else "fresh-" + args.line
+    kind = "%s-%s-" % (save[:-4] if save else "fresh", args.line)
+    # копия годится, пока прежние само сохранение, игра и то, чем копию делают
+    maker = inspect.getsource(mint) + repr(FRESH_STEPS) + read(os.path.join(HERE, "Host", "Surroundings.cs"))
+    name = kind + brief((maker + game_print(args.game) + (save_print(source) if save else "")).encode())
     made = os.path.join(WORLDS, name + ".sav")
-    return made if os.path.exists(made) else mint(name, args, [] if save else FRESH_STEPS, source)
+    if not os.path.exists(made):
+        mint(name, args, [] if save else FRESH_STEPS, source)
+        for old in glob.glob(os.path.join(WORLDS, kind + "*.sav")):
+            if old != made:
+                os.remove(old)
+    return made
+
+
+def read(path):
+    return open(path, encoding="utf-8-sig").read()
 
 
 def spent(process):
@@ -346,7 +382,7 @@ class Run:
         return small(save, self.args) if self.small else os.path.join(SAVES, save)
 
     def saves(self):
-        return saves_of(self.options, self.text)
+        return saves_of(self.name, self.options, self.text, self.args.world)
 
     def write_clock(self, slot, value):
         with open(self.clock, "r+b", buffering=0) as handle:
@@ -363,9 +399,8 @@ class Run:
         os.makedirs(os.path.join(self.folder, role), exist_ok=True)
         if life == 1:
             # сохранения, к которым сценарий переходит сам: папка у всех сторон стенда одна
-            for name in set(re.findall(r"[\w-]+\.sav\b", self.text)):
-                if os.path.exists(os.path.join(SAVES, name)):
-                    shutil.copy(self.world(name), os.path.join(home, "Saves", name))
+            for name in filter(None, self.saves()):
+                shutil.copy(self.world(name), os.path.join(home, "Saves", name))
         if role == "host" and life == 1:
             shutil.copy(self.world(self.options["Save"]), os.path.join(home, "Saves", TEST_SAVE))
             if self.options["SecondSave"]:

@@ -78,7 +78,9 @@ internal sealed class WorldMessages
 				MpLog.Info($"GHOST-DISCARDED: peer {senderPeerKey} not registered");
 				return;
 			}
-			if (!HostRequestThrottle.Allow(senderPeerKey, HostRequestThrottle.BuildGhost, 0.05f))
+			// «призрак убран» приходит один раз и часто сразу за последним обновлением: под общим окном он терялся,
+			// и призрак висел у остальных, пока не погаснет сам. Лимит тот же, счёт свой
+			if (!HostRequestThrottle.Allow(senderPeerKey, msg.GhostValid ? HostRequestThrottle.BuildGhost : HostRequestThrottle.BuildGhostEnd, 0.05f))
 			{
 				return;
 			}
