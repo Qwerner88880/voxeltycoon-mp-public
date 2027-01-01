@@ -13,7 +13,7 @@ internal static class Registry
     public static SortedDictionary<string, SimCase> All()
     {
         var cases = new SortedDictionary<string, SimCase>(StringComparer.Ordinal);
-        foreach (var group in new[] { RuntimeCases.All(), StreamCases.All(), SessionCases.All(), EconomyCases.All(), WorldCases.All(), CheckCases.All() })
+        foreach (var group in new[] { RuntimeCases.All(), StreamCases.All(), SessionCases.All(), EconomyCases.All(), WorldCases.All(), BinaryCases.All(), CheckCases.All() })
         {
             foreach (var simCase in group)
             {

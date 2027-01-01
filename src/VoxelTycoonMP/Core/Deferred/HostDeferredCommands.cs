@@ -88,6 +88,13 @@ internal static class HostDeferredCommands
 		MpLog.Info($"DEFERRED-GATE: {cmd.Msg.Type} seq={cmd.Msg.OpSeq} rejected ({reason}) — terminal ack sent");
 	}
 
+	// Гость переподключился, пока команда ждала: поток команд уже у нового подключения. По старому номеру хост не мог
+	// ни выполнить, ни закрыть её — повторы гостя вечно получали «ещё выполняется», и ответа не приходило
+	private static void FollowReconnect(DeferredCommand cmd)
+	{
+		cmd.PeerKey = OperationStreams.PeerOf(cmd.Msg.JoinNonce, cmd.PeerKey);
+	}
+
 	internal static void Retry(float now, ref float lastRetryAt, Action<DeferredCommand> retryCore)
 	{
 		if (!DeferredPolicy.ShouldRunRetry(MpTaint.CommandsBlocked, Queue.Count, now, lastRetryAt))
@@ -98,6 +105,7 @@ internal static class HostDeferredCommands
 		var pending = Queue.ToArray();
 		foreach (var deferred in pending)
 		{
+			FollowReconnect(deferred);
 			if (now - deferred.QueuedAt > DeferredPolicy.TtlSeconds)
 			{
 				Queue.Remove(deferred);
@@ -294,6 +302,7 @@ internal static class HostDeferredCommands
 			var snapshot = Queue.ToArray();
 			foreach (var cmd in snapshot)
 			{
+				FollowReconnect(cmd);
 				string reasonId = deniedReasonOf(cmd.Msg.Type);
 				if (reasonId != null)
 				{

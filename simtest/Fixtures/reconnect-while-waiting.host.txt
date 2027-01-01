@@ -1,0 +1,13 @@
+company 1 1000
+join A 11 session-A owner-A 1
+join B 12 session-B owner-B 1
+command A 1 spendLater:300:0
+leave A 11
+join A 13 session-A owner-A 1
+command A 1 spendLater:300:0
+retry A 11 session-A 1 spendLater:300:0
+= A 1 ok 1
+command A 2 spend:100:0
+= A 2 ok 2
+company:1:loans=0
+company:1:money=600

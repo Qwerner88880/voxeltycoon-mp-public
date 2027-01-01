@@ -1,0 +1,9 @@
+{"v":1,"case":"fixture.reconnect-while-waiting","seed":1,"rng":1,"note":"команда гостя ждёт на хосте, гость за это время переподключился: она обязана выполниться, а ответ — прийти на новое подключение"}
+{"index":1,"event":"settings","delayMs":150,"amount":300}
+{"index":2,"event":"company","company":1,"amount":1000}
+{"index":3,"event":"connect","guest":"A","peer":11,"session":"session-A","owner":"owner-A","company":1,"delayMs":5}
+{"index":4,"event":"connect","guest":"B","peer":12,"session":"session-B","owner":"owner-B","company":1,"delayMs":5}
+{"index":5,"atMs":20,"event":"send","guest":"A","opSeq":1,"op":"spendLater","amount":300}
+{"index":6,"atMs":60,"event":"disconnect","guest":"A"}
+{"index":7,"atMs":90,"event":"reconnect","guest":"A","peer":13}
+{"index":8,"atMs":400,"event":"send","guest":"A","opSeq":2,"op":"spend","amount":100}

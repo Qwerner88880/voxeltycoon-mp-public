@@ -19,6 +19,9 @@ internal sealed record SimFrame(string Kind, bool ToHost, string Guest, int Conn
     public int Reason { get; init; }
 
     public IReadOnlyList<KeyValuePair<string, long>> Changes { get; init; }
+
+    /// <summary>Двоичный пакет мода; сеть отправляет его копию.</summary>
+    public byte[] Bytes { get; init; }
 }
 
 /// <summary>Что игрок просит сделать в маленькой модели мира.</summary>

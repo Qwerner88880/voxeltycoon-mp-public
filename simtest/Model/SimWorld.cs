@@ -285,10 +285,11 @@ internal sealed class SimWorld
         }
     }
 
-    // Как HostDeferredCommands.Retry: за время ожидания гость мог переподключиться, и тогда хост команде отказывает
+    // Как HostDeferredCommands.Retry: ждущая команда идёт за гостем, если он переподключился; ушёл совсем — отказ
     private void RetryDeferred(SimFrame frame, GuestReplica guest, int peer)
     {
         HostScript?.Add($"retry {guest.Name} {peer} {frame.Session} {frame.OpSeq} {frame.Content}");
+        peer = OperationStreams.PeerOf(frame.Session, peer);
         if (!NetSession.Connected.Contains(peer))
         {
             _trace.Write("retryDeferred", ("session", frame.Session), ("opSeq", frame.OpSeq), ("again", "peer is gone"));
