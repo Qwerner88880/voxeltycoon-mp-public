@@ -381,6 +381,7 @@ public partial class ModEntry : Mod
 		typeof(LabIndicator_WorldMap_Patch),
 #endif
 		typeof(VehicleReplacementManager_SetMoneyThreshold_Patch),
+		typeof(VehicleRouteManager_Create_Patch),
 		typeof(VehicleReplacementManager_Create_Patch),
 		typeof(VehicleReplacementManager_IsPendingReplace_Patch),
 		typeof(VehicleReplacementManager_GetReplacePrice_Patch),
