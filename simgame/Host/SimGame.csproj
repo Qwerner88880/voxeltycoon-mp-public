@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\..\GameLine.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>SimGame</AssemblyName>
+    <RootNamespace>SimGame</RootNamespace>
+    <OpenDir>..\bin\$(MpLineDir)open</OpenDir>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Engine\Engine.csproj" />
+    <Reference Include="$(OpenDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\VoxelTycoon.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Unity.Services.Analytics.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\0Harmony.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.UI.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

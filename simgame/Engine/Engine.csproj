@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\..\GameLine.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>SimEngine</AssemblyName>
+    <RootNamespace>SimGame.Engine</RootNamespace>
+    <OpenDir>..\bin\$(MpLineDir)open</OpenDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(OpenDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.UnityWebRequestModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.UnityWebRequestAudioModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
+  </ItemGroup>
+
+</Project>
