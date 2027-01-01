@@ -452,6 +452,8 @@ public partial class ModEntry : Mod
 
 	public static VehiclePositionStream VehiclePositions => _instance?._vehicleSync?.Positions;
 
+	internal static void HurryFleet() => _instance?._vehicleSync?.HurryFleet();
+
 	internal static SaveSync HostSaveSync => _saveSync;
 
 	internal static BuildPreviewSync BuildPreview => _instance?._buildPreview;

@@ -25,6 +25,7 @@ kind probe судит наличие цели в мире стороны.
 _livetest\\metrics.csv; регрессия судится медианой тех же сценария, режима камеры и режима
 прогона. Синтетические пары самопроверки оракула живут в temp и базу не касаются.
 """
+import math
 import os
 import re
 import statistics
@@ -108,7 +109,7 @@ SLOW_REPLY_KINDS = {"region_license"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
 ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
                 "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat",
-                "build_crossing", "demolish_crossing", "stale_flip", "water_dig",
+                "build_crossing", "demolish_crossing", "stale_flip", "water_dig", "crash", "remove_wreck",
                 "build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # Шаги переключения мира: не доставка действия хоста, а выход в меню / загрузка другого сейва.
 WORLD_CONTROL_KINDS = {"to_menu", "load_save"}
@@ -1987,6 +1988,11 @@ def judge_newgame(run, host, host_lines):
 # Переезды и вода 0.90. Шаг любой стороны судят самописцы обеих (LIVETEST-CROSSINGS, LIVETEST-WATER)
 CROSSING_KINDS = ("build_crossing", "demolish_crossing", "stale_flip")
 WATER_KINDS = ("water_dig",)
+WRECK_KINDS = ("crash", "remove_wreck")
+# поезда до заглохшей на переезде машины ждём столько
+COLLISION_WINDOW = 90.0
+# обломки разлетаются у каждой стороны по-своему, но лежать обязаны рядом
+WRECK_APART = 12.0
 WIRED_KINDS = ("build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # деньги за шаг гостя обязаны пройти у хоста за столько секунд
 CROSSING_MONEY_WINDOW = 15.0
@@ -2065,6 +2071,35 @@ def judge_crossing(step_id, step, contract, actor_lines, host_lines, guest_lines
     say("  ok id={} {}: переезд {} {} у обеих сторон; хост {} {} (из них надбавка {})".format(
         step_id, kind, site["at"], "стоит" if built else "убран", "списал" if built else "вернул",
         num(paid), num(surcharge)))
+
+
+def judge_wreck(step_id, step, contract, host_lines, guest_lines, say, fail):
+    """Разбитая машина разбита у обеих сторон и лежит примерно там же; убранная исчезла у обеих."""
+    ok = step_done(step_id, step, contract, fail)
+    if ok is None:
+        return
+    vehicle = (ok.get("target") or "").split(":")[-1]
+    gone = step["kind"] == "remove_wreck"
+    window = COLLISION_WINDOW if step.get("name") == "crossing" else DELIVERY_WINDOW
+    places = []
+    for side, lines in (("хоста", host_lines), ("гостя", guest_lines)):
+        seen = [dict(entry.split("@") for entry in fields["at"].split(";") if "@" in entry)
+                for _, fields in marked(lines, "LIVETEST-WRECKS", ok["wall"] - 0.5, ok["wall"] + window)]
+        hits = [wrecks for wrecks in seen if (vehicle in wrecks) != gone]
+        if not hits or gone and vehicle in seen[-1]:
+            fail("ПРОВАЛ (а): действие id={} {}: через {:.0f} с у {} машина {} {}".format(
+                step_id, step["kind"], window, side, vehicle, "не убрана" if gone else "не разбита"))
+            return
+        places.append(hits[0].get(vehicle))
+    if gone:
+        say("  ok id={} remove_wreck: обломков машины {} нет у обеих сторон".format(step_id, vehicle))
+        return
+    here, there = ([float(c) for c in place.split(",")] for place in places)
+    apart = math.hypot(here[0] - there[0], here[2] - there[2])
+    if apart > WRECK_APART:
+        fail("ПРОВАЛ (а): действие id={} crash: машина {} лежит у хоста в {}, у гостя в {}".format(step_id, vehicle, *places))
+        return
+    say("  ok id={} crash {}: машина {} разбита у обеих сторон, место расходится на {:.0f}".format(step_id, step.get("name"), vehicle, apart))
 
 
 def judge_wired_rail(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
@@ -2452,10 +2487,12 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             continue
         # Шаг гостя судится по логу гостя: он отправляет намерение, а хост применяет —
         # доставкой считает возвращённое хостом имя в пробе
-        if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS + WIRED_KINDS:
+        if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS + WIRED_KINDS + WRECK_KINDS:
             by_guest = step_def.get("role", "host").startswith("guest")
             if step_def["kind"] in WATER_KINDS:
                 judge_water_dig(step_id, step_def, guest if by_guest else host, host_lines, guest_lines, say, fail)
+            elif step_def["kind"] in WRECK_KINDS:
+                judge_wreck(step_id, step_def, guest if by_guest else host, host_lines, guest_lines, say, fail)
             else:
                 judge = judge_wired_rail if step_def["kind"] in WIRED_KINDS else judge_crossing
                 judge(step_id, step_def, guest if by_guest else host, guest_lines if by_guest else host_lines,

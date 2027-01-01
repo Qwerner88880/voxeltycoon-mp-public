@@ -44,16 +44,29 @@ public static class Memory
 
     public static T Get<T>(IntPtr self, string key)
     {
+        if (Live(self) is { } body) return body.Get<T>(key);
         lock (Of<T>.Values) return Of<T>.Values.TryGetValue(key, out var values) && values.TryGetValue((long)self, out var value) ? value : default;
     }
 
     public static void Set<T>(IntPtr self, string key, T value)
     {
+        // у живого объекта — в нём самом: тогда значение попадёт и в его копии
+        if (Live(self) is { } body)
+        {
+            body.Set(key, value);
+            return;
+        }
         lock (Of<T>.Values)
         {
             if (!Of<T>.Values.TryGetValue(key, out var values)) Of<T>.Values[key] = values = new Dictionary<long, T>();
             values[(long)self] = value;
         }
+    }
+
+    private static Body Live(IntPtr self)
+    {
+        if (self == IntPtr.Zero) return null;
+        lock (Body.ById) return Body.ById.TryGetValue((int)self, out var owner) ? owner.__sim as Body : null;
     }
 }
 

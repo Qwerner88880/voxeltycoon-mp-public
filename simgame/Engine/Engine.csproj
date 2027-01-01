@@ -22,6 +22,8 @@
     <Reference Include="$(OpenDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="$(OpenDir)\UnityEngine.UIModule.dll" Private="false" />
     <Reference Include="$(OpenDir)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.Physics2DModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.ParticleSystemModule.dll" Private="false" />
     <Reference Include="$(OpenDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
   </ItemGroup>
 

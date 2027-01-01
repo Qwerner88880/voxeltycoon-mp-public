@@ -28,6 +28,8 @@ public static class World
             if (real != null && Find(node, need) == null) Add(node, real);
         }
         var part = Make(node, type);
+        // движок сам ставит рисовальщика к системе частиц
+        if (type == typeof(ParticleSystem) && Find(node, typeof(ParticleSystemRenderer)) == null) Add(node, typeof(ParticleSystemRenderer));
         if (node.Wild) Wilds.Fill(part.Component);
         Wake(part);
         return part;
@@ -39,6 +41,9 @@ public static class World
         var component = (Component)FormatterServices.GetUninitializedObject(type);
         var part = Body.Attach(component, new Part { Node = node, Messages = Messages.For(type) });
         node.Parts.Add(part);
+        Solids.Add(part);
+        Flat.Add(part);
+        if (component is Rigidbody) Solids.Movers.Add(part);
         Construct(component, type);
         return part;
     }
@@ -248,7 +253,7 @@ public static class World
     private static void End(Part part)
     {
         Farewell(part);
-        Body.Detach(part.Owner);
+        Gone(part);
     }
 
     private static void Farewell(Part part)
@@ -256,6 +261,14 @@ public static class World
         Sleep(part);
         if (part.Awoken) Run(part, part.Messages?.OnDestroy);
         if (part.Component is MonoBehaviour script) Loop.StopAll(script);
+    }
+
+    private static void Gone(Part part)
+    {
+        Solids.Drop(part);
+        Flat.Drop(part);
+        if (part.Owner is Rigidbody) Solids.Movers.Remove(part);
+        Body.Detach(part.Owner);
     }
 
     private static void DestroyTree(Node node)
@@ -276,7 +289,7 @@ public static class World
 
     private static void Kill(Node node)
     {
-        foreach (var part in node.Parts.ToArray()) Body.Detach(part.Owner);
+        foreach (var part in node.Parts.ToArray()) Gone(part);
         foreach (var child in node.Place.Children.ToArray()) Kill(child.Node);
         Body.Detach(node.Owner);
     }
@@ -284,6 +297,7 @@ public static class World
     private static void Detach(Place place)
     {
         place.Parent?.Children.Drop(place);
+        Solids.Count(place.Parent, -place.Solids);
         place.Parent = null;
     }
 
@@ -300,6 +314,8 @@ public static class World
         var old = place.Parent;
         Detach(place);
         place.Parent = parent;
+        Solids.Count(parent, place.Solids);
+        Solids.Moved(place);
         if (parent == null) lock (Roots) Roots.Add(place.Node);
         else parent.Children.Add(place);
         if (keepWorld)

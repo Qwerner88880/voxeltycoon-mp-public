@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text;
 using UnityEngine;
 using VoxelTycoon;
+using VoxelTycoon.Audio;
 using VoxelTycoon.Notifications;
 using VoxelTycoon.Tracks;
 using VoxelTycoon.Tracks.Rails;
@@ -550,6 +551,11 @@ public partial class VehicleSync
 		{
 			return;
 		}
+		if (wrecked)
+		{
+			// обломки остаются там, где машину застала авария, и потом уже не поправляются
+			ModEntry.VehiclePositions?.PlaceAtHost(vehicle);
+		}
 		SetProtected(vehicle, "IsWrecked", wrecked);
 		var units = vehicle.Units;
 		if (units == null)
@@ -578,12 +584,21 @@ public partial class VehicleSync
 			// и режет коллайдеры юнитов. Клиент Wreck не вызывает, поэтому доделываем это
 			// здесь тем же приватным методом игры (false = не restoring-ветка).
 			ApplyClientWreckExtras(vehicle);
+			ShowWreck(vehicle);
 			// уведомление игра шлёт из Vehicle.Wreck, а он на клиенте подавлен: о крушении
 			// машины гостя узнавал только хост. Чужие отсеет NotificationManager_Push_Owner_Patch
 			Manager<NotificationManager>.Current.PushCritical(S.NotificationVehicleWreckedTitle,
 				string.Format(S.NotificationVehicleWreckedMessage, vehicle.Name), new GoToVehicleNotificationAction(vehicle), null);
 		}
 		MpLog.Info($"VEHTRACE host wreck state applied: vehicle={vehicle.Id} wrecked={wrecked} units={units.Count}");
+	}
+
+	// Грохот и дым столкновения: сама игра у гостя их не показывает (VehicleUnit_OnTriggerEnter_Patch)
+	private static void ShowWreck(Vehicle vehicle)
+	{
+		Vector3 at = vehicle.Units[0].Transform.position;
+		LazyManager<ParticleManager>.Current.EmitCollision(at);
+		Manager<SoundManager>.Current.PlayCollision(at);
 	}
 
 	private static void ApplyClientWreckExtras(Vehicle vehicle)

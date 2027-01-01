@@ -31,23 +31,34 @@ SLOTS = 8
 # чего нет в шапке сценария
 EXTRA = {
     "separate_rejoin": {"KillHostAt": "285"},
+    "ui_history_demo": {"HostOnly": "1"},
 }
 DEFAULTS = {"Save": "imkizygiv45.cloud.sav", "Speed": "8", "Duration": "240", "JoinDelay": "45", "StartDelay": "25",
             "Guests": "1", "GuestGap": "45", "KillGuestAt": "0", "RejoinDelay": "15", "KillHostAt": "0",
-            "HostRelaunchDelay": "10", "SecondSave": "", "Lag": "0", "Jitter": "0"}
+            "HostRelaunchDelay": "10", "SecondSave": "", "Lag": "40", "Jitter": "15"}
 
 
 def options_of(path):
     """Параметры запуска написаны в шапке сценария строкой LiveTest.ps1 …"""
+    text, name = open(path, encoding="utf-8-sig").read(), os.path.basename(path)
     options = dict(DEFAULTS)
-    head = " ".join(line.lstrip("# ").rstrip(" ^\n") for line in open(path, encoding="utf-8-sig") if line.startswith("#"))
+    # мир сценария без -Save стенд берёт из своей карты
+    mapped = re.search(r"'%s'\s*=\s*'([^']+)'" % re.escape(name), open(os.path.join(REPO, "tools", "livetest", "LiveTest.ps1"), encoding="utf-8-sig").read())
+    if mapped:
+        options["Save"] = mapped.group(1)
+    options["Guests"] = str(max([1] + [int(n) for n in re.findall(r"(?m)^\s*t=.*role=guest(\d)", text)]))
+    head = " ".join(line.lstrip("# ").rstrip(" ^\n") for line in text.splitlines() if line.startswith("#"))
     found = re.search(r"LiveTest\.ps1\s+(-.*)", head)
     for key, value in re.findall(r"-([A-Z]\w+)(?:\s+([^-\s]\S*))?", found.group(1) if found else head):
         if key == "HostOnly":
             options[key] = "1"
         elif key in DEFAULTS and value:
             options[key] = value.rstrip(":;,.)")
-    options.update(EXTRA.get(os.path.splitext(os.path.basename(path))[0], {}))
+    # последний шаг сценария обязан успеть и отдать замеры
+    steps = [float(t) for t in re.findall(r"(?m)^\s*t=([\d.]+)", text)]
+    if "HostOnly" not in options and steps:
+        options["Duration"] = str(int(max(float(options["Duration"]), max(steps) + 45)))
+    options.update(EXTRA.get(os.path.splitext(name)[0], {}))
     return options
 
 
@@ -78,6 +89,11 @@ class Run:
         home = os.path.join(self.folder, "home-" + role)
         os.makedirs(os.path.join(home, "Saves"), exist_ok=True)
         os.makedirs(os.path.join(self.folder, role), exist_ok=True)
+        if life == 1:
+            # сохранения, к которым сценарий переходит сам: папка у всех сторон стенда одна
+            for name in set(re.findall(r"[\w-]+\.sav\b", open(self.scenario, encoding="utf-8-sig").read())):
+                if os.path.exists(os.path.join(SAVES, name)):
+                    shutil.copy(os.path.join(SAVES, name), os.path.join(home, "Saves", name))
         if role == "host" and life == 1:
             shutil.copy(os.path.join(SAVES, self.options["Save"]), os.path.join(home, "Saves", TEST_SAVE))
             if self.options["SecondSave"]:

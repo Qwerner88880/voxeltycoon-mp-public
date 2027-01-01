@@ -75,6 +75,7 @@ public static class Cloner
             var copy = Tree(child.Node, map);
             copy.Place.Parent = node.Place;
             node.Place.Children.Add(copy.Place);
+            Solids.Count(node.Place, copy.Place.Solids);
         }
         return node;
     }
@@ -156,14 +157,15 @@ public static class Cloner
                 return result;
         }
         if (value is string or AnimationCurve or Gradient || type.IsPrimitive || type.IsEnum || type.IsValueType && type.Namespace == "UnityEngine" || depth > 6) return value;
-        object clone = FormatterServices.GetUninitializedObject(value.GetType());
+        // несохраняемое в копию не идёт: у неё оно такое, каким его создаёт конструктор
+        var maker = value.GetType().GetConstructor(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+        object clone = maker?.Invoke(null) ?? FormatterServices.GetUninitializedObject(value.GetType());
         for (var at = value.GetType(); at != null && at != typeof(object); at = at.BaseType)
         {
             foreach (var field in at.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             {
                 bool kept = !field.IsInitOnly && !field.IsNotSerialized && (field.IsPublic || field.GetCustomAttribute<SerializeField>() != null) && Fits(field.FieldType);
-                object inner = field.GetValue(value);
-                field.SetValue(clone, kept ? Value(inner, field.FieldType, map, depth + 1) : inner);
+                if (kept) field.SetValue(clone, Value(field.GetValue(value), field.FieldType, map, depth + 1));
             }
         }
         return clone;

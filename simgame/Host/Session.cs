@@ -56,10 +56,12 @@ internal static class Session
                 scene = Scenes.Name;
                 Console.WriteLine($"[{watch.Elapsed.TotalSeconds:0.0}] scene {scene}");
             }
-            if (pace > 0f)
+            // вход в мир держится на настоящей работе с диском и сетью: там часы идут обычным ходом
+            float speed = pace > 0f ? pace : Joining() ? 1f : 0f;
+            if (speed > 0f)
             {
                 // долгий кадр не навёрстываем: в игре после заминки время тоже не ускоряется
-                due = Math.Max(due + step / pace, watch.Elapsed.TotalSeconds);
+                due = Math.Max(due + step / speed, watch.Elapsed.TotalSeconds);
                 double ahead = due - watch.Elapsed.TotalSeconds;
                 if (ahead > 0.001) Thread.Sleep((int)(ahead * 1000));
             }
@@ -74,6 +76,25 @@ internal static class Session
     }
 
     // Кадр, который не кончается, — зависание: прерываем его, и в журнал попадает место, где игра застряла
+    private static System.Reflection.Assembly _mod;
+    private static Func<string> _state;
+
+    private static bool Joining()
+    {
+        // игра загружает мод заново при каждом построении меню: нужна последняя копия
+        if (Clock.Frame % 15 == 0)
+        {
+            var mod = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(a => a.GetType("VoxelTycoonMP.Net.SessionController") != null);
+            if (mod != null && mod != _mod)
+            {
+                _mod = mod;
+                var state = mod.GetType("VoxelTycoonMP.Net.SessionController").GetProperty("State", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                _state = () => state.GetValue(null).ToString();
+            }
+        }
+        return _state?.Invoke() is "Connecting" or "ReceivingCheckpoint" or "LoadingWorld";
+    }
+
     private static void Watch(float patience, float deadline)
     {
         var game = Thread.CurrentThread;

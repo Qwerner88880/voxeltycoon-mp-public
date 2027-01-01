@@ -98,6 +98,7 @@ public static class Loop
         {
             Clock.Fixed += Clock.FixedDelta;
             Each(m => m.FixedUpdate);
+            Solids.Step();
             Resume(r => r.AfterFixed);
         }
         if (Clock.Now - Clock.Fixed > 1.0) Clock.Fixed = Clock.Now;

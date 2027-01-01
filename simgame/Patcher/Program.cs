@@ -69,13 +69,15 @@ internal static class Program
             ["System.DateTime::get_Now"] = "Now",
             ["System.Diagnostics.Stopwatch::GetTimestamp"] = "Timestamp",
             ["System.Environment::get_TickCount"] = "TickCount",
+            ["System.Threading.Thread::Sleep"] = "Sleep",
         };
         int clocks = 0, ports = 0;
         foreach (var method in module.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody))
         {
             foreach (var line in method.Body.Instructions.ToArray())
             {
-                if (line.Operand is MethodReference called && calls.TryGetValue(called.DeclaringType.FullName + "::" + called.Name, out string name))
+                if (line.Operand is MethodReference called && calls.TryGetValue(called.DeclaringType.FullName + "::" + called.Name, out string name)
+                    && called.Parameters.All(p => p.ParameterType.MetadataType == MetadataType.Int32))
                 {
                     line.Operand = ours[name];
                     clocks++;

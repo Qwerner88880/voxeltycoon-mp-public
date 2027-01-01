@@ -51,6 +51,10 @@ public sealed partial class LiveTestScript
 				return RunTnt(action, actor, guest, out reason);
 			case "build_crossing":
 				return BuildCrossing(actor, guest, out reason);
+			case "crash":
+				return Crash(action.Name, out reason);
+			case "remove_wreck":
+				return RemoveWreck(guest, out reason);
 			case "stale_flip":
 				return KeepTrainsFlipping(out reason);
 			case "demolish_crossing":

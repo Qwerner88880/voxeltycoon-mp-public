@@ -13,6 +13,12 @@ public partial class VehicleSync
 {
 	public static bool SuppressRestore;
 
+	// Об аварии гость узнаёт сразу: до очередной рассылки его копия ехала бы дальше ещё до восьми секунд
+	internal void HurryFleet()
+	{
+		_lastFleetSend = float.NegativeInfinity;
+	}
+
 	public void UpdateHost(NetSession net)
 	{
 		if (net == null || !net.IsActive || !net.IsHost || !net.HasAudience())

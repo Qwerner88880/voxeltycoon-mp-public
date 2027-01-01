@@ -12,6 +12,19 @@ namespace VoxelTycoonMP.Patches;
 // висел «красный поезд» при живом поезде у хоста (VEHTRACE ... wrecked=False).
 // Теперь локальное крушение на клиенте подавлено, а состояние хоста применяет
 // VehicleSync.ApplyFleetFlags (OnWrecked юнитов / восстановление после ложного крушения).
+// Копии поездов у гостя на миг накладываются друг на друга при поправке места: игра принимала это
+// за столкновение и играла грохот с обломками, хотя никто не разбился. Настоящую аварию
+// показывает VehicleSync по слову хоста
+[HarmonyPatch(typeof(VehicleUnit), "OnTriggerEnter")]
+public static class VehicleUnit_OnTriggerEnter_Patch
+{
+	private static bool Prefix()
+	{
+		var net = ModEntry.Net;
+		return net == null || !net.IsActive || net.IsHost;
+	}
+}
+
 [HarmonyPatch(typeof(Vehicle), nameof(Vehicle.Wreck))]
 public static class Vehicle_Wreck_Patch
 {
@@ -33,6 +46,14 @@ public static class Vehicle_Wreck_Patch
 			MpLog.Error($"PREFIX-FAIL Wreck: {ex.Message}");
 			var netPref = ModEntry.Net;
 			return netPref == null || !netPref.IsActive || netPref.IsHost;
+		}
+	}
+
+	private static void Postfix(Vehicle __instance)
+	{
+		if (__instance.IsWrecked)
+		{
+			ModEntry.HurryFleet();
 		}
 	}
 }

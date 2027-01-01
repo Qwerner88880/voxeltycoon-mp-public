@@ -102,7 +102,7 @@ public static class AnimationStub
         var mine = States.GetOrCreateValue(self);
         if (mine.TryGetValue(name, out var state)) return state;
         state = (AnimationState)FormatterServices.GetUninitializedObject(typeof(AnimationState));
-        state.m_Ptr = (IntPtr)(++_last);
+        state.m_Ptr = (IntPtr)(--_last);
         return mine[name] = state;
     }
 }

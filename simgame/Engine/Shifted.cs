@@ -22,4 +22,17 @@ public static class Shifted
 
     // порты мода записаны в коде числами; у каждого прогона они свои, и прогоны идут рядом
     public static int Port(int port) => port + Ports;
+
+    // Поток мода спит по часам прогона, но не дольше, чем просил, по настоящим: главный поток может ждать его самого
+    public static void Sleep(int milliseconds)
+    {
+        if (milliseconds <= 0 || UnityEngine.Object.CurrentThreadIsMainThread())
+        {
+            System.Threading.Thread.Sleep(Math.Min(milliseconds, 1));
+            return;
+        }
+        double until = Seconds + milliseconds / 1000.0;
+        var real = System.Diagnostics.Stopwatch.StartNew();
+        while (Seconds < until && real.ElapsedMilliseconds < milliseconds) System.Threading.Thread.Sleep(1);
+    }
 }

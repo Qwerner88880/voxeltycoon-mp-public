@@ -398,6 +398,30 @@ public partial class VehiclePositionStream
 		MpLog.Info($"VehiclePositionStream: client state reset (world={_lastWorldId})");
 	}
 
+	// Поставить машину туда, где её последний раз видел хост
+	public void PlaceAtHost(Vehicle vehicle)
+	{
+		if (!vehicle.IsAttached || !_buffers.TryGetValue(vehicle.Id, out var samples) || samples.Count == 0)
+		{
+			return;
+		}
+		ClientSample last = null;
+		foreach (var sample in samples)
+		{
+			last = sample;
+		}
+		var connection = ResolveCached(last);
+		if (connection == null)
+		{
+			return;
+		}
+		ApplyRender(vehicle, connection, last.FrontPos, last, null);
+		for (int i = 0; i < vehicle.Units.Count; i++)
+		{
+			vehicle.Units[i].UpdatePosition();
+		}
+	}
+
 	public void UpdateClient(Func<int, Vehicle> findVehicle)
 	{
 		if (_buffers.Count == 0)

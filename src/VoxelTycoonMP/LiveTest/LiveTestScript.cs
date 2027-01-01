@@ -338,6 +338,10 @@ public sealed partial class LiveTestScript
 			{
 				TickCrossings(elapsed);
 			}
+			if (ScenarioHas("crash"))
+			{
+				TickWrecks(elapsed);
+			}
 			if (_watchesShore)
 			{
 				TickShore(elapsed);
@@ -2017,7 +2021,7 @@ public sealed partial class LiveTestScript
 		var transforms = window.GetComponentsInChildren<UnityEngine.Transform>(true);
 		for (int i = 0; i < transforms.Length && button == null; i++)
 		{
-			if (transforms[i].name == "PermissionRow_" + right)
+			if (transforms[i].name == "PermissionItem_" + right)
 			{
 				button = transforms[i].GetComponent<Button>();
 			}
@@ -3587,7 +3591,8 @@ public sealed partial class LiveTestScript
 		for (int i = 0; i < all.Count; i++)
 		{
 			var candidate = all[i];
-			if (candidate == null || candidate.Hidden || !candidate.IsUnlocked || !(candidate.Building is VehicleDepot))
+			if (candidate == null || candidate.Hidden || !candidate.IsUnlocked || !(candidate.Building is VehicleDepot)
+				|| action.Name == "car" && candidate.Building is not VoxelTycoon.Tracks.Roads.RoadDepot)
 			{
 				continue;
 			}

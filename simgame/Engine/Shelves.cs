@@ -52,6 +52,8 @@ public static class Shelves
         shelf.Made.Clear();
     }
 
+    public static Shelf Named(string name) => Find(name);
+
     private static Shelf Find(string name)
     {
         if (Open.TryGetValue(name, out var shelf)) return shelf;

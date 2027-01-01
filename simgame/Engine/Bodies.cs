@@ -124,9 +124,41 @@ public sealed class Place : Part
 {
     public Place Parent;
     public readonly List<Place> Children = new();
-    public Vector3 Position;
-    public Quaternion Rotation = Quaternion.identity;
-    public Vector3 Scale = Vector3.one;
+    // сколько твёрдых частей у объекта и под ним
+    public int Solids;
+    private Vector3 _position;
+    private Quaternion _rotation = Quaternion.identity;
+    private Vector3 _scale = Vector3.one;
+
+    public Vector3 Position
+    {
+        get => _position;
+        set
+        {
+            _position = value;
+            if (Solids != 0) Engine.Solids.Moved(this);
+        }
+    }
+
+    public Quaternion Rotation
+    {
+        get => _rotation;
+        set
+        {
+            _rotation = value;
+            if (Solids != 0) Engine.Solids.Moved(this);
+        }
+    }
+
+    public Vector3 Scale
+    {
+        get => _scale;
+        set
+        {
+            _scale = value;
+            if (Solids != 0) Engine.Solids.Moved(this);
+        }
+    }
 
     public Transform Transform => (Transform)Owner;
 

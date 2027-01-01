@@ -1,0 +1,7 @@
+# Аварии на дороге: взрыв под двумя едущими машинами; обломки убирают хост и гость.
+# Часы гостя G примерно равны H - 50.
+# Запуск: LiveTest.ps1 -Build -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\crash2.txt -Duration 130
+t=70 kind=crash name=car role=host
+t=100 kind=remove_wreck role=host
+t=120 kind=crash name=car role=host
+t=100 kind=remove_wreck role=guest

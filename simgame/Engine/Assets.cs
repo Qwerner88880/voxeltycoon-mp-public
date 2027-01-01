@@ -283,7 +283,12 @@ public static class RendererStub
 
     public static void set_enabled(Renderer self, bool value) => ((Part)Body.Of(self)).Enabled = value;
 
-    public static Material GetSharedMaterial(Renderer self) => Of(self).FirstOrDefault();
+    public static Material GetSharedMaterial(Renderer self)
+    {
+        // материал частиц из файла игры не читаем, а его копию она делает
+        if (self is ParticleSystemRenderer && Of(self).Length == 0) SetMaterial(self, new Material(Shader.Find("Particles")));
+        return Of(self).FirstOrDefault();
+    }
 
     public static Material GetMaterial(Renderer self) => Of(self).FirstOrDefault();
 
@@ -859,4 +864,10 @@ public static class GlobalKeywordStub
     {
         if (!Names.Contains(keyword)) Names.Add(keyword);
     }
+}
+
+[StandsFor("UnityEngine.Input")]
+public static class InputStub
+{
+    public static string get_compositionString() => "";
 }
