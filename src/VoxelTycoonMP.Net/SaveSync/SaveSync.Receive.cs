@@ -497,7 +497,7 @@ public partial class SaveSync
 			string fileName = FreeNetworkCopyName(incomingFilename);
 			MpLog.Info($"SaveSync: network copy name {fileName} (deleted after load)");
 			string path = Path.Combine(SaveManager.SavesDirectory, fileName);
-			WriteFileAtomically(path, saveBytes);
+			AtomicFile.Write(path, saveBytes);
 			MpLog.Info($"SAVE-APPLY: decompress+write {saveBytes.Length}B in {(DateTime.UtcNow - started).TotalSeconds:F1}s");
 			MultiplayerState.RunOnMainThread(() => CompleteExportIncoming(fileName, incomingFilename, incomingHash, saveBytes.Length));
 		}
@@ -561,7 +561,7 @@ public partial class SaveSync
 			{
 				NetCopyMarker.Add(fileName);
 			}
-			WriteFileAtomically(networkCopyPath, saveBytes);
+			AtomicFile.Write(networkCopyPath, saveBytes);
 			float applySeconds = Time.realtimeSinceStartup - _applyPhaseStartedAt;
 			MpLog.Info($"SAVE-APPLY: decompress+write {saveBytes.Length}B in {applySeconds:F1}s");
 			// Экспортная копия НЕ регистрируется для удаления — иначе
@@ -641,34 +641,6 @@ public partial class SaveSync
 			networkCopyName = $"{fileNameWithoutExtension}_net_{DateTime.Now.Ticks}{extension}";
 		}
 		return networkCopyName;
-	}
-
-	// атомарно: temp + rename — краш посреди записи не оставит
-	// обрезанный файл под правдоподобным именем в папке сейвов
-	private static void WriteFileAtomically(string path, byte[] bytes)
-	{
-		string temporaryPath = $"{path}.tmp";
-		try
-		{
-			File.WriteAllBytes(temporaryPath, bytes);
-			if (File.Exists(path))
-			{
-				File.Delete(path);
-			}
-			File.Move(temporaryPath, path);
-		}
-		catch
-		{
-			try
-			{
-				File.Delete(temporaryPath);
-			}
-			catch (Exception swallowed)
-			{
-				MpLog.Swallowed("SaveSync.WriteFileAtomically: File.Delete", swallowed);
-			}
-			throw;
-		}
 	}
 
 	private void QueueLoad(string filename, string attemptId = null)

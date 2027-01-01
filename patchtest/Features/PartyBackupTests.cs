@@ -31,6 +31,7 @@ internal static class PartyBackupTests
             CheckHistoryIsSpread(Path.Combine(root, "b"));
             CheckLimits(Path.Combine(root, "c"));
             CheckSaveWaitsForReader();
+            CheckReplaceKeepsOldFile(Path.Combine(root, "d"));
         }
         finally
         {
@@ -47,6 +48,34 @@ internal static class PartyBackupTests
         File.WriteAllText(slot, world);
         File.WriteAllText(slot + ".mpmeta.json", "rules of " + world);
         return (saves, Path.Combine(root, "backups"), slot);
+    }
+
+    // Антивирус держит новый файл, и поставить его на место нельзя: прежний обязан остаться целым.
+    private static void CheckReplaceKeepsOldFile(string root)
+    {
+        string path = Path.Combine(Directory.CreateDirectory(root).FullName, "world.sav");
+        AtomicFile.Write(path, new byte[] { 1, 2, 3 });
+        Check("REPLACE: the first write creates the file", File.ReadAllBytes(path).SequenceEqual(new byte[] { 1, 2, 3 }));
+        AtomicFile.Write(path, new byte[] { 4, 5 });
+        Check("REPLACE: the next write replaces it whole", File.ReadAllBytes(path).SequenceEqual(new byte[] { 4, 5 }));
+        Check("REPLACE: no temporary file is left", !File.Exists(path + ".tmp"));
+
+        string temp = path + ".tmp";
+        File.WriteAllBytes(temp, new byte[] { 6 });
+        bool failed = false;
+        using (new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try
+            {
+                AtomicFile.Replace(temp, path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                failed = true;
+            }
+        }
+        Check("REPLACE: a busy new file fails the replacement", failed);
+        Check("REPLACE: the old file survives the failure", File.Exists(path) && File.ReadAllBytes(path).SequenceEqual(new byte[] { 4, 5 }));
     }
 
     private static void CheckRoundTrip(string root)
