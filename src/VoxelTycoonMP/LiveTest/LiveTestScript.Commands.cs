@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Deposits;
@@ -119,6 +118,20 @@ public sealed partial class LiveTestScript
 		return vehicle == null ? (null, null, "vehicle_on_route_not_found") : (() => vehicle.Route == null, () => EconomyIntents.SendUnlink(vehicle), null);
 	}
 
+	// тот же инструмент буксировки, только депо выбрано без мыши
+	private sealed class TowTool : TowToDepotTool
+	{
+		public TowTool(Vehicle vehicle)
+			: base(new List<Vehicle> { vehicle })
+		{
+		}
+
+		public void Pick(Vehicle vehicle, VehicleDepot depot)
+		{
+			OnPicked(vehicle, depot);
+		}
+	}
+
 	private static (Func<bool>, Action, string) Tow()
 	{
 		var depots = LazyManager<BuildingManager>.Current.GetAll().ToList().OfType<VehicleDepot>().Where(d => d.IsBuilt).ToList();
@@ -127,8 +140,8 @@ public sealed partial class LiveTestScript
 			var depot = depots.FirstOrDefault(d => d.VehicleType == vehicle.Type);
 			if (depot != null)
 			{
-				var tool = new TowToDepotTool(new List<Vehicle> { vehicle });
-				return (() => vehicle.IsInDepot, () => AccessTools.Method(typeof(TowToDepotTool), "OnPicked").Invoke(tool, new object[] { vehicle, depot }), null);
+				var tool = new TowTool(vehicle);
+				return (() => vehicle.IsInDepot, () => tool.Pick(vehicle, depot), null);
 			}
 		}
 		return (null, null, "vehicle_and_depot_not_found");
