@@ -28,7 +28,7 @@ internal static partial class EveryCommandTests
     private const string Guid = "guest-company-guid";
     private const double Money = 5_000_000;
 
-    private static readonly ConcurrentQueue<NetMessage> Sent = new();
+    private static readonly ConcurrentQueue<Outgoing> Sent = new();
     private static readonly BuildingRefDto Gone = new() { AssetId = 77, X = 4, Y = 1, Z = 9 };
     private static HostBench _bench;
     private static Company _company;
@@ -209,7 +209,7 @@ internal static partial class EveryCommandTests
         while (received.All(m => m.Type != MsgType.OperationResult) && DateTime.UtcNow < deadline)
         {
             Thread.Sleep(2);
-            while (Sent.TryDequeue(out var next)) received.Add(next);
+            while (Sent.TryDequeue(out var next)) received.Add(next.Peer == Peer ? next.Message : throw new InvalidOperationException($"{next.Message.Type} went to peer {next.Peer}"));
         }
         answer.Messages = received.ToArray();
         answer.Code = received.FirstOrDefault(m => m.Type == MsgType.OperationResult)?.ResultCode ?? -1;

@@ -12,6 +12,9 @@ using VoxelTycoonMP.Net;
 
 namespace PatchTest;
 
+// Письмо хоста и подключение, в которое оно ушло на самом деле
+internal readonly record struct Outgoing(int Peer, NetMessage Message);
+
 // Хост без игры: настоящий конвейер команд мода и гости, чьи ответы складываются в очередь.
 // Dispose возвращает всё общее состояние мода как было.
 internal sealed class HostBench : IDisposable
@@ -29,7 +32,7 @@ internal sealed class HostBench : IDisposable
     private readonly Dictionary<int, Action<byte, byte[]>> _senders = new();
     private readonly Action _restore;
 
-    public HostBench(ConcurrentQueue<NetMessage> sent, params int[] peers)
+    public HostBench(ConcurrentQueue<Outgoing> sent, params int[] peers)
     {
         object instance = InstanceField.GetValue(null), lastRetry = LastRetry.GetValue(null);
         object running = Running.GetValue(null), path = JournalPath.GetValue(null);
@@ -68,7 +71,7 @@ internal sealed class HostBench : IDisposable
         {
             NetSession.PeerSenders.TryRemove(peer, out var saved);
             _senders[peer] = saved;
-            NetSession.PeerSenders[peer] = (_, payload) => sent.Enqueue(JsonConvert.DeserializeObject<NetMessage>(Encoding.UTF8.GetString(payload)));
+            NetSession.PeerSenders[peer] = (_, payload) => sent.Enqueue(new Outgoing(peer, JsonConvert.DeserializeObject<NetMessage>(Encoding.UTF8.GetString(payload))));
         }
         SharedState.Set("VTMP.IsHost", true);
         SharedState.Set("VTMP.IsActive", true);
@@ -100,6 +103,7 @@ internal sealed class HostBench : IDisposable
         }
         _restore();
         HostPeerRegistry.Clear();
+        PlayerRegistry.Clear();
         OperationStreams.OnWorldStarted();
         MutationJournal.Reset();
         MpTaint.Reset();

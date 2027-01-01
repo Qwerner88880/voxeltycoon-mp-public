@@ -95,6 +95,20 @@ internal static class HostDeferredCommands
 		cmd.PeerKey = OperationStreams.PeerOf(cmd.Msg.JoinNonce, cmd.PeerKey);
 	}
 
+	/// <summary>Гость вошёл заново: он скачивает мир, и команды прежнего входа больше не его. Ждущие отменяются сразу —
+	/// выполнить их нельзя, а ответ гость отбросит. О брошенных командах ему говорит PendingCommands.Abandon.</summary>
+	internal static void CancelLeftBehind()
+	{
+		foreach (var cmd in Queue.ToArray())
+		{
+			if (!OperationStreams.HasStream(cmd.Msg.JoinNonce))
+			{
+				Queue.Remove(cmd);
+				MpLog.Info($"DEFERRED-CMD cancelled: {cmd.Msg.Type} seq={cmd.Msg.OpSeq} of peer {cmd.PeerKey} — its guest joined anew");
+			}
+		}
+	}
+
 	internal static void Retry(float now, ref float lastRetryAt, Action<DeferredCommand> retryCore)
 	{
 		if (!DeferredPolicy.ShouldRunRetry(MpTaint.CommandsBlocked, Queue.Count, now, lastRetryAt))

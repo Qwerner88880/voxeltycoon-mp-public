@@ -573,6 +573,14 @@ public static class OperationStreams
 		}
 	}
 
+	public static bool HasStream(string nonce)
+	{
+		lock (_gate)
+		{
+			return !string.IsNullOrEmpty(nonce) && _byNonce.ContainsKey(nonce);
+		}
+	}
+
 	/// <summary>Канонический nonce потока, привязанного к пиру (null — потока нет).</summary>
 	public static string NonceOfPeer(int peerKey)
 	{

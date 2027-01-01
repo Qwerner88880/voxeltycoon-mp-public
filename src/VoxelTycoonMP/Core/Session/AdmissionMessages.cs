@@ -200,6 +200,7 @@ internal static class AdmissionMessages
 		{
 			ulong verifiedSteamId = SteamIdentityRegistry.SteamIdOf(peerKey);
 			DeduplicateRecoveringPeersForHello(resolvedIdentityGuid, verifiedSteamId, msg.PlayerName);
+			HostDeferredCommands.CancelLeftBehind();
 			PlayerRegistry.HostAddPeer(peerKey, playerId, msg.PlayerName, null, resolvedIdentityGuid);
 			OperationOutcomes.SendSummary(peerKey);
 			try

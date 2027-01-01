@@ -26,7 +26,7 @@ internal static class OperationFaultTests
     private const long Seq = 1;
     private const float Now = 100f;
 
-    private static readonly ConcurrentQueue<NetMessage> Sent = new();
+    private static readonly ConcurrentQueue<Outgoing> Sent = new();
     private static int _failed;
 
     private static CommandPipeline.State _steps => ((SessionData<CommandPipeline.State>)typeof(CommandPipeline)
@@ -233,11 +233,11 @@ internal static class OperationFaultTests
         while (!received.Any(m => m.Type == MsgType.OperationResult) && DateTime.UtcNow < deadline)
         {
             Thread.Sleep(10);
-            while (Sent.TryDequeue(out var message)) received.Add(message);
+            while (Sent.TryDequeue(out var sent)) received.Add(sent.Message);
         }
         // второй ответ, если он есть, приходит следом
         Thread.Sleep(60);
-        while (Sent.TryDequeue(out var message)) received.Add(message);
+        while (Sent.TryDequeue(out var sent)) received.Add(sent.Message);
         return received.ToArray();
     }
 }

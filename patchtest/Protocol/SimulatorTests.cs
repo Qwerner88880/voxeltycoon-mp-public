@@ -17,7 +17,7 @@ internal static class SimulatorTests
 {
     private const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
 
-    private static readonly ConcurrentQueue<NetMessage> Sent = new();
+    private static readonly ConcurrentQueue<Outgoing> Sent = new();
     private static int _failed;
 
     public static int Run()
@@ -41,6 +41,9 @@ internal static class SimulatorTests
                 Check($"{name}: {ex}", false);
             }
         }
+        JoinAnew("over a new connection", 11, 13);
+        JoinAnew("over the same connection", 11, 11);
+        AbandonedOnTheGuest();
         return _failed == 0 ? 0 : 1;
     }
 
@@ -93,7 +96,7 @@ internal static class SimulatorTests
                 default:
                     goto values;
             }
-            string got = Answer(part[1], expected != null);
+            string got = Answer(guests, expected != null);
             answers += got == null ? 0 : 1;
             if (!SameAnswer(expected, got))
             {
@@ -107,6 +110,67 @@ internal static class SimulatorTests
         Check($"{name}: {answers} answers are the same", answers == lines.Count(line => line.StartsWith("= ")));
         Check($"{name}: the world is the same ({end.Length} values, number {OperationStreams.WorldSeq})", end.SequenceEqual(wanted));
         Check($"{name}: nothing is left open", OperationStreams.PendingCommandCount() == 0 && !MutationJournal.Usable && !MpTaint.Active);
+    }
+
+    // Настоящий гость после обрыва входит с новым JoinNonce (ReconnectDriver), а допускает его AdmitHostPeer:
+    // ждавшая команда отменяется и не выполняется, её номер в новом входе свободен
+    private static void JoinAnew(string how, int before, int after)
+    {
+        using var bench = new HostBench(Sent, before, after);
+        OperationStreams.OnWorldStarted();
+        HostPeerRegistry.Clear();
+        PlayerRegistry.Clear();
+        while (Sent.TryDequeue(out _)) { }
+        var world = new MinimalWorld();
+        world.Set(MinimalWorld.Money(1), 1000);
+        string owner = Guid.NewGuid().ToString("N");
+        var guest = new Guest { Peer = before, Session = "first", Company = 1 };
+        Admit(guest, owner);
+        Command(bench, world, guest, 1, "spendLater:300:0");
+        HostDeferredCommands.Queue.Add(new DeferredCommand
+        {
+            Json = "spendLater:300:0", Msg = Message("first", 1, "spendLater:300:0"), PeerKey = before, Hash = OperationStreams.HashOf("spendLater:300:0"), QueuedAt = 1000f, Bytes = 1
+        });
+        bool waited = OperationStreams.PendingCommandCount() == 1;
+        if (after != before) NetSession.PeerSenders.TryRemove(before, out _);
+        guest.Peer = after;
+        guest.Session = "second";
+        Admit(guest, owner);
+        Check($"joining anew {how} cancels the waiting command", waited && HostDeferredCommands.Queue.Count == 0 && OperationStreams.PendingCommandCount() == 0);
+        bench.Instance.RetryDeferredCommands(1010f, _ => world.Set(MinimalWorld.Money(1), 0));
+        Command(bench, world, guest, 1, "spend:100:0");
+        string answer = Answer(new() { ["A"] = guest }, true);
+        Check($"joining anew {how}: number 1 is free again, only it is answered and paid ({answer})",
+            SameAnswer("= A 1 ok 1", answer) && Answer(new() { ["A"] = guest }, false) == null && world.Get(MinimalWorld.Money(1)) == 900);
+    }
+
+    private static void Admit(Guest guest, string owner)
+    {
+        var hello = new NetMessage { Type = MsgType.Hello, JoinNonce = guest.Session, PlayerIdentityGuid = owner, PlayerName = "A" };
+        if (!AdmissionMessages.AdmitHostPeer(guest.Peer, hello)) throw new InvalidOperationException("not admitted");
+        HostPeerRegistry.Remove(guest.Peer);
+        HostPeerRegistry.Open(guest.Peer, "A", guest.Session);
+        HostPeerRegistry.SetPhase(guest.Peer, HostPeerPhase.Ready);
+        HostPeerRegistry.MarkReady(guest.Peer, out _);
+    }
+
+    private static void AbandonedOnTheGuest()
+    {
+        PendingCommands.Reset();
+        MultiplayerState.UnansweredBeforeRejoin = 0;
+        object journal = typeof(PendingCommands).GetProperty("Pending", Any).GetValue(null);
+        var pending = (Dictionary<long, PendingCommands.Entry>)journal;
+        foreach (PendingCommands.State state in Enum.GetValues<PendingCommands.State>())
+        {
+            pending[(long)state + 1] = new PendingCommands.Entry { OpSeq = (long)state + 1, State = state };
+        }
+        PendingCommands.Abandon();
+        PendingCommands.Abandon();
+        Check("joining anew counts the actions without an answer once", MultiplayerState.UnansweredBeforeRejoin == 2 && pending.Count == 0);
+        MultiplayerState.UnansweredBeforeRejoin = 0;
+        string driver = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "VoxelTycoonMP", "Core", "Session", "ReconnectDriver.cs"));
+        int abandon = driver.IndexOf("PendingCommands.Abandon();", StringComparison.Ordinal);
+        Check("the guest gives them up before taking a new number", abandon > 0 && abandon < driver.IndexOf("MultiplayerState.RegenerateClientJoinNonce();", StringComparison.Ordinal));
     }
 
     private static void Join(string name, Guest guest, string owner)
@@ -179,14 +243,18 @@ internal static class SimulatorTests
     private static object Host(string method, params object[] arguments) => typeof(ModEntry).GetMethod(method, Any).Invoke(null, arguments);
 
     // ответ уходит через очередь отправки; если по записи его быть не должно, ждём ровно столько, чтобы лишний успел прийти
-    private static string Answer(string guest, bool wait)
+    // Чей ответ — решает подключение, в которое он ушёл, и вход, которым он подписан: запись о получателе не подсказывает
+    private static string Answer(Dictionary<string, Guest> guests, bool wait)
     {
         var deadline = DateTime.UtcNow.AddSeconds(wait ? 2 : 0.03);
         while (DateTime.UtcNow < deadline)
         {
-            while (Sent.TryDequeue(out var message))
+            while (Sent.TryDequeue(out var sent))
             {
-                if (message.Type == MsgType.OperationResult) return $"= {guest} {message.OpSeq} {message.ResultCode} {message.WorldSeq}";
+                if (sent.Message is not { Type: MsgType.OperationResult } message) continue;
+                string guest = guests.Where(pair => pair.Value.Peer == sent.Peer).Select(pair => pair.Key).SingleOrDefault() ?? $"peer:{sent.Peer}";
+                string session = guests.TryGetValue(guest, out var known) && known.Session == message.JoinNonce ? "" : $" session:{message.JoinNonce}";
+                return $"= {guest} {message.OpSeq} {message.ResultCode} {message.WorldSeq}{session}";
             }
             Thread.Sleep(1);
         }

@@ -247,7 +247,8 @@ public sealed partial class LiveTestScript
 	// вопроса, поэтому просьба ставится в ту же очередь, что и в раздельном (RemovalFlow.ShouldBlockLocalRemoval)
 	private (Func<bool>, Action, string) AskRemoval()
 	{
-		_askedRemoval = Stations(false).FirstOrDefault(station =>
+		var locations = LazyManager<VehicleDestinationLocationManager>.Current;
+		_askedRemoval = Stations(false).OrderBy(station => station.Location == null ? 0 : locations.GetServicedVehicles(station.Location).Count).FirstOrDefault(station =>
 		{
 			var report = OperationImpact.ValidateRemoval(new List<Building> { station }, null);
 			return !report.IsForbidden && report.HasConsequences;
@@ -257,7 +258,13 @@ public sealed partial class LiveTestScript
 			: (() => RemovalConfirmDialog.Window != null, () => RemovalFlow.PendingRemovals.Add(_askedRemoval), null);
 	}
 
-	private Building _askedRemoval;
+	private VehicleStation _askedRemoval;
+
+	// Станцию с поездом на путях хост снести не даст, и будет прав: согласие ждёт, пока поезд уедет
+	private bool TrainAtAskedStation()
+	{
+		return _askedRemoval != null && Stations(true).Contains(_askedRemoval);
+	}
 
 	private (Func<bool>, Action, string) AnswerRemoval(bool confirm)
 	{

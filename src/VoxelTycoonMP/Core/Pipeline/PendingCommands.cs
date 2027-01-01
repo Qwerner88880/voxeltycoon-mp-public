@@ -765,6 +765,36 @@ public static class PendingCommands
 
 	public static void Reset() => World.Reset();
 
+	/// <summary>Гость входит заново: прежний поток команд хост закроет, ответов на них не будет.
+	/// Сколько действий осталось без ответа, игрок узнает, когда мир загрузится.</summary>
+	internal static void Abandon()
+	{
+		int unanswered = 0;
+		lock (_gate)
+		{
+			foreach (var entry in Pending.Values)
+			{
+				if (entry.State is State.Sent or State.Unknown)
+				{
+					unanswered++;
+					MpLog.Info($"PENDING seq={entry.OpSeq} ({entry.Kind}) abandoned: joining anew, the host's answer will not come");
+				}
+			}
+			Pending.Clear();
+		}
+		MultiplayerState.UnansweredBeforeRejoin += unanswered;
+	}
+
+	internal static void TellAboutAbandoned()
+	{
+		int unanswered = MultiplayerState.UnansweredBeforeRejoin;
+		MultiplayerState.UnansweredBeforeRejoin = 0;
+		if (unanswered > 0)
+		{
+			Notify(MpStrings.Get("mp_reconnect_unanswered", unanswered));
+		}
+	}
+
 	// Ожидает свежих версий для повтора: Sent либо уже переведённая таймаутом в Unknown.
 	// Ответ needs-refresh приходит и позже пяти секунд (отложенная команда ждёт свои
 	// рельсы, VersionSync идёт по низкой очереди): запись в Unknown повтор не брал —

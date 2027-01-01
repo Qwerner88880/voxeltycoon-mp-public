@@ -339,6 +339,7 @@ public class ReconnectDriver
 		try
 		{
 			MultiplayerState.JoinAttemptId = Guid.NewGuid().ToString("N");
+			PendingCommands.Abandon();
 			MultiplayerState.RegenerateClientJoinNonce();
 			MultiplayerState.JoinCancelled = false;
 			net.SendToHost(MpJson.Serialize(new NetMessage

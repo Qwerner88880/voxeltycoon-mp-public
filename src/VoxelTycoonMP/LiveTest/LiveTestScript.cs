@@ -306,6 +306,10 @@ public sealed partial class LiveTestScript
 				{
 					break;
 				}
+				if (action.Kind == "guest_removal_confirm" && RunsHere(action) && TrainAtAskedStation())
+				{
+					break;
+				}
 				if (action.Kind == "rollback_case" && RunsHere(action) && CaseMustWait(action.Name))
 				{
 					break;
