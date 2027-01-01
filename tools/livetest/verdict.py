@@ -146,13 +146,8 @@ STATE_TOLERANCE = {"buildings": 0, "routes": 0, "vehicles": 0, "vehiclesWithRout
 # а склады зависят от грузов в пути и от момента снимка. Их расхождение сверх допуска — ЗАМЕТКА,
 # а не ПРОВАЛ (подменённое --expect поле снова становится строгим).
 NOTE_FIELDS = {"moneyTotal", "warehouseItems"}
-# Запас watermark для сверки (б): у хоста берём последний снимок не новее чем на столько
-# секунд опережающий снимок гостя. Раньше T_g хост берёт только снимок на целую засветку
-# раньше (10-сек цикл), и гость успевает принять от хоста здания, которых в том снимке нет;
-# позже, чем на PAIR_SNAPSHOT_LAG_SECONDS, брать нельзя — хвост после T_g хост строит уже
-# без гостя.
+# Сверка (б): соседний снимок хоста дальше этого от снимка гостя в расчёт не идёт (снимки пишутся раз в 10 с)
 PAIR_SNAPSHOT_LAG_SECONDS = 12.0
-TWIN_SNAPSHOT_SECONDS = 2.0
 # Окно шага застройки хоста для допуска (б): соседние сдвиги счётчика зданий хоста
 # считаются только в этом окне перед парой снимков — постройки старше уже в обоих снимках
 BUILDINGS_NOISE_LOOKBACK_SECONDS = 60.0
@@ -2989,12 +2984,8 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         if mode != "hostonly":
             judge_world_cycles(guest_role, guest_lines, steps, mode, say, fail, killed)
 
-    # (б) РАВЕНСТВО СТОРОН: последние LIVETEST-STATE сторон, сверенные по общему watermark.
-    # Хост живёт дольше гостя и в этот хвост сам строит свой мир (городская стройка): сверять
-    # последний снимок гостя с последним снимком хоста нельзя — хост успевает отстроиться вперёд.
-    # Watermark: снимок гостя в момент T_g донёс всё, что хост построил до T_g − доставка
-    # (подтверждения доставки в (а) укладываются в ~2,5 с), поэтому у хоста берём последний
-    # снимок не новее T_g − PAIR_SNAPSHOT_LAG_SECONDS. Структура мира (здания, маршруты,
+    # (б) РАВЕНСТВО СТОРОН: последний LIVETEST-STATE гостя и снимок хоста того же момента. Хост живёт дольше и за этот
+    # хвост сам меняет мир (города, снос), поэтому его последний снимок не годится. Структура мира (здания, маршруты,
     # машины, компании) — строго; деньги и склады — ЗАМЕТКА: каждая половина сама считает свою
     # экономику, содержимое складов зависит от грузов в пути (см. NOTE_FIELDS)
     say("-- (б) равенство последних LIVETEST-STATE сторон (строго: {}; деньги и склады — ЗАМЕТКА)".format(
@@ -3023,25 +3014,18 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             if guest_wall is not None:
                 timed_host = [s for s in host["states"] if s["counters"] and s.get("wall") is not None]
                 if timed_host:
-                    # снимок гостя в T_g донёс всё, что хост построил до T_g − доставка
-                    # (~2,5 с); берём самый свежий снимок хоста, опережающий T_g не более чем
-                    # на PAIR_SNAPSHOT_LAG_SECONDS — весь хвост после него хост строит без гостя
-                    watermark = guest_wall + PAIR_SNAPSHOT_LAG_SECONDS
-                    within = [s for s in timed_host if s["wall"] <= watermark]
-                    picked = max(within, key=lambda s: s["wall"]) if within else min(
-                        timed_host, key=lambda s: abs(s["wall"] - watermark))
-                    # снимки сняты почти вместе (в игре без окна — всегда): этот хвост короче любого другого
-                    closest = min(timed_host, key=lambda s: abs(s["wall"] - guest_wall))
-                    if abs(closest["wall"] - guest_wall) <= TWIN_SNAPSHOT_SECONDS:
-                        picked = closest
-                    # снос между снимками хоста гость мог ещё не увидеть: настоящая разница есть и со снимком до гостя
-                    earlier = max((s for s in timed_host if s["wall"] <= guest_wall), key=lambda s: s["wall"], default=None)
+                    # миры меняются на ходу, поэтому сверяем за один момент: ближайший по времени снимок хоста
+                    picked = min(timed_host, key=lambda s: abs(s["wall"] - guest_wall))
+                    # стройку или снос между двумя снимками хоста гость мог увидеть раньше или позже ближайшего из них.
+                    # Второй сосед годится, только если с ним сошлось точно: настоящая разница есть с обоими
                     count = lambda s: s["counters"].get("trackedBuildings")
-                    if earlier is not None and guest_wall - earlier["wall"] <= PAIR_SNAPSHOT_LAG_SECONDS \
-                            and count(picked) != count(guest_state) == count(earlier):
-                        picked = earlier
+                    around = [max((s for s in timed_host if s["wall"] <= guest_wall), key=lambda s: s["wall"], default=None),
+                              min((s for s in timed_host if s["wall"] > guest_wall), key=lambda s: s["wall"], default=None)]
+                    if count(picked) != count(guest_state):
+                        picked = next((s for s in around if s is not None and abs(s["wall"] - guest_wall) <= PAIR_SNAPSHOT_LAG_SECONDS
+                                       and count(s) == count(guest_state)), picked)
                     if picked is not host_state:
-                        pairing_note = "хост сверен снимком на watermark гостя: Δ{:.0f} с вместо Δ{:.0f} с у последнего".format(
+                        pairing_note = "хост сверен снимком того же момента: Δ{:.0f} с вместо Δ{:.0f} с у последнего".format(
                             abs(picked["wall"] - guest_wall), abs(host_state["wall"] - guest_wall))
                         host_state = picked
             # адаптивный допуск buildings: города растут только на хосте (City_Grow_Patch,
