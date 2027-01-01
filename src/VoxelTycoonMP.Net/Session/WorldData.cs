@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace VoxelTycoonMP.Net;
@@ -60,12 +61,28 @@ public abstract class WorldData
 			all = OfWorld.ToArray();
 		}
 		// вне лока: Reset берёт замок типа, а под ним может создаваться новый WorldData
+		List<Exception> failures = null;
 		foreach (var data in all)
 		{
-			if (data._lifetime == lifetime || (lifetime == Lifetime.Session && data.AlsoEndsWithSession))
+			if (data._lifetime != lifetime && !(lifetime == Lifetime.Session && data.AlsoEndsWithSession))
+			{
+				continue;
+			}
+			try
 			{
 				data.Reset();
 			}
+			catch (Exception ex)
+			{
+				// остальные данные прошлой игры всё равно должны быть забыты
+				MpLog.Error($"{data.GetType()} was not reset: {ex.Message}");
+				(failures ??= new List<Exception>()).Add(ex);
+			}
+		}
+		// молчать нельзя: что-то из прошлой игры осталось
+		if (failures != null)
+		{
+			throw new AggregateException($"{failures.Count} holder(s) kept data of the previous game", failures);
 		}
 	}
 

@@ -25,6 +25,7 @@ internal static partial class SessionResetTests
             CheckFlattenUndoStoreIsBcl();
             CheckSharedStateTypePolicy();
             CheckResetStepIsolation();
+            CheckOneBrokenHolderDoesNotStopOthers();
             CheckActualResetClearsRepresentativeState();
             CheckWorldIdentitySplit();
             CheckHostPieces();
@@ -80,6 +81,48 @@ internal static partial class SessionResetTests
         {
             TrackBuildSync.ResetSessionState();
         }
+    }
+
+    private sealed class BrokenState
+    {
+        public static bool Fail;
+
+        public BrokenState()
+        {
+            if (Fail) throw new InvalidOperationException("fault injection: reset");
+        }
+    }
+
+    private sealed class NextState
+    {
+        public int Value;
+    }
+
+    // Данные одного типа не сбросились: остальные обязаны забыть прошлую игру, а сбой — дойти до вызвавшего.
+    private static void CheckOneBrokenHolderDoesNotStopOthers()
+    {
+        var broken = new SessionData<BrokenState>();
+        var next = new SessionData<NextState>();
+        next.Current.Value = 7;
+        bool reported = false;
+        BrokenState.Fail = true;
+        try
+        {
+            WorldData.EndSession();
+        }
+        catch (Exception ex)
+        {
+            reported = true;
+            Console.WriteLine("  reset failure: " + ex.Message);
+        }
+        finally
+        {
+            BrokenState.Fail = false;
+        }
+        Check("RESET: one broken holder does not keep the others", next.Current.Value == 0);
+        Check("RESET: the broken holder is reported", reported);
+        WorldData.EndSession();
+        Check("RESET: the next reset works again", broken.Current != null);
     }
 
     private static void CheckResetStepIsolation()

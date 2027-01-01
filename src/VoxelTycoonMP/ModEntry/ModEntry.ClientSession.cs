@@ -187,7 +187,7 @@ public partial class ModEntry
 		}
 		catch (Exception resetError)
 		{
-			MpLog.Dbg($"ResetStaticSessionState: {name} не сброшен: {resetError.Message}");
+			MpLog.Error($"ResetStaticSessionState: {name} не сброшен: {resetError.Message}");
 		}
 	}
 
