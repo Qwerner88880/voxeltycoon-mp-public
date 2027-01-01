@@ -330,7 +330,7 @@ public static class WireSync
 	}
 
 	// провод записан у каждой опоры отдельно; известный только одной — не соединение
-	private static bool Joined(Pole poleA, Pole poleB)
+	internal static bool Joined(Pole poleA, Pole poleB)
 	{
 		return FindWire(poleA, poleB).HasValue && FindWire(poleB, poleA).HasValue;
 	}

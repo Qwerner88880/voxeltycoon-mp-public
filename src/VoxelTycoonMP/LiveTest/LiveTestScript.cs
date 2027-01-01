@@ -451,11 +451,15 @@ public sealed partial class LiveTestScript
 
 	// «building:<assetId>@<x>,<y>,<z>» / «vehicle:<id>» / «route:<id>» → «<цель> found=0|1 [детали]»,
 	// null — цели нет или формат неизвестен (в строке снимка тогда нет probe= вообще)
-	private static string ProbeTarget(string target)
+	private string ProbeTarget(string target)
 	{
 		if (string.IsNullOrEmpty(target) || target == "?")
 		{
 			return null;
+		}
+		if (target.StartsWith(CommandPrefix, StringComparison.Ordinal))
+		{
+			return ProbeCommand(target);
 		}
 		if (target.StartsWith(EnabledPrefix, StringComparison.Ordinal))
 		{

@@ -85,7 +85,12 @@ STATE_KINDS = {"build_signal": "SignalSyncMsg", "remove_signal": "SignalSyncMsg"
                "recipe_clear": "DeviceRecipeIntent", "recipe_set": "DeviceRecipeIntent",
                "research_set": "LabResearchIntent", "warehouse_item": "StorageItemIntent",
                "contract_sign": "ContractIntent", "contract_end": "ContractIntent",
-               "region_license": "RegionUnlockIntent", "own_route": "RouteEditIntent"}
+               "region_license": "RegionUnlockIntent", "own_route": "RouteEditIntent",
+               "guest_refit": "VehicleUnitStorageIntent", "guest_replace": "ReplacementSettingsIntent",
+               "guest_swap": "DeviceSwapIntent", "guest_wire": "WireSyncMsg", "guest_unlink": "RouteUnlinkIntent",
+               "guest_tow": "VehicleTowIntent", "guest_deposit": "DepositSlotIntent",
+               "guest_removal_ask": "RemovalAnalysisRequest", "guest_removal_cancel": "RemovalCancel",
+               "guest_removal_confirm": "RemovalConfirm"}
 # Гость трогает чужое в раздельном режиме: хост обязан отказать. Значение — строка отказа хоста и
 # found последнего снимка гостя (чужое здание стоит, чужая лаборатория не исследует выбранное)
 FOREIGN_KINDS = {"foreign_demolish": (re.compile(r"REMOVAL-DENIED|OWNERSHIP-DENIED demolish"), 1),
@@ -3060,7 +3065,10 @@ EXPECTED_PROBE = {"build_factory": 1, "build_depot": 1, "build_road": 1, "build_
                   "device_off": 0, "device_on": 1, "recipe_clear": 0, "recipe_set": 1, "storage_set": 1,
                   "switch_mode": 1, "research_set": 1, "research_finish": 1, "build_warehouse": 1, "warehouse_item": 1,
                   # поставка контракта не создаёт: после contract_seed договора ещё нет
-                  "contract_seed": 0, "contract_sign": 1, "contract_end": 0, "region_license": 1, "own_route": 1}
+                  "contract_seed": 0, "contract_sign": 1, "contract_end": 0, "region_license": 1, "own_route": 1,
+                  "place_poles": 1, "guest_refit": 1, "guest_replace": 1, "guest_swap": 1, "guest_wire": 1,
+                  "guest_unlink": 1, "guest_tow": 1, "guest_deposit": 1, "guest_removal_ask": 1,
+                  "guest_removal_cancel": 1, "guest_removal_confirm": 1}
 
 
 def expect_for(expect):

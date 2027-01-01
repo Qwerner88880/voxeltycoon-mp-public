@@ -18,7 +18,7 @@ internal static class RemovalConfirmDialog
 
 	private static bool _resetting;
 
-	private static MpRemovalConfirmWindow Window { get => _window; set => _window = value; }
+	internal static MpRemovalConfirmWindow Window { get => _window; set => _window = value; }
 
 	private static bool Resetting { get => _resetting; set => _resetting = value; }
 
