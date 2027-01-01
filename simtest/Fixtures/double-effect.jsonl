@@ -1,0 +1,9 @@
+{"v":1,"case":"soak.random","seed":12345,"steps":3000,"guests":4,"rng":1,"minimized":true,"expectCode":"DOUBLE_EFFECT","expectKey":"A:139","note":"проверка самих проверок: вторая постановка того же эффекта, сокращено из 3438 событий"}
+{"index":2,"event":"company","company":1,"amount":2000}
+{"index":4,"event":"connect","guest":"A","peer":101,"session":"session-A-1","owner":"owner-A","company":1,"delayMs":5}
+{"index":290,"atMs":4931,"event":"disconnect","guest":"A"}
+{"index":1021,"atMs":17848,"event":"rejoin","guest":"A","peer":136,"session":"session-A-11"}
+{"index":1644,"atMs":28477,"event":"send","guest":"A","opSeq":128,"op":"borrow","amount":2}
+{"index":1697,"atMs":29368,"event":"send","guest":"A","opSeq":137,"op":"borrow","amount":1}
+{"atMs":29799,"event":"sabotage","key":"doubleEffect"}
+{"index":1722,"atMs":29855,"event":"send","guest":"A","opSeq":139,"op":"repay","amount":3}

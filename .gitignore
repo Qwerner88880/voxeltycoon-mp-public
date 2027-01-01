@@ -38,3 +38,6 @@ protocoltest/_pt_*
 # Generated format/cache folders (not part of the source)
 tools/roslyn_shared/bin/
 tools/roslyn_shared/obj/
+
+# Reports of the simulator
+/artifacts/

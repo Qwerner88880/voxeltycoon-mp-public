@@ -47,6 +47,18 @@ jobs:
           DOTNET_NOLOGO: '1'
         run: dotnet run --project hosttest/HostTest.csproj -c Release
 
+      - name: Build the simulator
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: dotnet build simtest/SimTest.csproj -c Release --nologo
+
+      - name: Run the simulator (two guests, lost answers, late repeats)
+        timeout-minutes: 3
+        run: |
+          dotnet run --no-build --project simtest/SimTest.csproj -c Release -- --suite smoke --out artifacts/simtest/smoke
+          dotnet run --no-build --project simtest/SimTest.csproj -c Release -- --suite regression
+
       - name: Check LiveTest verdict on synthetic logs
         run: python3 tools/livetest/oracle_selftest.py
 

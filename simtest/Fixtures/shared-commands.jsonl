@@ -1,0 +1,13 @@
+{"v":1,"case":"fixture.shared-commands","seed":1,"steps":1,"guests":2,"rng":1,"note":"та же последовательность идёт в patchtest --operation-faults через настоящий конвейер команд мода"}
+{"index":1,"event":"company","company":1,"amount":100}
+{"index":2,"event":"connect","guest":"A","peer":11,"session":"session-A","owner":"owner-A","company":1}
+{"index":3,"event":"connect","guest":"B","peer":12,"session":"session-B","owner":"owner-B","company":1}
+{"index":4,"event":"drop","guest":"A","opSeq":1,"kind":"ack","occurrence":1}
+{"index":5,"atMs":10,"event":"send","guest":"A","opSeq":1,"op":"spend","amount":80}
+{"index":6,"atMs":20,"event":"send","guest":"B","opSeq":1,"op":"spend","amount":80}
+{"index":7,"atMs":30,"event":"send","guest":"B","opSeq":2,"op":"cell","amount":7,"cell":3}
+{"index":8,"atMs":100,"event":"repeat","guest":"A","opSeq":1}
+{"index":9,"atMs":110,"event":"probe","guest":"A","opSeq":1,"op":"spend","amount":81}
+{"index":10,"atMs":120,"event":"probe","guest":"B","opSeq":1,"op":"spend","amount":80}
+{"index":11,"atMs":130,"event":"send","guest":"A","opSeq":2,"op":"earn","amount":15}
+{"index":12,"atMs":140,"event":"probe","guest":"B","opSeq":2,"op":"cell","amount":7,"cell":3}

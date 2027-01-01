@@ -129,6 +129,7 @@ tools\verify_all.cmd
 | `src/VoxelTycoonMP.Ui/` | окна, HUD, карта, уведомления |
 | `patchtest/`, `protocoltest/` | автоматические проверки |
 | `hosttest/` | запуск тестов, которым не нужна игра |
+| `simtest/` | симулятор хоста и гостей без игры, см. [STATUS.md](simtest/STATUS.md) |
 | `tools/` | сборка, локализация, аудит, живой стенд |
 | `PROTOCOL.md` | протокол и классификация сообщений |
 
