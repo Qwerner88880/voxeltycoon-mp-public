@@ -253,8 +253,7 @@ internal static class HostDeferredCommands
 			// тот же контракт, что в CompleteHostOperation: заглушки — строго после команды
 			VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
 			ObjectVersions.BumpAll(MpOpContext.ActualTouched, cmd.Msg.JoinNonce);
-			CommandPipeline.AfterCommit("publish", cmd.Msg.OpSeq, () => NetSession.EndOpBuffer(flush: true, worldSeq),
-				() => NetSession.EndOpBuffer(flush: false, 0));
+			CommandPipeline.Publish(cmd.Msg.OpSeq, worldSeq);
 		}
 		else
 		{

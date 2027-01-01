@@ -23,6 +23,10 @@ internal sealed class GuestCatchUp
 
 	private const int ReplayFlushBatch = 120;
 
+	private const float ResendIntervalSeconds = 10f;
+
+	private float _nextResendAt;
+
 	private readonly ProductionSync _productionSync;
 
 	private readonly ConveyorSync _conveyorSync;
@@ -127,14 +131,53 @@ internal sealed class GuestCatchUp
 	// адресная часть пост-готовности одному пиру: авторство, контракты, моды, мировой бит, летопись, история действий стенда
 	private void SendPostReadyState(int peerKey)
 	{
+		SendPartyState(peerKey);
+		SendChronicleSnapshot(peerKey);
+		SendLiveTestHistory(peerKey);
+	}
+
+	private static void SendPartyState(int peerKey)
+	{
 		AuthorshipSync.SendFull(peerKey);
 		ContractSync.SendFull(peerKey);
 		ModStateSync.SendFull(peerKey);
 		ModFieldSync.SendFull(peerKey);
 		SendReplacementPolicies(peerKey);
 		WorldSyncHost.SendBeatTo(peerKey);
-		SendChronicleSnapshot(peerKey);
-		SendLiveTestHistory(peerKey);
+	}
+
+	/// <summary>Хост: изменение выполненной команды не ушло гостям. Рассылки по изменению считают его доставленным и
+	/// сами не повторят, поэтому играющим уходит то же состояние, что и вошедшему. Пропавшие постройки, провода и
+	/// маршруты находит и постоянная сверка, грузы конвейеров — их собственный счёт событий.</summary>
+	internal void ResendLostChanges()
+	{
+		if (!CommandPipeline.PublishLost || Time.unscaledTime < _nextResendAt || MultiplayerState.JoinReplay)
+		{
+			return;
+		}
+		_nextResendAt = Time.unscaledTime + ResendIntervalSeconds;
+		CommandPipeline.TakePublishLost();
+		MpLog.Error("PUBLISH-LOST: changes of an applied command did not reach the guests, sending them the state again");
+		try
+		{
+			ResearchSync.SendCompanyResearchSync();
+			foreach (int peerKey in HostPeerRegistry.AllPeerKeys())
+			{
+				if (HostPeerRegistry.Find(peerKey)?.Phase == HostPeerPhase.Ready)
+				{
+					SendPartyState(peerKey);
+					_productionSync.ForceFullSnapshotForPeer(peerKey);
+					CommandPipeline.SendVersionSync(SessionContext.Net, peerKey, null);
+				}
+			}
+			WireSync.SendAll(SessionContext.Net);
+			SendFleetAndLabs();
+			WorldStateSync.SendFullSnapshotToAll();
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"PUBLISH-LOST resend failed: {ex}");
+		}
 	}
 
 	// Стенд прогона: вошедшему в готовность гостю — вся прежняя история LIVETEST-ACTION хоста
@@ -267,6 +310,11 @@ internal sealed class GuestCatchUp
 		{
 			_conveyorSync.FullResync(SessionContext.Net);
 		}
+		SendFleetAndLabs();
+	}
+
+	private static void SendFleetAndLabs()
+	{
 		if (Company.Current != null)
 		{
 			var vehicles = VehicleSync.AllVehicles();

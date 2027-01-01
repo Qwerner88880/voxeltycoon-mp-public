@@ -75,7 +75,7 @@ internal static class OperationFaultTests
 
             foreach (bool deferred in new[] { false, true })
             {
-                foreach (string fault in new[] { "none", "handler", "complete", "complete_inside", "journal", "journal_done", "publish", "bad_frame", "bad_peer", "publish_done" })
+                foreach (string fault in new[] { "none", "handler", "complete", "complete_inside", "journal", "journal_done", "publish", "publish_twice", "bad_frame", "bad_peer", "publish_done" })
                 {
                     committed.Clear();
                     running.SetValue(null, 1);
@@ -137,7 +137,7 @@ internal static class OperationFaultTests
             steps.Add(step);
             // уборка старых записей внутри Complete спотыкается о пустую запись, когда исход уже записан
             if (step == "complete" && fault == "complete_inside") Ops()[Seq + 1] = null;
-            if (step == fault) throw new InvalidOperationException("fault injection: " + step);
+            if (step == fault || fault == "publish_twice" && step.StartsWith("publish")) throw new InvalidOperationException("fault injection: " + step);
         };
         bool threw = false;
         try
@@ -159,7 +159,7 @@ internal static class OperationFaultTests
             MutationJournal.Outcome == (applied ? RollbackOutcome.Failed : RollbackOutcome.Full));
         Check(label + "the journal of changes is closed", !MutationJournal.Usable);
         Check(label + "a failed step does not stop the next ones",
-            !applied || steps.Where(step => !step.EndsWith("_done")).SequenceEqual(new[] { "complete", "journal", "publish" }));
+            !applied || steps.Where(step => !step.EndsWith("_done") && step != "publish_again").SequenceEqual(new[] { "complete", "journal", "publish" }));
         Check(label + "crash replay never holds a cancelled command or a gap", committed.Count == (applied && !fault.StartsWith("journal") ? 1 : 0));
         Check(label + "world number moves only for an applied command", OperationStreams.WorldSeq == (applied ? 1 : 0));
         Check(label + "nothing is left waiting", HostDeferredCommands.Queue.Count == 0 && OperationStreams.PendingCommandCount() == 0);
@@ -169,7 +169,8 @@ internal static class OperationFaultTests
         Check(label + "the guest gets one answer that matches the world",
             first.Count(m => m.Type == MsgType.OperationResult) == 1 && AckOf(first)?.ResultCode == expected);
         Check(label + "the guest sees the change only if it stayed",
-            first.Any(m => m.Type == MsgType.RenameIntent) == (applied && fault != "publish"));
+            first.Any(m => m.Type == MsgType.RenameIntent) == (applied && fault != "publish_twice"));
+        Check(label + "the host remembers that guests missed the change", CommandPipeline.TakePublishLost() == (fault is "publish_twice" or "bad_frame"));
 
         // та же команда ещё раз: выполнять нельзя, ответ обязан быть прежним
         bool ranAgain = Begin(Message());
@@ -194,8 +195,8 @@ internal static class OperationFaultTests
     private static void Apply(string fault)
     {
         MutationJournal.NoteInvertibleTestProbe();
-        if (fault == "bad_frame") AddFrame(null, PeerKey);
-        if (fault == "bad_peer") AddFrame(Encoding.UTF8.GetBytes("{}"), BrokenPeer);
+        if (fault == "bad_frame") Buffer().Add(null);
+        if (fault == "bad_peer") AddBrokenPeerFrame();
         NetSession.SendToPeerKey(PeerKey, MpJson.Serialize(new NetMessage { Type = MsgType.RenameIntent }));
         if (fault == "handler") throw new InvalidOperationException("fault injection: handler");
     }
@@ -231,14 +232,16 @@ internal static class OperationFaultTests
         return (IDictionary)streams[Nonce].GetType().GetField("Ops", Any).GetValue(streams[Nonce]);
     }
 
-    // сообщение гостям, которое не отправится: испорченное или игроку с оборванной связью
-    private static void AddFrame(byte[] payload, int peer)
+    private static IList Buffer() => (IList)typeof(NetSession).GetField("_opBuffer", Any).GetValue(null);
+
+    // сообщение игроку, у которого только что оборвалась связь
+    private static void AddBrokenPeerFrame()
     {
-        var buffer = (IList)typeof(NetSession).GetField("_opBuffer", Any).GetValue(null);
+        var buffer = Buffer();
         object frame = Activator.CreateInstance(buffer.GetType().GetGenericArguments()[0], true);
         frame.GetType().GetField("Kind", Any).SetValue(frame, (byte)1);
-        frame.GetType().GetField("Payload", Any).SetValue(frame, payload);
-        frame.GetType().GetField("Recipients", Any).SetValue(frame, new[] { peer });
+        frame.GetType().GetField("Payload", Any).SetValue(frame, Encoding.UTF8.GetBytes("{}"));
+        frame.GetType().GetField("Recipients", Any).SetValue(frame, new[] { BrokenPeer });
         buffer.Add(frame);
     }
 

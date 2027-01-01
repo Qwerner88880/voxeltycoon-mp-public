@@ -300,6 +300,7 @@ public partial class ModEntry
 		if (Net.IsHost && Net.HasAudience())
 		{
 			_guestCatchUp.ContinueReplayFlush();
+			_guestCatchUp.ResendLostChanges();
 		}
 		if (Net != null && Net.IsActive && !Net.IsHost)
 		{
@@ -889,8 +890,7 @@ public partial class ModEntry
 				// заглушки-замены, отложенные применением этой команды, — в журнал СТРОКОЙ после
 				// записи самой команды: иначе краш-реплей применял бы их до сноса на занятых клетках
 				VoxelTycoonMP.Patches.TrackBuildSync.FlushDeferredRebuildJournals();
-				CommandPipeline.AfterCommit("publish", netMessage.OpSeq, () => NetSession.EndOpBuffer(flush: true, appliedWorldSeq),
-					() => NetSession.EndOpBuffer(flush: false, 0));
+				CommandPipeline.Publish(netMessage.OpSeq, appliedWorldSeq);
 			}
 			else
 			{
