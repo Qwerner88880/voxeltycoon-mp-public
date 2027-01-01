@@ -82,7 +82,9 @@ internal static class ModWorkspace
 		foreach (string path in Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories))
 		{
 			string relative = Path.GetRelativePath(src, path);
-			if (relative.StartsWith("obj" + Path.DirectorySeparatorChar) || relative.StartsWith("bin" + Path.DirectorySeparatorChar))
+			// Compat/089 собирается только для игры 0.89 (GameLine.props), а инструменты разбирают линию 0.90
+			if (relative.StartsWith("obj" + Path.DirectorySeparatorChar) || relative.StartsWith("bin" + Path.DirectorySeparatorChar)
+				|| relative.StartsWith(Path.Combine("VoxelTycoonMP", "Compat", "089") + Path.DirectorySeparatorChar))
 			{
 				continue;
 			}

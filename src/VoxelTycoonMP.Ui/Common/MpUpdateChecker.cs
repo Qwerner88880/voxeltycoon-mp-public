@@ -26,7 +26,11 @@ internal static class MpUpdateChecker
 
 	internal const string VersionFileUrl = "https://raw.githubusercontent.com/Qwerner88880/voxeltycoon-mp-public/main/version.json";
 
+#if GAME_089
+	private const string LineKey = "0.89";
+#else
 	private const string LineKey = "0.90";
+#endif
 
 	private const string KeyPrefix = "VTMP.UpdateCheck." + LineKey + ".";
 
@@ -124,7 +128,12 @@ internal static class MpUpdateChecker
 	{
 		try
 		{
+#if GAME_089
+			// в общем version.json корень описывает 0.90, у линии 0.89 своя запись
+			var manifest = ParseManifestForLine(FetchManifest(), LineKey);
+#else
 			var manifest = ParseManifest(FetchManifest());
+#endif
 			SharedState.Set(LatestVersionKey, manifest.Version);
 			SharedState.Set(LatestProtocolKey, manifest.Protocol);
 			SharedState.Set(ErrorKey, "");

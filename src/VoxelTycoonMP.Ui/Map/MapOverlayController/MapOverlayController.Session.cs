@@ -16,7 +16,11 @@ internal static partial class MapOverlayController
 	// официальные WorldMap (M) и WorldMinimap. Код контроллера оставлен только как
 	// исторический/для 0.89-линии; в main Tick не создаёт UI, не читает настройки и
 	// не перехватывает ввод.
+#if GAME_089
+	private static bool MapFeatureRemoved => false;
+#else
 	private static bool MapFeatureRemoved => true;
+#endif
 
 	private static RegionManager _worldRegionManager;
 
@@ -629,8 +633,12 @@ internal static partial class MapOverlayController
 	// виде он выключен; включается только в прогулке/поездке и занимает тот же угол.
 	private static bool IsOfficialMinimapActive()
 	{
+#if GAME_089
+		return false;
+#else
 		var view = CameraController.Current?.View as FreeCameraView;
 		return view != null
 			&& ((view.WalkMode && view.WalkMinimapVisible) || (view.RiddenVehicle != null && view.RideMinimapVisible));
+#endif
 	}
 }

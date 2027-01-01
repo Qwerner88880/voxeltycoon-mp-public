@@ -95,7 +95,12 @@ internal static class HygieneTests
             Check("update: version.json exists in the repository", false);
             return;
         }
+#if GAME_089
+        // корень version.json описывает линию 0.90, у 0.89 своя запись
+        var current = MpUpdateChecker.ParseManifestForLine(File.ReadAllText(path), "0.89");
+#else
         var current = MpUpdateChecker.ParseManifest(File.ReadAllText(path));
+#endif
         Check("update: version.json matches current mod version", current.Version == MpLog.ModVersion);
         Check("update: version.json matches current protocol", current.Protocol == MpLog.Version);
         var line089 = MpUpdateChecker.ParseManifestForLine(File.ReadAllText(path), "0.89");

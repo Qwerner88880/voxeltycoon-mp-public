@@ -72,8 +72,7 @@ public sealed partial class LiveTestScript
 		bool applied = world.FlattenHeight(new Xyz(cell.X, target, cell.Z), true, false);
 		if (applied)
 		{
-			ToolHelper.Execute(true, price, BudgetItem.Buildings, new Vector3(cell.X + 0.5f, target + 0.5f, cell.Z + 0.5f),
-				null, null, false);
+			PayForLand(price, new Vector3(cell.X + 0.5f, target + 0.5f, cell.Z + 0.5f));
 		}
 		MpLog.Info($"LIVETEST-WATER-DIG t={_gameAtSeconds:0} role={LiveTest.Role} x={cell.X} z={cell.Z} from={cell.Y} target={target} "
 			+ $"water={water} applied={(applied ? 1 : 0)}");

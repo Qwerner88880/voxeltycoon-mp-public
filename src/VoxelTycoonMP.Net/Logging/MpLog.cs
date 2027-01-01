@@ -26,9 +26,18 @@ public static class MpLog
 	// 38: TimeSync получил LightingHour/LightingHold — динамическое время суток
 	// обновления 25.12 синхронизируется от хоста; старый клиент поле не знает.
 	// 39: вход переделан — JoinStatus (хост держит гостя у двери и сообщает, что готовит мир)
+#if GAME_089
+	// номер выпущенной линии 0.89; поднимает владелец при её следующем выпуске
+	public const int Version = 37;
+#else
 	public const int Version = 39;
+#endif
 
+#if GAME_089
+	public static readonly string ModVersion = "v207.3";
+#else
 	public static readonly string ModVersion = "v214";
+#endif
 
 	public static readonly string BuildId = ComputeBuildId();
 
