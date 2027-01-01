@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using HarmonyLib;
 using VoxelTycoon;
 using VoxelTycoon.Buildings;
 using VoxelTycoon.Cities;
@@ -188,7 +187,7 @@ public sealed partial class LiveTestScript
 				var last = draft.Consist.Items.ToList().Last();
 				draft.Consist.Remove(last);
 				draft.Consist.Add(other, last.LiveryName);
-				AccessTools.Method(typeof(EditVehicleWindow), "DoPrimaryAction").Invoke(window, null);
+				CallTool(window, "DoPrimaryAction");
 				window.Close();
 			}, null);
 		}
@@ -208,8 +207,8 @@ public sealed partial class LiveTestScript
 		bool wanted = !path.IsFlipped;
 		return (() => path.IsFlipped == wanted, () =>
 		{
-			AccessTools.Method(typeof(ConveyorFlipperTool), "CaptureAll").Invoke(tool, new object[] { path });
-			AccessTools.Method(typeof(ConveyorFlipperTool), "FlipAll").Invoke(tool, null);
+			CallTool(tool, "CaptureAll", path);
+			CallTool(tool, "FlipAll");
 			tool.Deactivate(false);
 		}, null);
 	}

@@ -186,9 +186,9 @@ public sealed partial class LiveTestScript
 		return owner.GetField(name, AnyMember);
 	}
 
-	private static object CallTool(TNTTool tool, string method, params object[] arguments)
+	private static object CallTool(object tool, string method, params object[] arguments)
 	{
-		return typeof(TNTTool).GetMethod(method, AnyMember).Invoke(tool, arguments);
+		return tool.GetType().GetMethod(method, AnyMember).Invoke(tool, arguments);
 	}
 
 	private static void LogToolState(int id)
