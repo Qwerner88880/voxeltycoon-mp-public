@@ -44,7 +44,7 @@ public static class MoneyIntents
 		bool fundingStarted = false;
 		try
 		{
-			var city = Manager<CityManager>.Current.FindById(msg.CityId);
+			var city = CityOrNull(msg.CityId);
 			if (city == null)
 			{
 				MpLog.Info($"FUND-DENIED: city not found {msg.CityId}");
@@ -139,6 +139,20 @@ public static class MoneyIntents
 				MpOpContext.Reject("apply_error");
 			}
 		}
+	}
+
+	// CityManager.FindById на неизвестном номере бросает исключение
+	private static City CityOrNull(int id)
+	{
+		var cities = Manager<CityManager>.Current.Cities;
+		for (int i = 0; i < cities.Count; i++)
+		{
+			if (cities[i].Id == id)
+			{
+				return cities[i];
+			}
+		}
+		return null;
 	}
 
 	// Цена финансирования: в реплее — записанная живая (население/инфляция откатаны),

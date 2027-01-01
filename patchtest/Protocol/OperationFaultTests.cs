@@ -75,47 +75,16 @@ internal static class OperationFaultTests
         _failed = 0;
         Console.WriteLine("-- Faults while closing an operation --");
         AbandonedNumber();
-        var mod = typeof(ModEntry);
-        var instanceField = mod.GetField("_instance", Any);
-        var lastRetryField = mod.GetField("_lastDeferredCommandRetry", Any);
-        var running = typeof(OpJournal).GetField("_running", Any);
-        var journalPath = typeof(OpJournal).GetField("_journalPath", Any);
-        var committed = (IList)typeof(OpJournal).GetField("_committed", Any).GetValue(null);
-        object savedInstance = instanceField.GetValue(null), savedLastRetry = lastRetryField.GetValue(null);
-        object savedRunning = running.GetValue(null), savedPath = journalPath.GetValue(null);
-        var savedCommitted = committed.Cast<object>().ToArray();
-        var savedQueue = HostDeferredCommands.Queue.ToArray();
-        var savedNet = ModEntry.Net;
-        string savedWorld = MultiplayerState.WorldInstanceId;
-        bool savedJoinReplay = MultiplayerState.JoinReplay, savedReplaying = ModEntry.ReplayingJournal;
-        bool savedHost = SharedState.Get<bool>("VTMP.IsHost"), savedActive = SharedState.Get<bool>("VTMP.IsActive");
-        var (savedRole, savedState) = (SessionController.Role, SessionController.State);
-        NetSession.PeerSenders.TryRemove(PeerKey, out var savedSender);
         try
         {
-            NetSession.StopOutbox();
-            NetSession.PeerSenders[PeerKey] = (_, payload) => Sent.Enqueue(JsonConvert.DeserializeObject<NetMessage>(Encoding.UTF8.GetString(payload)));
+            using var bench = new HostBench(Sent, PeerKey, SecondPeer);
             NetSession.PeerSenders[BrokenPeer] = (_, _) => throw new InvalidOperationException("fault injection: peer");
-            SharedState.Set("VTMP.IsHost", true);
-            SharedState.Set("VTMP.IsActive", true);
-            ModEntry.Net = new NetSession();
-            MultiplayerState.JoinReplay = false;
-            MultiplayerState.WorldInstanceId = null;
-            ModEntry.ReplayingJournal = false;
-            journalPath.SetValue(null, null);
-            SessionController.Transition(SessionRole.Host, SessionState.Hosting, "operation-fault-test");
-            var instance = (ModEntry)RuntimeHelpers.GetUninitializedObject(mod);
-            instanceField.SetValue(null, instance);
-
             foreach (bool deferred in new[] { false, true })
             {
                 foreach (string fault in new[] { "none", "handler", "complete", "complete_inside", "journal", "journal_done", "publish", "publish_twice", "bad_frame", "bad_peer", "publish_done" })
                 {
-                    committed.Clear();
-                    running.SetValue(null, 1);
-                    HostDeferredCommands.Queue.Clear();
-                    lastRetryField.SetValue(null, 0f);
-                    RunCase(instance, deferred, fault, committed);
+                    bench.ClearCommands();
+                    RunCase(bench.Instance, deferred, fault, bench.Committed);
                 }
             }
             SharedWithSimulator();
@@ -129,30 +98,7 @@ internal static class OperationFaultTests
         finally
         {
             _steps.BeforeFinishStep = null;
-            NetSession.StopOutbox();
-            NetSession.PeerSenders.TryRemove(PeerKey, out _);
             NetSession.PeerSenders.TryRemove(BrokenPeer, out _);
-            NetSession.PeerSenders.TryRemove(SecondPeer, out _);
-            if (savedSender != null) NetSession.PeerSenders[PeerKey] = savedSender;
-            ModEntry.Net = savedNet;
-            instanceField.SetValue(null, savedInstance);
-            lastRetryField.SetValue(null, savedLastRetry);
-            running.SetValue(null, savedRunning);
-            journalPath.SetValue(null, savedPath);
-            committed.Clear();
-            foreach (object entry in savedCommitted) committed.Add(entry);
-            HostDeferredCommands.Queue.Clear();
-            HostDeferredCommands.Queue.AddRange(savedQueue);
-            SharedState.Set("VTMP.IsHost", savedHost);
-            SharedState.Set("VTMP.IsActive", savedActive);
-            MultiplayerState.WorldInstanceId = savedWorld;
-            MultiplayerState.JoinReplay = savedJoinReplay;
-            ModEntry.ReplayingJournal = savedReplaying;
-            SessionController.Transition(savedRole, savedState, "operation-fault-test-restore");
-            HostPeerRegistry.Clear();
-            OperationStreams.OnWorldStarted();
-            MutationJournal.Reset();
-            MpOpContext.EndOp();
         }
     }
 

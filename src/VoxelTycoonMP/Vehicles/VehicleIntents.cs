@@ -143,7 +143,7 @@ public static class VehicleIntents
 	{
 		try
 		{
-			var vehicle = LazyManager<TrackUnitManager>.Current.FindById(msg.VehicleId) as Vehicle;
+			var vehicle = VehicleSync.FindByIdSafe(msg.VehicleId);
 			if (vehicle == null || msg.UnitIndex < 0 || msg.UnitIndex >= vehicle.Units.Count)
 			{
 				MpOpContext.Reject("vehicle_not_found");
