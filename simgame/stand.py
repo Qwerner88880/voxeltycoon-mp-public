@@ -33,6 +33,8 @@ EXTRA = {
     "separate_rejoin": {"KillHostAt": "285"},
     "ui_history_demo": {"HostOnly": "1"},
 }
+# переезды с шлагбаумом, вода и платный взрыв появились в 0.90
+ONLY_090 = {"crash1", "crossing_water", "walk_tnt", "game0901", "game0901_separate"}
 DEFAULTS = {"Save": "imkizygiv45.cloud.sav", "Speed": "8", "Duration": "240", "JoinDelay": "45", "StartDelay": "25",
             "Guests": "1", "GuestGap": "45", "KillGuestAt": "0", "RejoinDelay": "15", "KillHostAt": "0",
             "HostRelaunchDelay": "10", "SecondSave": "", "Lag": "40", "Jitter": "15"}
@@ -212,7 +214,7 @@ def main():
     os.makedirs(RUNS, exist_ok=True)
     began, bad = time.time(), 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        jobs = [pool.submit(Run(known[name], i, args).play) for i, name in enumerate(args.names or [n for n in known if n not in ("fixture_mint", "guest_unlink")])]
+        jobs = [pool.submit(Run(known[name], i, args).play) for i, name in enumerate(args.names or [n for n in known if n not in ("fixture_mint", "guest_unlink") and not (args.line == "0.89" and n in ONLY_090)])]
         for job in concurrent.futures.as_completed(jobs):
             run, code, took, fails = job.result()
             bad += code != 0
