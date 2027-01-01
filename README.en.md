@@ -5,7 +5,7 @@
 An unofficial multiplayer mod for [Voxel Tycoon](https://store.steampowered.com/app/732050/Voxel_Tycoon/).
 It lets you share one world with a friend or a group, over Steam or a local network.
 
-**Status:** beta. **Protocol:** 38. **License:** MIT.
+**Status:** beta. **Protocol:** 39 (game 0.90), 37 (game 0.89). **License:** MIT.
 **Steam Workshop:** [Multiplayer BETA](https://steamcommunity.com/sharedfiles/filedetails/?id=3821840070).
 Not affiliated with the developers of Voxel Tycoon.
 
