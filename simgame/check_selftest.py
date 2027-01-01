@@ -179,6 +179,8 @@ def main():
         second = stand.small(os.path.basename(save), args)
         expect("другое сохранение с теми же размером и временем — новая копия, старая убрана", second != first and os.listdir(stand.WORLDS) == [os.path.basename(second)])
         open(os.path.join(args.game, "VoxelTycoon_Data", "Managed", "VoxelTycoon.dll"), "w").write("123")
+        # обновление видит следующий запуск: за один прогон папку игры обходят один раз
+        stand.game_print.cache_clear()
         expect("игра обновилась — новая копия", stand.small(os.path.basename(save), args) != second)
 
         run("права")
