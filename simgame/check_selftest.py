@@ -87,7 +87,8 @@ def skipped(*arguments):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    with tempfile.TemporaryDirectory() as folder:
+    os.makedirs(os.path.join(stand.HERE, "bin"), exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=os.path.join(stand.HERE, "bin")) as folder:
         stand.GREEN = os.path.join(folder, "green.json")
         check.PASSED = os.path.join(folder, "passed.txt")
         played, _ = run("права")
@@ -165,7 +166,7 @@ def main():
         def mint(name, *_):
             made.append(name)
             open(os.path.join(stand.WORLDS, name + ".sav"), "w").close()
-        stand.mint = mint
+        real_mint, stand.mint = stand.mint, mint
         args = types.SimpleNamespace(line="0.90", game=os.path.join(folder, "0.90"))
         first = stand.small(os.path.basename(save), args)
         expect("готовая копия мира берётся второй раз", stand.small(os.path.basename(save), args) == first and len(made) == 1)
@@ -187,7 +188,67 @@ def main():
         expect("успех на большой карте не прячет провал на маленькой", run("права")[0] == ["rights1"])
         run("права", "--big")
         expect("и не отменяет успех на маленькой", skipped("права"))
+        # одно ядро с двумя потоками
+        count, os.cpu_count = os.cpu_count, lambda: 2
+        expect("стенд запускается на двух логических процессорах", direct("rights1") == 0)
+        os.cpu_count = count
+        processes(folder, real_mint)
     return 1 if failed else 0
+
+
+def processes(folder, mint):
+    """Чем кончились процессы партии и генератора мира: вместо игры короткая программа с нужным кодом выхода."""
+    fake = os.path.join(folder, "fake.py")
+    open(fake, "w").write("""import glob, os, sys
+home = sys.argv[sys.argv.index("--home") + 1]
+open(os.path.join(home, "Saves", "made.sav"), "w").write("world")
+if os.path.isdir(os.path.join(home, "host")):
+    open(os.path.join(home, "host", "mp-1.log"), "w").write("LIVETEST-ACTION ok=1\\n")
+role = next(a[5:] for a in sys.argv if a.startswith("role="))
+print("last words of " + role)
+sys.exit(int(os.environ.get("FAKE_" + role, "0")))
+""")
+    stand.programs = lambda args: [sys.executable, fake, "", "--mods", ""]
+    stand.RUNS = os.path.join(folder, "played")
+    world = os.path.join(folder, "world.sav")
+    open(world, "w").close()
+    stand.small = lambda *_: world
+    args = types.SimpleNamespace(line="0.90", game=folder, world="small", mode="full", deadline=60, profile=False, costs=False, time=None)
+    real = subprocess.run
+
+    def judge(command, **options):
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="") if "verdict.py" in "".join(command) else real(command, **options)
+
+    def party(**codes):
+        os.environ.update({"FAKE_" + role: str(code) for role, code in codes.items()})
+        stand.subprocess.run = judge
+        try:
+            run = stand.Run(os.path.join(stand.SCENARIOS, "rights1.txt"), args)
+            run.folder += "-%d" % len(os.listdir(stand.RUNS)) if os.path.isdir(stand.RUNS) else ""
+            run.clock, run.script = os.path.join(run.folder, "clock.bin"), os.path.join(run.folder, "scenario.txt")
+            return run.play()[1::2]
+        finally:
+            stand.subprocess.run = real
+            for role in codes:
+                del os.environ["FAKE_" + role]
+    expect("партия, где все закрылись сами, проходит", party() == (0, []))
+    expect("ошибки в журнале игры разбирает судья, а не код выхода", party(guest=10) == (0, []))
+    for role in ("host", "guest"):
+        code, fails = party(**{role: 5})
+        expect("упал %s — провал, даже если судья доволен" % role, code == 1 and role in fails[0] and "last words" in fails[0])
+    expect("игра, которая не закрылась до конца срока, — провал", party(guest=11)[0] == 1)
+
+    stand.WORLDS = os.path.join(folder, "minted")
+    made = mint("good", args, [])
+    expect("генератор закончил сам — мир готов", os.path.exists(made))
+    os.environ["FAKE_host"] = "5"
+    try:
+        mint("bad", args, [])
+        kept = True
+    except SystemExit:
+        kept = False
+    del os.environ["FAKE_host"]
+    expect("генератор упал после сохранения — мир в запас не попадает", not kept and os.listdir(stand.WORLDS) == ["good.sav"])
 
 
 if __name__ == "__main__":

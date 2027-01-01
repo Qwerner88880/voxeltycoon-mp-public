@@ -149,7 +149,9 @@ def main():
         return 0
     if not args.no_build:
         bash = next((p for p in (r"C:\Program Files\Git\bin\bash.exe",) if os.path.exists(p)), shutil.which("bash"))
-        built = subprocess.run([bash, "simgame/build.sh", args.line], cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        # с этой переменной build.sh оставил бы прежнюю сборку мода
+        clean = {key: value for key, value in os.environ.items() if key != "SIMGAME_KEEP_MOD"}
+        built = subprocess.run([bash, "simgame/build.sh", args.line], cwd=REPO, env=clean, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if built.returncode:
             print("мод не собрался:\n" + "\n".join((built.stdout + built.stderr).splitlines()[-15:]))
             return 1

@@ -173,10 +173,8 @@ def shorten(options, text, mode):
     host_done = HOST_READY + when("host", 1)
     if options["KillHostAt"] != "0":
         killed = float(options["KillHostAt"])
-        ends = {"host2": killed + float(options["HostRelaunchDelay"]) + HOST_READY + when("host", 2) + tail}
-        if not wanders:
-            ends["until"] = max(killed + GUEST_RETURNS + when("guest", 2) + tail, ends["host2"])
-        return ends
+        host2 = killed + float(options["HostRelaunchDelay"]) + HOST_READY + when("host", 2) + tail
+        return {"host2": host2, "until": max(killed + GUEST_RETURNS + when("guest", 2) + tail, host2)}
     if options["KillGuestAt"] != "0":
         ready = float(options["KillGuestAt"]) + float(options["RejoinDelay"]) + GUEST_READY
         # и хозяйские шаги после возврата гость обязан успеть увидеть
@@ -255,6 +253,18 @@ def programs(args):
             "--game", args.game, "--engine", os.path.join(HERE, "bin", sub, "engine"), "--mods", os.path.join(HERE, "bin", sub, "mods")]
 
 
+# партия закрылась сама; 10 — то же, но в журнале игры есть ошибки: их разбирает судья. Остальное — падение, зависание или вышедший срок
+ENDED = {0, 10}
+
+
+def crashed(code, out):
+    """Чем плох конец процесса; пусто — закрылся сам."""
+    if code in ENDED:
+        return ""
+    last = [line.strip() for line in open(out, encoding="utf-8", errors="replace").read().splitlines() if line.strip()] if os.path.exists(out) else []
+    return "процесс кончился сам не свой, код %s: %s" % (code, last[-1][:160] if last else "ничего не написал")
+
+
 def stranger(mods):
     """Копия мода с другим номером сборки: так выглядит гость, у которого стоит другая версия."""
     other = mods + "_other"
@@ -297,16 +307,19 @@ def mint(name, args, steps, source=None):
     command += ["--no-remote-mods", "--mp-livetest", "role=host", "run=" + home, "start=1", "duration=%d" % duration, "fps=30", "shot=0", "steam=0", "life=1",
                 "save=" + TEST_SAVE if source else "newgame=1", "speed=%d" % (0 if source else 8), "name=LT-Host", "identity=" + "a" * 32, "script=" + script]
     with open(os.path.join(home, "out.txt"), "w", encoding="utf-8") as out:
-        subprocess.run(command, cwd=args.game, stdout=out, stderr=subprocess.STDOUT, creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0)
+        code = subprocess.run(command, cwd=args.game, stdout=out, stderr=subprocess.STDOUT, creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0).returncode
     text = open(os.path.join(home, "out.txt"), encoding="utf-8", errors="replace").read()
     logs = "".join(open(f, encoding="utf-8", errors="replace").read() for f in glob.glob(os.path.join(home, "host", "mp*.log")))
     cropped = re.search(r"cropped: .*", text)
-    if len(re.findall(r"LIVETEST-ACTION .*ok=1", logs)) != len(steps) or source and not cropped:
-        raise SystemExit("мир %s не получился, смотри %s" % (name, os.path.relpath(home, REPO)))
+    broken = crashed(code, os.path.join(home, "out.txt"))
+    if broken or len(re.findall(r"LIVETEST-ACTION .*ok=1", logs)) != len(steps) or source and not cropped:
+        raise SystemExit("мир %s не получился, смотри %s%s" % (name, os.path.relpath(home, REPO), ": " + broken if broken else ""))
     print("готов мир %s %s" % (name, cropped.group(0) if cropped else ""))
     os.makedirs(WORLDS, exist_ok=True)
     made = os.path.join(WORLDS, name + ".sav")
-    shutil.move(max(glob.glob(os.path.join(home, "Saves", "*.sav")), key=os.path.getmtime), made)
+    # под своим именем копия появляется только целой
+    shutil.move(max(glob.glob(os.path.join(home, "Saves", "*.sav")), key=os.path.getmtime), made + ".new")
+    os.replace(made + ".new", made)
     return made
 
 
@@ -369,6 +382,8 @@ class Run:
         self.identity = {}
         self.origin = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.processes = {}
+        # что написал процесс и кого остановил сам стенд: у остановленного код выхода ничего не значит
+        self.outs, self.stopped = {}, set()
 
     def weight(self):
         """Сколько гигабайт возьмёт партия."""
@@ -413,6 +428,9 @@ class Run:
             linger = ["--linger", str(self.ends["host" if life == 1 else "host2"])]
         elif role != "host" and "until" in self.ends:
             linger = ["--until", str(self.ends["until"])]
+        elif role != "host" and self.number_of("KillHostAt"):
+            # с полными сроками гость уходит вслед за вернувшимся хостом: в своём мире часы мода его не закроют
+            linger = ["--linger", str(self.number_of("KillHostAt") + self.number_of("HostRelaunchDelay") + 30)]
         if self.small:
             linger += ["--around", "2"]
         identity = self.identity.setdefault(role, uuid.uuid4().hex)
@@ -434,13 +452,17 @@ class Run:
             if self.args.time:
                 command[3:3] = ["--time", self.args.time]
         self.write_clock(slot, offset)
-        out = open(os.path.join(self.folder, role, "out%d.txt" % life), "w", encoding="utf-8")
+        self.outs[slot] = os.path.join(self.folder, role, "out%d.txt" % life)
+        out = open(self.outs[slot], "w", encoding="utf-8")
         flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0
         # рабочая папка — сама игра: предметы мира она читает из Content/base
         self.processes[slot] = (role, subprocess.Popen(command, cwd=self.args.game, stdout=out, stderr=subprocess.STDOUT, creationflags=flags))
 
     def stop(self, slot):
         role, process = self.processes[slot]
+        # упавший раньше, чем его остановили, остаётся упавшим
+        if process.poll() is None:
+            self.stopped.add(slot)
         process.kill()
         process.wait()
         self.write_clock(slot, float("inf"))
@@ -507,7 +529,13 @@ class Run:
         fails = [l.strip() for l in judge.stdout.splitlines() if "ПРОВАЛ" in l and "не ПРОВАЛ" not in l and "ВЕРДИКТ" not in l]
         if judge.returncode not in (0, 1):
             fails.append("судья упал: " + judge.stderr.strip()[-300:])
-        return self, judge.returncode, time.time() - began, list(dict.fromkeys(fails))
+        code = judge.returncode
+        for slot, (role, process) in sorted(self.processes.items()):
+            broken = "" if slot in self.stopped else crashed(process.returncode, self.outs[slot])
+            if broken:
+                fails.insert(0, "%s: %s" % (role, broken))
+                code = code or 1
+        return self, code, time.time() - began, list(dict.fromkeys(fails))
 
 
 def main():
@@ -549,7 +577,7 @@ def main():
         for save in sorted(set().union(*(r.saves() for r in runs))):
             small(save, args)
     # пускаем первую по списку партию, которой хватает места: рядом с тяжёлой помещаются две лёгкие
-    most, limit = args.jobs or (os.cpu_count() or 4) * 2 // 5, 1e9 if args.jobs else room(args.memory)
+    most, limit = args.jobs or max(1, (os.cpu_count() or 4) * 2 // 5), 1e9 if args.jobs else room(args.memory)
     flaky, passed, queue, jobs, held = {}, [], runs[:], {}, {}
     with concurrent.futures.ThreadPoolExecutor(most) as pool:
         while queue or jobs:

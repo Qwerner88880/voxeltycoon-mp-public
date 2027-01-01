@@ -14,6 +14,9 @@ namespace SimGame;
 
 internal static class Session
 {
+    // Коды, с которыми партия кончается сама. Любой другой — падение, зависание или вышедший срок: их ждёт stand.py
+    private const int Clean = 0, ErrorsLogged = 10, NeverClosed = 11;
+
     public static int Run(Dictionary<string, string> options)
     {
         string game = Path.GetFullPath(options["game"]);
@@ -48,6 +51,7 @@ internal static class Session
         if (options.TryGetValue("time", out string timed)) Surroundings.Timed = timed.Split(',');
         Surroundings.Around = (int)Number(options, "around", 0f);
         bool played = false;
+        double close = double.PositiveInfinity;
         Watch(Number(options, "stuck", 60f), Number(options, "deadline", 600f));
         while (Clock.Unscaled < limit && !Engine.Game.QuitRequested)
         {
@@ -56,7 +60,10 @@ internal static class Session
             {
                 linger = until = 0;
                 Finish();
+                close = Clock.Unscaled + 10;
             }
+            // гость, ушедший в свой мир, по часам мода не закрывается: окно закрывает стенд
+            if (Clock.Unscaled > close) Application.Quit();
             Costs.Measure("# wait for others", () =>
             {
                 // меню открывается само по себе: ждать остальных нужно, когда начинается игра
@@ -99,7 +106,12 @@ internal static class Session
         {
             foreach (var (name, count) in Missing.Report(names).Take(60)) Console.WriteLine($"{count,9} {name}");
         }
-        return Output.Errors == 0 ? 0 : 1;
+        if (!Engine.Game.QuitRequested)
+        {
+            Console.WriteLine($"limit {limit} s: the game never closed");
+            return NeverClosed;
+        }
+        return Output.Errors == 0 ? Clean : ErrorsLogged;
     }
 
     // Кадр, который не кончается, — зависание: прерываем его, и в журнал попадает место, где игра застряла
