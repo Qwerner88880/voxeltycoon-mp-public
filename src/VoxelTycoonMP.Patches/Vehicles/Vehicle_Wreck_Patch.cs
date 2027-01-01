@@ -45,6 +45,19 @@ public static class Vehicle_Wreck_Patch
 	}
 }
 
+// Взрыв с шансом 10 % отрывает вагону тележку сразу, а крушение у гостя ждёт слова хоста. Целый поезд без тележки
+// игра не может ни поставить на путь, ни разбить: у гостя он замирал навсегда. Поэтому взрыв раскидывает
+// у гостя только то, что уже разбито
+[HarmonyPatch(typeof(VehicleUnit), nameof(VehicleUnit.NotifyNearExplosion))]
+public static class VehicleUnit_NotifyNearExplosion_Patch
+{
+	private static bool Prefix(VehicleUnit __instance)
+	{
+		var net = ModEntry.Net;
+		return net == null || !net.IsActive || net.IsHost || __instance.Vehicle.IsWrecked;
+	}
+}
+
 // Копии поездов у гостя на миг накладываются друг на друга при поправке места: игра принимала это
 // за столкновение и играла грохот с обломками, хотя никто не разбился. Настоящую аварию
 // показывает VehicleSync по слову хоста
