@@ -49,11 +49,13 @@ def run(*arguments, red=(), crash=False, during=None):
     return (played[0] if played else None), code
 
 
-def direct(*arguments, outcome=0):
-    """Запустить stand.py с подменёнными партиями: outcome — чем кончается каждая, исключение — прогон прерван."""
+def direct(*arguments, outcome=0, first=None, crashed=False):
+    """Запустить stand.py с подменёнными партиями: outcome — чем кончается каждая, исключение — прогон прерван; first — чем первая
+    попытка, crashed — что она кончилась падением."""
     class Party:
         def __init__(self, scenario, args, again=False):
             self.name, self.scenario, self.again = os.path.splitext(os.path.basename(scenario))[0], scenario, again
+            self.crashed = crashed and not again
             self.folder, self.options, self.cost = stand.REPO, {}, []
 
         def number_of(self, _):
@@ -68,7 +70,7 @@ def direct(*arguments, outcome=0):
         def play(self):
             if isinstance(outcome, BaseException):
                 raise outcome
-            return self, outcome, 0, []
+            return self, outcome if first is None or self.again else first, 0, []
 
     real, argv, runs = stand.Run, sys.argv, stand.RUNS
     stand.Run, stand.RUNS, sys.argv = Party, os.path.join(os.path.dirname(stand.GREEN), "runs"), ["stand.py", *arguments]
@@ -190,6 +192,8 @@ def main():
         expect("и не отменяет успех на маленькой", skipped("права"))
         # одно ядро с двумя потоками
         count, os.cpu_count = os.cpu_count, lambda: 2
+        expect("не дождались в первый раз, но повтор прошёл — успех", direct("rights1", first=1) == 0)
+        expect("падение в первый раз повтором не прощается", direct("rights1", first=1, crashed=True) == 1)
         expect("стенд запускается на двух логических процессорах", direct("rights1") == 0)
         os.cpu_count = count
         processes(folder, real_mint)

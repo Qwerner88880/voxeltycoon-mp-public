@@ -384,6 +384,8 @@ class Run:
         self.processes = {}
         # что написал процесс и кого остановил сам стенд: у остановленного код выхода ничего не значит
         self.outs, self.stopped = {}, set()
+        # игра упала: это не «не успели дождаться», повтором не проверяется
+        self.crashed = False
 
     def weight(self):
         """Сколько гигабайт возьмёт партия."""
@@ -535,6 +537,8 @@ class Run:
             if broken:
                 fails.insert(0, "%s: %s" % (role, broken))
                 code = code or 1
+                self.crashed = True
+        self.crashed = self.crashed or judge.returncode not in (0, 1) or any("ПРОВАЛ (в)" in line for line in fails)
         return self, code, time.time() - began, list(dict.fromkeys(fails))
 
 
@@ -591,7 +595,7 @@ def main():
             del jobs[job]
             run, code, took, fails = job.result()
             # короткая партия может кончиться, пока изменение ещё в пути: решает такая же, но с полными сроками
-            replay = code != 0 and args.mode != "strict" and not run.again
+            replay = code != 0 and args.mode != "strict" and not run.again and not run.crashed
             bad += code != 0 and not replay
             if code == 0:
                 passed.append(run.name)

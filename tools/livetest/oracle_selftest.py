@@ -1290,6 +1290,16 @@ def main():
     case = noise_case("b-nearest-moment", [(119, {"buildings": 28}), (129, {"buildings": 28}), (141, {"buildings": 17})],
                       [(132, {"buildings": 27})])
     cases.append(("(б) гость сверяется с ближайшим по времени снимком хоста, а не с более поздним", case, (), 0, "Δ3 с"))
+    # на соседнем снимке построек поровну, но машины у гостя так и нет: расхождение обязано остаться видимым
+    case = noise_case("b-neighbour-hides-vehicle",
+                      [(124, {"trackedBuildings": 11, "vehicles": 17, "vehiclesWithRoute": 16}),
+                       (133, {"trackedBuildings": 12, "vehicles": 18, "vehiclesWithRoute": 17})],
+                      [(132, {"trackedBuildings": 11, "vehicles": 17, "vehiclesWithRoute": 16})])
+    cases.append(("(б) соседний снимок хоста не прячет машину, которой нет у гостя",
+                  case, (), 1, "vehicles: хост 18 против гостя 17"))
+    case = noise_case("b-built-between-snapshots", [(124, {"trackedBuildings": 11}), (133, {"trackedBuildings": 12})],
+                      [(132, {"trackedBuildings": 11})])
+    cases.append(("(б) хост построил между своими снимками, гость ещё не увидел — допуск в один шаг", case, (), 0, "допуск = шаг застройки хоста 1"))
     case = noise_case("b-noise-desync", [(120, {"buildings": 29}), (130, {"buildings": 28})],
                       [(122, {"buildings": 22}), (132, {"buildings": 20})])
     cases.append(("(б) расхождение зданий больше шага застройки хоста — ПРОВАЛ",
