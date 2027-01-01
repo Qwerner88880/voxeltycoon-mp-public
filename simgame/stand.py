@@ -35,14 +35,14 @@ SLOTS = 8
 FRESH = {"basic", "bankruptcy", "bankruptcy_coop", "city1", "fault_vehicle_purchase", "game0901_separate", "guest_route", "guestbuild1", "guestbuild2",
          "guestdemolish1", "hostkill1", "hostkill_journal", "late5", "late8", "mods_window", "pause_save", "rename1",
          "rights1", "separate1", "separate_progress", "separate_trio", "signals1", "trioguest1", "ui_history_demo", "wired_rail"}
-# Здесь судья меряет доли секунды (шлагбаум перед поездом): кадры нужны те же, что на стенде
-SMOOTH = {"crash1", "crossing_water", "game0901"}
+# Здесь важны доли секунды (шлагбаум перед поездом, машина на одной клетке дороги): кадры нужны те же, что на стенде
+SMOOTH = {"crash1", "crash_water", "crossing_water", "game0901"}
 # что стоит в новой игре к началу сценария: штаб, завод с исследованием, депо с грузовиком и поездом на маршрутах, рельсы
 FRESH_STEPS = ["build_hq", "build_factory", "build_depot name=car", "buy_vehicle", "own_route", "build_rail", "build_depot", "buy_train", "assign_route",
                "build_wired_rail", "research_set"]
 WORLDS = os.path.join(HERE, "bin", "worlds")
 # Память: сколько гигабайт берёт одна сторона партии и сколько можно занять всем прогонам вместе
-SIDE = {"small": 0.8, "big": 2.4}
+SIDE = {"fresh": 0.55, "small": 0.85, "big": 2.4}
 BUDGET = 10
 # чего нет в шапке сценария
 EXTRA = {
@@ -90,11 +90,33 @@ HOST_READY, GUEST_READY = 30, 76
 GUEST_RETURNS = 96
 
 
-def shorten(options, path, mode):
+# сколько секунд fast оставляет между соседними шагами: на доставку, ответ и замер; по сценарию больше — в STEADY
+PAUSE = 8
+# Здесь прежние паузы: или проверяется то, что идёт само (срок контракта, работа шахты, шлагбаум), или следующий шаг
+# отменяет предыдущий, и судье нужен мир между ними
+STEADY = {"crossing_water", "guest_commands", "guest_route", "guestbuild2", "production1", "separate_contracts", "signals1", "wired_rail"}
+
+
+def squeeze(text, options):
+    """Убрать пустые паузы между шагами: порядок шагов всех сторон тот же, а лишнее ожидание после входа гостя вырезано."""
+    ready = lambda role: HOST_READY if role == "host" else GUEST_READY + float(options["GuestGap"]) * (int(role[5:] or 1) - 1)
+    step = re.compile(r"(?m)^(\s*t=)([\d.]+)(.*)$")
+    role_of = lambda rest: (re.search(r"role=(\w+)", rest) or [None, "host"])[1]
+    # до этого часа входят гости: там сроки прежние
+    start = max([GUEST_READY] + [ready(role_of(m[3])) for m in step.finditer(text)])
+    moved, last, now = {}, start, start
+    for at in sorted({ready(role_of(m[3])) + float(m[2]) for m in step.finditer(text)}):
+        if at > start:
+            now += min(at - last, PAUSE)
+            last = at
+            moved[at] = now
+    return step.sub(lambda m: "%s%g%s" % (m[1], moved.get(ready(role_of(m[3])) + float(m[2]), ready(role_of(m[3])) + float(m[2])) - ready(role_of(m[3])), m[3]), text)
+
+
+def shorten(options, text, mode):
     """Не ждать впустую: каждая сторона уходит через TAIL после своего последнего шага, у каждого входа срок свой.
     Возвращает сроки: до каких пор хост остаётся один (host, host2), сколько длится второй вход гостя (guest2), когда
     гость уходит по общим часам (until). Выход в меню и загрузка другого мира у гостя живут по своим часам."""
-    text = open(path, encoding="utf-8-sig").read()
     steps = re.findall(r"(?m)^\s*t=([\d.]+)(.*)", text)
     if mode == "strict" or "HostOnly" in options or not steps:
         # сценарий без шагов смотрит, как едут машины
@@ -124,10 +146,8 @@ def shorten(options, path, mode):
     return {"host": host_done + tail}
 
 
-def room(asked, world):
-    """Сколько партий рядом: не больше BUDGET гигабайт на всех, и не меньше 8 свободных остаётся игроку."""
-    if asked:
-        return asked
+def room(budget):
+    """Сколько гигабайт можно занять партиями: не больше заданного, и 8 свободных остаётся игроку."""
     free = 16
     if os.name == "nt":
         class Memory(ctypes.Structure):
@@ -135,7 +155,7 @@ def room(asked, world):
         memory = Memory(size=ctypes.sizeof(Memory))
         ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory))
         free = memory.free / 2 ** 30
-    return int(max(1, min((os.cpu_count() or 4) // 4, min(BUDGET, free - 8) // (2 * SIDE[world]))))
+    return min(budget, free - 8)
 
 
 _taken = set()
@@ -231,12 +251,21 @@ class Run:
         if self.small and self.name in FRESH:
             self.options["Save"] = ""
         self.ports = ports()
-        self.ends = shorten(self.options, scenario, args.mode)
+        self.text = open(scenario, encoding="utf-8-sig").read()
+        if args.mode == "fast" and self.name not in STEADY and self.options["KillHostAt"] == self.options["KillGuestAt"] == "0":
+            self.text = squeeze(self.text, self.options)
+        self.ends = shorten(self.options, self.text, args.mode)
         self.folder = os.path.join(RUNS, time.strftime("%Y%m%d-%H%M%S-") + self.name)
         self.clock = os.path.join(self.folder, "clock.bin")
+        self.script = os.path.join(self.folder, "scenario.txt")
         self.identity = {}
         self.origin = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.processes = {}
+
+    def weight(self):
+        """Сколько гигабайт возьмёт партия."""
+        sides = 1 if "HostOnly" in self.options else 1 + self.number_of("Guests")
+        return sides * SIDE["big" if not self.small else "small" if any(self.saves()) else "fresh"]
 
     def number_of(self, key):
         return int(float(self.options[key]))
@@ -245,7 +274,7 @@ class Run:
         return small(save, self.args) if self.small else os.path.join(SAVES, save)
 
     def saves(self):
-        named = [self.options["Save"], self.options["SecondSave"], *re.findall(r"[\w-]+\.sav\b", open(self.scenario, encoding="utf-8-sig").read())]
+        named = [self.options["Save"], self.options["SecondSave"], *re.findall(r"[\w-]+\.sav\b", self.text)]
         return {n for n in named if n and os.path.exists(os.path.join(SAVES, n))} | ({""} if not self.options["Save"] else set())
 
     def write_clock(self, slot, value):
@@ -263,7 +292,7 @@ class Run:
         os.makedirs(os.path.join(self.folder, role), exist_ok=True)
         if life == 1:
             # сохранения, к которым сценарий переходит сам: папка у всех сторон стенда одна
-            for name in set(re.findall(r"[\w-]+\.sav\b", open(self.scenario, encoding="utf-8-sig").read())):
+            for name in set(re.findall(r"[\w-]+\.sav\b", self.text)):
                 if os.path.exists(os.path.join(SAVES, name)):
                     shutil.copy(self.world(name), os.path.join(home, "Saves", name))
         if role == "host" and life == 1:
@@ -272,7 +301,7 @@ class Run:
                 shutil.copy(self.world(self.options["SecondSave"]), os.path.join(home, "Saves", "vtmp-livetest-b.sav"))
         line = ["role=" + role, "run=" + self.folder, "start=" + self.options["StartDelay"], "duration=%d" % duration,
                 "lag=" + self.options["Lag"], "jitter=" + self.options["Jitter"], "fps=30", "shot=0", "follow=moving", "steam=0",
-                "script=" + self.scenario, "life=%d" % life]
+                "script=" + self.script, "life=%d" % life]
         linger = []
         if role == "host" and self.ends.get("host" if life == 1 else "host2"):
             linger = ["--linger", str(self.ends["host" if life == 1 else "host2"])]
@@ -319,7 +348,7 @@ class Run:
         began = time.time()
         o = self.options
         os.makedirs(os.path.join(self.folder, "shots"), exist_ok=True)
-        shutil.copy(self.scenario, os.path.join(self.folder, "scenario.txt"))
+        open(self.script, "w", encoding="utf-8").write(self.text)
         with open(self.clock, "wb") as handle:
             handle.write(struct.pack("<%dd" % SLOTS, *[float("inf")] * SLOTS))
         duration, guests, join = self.number_of("Duration"), self.number_of("Guests"), self.number_of("JoinDelay")
@@ -327,7 +356,7 @@ class Run:
         mode = "hostonly" if only else "party%d" % guests if guests > 1 else "pair"
         open(os.path.join(self.folder, "mode.txt"), "w").write(mode)
         kill_guest, kill_host = self.number_of("KillGuestAt"), self.number_of("KillHostAt")
-        switches = len(re.findall(r"(?m)^\s*t=.*kind=(?:to_menu|load_save)\s.*role=guest", open(self.scenario, encoding="utf-8-sig").read()))
+        switches = len(re.findall(r"(?m)^\s*t=.*kind=(?:to_menu|load_save)\s.*role=guest", self.text))
         host_time = duration if only else duration + join + 90 + 60 * switches
         if kill_guest:
             host_time = duration + join + kill_guest + self.number_of("RejoinDelay") + 140
@@ -382,6 +411,8 @@ def main():
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
     parser.add_argument("--game", help="папка игры; по умолчанию та же, что у build.sh")
     parser.add_argument("--deadline", type=int, default=900, help="сколько секунд живёт один процесс, не больше")
+    parser.add_argument("--passed", help="файл, куда записать имена прошедших сценариев")
+    parser.add_argument("--memory", type=float, default=BUDGET, help="сколько гигабайт памяти можно занять всеми партиями вместе")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--world", default="small", choices=["small", "big"], help="small — лёгкие копии сохранений: только регионы с постройками игроков; big — сохранения целиком")
     parser.add_argument("--profile", action="store_true", help="то же по методам, снимками стека; игра под ним может упасть")
@@ -407,25 +438,34 @@ def main():
     if args.world == "small":
         for save in sorted(set().union(*(r.saves() for r in runs))):
             small(save, args)
-    with concurrent.futures.ThreadPoolExecutor(room(args.jobs, args.world)) as pool:
-        jobs = {pool.submit(r.play) for r in runs}
-        flaky = {}
-        while jobs:
+    # пускаем первую по списку партию, которой хватает места: рядом с тяжёлой помещаются две лёгкие
+    most, limit = args.jobs or (os.cpu_count() or 4) * 2 // 5, 1e9 if args.jobs else room(args.memory)
+    flaky, passed, queue, jobs = {}, [], runs[:], {}
+    with concurrent.futures.ThreadPoolExecutor(most) as pool:
+        while queue or jobs:
+            for run in queue[:]:
+                if len(jobs) < most and (not jobs or sum(r.weight() for r in jobs.values()) + run.weight() <= limit):
+                    queue.remove(run)
+                    jobs[pool.submit(run.play)] = run
             job = next(concurrent.futures.as_completed(jobs))
-            jobs.remove(job)
+            del jobs[job]
             run, code, took, fails = job.result()
             # короткая партия может кончиться, пока изменение ещё в пути: решает такая же, но с полными сроками
             replay = code != 0 and args.mode != "strict" and not run.again
             bad += code != 0 and not replay
+            if code == 0:
+                passed.append(run.name)
             word = "ЕЩЁ РАЗ" if replay else "ПРОВАЛ " if code else "ОК     "
             print("%s %-22s %4.0f с  %s%s" % (word, run.name, took, "(с полными сроками) " if run.again else "", os.path.relpath(run.folder, REPO) if code else ""))
             if replay:
                 flaky[run.name] = (fails or ["причина не названа"])[0]
-                jobs.add(pool.submit(Run(run.scenario, args, again=True).play))
+                queue.insert(0, Run(run.scenario, args, again=True))
             if args.costs:
                 print("         " + ", ".join("%s: процессор %.0f с, память %.2f ГБ" % c for c in run.cost))
             for line in fails[:6]:
                 print("         " + line[:260])
+    if args.passed:
+        open(args.passed, "w", encoding="utf-8").write("\n".join(passed))
     for name, why in flaky.items():
         print("не с первого раза: %s — %s" % (name, why[:220]))
     print("сценариев %d, провалов %d, %.0f с" % (len(runs), bad, time.time() - began))

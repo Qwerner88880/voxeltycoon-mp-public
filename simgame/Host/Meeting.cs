@@ -55,7 +55,7 @@ internal sealed class Meeting
             // другая сторона занята внутри кадра, а может, ждёт нас по сети: стоять вечно нельзя
             else if (still.Elapsed.TotalSeconds > Patience) return;
             // Sleep(1) без timeBeginPeriod спит до 30 мс: уснул один, за ним другой, и так всю партию по очереди
-            if (waited.ElapsedMilliseconds < 20) Thread.SpinWait(300);
+            if (waited.ElapsedMilliseconds < 3) Thread.SpinWait(300);
             else Thread.Sleep(1);
         }
     }

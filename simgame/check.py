@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Проверка правки мода одной командой: собрать мод и проиграть в игре без окна то, чего правка касается.
 
-  python simgame/check.py                  темы по изменённым файлам (против main)
+  python simgame/check.py                  темы по изменённым файлам; сценарий, который на этих же файлах уже прошёл, пропускается
+  python simgame/check.py --again          то же, но пройденное переигрывается
   python simgame/check.py аварии склады    только названные темы
   python simgame/check.py --all            все сценарии
   python simgame/check.py --list           темы и их сценарии
 Код выхода 0 — всё прошло."""
 import argparse
+import glob
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -23,7 +27,7 @@ TOPICS = {
     "рельсы и сигналы": (["signals1", "wired_rail", "crossing_water"], ["Rail", "Signal", "Wire", "LinkCheck", "Crossing"]),
     "машины и маршруты": (["guest_route", "late14", "fault_vehicle_purchase", "guest_commands2"], ["Vehicle", "Route"]),
     "аварии": (["crash1", "crash2", "crash_water"], ["Vehicle", "Wreck", "TNT"]),
-    "земля и взрывы": (["walk_tnt", "crossing_water"], ["Terrain", "TNT", "WorldZones"]),
+    "земля и взрывы": (["walk_tnt", "crossing_water", "crash_water"], ["Terrain", "TNT", "WorldZones"]),
     "производство и склады": (["production1", "storage1", "guest_commands", "guest_commands2"], ["Economy/Production", "Economy/Devices", "Economy/Mines", "Storage"]),
     "города и деньги": (["city1", "late12", "guest_commands2"], ["Cities", "Money", "Economy/Company", "Loan"]),
     "банкротство": (["bankruptcy", "bankruptcy_coop"], ["Debt", "Bankrupt"]),
@@ -35,6 +39,46 @@ TOPICS = {
     "смена мира": (["hostswitch", "reloadworld", "pause_save", "backup"], ["Save", "ModEntry", "Mods"]),
     "трое игроков": (["trio1"], ["VoxelTycoonMP.Net", "Pipeline"]),
 }
+
+
+MODES = ["fast", "full", "strict"]
+GREEN = os.path.join(HERE, "bin", "green.json")
+
+
+def prints(*patterns):
+    """Отпечатки файлов: имя — содержимое."""
+    files = [f for p in patterns for f in glob.glob(os.path.join(REPO, p), recursive=True) if os.path.isfile(f)]
+    return {os.path.relpath(f, REPO).replace(os.sep, "/"): hashlib.sha1(open(f, "rb").read()).hexdigest()[:16]
+            for f in files if not {"bin", "obj"} & set(os.path.relpath(f, REPO).split(os.sep))}
+
+
+def now(line):
+    """На чём проверяем: файлы мода и отдельно всё, чем проверяем."""
+    tools = prints("simgame/**/*.cs", "simgame/*.py", "simgame/build.sh", "tools/livetest/*.py", "tools/livetest/LiveTest.ps1")
+    game = os.path.join(os.path.dirname(REPO), "VoxelTycoon_Data", "Managed", "VoxelTycoon.dll")
+    tools["game"] = os.path.getmtime(game) if os.path.exists(game) else 0
+    return {"line": line, "tools": hashlib.sha1(json.dumps(tools, sort_keys=True).encode()).hexdigest()[:16],
+            "mod": prints("src/**/*.cs", "src/*.csproj", "src/*.props", "src/*.json")}
+
+
+def parts_of(name):
+    """По каким кускам путей выбирается сценарий; None — по любому файлу мода."""
+    found = [parts for scenarios, parts in TOPICS.values() if name in scenarios]
+    return None if not found or [] in found else [p for parts in found for p in parts]
+
+
+def proved(name, before, state, mode):
+    """Сценарий уже прошёл, и с тех пор не менялось ничего, что его касается. Общий файл, которого нет ни в одной теме, касается всех."""
+    last = before.get(state["line"] + " " + name)
+    if not last or MODES.index(last["mode"]) < MODES.index(mode) or last["tools"] != state["tools"] or last["scenario"] != scenario_print(name):
+        return False
+    mine, known = parts_of(name), [p.lower() for _, parts in TOPICS.values() for p in parts]
+    moved = [f.lower() for f in set(last["mod"]) | set(state["mod"]) if last["mod"].get(f) != state["mod"].get(f)]
+    return not any(mine is None or any(p.lower() in f for p in mine) or not any(p in f for p in known) for f in moved)
+
+
+def scenario_print(name):
+    return "".join(prints("tools/livetest/scenarios/%s.txt" % name, "simgame/scenarios/%s.txt" % name).values())
 
 
 def changed():
@@ -54,10 +98,12 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="мод уже собран")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
     parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом; по умолчанию решает stand.py по памяти")
-    parser.add_argument("--mode", default="full", choices=["fast", "full", "strict"], help="fast — для повседневных правок, full — перед слиянием")
+    parser.add_argument("--mode", choices=MODES, help="сам выбирает fast, а с --all — full")
+    parser.add_argument("--again", action="store_true", help="переиграть и то, что на этих же файлах уже прошло")
     parser.add_argument("--dry", action="store_true", help="только показать, что будет проверено")
     parser.add_argument("--big", action="store_true", help="на больших сохранениях с полными ожиданиями, как на стенде: долго и много памяти")
     args = parser.parse_args()
+    args.mode = args.mode or ("full" if args.all else "fast")
     if args.list:
         for name, (scenarios, _) in TOPICS.items():
             print("%-24s %s" % (name, ", ".join(scenarios)))
@@ -72,6 +118,16 @@ def main():
         chosen = ["основа"] + [n for n, (_, parts) in TOPICS.items() if any(p.lower() in f.lower() for p in parts for f in files)]
         print("изменено файлов мода: %d" % len(files))
     names = [] if args.all else list(dict.fromkeys(s for n in chosen for s in TOPICS[n][0]))
+    state = now(args.line)
+    before = json.load(open(GREEN, encoding="utf-8")) if os.path.exists(GREEN) else {}
+    if names and not args.again and not args.big:
+        done = [n for n in names if proved(n, before, state, args.mode)]
+        names = [n for n in names if n not in done]
+        if done:
+            print("уже пройдены на этих файлах (%d): %s" % (len(done), ", ".join(done)))
+        if not names:
+            print("проверять нечего: всё, чего касается правка, уже пройдено. Переиграть: --again")
+            return 0
     print("темы: " + ("все" if args.all else ", ".join(chosen)))
     print("сценарии (%s): %s" % (len(names) or "все", ", ".join(names) or "—"))
     if args.dry:
@@ -82,8 +138,17 @@ def main():
         if built.returncode:
             print("мод не собрался:\n" + "\n".join((built.stdout + built.stderr).splitlines()[-15:]))
             return 1
-    return subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line,
+    passed = os.path.join(HERE, "bin", "passed.txt")
+    if os.path.exists(passed):
+        os.remove(passed)
+    code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line, "--passed", passed,
                            *(["--world", "big", "--mode", "strict"] if args.big else ["--mode", args.mode])]).returncode
+    # файлы могли измениться, пока шли партии: тогда записывать нечего
+    if os.path.exists(passed) and now(args.line) == state:
+        for name in open(passed, encoding="utf-8").read().split():
+            before[args.line + " " + name] = {"mode": args.mode, "tools": state["tools"], "scenario": scenario_print(name), "mod": state["mod"]}
+        json.dump(before, open(GREEN, "w", encoding="utf-8"))
+    return code
 
 
 if __name__ == "__main__":
