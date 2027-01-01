@@ -84,7 +84,7 @@ internal static partial class EconRegionLabTests
         return ex.GetType().Name + ": " + ex.Message;
     }
 
-    private static FieldInfo Field(Type type, string name)
+    internal static FieldInfo Field(Type type, string name)
     {
         var field = type.GetField(name, Any);
         if (field == null)
@@ -128,7 +128,7 @@ internal static partial class EconRegionLabTests
         ((Action<object, object>)dm.CreateDelegate(typeof(Action<object, object>)))(target, value);
     }
 
-    private static void Inject(FieldInfo field, object value)
+    internal static void Inject(FieldInfo field, object value)
     {
         _injected.Add((field, null));
         SetStaticField(field, value);
@@ -143,7 +143,7 @@ internal static partial class EconRegionLabTests
         _injected.Clear();
     }
 
-    private static void SetFakeNet(bool isHost, bool isActive)
+    internal static void SetFakeNet(bool isHost, bool isActive)
     {
         if (!_netSaved)
         {
@@ -225,7 +225,7 @@ internal static partial class EconRegionLabTests
         return (RegionState)Field(typeof(Region), "<State>k__BackingField").GetValue(region);
     }
 
-    private static void Cleanup()
+    internal static void Cleanup()
     {
         RestoreInjected();
         RestoreFakeNet();
@@ -574,7 +574,7 @@ internal static partial class EconRegionLabTests
 
     // Прямая запись m_CachedPtr (не static-поле) через DynamicMethod: FieldInfo.SetValue
     // дёргает статический конструктор UnityEngine.Object и падает в plain dotnet.
-    private static void SetCachedPtr(object target, IntPtr pointer)
+    internal static void SetCachedPtr(object target, IntPtr pointer)
     {
         var field = typeof(UnityEngine.Object).GetField("m_CachedPtr", BindingFlags.Instance | BindingFlags.NonPublic);
         var dm = new DynamicMethod("EconRegionLabSetCachedPtr", typeof(void),
@@ -591,7 +591,7 @@ internal static partial class EconRegionLabTests
 
     // «Живая» Lab без Unity + BuildingManager с единственным зданием, чтобы
     // BuildCapture.FindByRef находил её по BuildingRefDto (приём из EconAuditTests).
-    private static Lab MakeLab(out BuildingRefDto labRef)
+    internal static Lab MakeLab(out BuildingRefDto labRef)
     {
         var lab = (Lab)RuntimeHelpers.GetUninitializedObject(typeof(Lab));
         SetInstanceField(Field(typeof(Lab), "_itemToRequiredCount"), lab, new Dictionary<Item, int>());

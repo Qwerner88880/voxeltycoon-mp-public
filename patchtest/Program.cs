@@ -87,6 +87,7 @@ internal static class Program
             ("--econ-replay", EconReplayTests.Run),
             ("--econ-ui-lifecycle", EconUiLifecycleTests.Run),
             ("--econ-region-lab", EconRegionLabTests.Run),
+            ("--late-arrival", LateArrivalTests.Run),
             ("--econ-hypotheses", EconHypothesisTests.Run),
             ("--retest-delta", RetestDeltaTests.Run),
             ("--mods", ModTests.Run),
