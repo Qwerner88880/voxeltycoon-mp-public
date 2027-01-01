@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace VoxelTycoonMP;
 
-/// <summary>Вид данных, которых не видит сверка построек: светофоры, провода, владельцы, маршруты.</summary>
+/// <summary>Вид данных, которых не видит сверка построек: светофоры, провода, владельцы, маршруты, рельеф.</summary>
 internal abstract class LinkKind
 {
 	/// <summary>Имя вида в сообщениях и в логе.</summary>
@@ -17,6 +17,9 @@ internal abstract class LinkKind
 
 	/// <summary>Участок — машина, а не квадрат мира: списка предметов нет, хост сразу шлёт расписание.</summary>
 	internal virtual bool ByVehicle => false;
+
+	/// <summary>Сколько предметов чинить за раз, чтобы большое расхождение не остановило кадр.</summary>
+	internal virtual int RepairsPerAnswer => 100;
 
 	/// <summary>false — обойти не удалось: такой отпечаток нельзя ни рассылать, ни сравнивать.</summary>
 	internal abstract bool Scan(LinkDigest digest);
@@ -53,7 +56,7 @@ internal abstract class LinkKind
 
 	internal static LinkKind[] All()
 	{
-		return new LinkKind[] { new SignalLinks(), new WireLinks(), new OwnerLinks(), new RouteLinks() };
+		return new LinkKind[] { new SignalLinks(), new WireLinks(), new OwnerLinks(), new RouteLinks(), new TerrainLinks() };
 	}
 
 	/// <summary>Очередь сверки: между двумя прочими видами проходят все срочные.</summary>

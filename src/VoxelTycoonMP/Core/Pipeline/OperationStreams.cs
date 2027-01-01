@@ -61,6 +61,11 @@ public static class OperationStreams
 
 	private const int MaxJoinNonceLength = 128;
 
+	private const int PruneAbove = 1024;
+
+	// на столько команд позже пропавшую уже не повторят
+	private const int AbandonedAfter = 400;
+
 	public static long WorldSeq
 	{
 		get
@@ -406,14 +411,42 @@ public static class OperationStreams
 		}
 	}
 
+	// Номер, которого хост так и не дождался: гость бросил команду, когда кончились повторы со свежими версиями, или
+	// её отклонили до записи. Начало учёта стояло на нём вечно, старые записи не убирались, и поток рос до закрытия
+	private static void SkipAbandonedNumbers(StreamRec stream)
+	{
+		if (stream.Ops.Count <= PruneAbove)
+		{
+			return;
+		}
+		long newest = 0;
+		long oldestOpen = long.MaxValue;
+		foreach (var op in stream.Ops)
+		{
+			newest = Math.Max(newest, op.Key);
+			if (op.Value.Outcome == 0)
+			{
+				oldestOpen = Math.Min(oldestOpen, op.Key);
+			}
+		}
+		long upTo = Math.Min(newest - AbandonedAfter, oldestOpen - 1);
+		if (upTo > stream.Prefix)
+		{
+			MpLog.Info($"OPSTREAM player={stream.PlayerId}: seq={stream.Prefix + 1} never came, moving on to {upTo}");
+			stream.Prefix = upTo;
+			AdvancePrefix(stream);
+		}
+	}
+
 	private static void PruneLocked(StreamRec stream)
 	{
 		AdvancePrefix(stream);
+		SkipAbandonedNumbers(stream);
 		// точечная эвикция терминальных записей под префиксом — словарь
 		// рос всю сессию и на 100к закрывался как «runaway».
 		// Окно 512 за префиксом (GetSummary читает 128)
 		long pruneBelow = stream.Prefix - 512;
-		if (pruneBelow > 0 && stream.Ops.Count > 1024)
+		if (pruneBelow > 0 && stream.Ops.Count > PruneAbove)
 		{
 			List<long> pruneKeys = null;
 			foreach (var op in stream.Ops)

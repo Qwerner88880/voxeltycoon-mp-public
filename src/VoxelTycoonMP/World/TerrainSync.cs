@@ -139,6 +139,10 @@ public class TerrainSync
 			{
 				return;
 			}
+			if (op == Op.LavaSolidify)
+			{
+				TerrainLinks.Touch(x, z);
+			}
 			instance._ops.Add((int)op);
 			instance._ops.Add(x);
 			instance._ops.Add(y);
@@ -722,6 +726,7 @@ public class TerrainSync
 				WaterSimulationSync.ApplyTunnelFlood(world, xyz);
 				break;
 			case Op.LavaSolidify:
+				TerrainLinks.Touch(x, z);
 				WaterSimulationSync.ApplyLavaSolidify(world, xyz);
 				break;
 			default:

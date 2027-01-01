@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Newtonsoft.Json;
 using UnityEngine;
 using VoxelTycoon;
@@ -23,9 +24,7 @@ internal sealed class GuestCatchUp
 
 	private const int ReplayFlushBatch = 120;
 
-	private const float ResendIntervalSeconds = 10f;
-
-	private float _nextResendAt;
+	private static readonly SessionData<ResendQueue> Resends = new();
 
 	private readonly ProductionSync _productionSync;
 
@@ -151,32 +150,45 @@ internal sealed class GuestCatchUp
 	/// маршруты находит и постоянная сверка, грузы конвейеров — их собственный счёт событий.</summary>
 	internal void ResendLostChanges()
 	{
-		if (!CommandPipeline.PublishLost || Time.unscaledTime < _nextResendAt || MultiplayerState.JoinReplay)
+		float now = Time.unscaledTime;
+		var queue = Resends.Current;
+		if (!CommandPipeline.PublishLost && queue.Count == 0 || MultiplayerState.JoinReplay || !queue.Ready(now))
 		{
 			return;
 		}
-		_nextResendAt = Time.unscaledTime + ResendIntervalSeconds;
-		CommandPipeline.TakePublishLost();
-		MpLog.Error("PUBLISH-LOST: changes of an applied command did not reach the guests, sending them the state again");
-		try
+		if (CommandPipeline.TakePublishLost())
 		{
-			ResearchSync.SendCompanyResearchSync();
-			foreach (int peerKey in HostPeerRegistry.AllPeerKeys())
-			{
-				if (HostPeerRegistry.Find(peerKey)?.Phase == HostPeerPhase.Ready)
-				{
-					SendPartyState(peerKey);
-					_productionSync.ForceFullSnapshotForPeer(peerKey);
-					CommandPipeline.SendVersionSync(SessionContext.Net, peerKey, null);
-				}
-			}
-			WireSync.SendAll(SessionContext.Net);
-			SendFleetAndLabs();
-			WorldStateSync.SendFullSnapshotToAll();
+			MpLog.Error("PUBLISH-LOST: changes of an applied command did not reach the guests, sending them the state again");
+			QueueState(queue);
 		}
-		catch (Exception ex)
+		var watch = Stopwatch.StartNew();
+		long sentBefore = NetSession.TotalSentBytes;
+		int left = queue.Run(now, (name, ex) => MpLog.Error($"PUBLISH-LOST: '{name}' not sent, will try again: {ex}"));
+		MpLog.Info($"PUBLISH-LOST: state sent in {watch.Elapsed.TotalMilliseconds:0} ms, "
+			+ $"{(NetSession.TotalSentBytes - sentBefore) / 1024} KB queued, {left} part(s) left");
+	}
+
+	private void QueueState(ResendQueue queue)
+	{
+		queue.Clear();
+		foreach (int peerKey in HostPeerRegistry.AllPeerKeys())
 		{
-			MpLog.Error($"PUBLISH-LOST resend failed: {ex}");
+			queue.Add($"party state, peer {peerKey}", () => WhenReady(peerKey, SendPartyState));
+			queue.Add($"production, peer {peerKey}", () => WhenReady(peerKey, _productionSync.ForceFullSnapshotForPeer));
+			queue.Add($"versions, peer {peerKey}", () => WhenReady(peerKey, key => CommandPipeline.SendVersionSync(SessionContext.Net, key, null)));
+		}
+		queue.Add("research", ResearchSync.SendCompanyResearchSync);
+		queue.Add("wires", () => WireSync.SendAll(SessionContext.Net));
+		queue.Add("fleet", SendFleetAndLabs);
+		queue.Add("world state", WorldStateSync.SendFullSnapshotToAll);
+	}
+
+	// вышедшему слать нечего, а входящий получит всё, когда загрузится
+	private static void WhenReady(int peerKey, Action<int> send)
+	{
+		if (HostPeerRegistry.Find(peerKey)?.Phase == HostPeerPhase.Ready)
+		{
+			send(peerKey);
 		}
 	}
 

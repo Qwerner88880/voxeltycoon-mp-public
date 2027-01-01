@@ -37,10 +37,38 @@ internal static class OperationFaultTests
         else { _failed++; Console.WriteLine("  FAIL  " + name); }
     }
 
+    // гость бросил команду 3, а 1200 пока выполняется: учёт должен пройти мимо первой и не тронуть вторую
+    private static void AbandonedNumber()
+    {
+        const int peer = 88120;
+        const string nonce = "abandoned-number-nonce";
+        OperationStreams.RegisterPeer(peer, nonce, 7UL, "abandoned-number-guid");
+        void Do(long seq, bool complete = true)
+        {
+            OperationStreams.Begin(peer, nonce, seq, "h" + seq, out _);
+            if (complete) OperationStreams.Complete(peer, nonce, seq, true, out _);
+        }
+        for (long seq = 1; seq <= 1500; seq++)
+        {
+            if (seq == 3) OperationStreams.Begin(peer, nonce, seq, "h3", out _);
+            if (seq == 3) OperationStreams.ForgetOp(peer, nonce, seq);
+            else Do(seq, seq != 1200);
+        }
+        Check("a number the guest gave up does not stop the cleanup", OperationStreams.Begin(peer, nonce, 10, "h10", out _) == OperationStreams.Verdict.NoRecord);
+        for (long seq = 1501; seq <= 4000; seq++) Do(seq);
+        Check("a command still running is not skipped", OperationStreams.Begin(peer, nonce, 1200, "h1200", out _) == OperationStreams.Verdict.DuplicatePending);
+        Check("a recent command is still known", OperationStreams.Begin(peer, nonce, 3990, "h3990", out _) == OperationStreams.Verdict.DuplicateApplied);
+        OperationStreams.Complete(peer, nonce, 1200, true, out _);
+        for (long seq = 4001; seq <= 4200; seq++) Do(seq);
+        int kept = OperationStreams.ForgetPeer(peer);
+        Check($"old records are dropped once it is done ({kept})", kept <= 1100);
+    }
+
     public static int Run()
     {
         _failed = 0;
         Console.WriteLine("-- Faults while closing an operation --");
+        AbandonedNumber();
         var mod = typeof(ModEntry);
         var instanceField = mod.GetField("_instance", Any);
         var lastRetryField = mod.GetField("_lastDeferredCommandRetry", Any);
