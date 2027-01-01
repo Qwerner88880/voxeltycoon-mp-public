@@ -51,18 +51,24 @@ internal sealed class TouchedCells
 
 	internal void Refresh(Func<int, int, int> heightNow)
 	{
-		foreach (var (x, z) in _dirty)
+		_dirty.RemoveWhere(cell => TryRefresh(cell.X, cell.Z, heightNow(cell.X, cell.Z)));
+	}
+
+	// false — высоту прочитать не удалось (int.MinValue): клетка ждёт следующей сверки
+	private bool TryRefresh(int x, int z, int height)
+	{
+		if (height == int.MinValue)
 		{
-			int height = heightNow(x, z);
-			var cell = _cells[(x, z)];
-			if (height != cell.Height && height != int.MinValue)
-			{
-				AddToPart(x, z, cell.Height, -1);
-				cell.Height = height;
-				AddToPart(x, z, height, 1);
-			}
+			return false;
 		}
-		_dirty.Clear();
+		var cell = _cells[(x, z)];
+		if (height != cell.Height)
+		{
+			AddToPart(x, z, cell.Height, -1);
+			cell.Height = height;
+			AddToPart(x, z, height, 1);
+		}
+		return true;
 	}
 
 	internal void AddTo(LinkDigest digest)
@@ -87,7 +93,8 @@ internal sealed class TouchedCells
 	}
 
 	/// <summary>Гость сравнивает не списки, а высоты: вошедший позже не видел ранних правок, но получил их вместе
-	/// с миром. Такие клетки он запоминает, а свои нетронутые, которых у хоста нет, забывает.</summary>
+	/// с миром. Такие клетки он запоминает, а свои нетронутые, которых у хоста нет, забывает. Клетка, чью высоту
+	/// прочитать не удалось, ждёт следующей сверки.</summary>
 	internal void Compare(HashSet<string> host, HashSet<string> local, List<string> missing, List<string> extra, Func<int, int, int> heightNow)
 	{
 		var hostCells = new HashSet<(int X, int Z)>();
@@ -98,11 +105,12 @@ internal sealed class TouchedCells
 				continue;
 			}
 			hostCells.Add((x, z));
-			if (heightNow(x, z) == height)
+			int current = heightNow(x, z);
+			if (current == height)
 			{
 				Touch(x, z, heightNow);
 			}
-			else
+			else if (current != int.MinValue)
 			{
 				missing.Add(item);
 			}
@@ -113,11 +121,12 @@ internal sealed class TouchedCells
 			{
 				continue;
 			}
-			if (BeforeOf(x, z) == heightNow(x, z))
+			int current = heightNow(x, z);
+			if (BeforeOf(x, z) == current)
 			{
 				Forget(x, z);
 			}
-			else
+			else if (current != int.MinValue)
 			{
 				extra.Add(item);
 			}

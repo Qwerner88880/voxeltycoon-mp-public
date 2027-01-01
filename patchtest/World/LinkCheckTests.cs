@@ -21,6 +21,7 @@ internal static class LinkCheckTests
         Items();
         Owners();
         Terrain();
+        UnreadTerrain();
         Resend();
         Routes();
         Messages();
@@ -173,6 +174,52 @@ internal static class LinkCheckTests
         Check("land: вошедшему позже чинить нечего", !Same() && Compare() is { Missing.Count: 0, Extra.Count: 0 } && Same());
         Check("land: битые строки не проходят", !TouchedCells.TryParse("1,2", out _, out _, out _) && !TouchedCells.TryParse("a,2=3", out _, out _, out _)
             && !TouchedCells.TryParse(null, out _, out _, out _) && TouchedCells.TryParse("-1,2=-3", out int px, out int pz, out int ph) && px == -1 && pz == 2 && ph == -3);
+    }
+
+    // Одна неудачная попытка прочитать высоту не должна навсегда оставить старую
+    private static void UnreadTerrain()
+    {
+        var land = new Dictionary<(int, int), int> { [(1, 2)] = 10, [(1, 3)] = 20 };
+        var unread = new HashSet<(int, int)>();
+        var reads = new List<(int, int)>();
+        int Read(int x, int z)
+        {
+            reads.Add((x, z));
+            return unread.Contains((x, z)) ? int.MinValue : land[(x, z)];
+        }
+        var zones = new HashSet<int> { WorldZones.ZoneKey(1, 2), WorldZones.ZoneKey(1, 3) };
+        var cells = new TouchedCells();
+        cells.Touch(1, 2, Read);
+        cells.Touch(1, 3, Read);
+        land[(1, 2)] = 12;
+        land[(1, 3)] = 22;
+        unread.Add((1, 2));
+        cells.Refresh(Read);
+        Check("land: соседняя клетка обновляется, несмотря на сбой", cells.ItemsIn(zones).SetEquals(new[] { "1,2=10", "1,3=22" }));
+        reads.Clear();
+        cells.Refresh(Read);
+        Check("land: повторно читается только непрочитанная клетка", reads.SequenceEqual(new[] { (1, 2) }));
+        unread.Clear();
+        cells.Refresh(Read);
+        var clean = new TouchedCells();
+        clean.Touch(1, 2, Read);
+        clean.Touch(1, 3, Read);
+        var digest = new LinkDigest();
+        var expected = new LinkDigest();
+        cells.AddTo(digest);
+        clean.AddTo(expected);
+        Check("land: после сбоев чтения высота догоняет настоящую", cells.ItemsIn(zones).SetEquals(new[] { "1,2=12", "1,3=22" })
+            && cells.Count == 2 && digest.Count == 2 && digest.Root == expected.Root);
+        reads.Clear();
+        cells.Refresh(Read);
+        Check("land: прочитанное заново не читается", reads.Count == 0);
+
+        unread.Add((1, 2));
+        var missing = new List<string>();
+        var extra = new List<string>();
+        cells.Compare(new HashSet<string>(), new HashSet<string> { "1,2=12" }, missing, extra, Read);
+        cells.Compare(new HashSet<string> { "1,2=15" }, new HashSet<string>(), missing, extra, Read);
+        Check("land: непрочитанную клетку не чинят наугад", missing.Count == 0 && extra.Count == 0);
     }
 
     private static void Resend()
