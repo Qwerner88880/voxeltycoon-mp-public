@@ -11,6 +11,7 @@ import argparse
 import ctypes
 import concurrent.futures
 import glob
+import json
 import os
 import re
 import shutil
@@ -148,6 +149,21 @@ def shorten(options, text, mode):
     if not wanders:
         options["Duration"] = str(int(max(20, min(float(options["Duration"]), max(ends) + tail - GUEST_READY))))
     return {"host": host_done + tail}
+
+
+# что уже прошло и на каких файлах: пишет и читает check.py
+GREEN = os.path.join(HERE, "bin", "green.json")
+
+
+def remembered():
+    return json.load(open(GREEN, encoding="utf-8")) if os.path.exists(GREEN) else {}
+
+
+def forget(line, names=None):
+    """Забыть, что сценарии проходили (без имён — все этой версии игры): начатая проверка прежний успех отменяет."""
+    kept = {key: value for key, value in remembered().items() if key.split(" ")[0] != line or names and key.split(" ")[1] not in names}
+    if os.path.exists(GREEN):
+        json.dump(kept, open(GREEN, "w", encoding="utf-8"))
 
 
 def room(budget):
@@ -484,6 +500,8 @@ def main():
             bad += code != 0 and not replay
             if code == 0:
                 passed.append(run.name)
+            elif not replay:
+                forget(args.line, [run.name])
             word = "ЕЩЁ РАЗ" if replay else "ПРОВАЛ " if code else "ОК     "
             print("%s %-22s %4.0f с  %s%s" % (word, run.name, took, "(с полными сроками) " if run.again else "", os.path.relpath(run.folder, REPO) if code else ""))
             if replay:

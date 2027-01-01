@@ -16,6 +16,8 @@ import shutil
 import subprocess
 import sys
 
+import stand
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 
@@ -43,7 +45,7 @@ TOPICS = {
 
 
 MODES = ["fast", "full", "strict"]
-GREEN = os.path.join(HERE, "bin", "green.json")
+PASSED = os.path.join(HERE, "bin", "passed.txt")
 
 
 def prints(*patterns):
@@ -119,8 +121,16 @@ def main():
         chosen = ["основа"] + [n for n, (_, parts) in TOPICS.items() if any(p.lower() in f.lower() for p in parts for f in files)]
         print("изменено файлов мода: %d" % len(files))
     names = [] if args.all else list(dict.fromkeys(s for n in chosen for s in TOPICS[n][0]))
-    state = now(args.line)
-    before = json.load(open(GREEN, encoding="utf-8")) if os.path.exists(GREEN) else {}
+    if args.line == "0.89" and names:
+        missing = [n for n in names if n in stand.ONLY_090]
+        names = [n for n in names if n not in missing]
+        if missing:
+            print("в игре 0.89 этого нет (%d): %s" % (len(missing), ", ".join(missing)))
+        if not names:
+            # пустой список stand.py понял бы как «все»
+            print("проверять на 0.89 нечего, ничего не проверено")
+            return 1
+    state, before = now(args.line), stand.remembered()
     if names and not args.again and not args.big:
         done = [n for n in names if proved(n, before, state, args.mode)]
         names = [n for n in names if n not in done]
@@ -139,16 +149,19 @@ def main():
         if built.returncode:
             print("мод не собрался:\n" + "\n".join((built.stdout + built.stderr).splitlines()[-15:]))
             return 1
-    passed = os.path.join(HERE, "bin", "passed.txt")
+    passed = PASSED
     if os.path.exists(passed):
         os.remove(passed)
+    # до конца прогона прежний успех не в счёт: провал или обрыв не должны прятаться за ним
+    stand.forget(args.line, names)
     code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line, "--passed", passed,
                            *(["--world", "big", "--mode", "strict"] if args.big else ["--mode", args.mode])]).returncode
-    # файлы могли измениться, пока шли партии: тогда записывать нечего
-    if os.path.exists(passed) and now(args.line) == state:
+    # файлы могли измениться, пока шли партии, а с --no-build сборка может быть от других файлов: тогда записывать нечего
+    if not args.no_build and os.path.exists(passed) and now(args.line) == state:
+        before = stand.remembered()
         for name in open(passed, encoding="utf-8").read().split():
             before[args.line + " " + name] = {"mode": args.mode, "tools": state["tools"], "scenario": scenario_print(name), "mod": state["mod"]}
-        json.dump(before, open(GREEN, "w", encoding="utf-8"))
+        json.dump(before, open(stand.GREEN, "w", encoding="utf-8"))
     return code
 
 
