@@ -212,5 +212,9 @@ internal static class HostRequestThrottle
 	// повторные запросы заставляли хоста заново читать/хешировать/сжимать сейв.
 	public const int SaveRequest = 27;
 
+	public const int LinkVector = 28;
+
+	public const int LinkItems = 29;
+
 	internal const int StatsTargetedBurst = 8;
 }

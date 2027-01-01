@@ -253,6 +253,8 @@ public partial class ModEntry
 		WorldSyncHost.Reset();
 		WorldSyncClient.Reset();
 		StateHeal.Reset();
+		LinkCheckHost.Reset();
+		LinkCheckGuest.Reset();
 		BuildingResyncRequests.Reset();
 		WorldSyncStats.Reset();
 	}

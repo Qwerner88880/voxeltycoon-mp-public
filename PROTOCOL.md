@@ -15,7 +15,7 @@
 |---|---|---|---|---|---|
 | BuildIntent | 1 | — | cmd | Buildings | AssetId, CompanyId, Rotation, X, Y, Z |
 | BuildingResyncRequest | 49 | — |  |  | BuildingRefs, ChunkIndex, JoinNonce, OperationId, Reason |
-| BuildingZonesRequest | 116 | — |  |  | ZoneKeys, ZoneMode |
+| BuildingZonesRequest | 116 | — |  |  | StateHealGroups, ZoneKeys, ZoneMode |
 | CityFundIntent | 91 | — | cmd | Finance | CityId, CompanyId, DemandItemId |
 | ClientReady | 26 | — |  |  |  |
 | ContractIntent | 113 | — | cmd | Finance | ContractAction, ContractActorGuid, ContractCustomerGuid, ContractId, ContractItemId |
@@ -63,7 +63,7 @@
 | AuthorshipSync | 110 | Snapshot |  |  | AuthorshipFull, AuthorshipJson |
 | BuildConfirmed | 2 | World |  |  | ActorPlayerId, AssetId, BuildPrice, CompanyId, Extra, FlattenTargets, JoinNonce, Obstacles, OpSeq, OperationId, Rotation, X, Y, Z |
 | BuildingFleet | 48 | Snapshot | bulk |  | BuildingRefs, CaptureSeq, ChunkCount, ChunkIndex, SaveCompressed, StateFingerprint, WorldInstanceId, WorldSeq, ZoneRoot |
-| BuildingZones | 115 | Snapshot | bulk |  | BuildingRefs, ChunkCount, ChunkIndex, WorldSeq, ZoneCounts, ZoneKeys, ZoneMode, ZoneRoot, ZoneSums |
+| BuildingZones | 115 | Snapshot | bulk |  | BuildingRefs, ChunkCount, ChunkIndex, StateHealGroups, WorldSeq, ZoneCounts, ZoneKeys, ZoneMode, ZoneRoot, ZoneSums |
 | ChatRejected | 64 | Ephemeral |  |  | ChatLocalId |
 | ChronicleEvent | 104 | Snapshot |  |  | Reason |
 | ChronicleSnapshot | 105 | Snapshot |  |  | Reason |

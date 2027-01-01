@@ -110,6 +110,12 @@ public static class RouteEditSync
 	// напрямую у владельца (save/restore в finally) — сеттер-обёртка была бы мёртвым кодом
 	private static bool SuppressLocalEdit => RouteSync.SuppressSendDuringApply;
 
+	/// <summary>Правка расписания этой машины ещё не ушла хосту.</summary>
+	internal static bool IsBeingEdited(int vehicleId)
+	{
+		return Session.Current.Dirty.ContainsKey(vehicleId);
+	}
+
 	public static void MarkDirty(Vehicle vehicle)
 	{
 		if (SuppressLocalEdit || vehicle == null)
