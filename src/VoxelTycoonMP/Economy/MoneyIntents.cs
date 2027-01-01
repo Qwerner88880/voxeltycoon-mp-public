@@ -225,6 +225,7 @@ public static class MoneyIntents
 
 	internal static void HandleLoanIntent(NetMessage msg, int requesterPeerKey)
 	{
+		bool mutated = false;
 		try
 		{
 			// перегруженные поля LoanIntent (см. SendLoanIntent): BuildPrice — флаг заёма,
@@ -272,6 +273,10 @@ public static class MoneyIntents
 				MpLog.Info($"LEDGER dup suppressed: loan intent company={company.Id} x{count}");
 				return;
 			}
+			// игра меняет долг и только потом деньги: сбой между ними или позже, при закрытии команды, одними
+			// деньгами не отменить
+			MutationJournal.NoteUncovered("loan; not invertible");
+			mutated = true;
 			if (isBorrow)
 			{
 				company.Borrow(count);
@@ -291,7 +296,14 @@ public static class MoneyIntents
 		catch (Exception ex)
 		{
 			MpLog.Error($"HandleLoanIntent failed: {ex.Message}");
-			MpOpContext.Reject("apply_error");
+			if (mutated)
+			{
+				MpOpContext.Fail("apply_error", "HandleLoanIntent", ex);
+			}
+			else
+			{
+				MpOpContext.Reject("apply_error");
+			}
 		}
 	}
 }

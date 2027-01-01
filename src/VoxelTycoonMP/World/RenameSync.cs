@@ -183,22 +183,22 @@ internal static class RenameSync
 		{
 			return;
 		}
-		bool waits = building == null && msg.RenameBuilding != null && !ModEntry.ReplayingJournal;
-		if (waits)
+		if (Renameable(building))
+		{
+			ApplyName(building, name);
+		}
+		else if (building == null && msg.RenameBuilding != null && !ModEntry.ReplayingJournal)
 		{
 			Wait(msg.RenameBuilding, name);
 		}
-		if (waits || Renameable(building))
+		else
 		{
-			if (!waits)
-			{
-				ApplyName(building, name);
-			}
-			// номера операций у каждого клиента свои — чужое эхо отсекают nonce и актёр
-			if (PendingCommands.IsOwnConfirmation(msg, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
-			{
-				PendingCommands.OnConfirmed(msg.OpSeq, MsgType.Renamed);
-			}
+			return;
+		}
+		// номера операций у каждого клиента свои — чужое эхо отсекают nonce и актёр
+		if (PendingCommands.IsOwnConfirmation(msg, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
+		{
+			PendingCommands.OnConfirmed(msg.OpSeq, MsgType.Renamed);
 		}
 	}
 

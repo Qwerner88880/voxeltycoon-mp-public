@@ -45,6 +45,7 @@ internal static partial class EconRegionLabTests
         Guard("Region_LateFaultNoRefund", Region_LateFaultNoRefund);
         Guard("SecondLicense_ChargeFaultRefunds", SecondLicense_ChargeFaultRefunds);
         Guard("Build_ChargeFaultIsNotSwallowed", Build_ChargeFaultIsNotSwallowed);
+        Guard("CityFund_ChargeFaultRefunds", CityFund_ChargeFaultRefunds);
         Guard("Region_SourceGuardOrder", Region_SourceGuardOrder);
         Guard("Lab_ResearchIdZero_HostRejectedBeforeMutation", Lab_ResearchIdZero_HostRejectedBeforeMutation);
         Guard("Lab_ResearchIdZero_ClientNoOp", Lab_ResearchIdZero_ClientNoOp);
@@ -552,6 +553,31 @@ internal static partial class EconRegionLabTests
         finally
         {
             SetCachedPtr(building, IntPtr.Zero);
+            RestoreFakeNet();
+        }
+    }
+
+    // Списание за рост города прошло и тут же упало: город не тронут, деньги обязаны вернуться.
+    private static void CityFund_ChargeFaultRefunds()
+    {
+        Cleanup();
+        InstallMoneyWorld(1.0, (1, "g", 5000.0));
+        var company = CompanyResolver.Resolve(1);
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            SetEvent(company, "BudgetChanged", (Action<double, BudgetItem>)((_, _) => throw new InvalidOperationException("fault injection: budget")));
+            bool threw = ChargeThrows(typeof(CityFundIntentSteps), "ChargeAndFund", null, null, company, 100.0);
+            SetEvent(company, "BudgetChanged", null);
+            bool rolledBack = MutationJournal.Rollback();
+            Check("city fund: the money of a failed charge comes back", threw && rolledBack && Math.Abs(company.Money - 5000.0) < 1e-6,
+                $"threw={threw} rolledBack={rolledBack} money={company.Money}");
+        }
+        finally
+        {
+            MutationJournal.Close();
             RestoreFakeNet();
         }
     }
