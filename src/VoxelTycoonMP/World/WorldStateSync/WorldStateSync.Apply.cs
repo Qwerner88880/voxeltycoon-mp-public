@@ -302,6 +302,7 @@ public static partial class WorldStateSync
 			{
 				_desiredDisabledLinks.Add(LinkKey(pairs[i], pairs[i + 1]));
 			}
+			NoteLinksDisabledInGame();
 			ConvergeLinks();
 		}
 		catch (Exception ex)
@@ -309,6 +310,17 @@ public static partial class WorldStateSync
 			// клиент: желаемые связи складов; ConvergeLinks повторяется при регистрации
 			// узла (OnNodeRegistered) и с каждой посылкой хоста (Apply)
 			MpLog.WorldFault("WorldStateSync.ApplyLinks", ex);
+		}
+	}
+
+	// Связь могла быть выключена ещё в сохранении: мод её не выключал, и без этой записи включение
+	// хостом, случившееся до первого снимка, гость не повторил бы никогда.
+	private static void NoteLinksDisabledInGame()
+	{
+		var disabled = ReadDisabledLinkPairs();
+		for (int i = 0; disabled != null && i + 1 < disabled.Count; i += 2)
+		{
+			_appliedDisabledLinks.Add(LinkKey(disabled[i], disabled[i + 1]));
 		}
 	}
 

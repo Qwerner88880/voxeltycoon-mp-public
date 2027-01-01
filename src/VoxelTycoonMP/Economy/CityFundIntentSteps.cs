@@ -10,8 +10,9 @@ internal static class CityFundIntentSteps
 {
 	internal static void ChargeAndFund(City city, CityDemand selectedDemand, Company payingCompany, double fundingCost)
 	{
-		payingCompany.AddMoney(0.0 - fundingCost, BudgetItem.Other, true);
+		// запись раньше списания: AddMoney сначала меняет баланс и только потом может упасть
 		MutationJournal.NoteMoney(fundingCost, payingCompany.Id, (byte)BudgetItem.Other);
+		payingCompany.AddMoney(0.0 - fundingCost, BudgetItem.Other, true);
 		// H-5: Fund() не имеет инверсии в MutationJournal; если он бросит после
 		// частичной мутации города, Failed обязан уйти в taint, а не в «честный» откат.
 		MutationJournal.NoteUncovered("city fund; not invertible");

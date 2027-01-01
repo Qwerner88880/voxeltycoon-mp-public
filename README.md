@@ -5,7 +5,7 @@
 Неофициальный мультиплеер-мод для [Voxel Tycoon](https://store.steampowered.com/app/732050/Voxel_Tycoon/).
 Позволяет играть в один мир вдвоём или компанией: через Steam или локальную сеть.
 
-**Статус:** бета. **Протокол:** 38. **Лицензия:** MIT.
+**Статус:** бета. **Протокол:** 39 (игра 0.90), 37 (игра 0.89). **Лицензия:** MIT.
 **Steam Workshop:** [Multiplayer BETA](https://steamcommunity.com/sharedfiles/filedetails/?id=3821840070).
 С разработчиками Voxel Tycoon проект не связан.
 
@@ -129,6 +129,7 @@ tools\verify_all.cmd
 | `src/VoxelTycoonMP.Ui/` | окна, HUD, карта, уведомления |
 | `patchtest/`, `protocoltest/` | автоматические проверки |
 | `hosttest/` | запуск тестов, которым не нужна игра |
+| `simtest/` | симулятор хоста и гостей без игры, см. [STATUS.md](simtest/STATUS.md) |
 | `tools/` | сборка, локализация, аудит, живой стенд |
 | `PROTOCOL.md` | протокол и классификация сообщений |
 

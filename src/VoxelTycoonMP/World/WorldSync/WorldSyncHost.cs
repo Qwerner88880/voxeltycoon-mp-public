@@ -225,39 +225,47 @@ internal static class WorldSyncHost
 		{
 			try
 			{
-				for (int chunk = 0; chunk < total; chunk++)
+				var addressee = HostPeerRegistry.Find(senderPeerKey);
+				if (addressee == null)
 				{
-					var peer = HostPeerRegistry.Find(senderPeerKey);
-					if (peer == null)
+					return;
+				}
+				lock (addressee.ZoneAnswerGate)
+				{
+					for (int chunk = 0; chunk < total; chunk++)
 					{
-						MpLog.Info($"WORLD-SYNC: peer {senderPeerKey} ушёл — ключи зон прерваны на чанке {chunk}");
-						return;
+						var peer = HostPeerRegistry.Find(senderPeerKey);
+						if (peer == null)
+						{
+							MpLog.Info($"WORLD-SYNC: peer {senderPeerKey} ушёл — ключи зон прерваны на чанке {chunk}");
+							return;
+						}
+						int from = chunk * KeysPerMessage;
+						int length = Math.Max(0, Math.Min(KeysPerMessage, allKeys.Count - from));
+						string json = MpJson.Serialize(new NetMessage
+						{
+							Type = MsgType.BuildingZones,
+							ZoneMode = 1,
+							StateHealGroups = kind,
+							WorldSeq = seq,
+							ZoneKeys = zoneList,
+							BuildingRefs = allKeys.GetRange(from, length).ToArray(),
+							ChunkIndex = chunk,
+							ChunkCount = total
+						});
+						// Чанк — не подтверждение операции: из фона готовому пиру (replay пуст) —
+						// напрямую мимо op-буфера, иначе он захватывался бы чужой операцией и
+						// выбрасывался при её неудаче; недоготовому — как раньше, в replay-очередь
+						if (peer.Phase == HostPeerPhase.Ready && peer.Replay.IsEmpty)
+						{
+							net.SendToPeer(senderPeerKey, json);
+						}
+						else
+						{
+							NetSession.SendToPeerKey(senderPeerKey, json);
+						}
+						Thread.Sleep(5);
 					}
-					int from = chunk * KeysPerMessage;
-					int length = Math.Max(0, Math.Min(KeysPerMessage, allKeys.Count - from));
-					string json = MpJson.Serialize(new NetMessage
-					{
-						Type = MsgType.BuildingZones,
-						ZoneMode = 1,
-						StateHealGroups = kind,
-						WorldSeq = seq,
-						ZoneKeys = zoneList,
-						BuildingRefs = allKeys.GetRange(from, length).ToArray(),
-						ChunkIndex = chunk,
-						ChunkCount = total
-					});
-					// Чанк — не подтверждение операции: из фона готовому пиру (replay пуст) —
-					// напрямую мимо op-буфера, иначе он захватывался бы чужой операцией и
-					// выбрасывался при её неудаче; недоготовому — как раньше, в replay-очередь
-					if (peer.Phase == HostPeerPhase.Ready && peer.Replay.IsEmpty)
-					{
-						net.SendToPeer(senderPeerKey, json);
-					}
-					else
-					{
-						NetSession.SendToPeerKey(senderPeerKey, json);
-					}
-					Thread.Sleep(5);
 				}
 				MpLog.Info($"WORLD-SYNC: sent {allKeys.Count} {kind ?? "building"} key(s) of {zones.Count} zone(s) to peer {senderPeerKey}");
 			}

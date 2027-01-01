@@ -20,7 +20,7 @@
 | 6 | `RouteEditIntent` | Vehicles | `HandleCase_RouteEditIntent` (VehicleMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
 | 7 | `RouteUnlinkIntent` | Vehicles | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`EconomyMessages.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
 | 8 | `LabResearchIntent` | Research | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`EconomyMessages.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
-| 9 | `RegionUnlockIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`EconomyMessages.cs`) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 9 | `RegionUnlockIntent` | RegionLicense | `HandleCase_EconomyIntent` → `EconomyIntents.Handle` (`EconomyMessages.cs`) | — | открытие региона инверсии не имеет: `NoteResearchOrRegion` ставится перед `UnlockRegion`, сбой после этого даёт taint, деньги не возвращаются (`EconRegionLabTests`) |
 | 10 | `TerrainEditIntent` | Terrain | `HandleCase_TerrainEditIntent` (WorldMessages.cs) | — | preflight описан; инверсии terrain/money есть; live не доказан |
 | 11 | `RailElectrificationIntent` | Electrification | `HandleCase_RailElectrificationIntent` (WorldMessages.cs) | — | preflight описан; инверсия money есть; live не доказан |
 | 12 | `ConveyorFlipIntent` | Tracks | `HandleCase_ConveyorFlipIntent` (WorldMessages.cs) | — | NoteUncovered → fail-closed taint; preflight описан; живой инъекции нет |
@@ -38,8 +38,8 @@
 | 24 | `RemovalStatusRequest` | Demolish | `HandleCase_RemovalStatusRequest` (WorldMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
 | 25 | `VehicleTowIntent` | Vehicles | `HandleCase_VehicleTowIntent` (VehicleMessages.cs) | — | NoteUncovered → fail-closed taint; preflight описан; живой инъекции нет |
 | 26 | `VehicleUnitStorageIntent` | Vehicles | `HandleCase_VehicleUnitStorageIntent` (EconomyMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
-| 27 | `LoanIntent` | Finance | `HandleCase_LoanIntent` (EconomyMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
-| 28 | `CityFundIntent` | Finance | `HandleCase_CityFundIntent` (EconomyMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
+| 27 | `LoanIntent` | Finance | `HandleCase_LoanIntent` (EconomyMessages.cs) | — | долг и деньги меняет сама игра, инверсии нет: `NoteUncovered` ставится перед `Borrow`/`Repay`, сбой даёт taint (`LoanTests`) |
+| 28 | `CityFundIntent` | Finance | `HandleCase_CityFundIntent` (EconomyMessages.cs) | — | сбой списания возвращает деньги (`NoteMoney` раньше `AddMoney`), сбой `Fund()` после него даёт taint (`EconRegionLabTests`, `RetestDeltaTests`) |
 | 29 | `StorageLinkIntent` | Buildings | `HandleCase_StorageLinkIntent` (EconomyMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
 | 30 | `HqUpgradeIntent` | Finance | `HandleCase_HqUpgradeIntent` (EconomyMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
 | 31 | `ReplacementSettingsIntent` | Vehicles | `HandleCase_ReplacementSettingsIntent` (VehicleMessages.cs) | — | не доказано: углублённый preflight/мутации handler-а не проверены;  code-read: прямых Note* в handler-файле нет — проверить непрямые мутации/принятый риск  |
@@ -96,7 +96,7 @@
 
 ### 8 неоткатываемых путей
 
-Живых call sites `NoteResearchOrRegion` в срезе нет: метод объявлен в `MutationJournal`, а в `TrackSync.cs` остался только комментарий. Фактических `NoteUncovered` путей — семь (ниже; `TryEditVehicleForClient` даёт два разных места).
+Живой call site `NoteResearchOrRegion` один: `EconomyIntents.ApplyRegionUnlock`, перед открытием региона; в `TrackSync.cs` остался только комментарий. Фактических `NoteUncovered` путей в том срезе — семь, позже добавились город, штаб-квартира, контракт и заём (ниже; `TryEditVehicleForClient` даёт два разных места).
 
 | Путь | Достижимость валидным сообщением с правом | Что проверено до мутации | Что остаётся |
 |---|---|---|---|

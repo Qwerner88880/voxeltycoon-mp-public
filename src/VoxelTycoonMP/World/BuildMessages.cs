@@ -297,6 +297,7 @@ internal sealed class BuildMessages
 		bool buildApplied = _remoteBuild.TryApplyRemoteBuild(msg, out var built);
 		if (buildApplied)
 		{
+			RenameSync.OnBuildingAppeared(built);
 			_wakeups.NotifyBuildingApplied(built);
 		}
 		if (!buildApplied)

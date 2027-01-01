@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Симулятор без игры: настоящие классы мода (команды, вход, повторы, правила займа) во времени,
+       с двумя и более гостями и сбоями связи. Что он проверяет и чего не проверяет — STATUS.md.
+       Сборку мода и файлы игры сюда не подключать: для них есть patchtest. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>SimTest</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\src\VoxelTycoonMP.Net\Protocol\MessageClassification.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Protocol\MsgType.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Session\SessionState.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Contracts\ContractMath.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Core\Pipeline\OperationStreams.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Core\Session\JoinWatch.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Core\Session\ResendQueue.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\Economy\LoanRules.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\World\LinkCheck\TouchedCells.cs" />
+    <Compile Include="..\src\VoxelTycoonMP\World\WorldSync\ZoneAnswer.cs" />
+  </ItemGroup>
+
+</Project>

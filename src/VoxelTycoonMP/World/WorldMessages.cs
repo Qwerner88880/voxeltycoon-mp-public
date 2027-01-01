@@ -219,6 +219,7 @@ internal sealed class WorldMessages
 		}
 		else
 		{
+			RenameSync.ForgetRemoved(msg.Obstacles);
 			_demolitionSync.Apply(msg);
 		}
 	}

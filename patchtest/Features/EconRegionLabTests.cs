@@ -42,6 +42,10 @@ internal static partial class EconRegionLabTests
 #endif
         Guard("Region_VisiblePathStillCharges", Region_VisiblePathStillCharges);
         Guard("Region_SecondLicensePathUnaffected", Region_SecondLicensePathUnaffected);
+        Guard("Region_LateFaultNoRefund", Region_LateFaultNoRefund);
+        Guard("SecondLicense_ChargeFaultRefunds", SecondLicense_ChargeFaultRefunds);
+        Guard("Build_ChargeFaultIsNotSwallowed", Build_ChargeFaultIsNotSwallowed);
+        Guard("CityFund_ChargeFaultRefunds", CityFund_ChargeFaultRefunds);
         Guard("Region_SourceGuardOrder", Region_SourceGuardOrder);
         Guard("Lab_ResearchIdZero_HostRejectedBeforeMutation", Lab_ResearchIdZero_HostRejectedBeforeMutation);
         Guard("Lab_ResearchIdZero_ClientNoOp", Lab_ResearchIdZero_ClientNoOp);
@@ -81,7 +85,7 @@ internal static partial class EconRegionLabTests
         return ex.GetType().Name + ": " + ex.Message;
     }
 
-    private static FieldInfo Field(Type type, string name)
+    internal static FieldInfo Field(Type type, string name)
     {
         var field = type.GetField(name, Any);
         if (field == null)
@@ -125,7 +129,7 @@ internal static partial class EconRegionLabTests
         ((Action<object, object>)dm.CreateDelegate(typeof(Action<object, object>)))(target, value);
     }
 
-    private static void Inject(FieldInfo field, object value)
+    internal static void Inject(FieldInfo field, object value)
     {
         _injected.Add((field, null));
         SetStaticField(field, value);
@@ -140,7 +144,7 @@ internal static partial class EconRegionLabTests
         _injected.Clear();
     }
 
-    private static void SetFakeNet(bool isHost, bool isActive)
+    internal static void SetFakeNet(bool isHost, bool isActive)
     {
         if (!_netSaved)
         {
@@ -222,7 +226,7 @@ internal static partial class EconRegionLabTests
         return (RegionState)Field(typeof(Region), "<State>k__BackingField").GetValue(region);
     }
 
-    private static void Cleanup()
+    internal static void Cleanup()
     {
         RestoreInjected();
         RestoreFakeNet();
@@ -446,11 +450,157 @@ internal static partial class EconRegionLabTests
         }
     }
 
+    // ================= сбой посреди оплаты =================
+
+    private static void SetEvent(object target, string name, Delegate handler)
+    {
+        SetInstanceField(Field(target.GetType(), name), target, handler);
+    }
+
+    // Регион уже открылся, а дальше игра упала. Закрыть регион обратно нельзя, поэтому и возврат денег
+    // недопустим: иначе регион доставался даром. Откат обязан отказать, дальше хост берёт последний сейв.
+    private static void Region_LateFaultNoRefund()
+    {
+        Cleanup();
+        const double money = 5000.0;
+        InstallMoneyWorld(1.0, (1, "g", money));
+        var company = CompanyResolver.Resolve(1);
+        var anchor = MakeRegion(909, RegionState.Unlocked, areaCount: 1, tier: 0);
+        var visible = MakeRegion(904, RegionState.Visible, areaCount: 100, tier: 0);
+        InstallRegionManager(anchor, visible);
+        var manager = Manager<RegionManager>.Current;
+        var index = new Dictionary<Xz, Region>();
+        for (int x = -3; x <= 3; x++)
+        {
+            for (int z = -3; z <= 3; z++)
+            {
+                index[new Xz(x, z)] = anchor;
+            }
+        }
+        SetInstanceField(Field(typeof(RegionManager), "_indexToRegion"), manager, index);
+        SetEvent(manager, "RegionStateChanged", (Action<Region>)(_ => throw new InvalidOperationException("fault injection: region")));
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            double price = visible.Price;
+            EconomyIntents.Handle(new NetMessage { Type = MsgType.RegionUnlockIntent, RegionId = 904, CompanyId = 1 });
+            Check("late region fault: the region did open and the price was taken",
+                price > 0.0 && RegionStateOf(visible) == RegionState.Unlocked && Math.Abs(company.Money - (money - price)) < 1e-6,
+                $"state={RegionStateOf(visible)} price={price} money={company.Money} reason={MpOpContext.PartialReason}");
+            Check("late region fault: the command fails",
+                MpOpContext.ResolveResult(true) == ApplyResult.Failed, MpOpContext.PartialReason ?? "<none>");
+            bool rolledBack = MutationJournal.Rollback();
+            Check("late region fault: no refund while the region stays open",
+                !rolledBack && Math.Abs(company.Money - (money - price)) < 1e-6, $"rolledBack={rolledBack} money={company.Money}");
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // Деньги за вторую лицензию уже ушли, а списание упало: откат возвращает их, лицензии нет.
+    private static void SecondLicense_ChargeFaultRefunds()
+    {
+        Cleanup();
+        const double money = 5000.0;
+        InstallMoneyWorld(1.0, (1, "g", money));
+        var company = CompanyResolver.Resolve(1);
+        InstallRegionManager(MakeRegion(905, RegionState.Unlocked, areaCount: 100, tier: 0));
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MpOpContext.BeginApply();
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            SetEvent(company, "BudgetChanged", (Action<double, BudgetItem>)((_, _) => throw new InvalidOperationException("fault injection: budget")));
+            EconomyIntents.Handle(new NetMessage { Type = MsgType.RegionUnlockIntent, RegionId = 905, CompanyId = 1 });
+            SetEvent(company, "BudgetChanged", null);
+            Check("second licence: the charge fault fails the command", MpOpContext.ResolveResult(true) == ApplyResult.Failed);
+            bool rolledBack = MutationJournal.Rollback();
+            Check("second licence: the money comes back and no licence is given",
+                rolledBack && Math.Abs(company.Money - money) < 1e-6 && !CompanyRegions.HasLicense("g", 905),
+                $"rolledBack={rolledBack} money={company.Money} licence={CompanyRegions.HasLicense("g", 905)}");
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    // Списание за постройку и пути упало: сбой обязан дойти до отката, а не остаться строкой в логе.
+    private static void Build_ChargeFaultIsNotSwallowed()
+    {
+        Cleanup();
+        InstallMoneyWorld(1.0, (1, "g", 5000.0));
+        var company = CompanyResolver.Resolve(1);
+        SetFakeNet(isHost: true, isActive: true);
+        var building = (Lab)RuntimeHelpers.GetUninitializedObject(typeof(Lab));
+        SetCachedPtr(building, new IntPtr(1));
+        SetEvent(company, "BudgetChanged", (Action<double, BudgetItem>)((_, _) => throw new InvalidOperationException("fault injection: budget")));
+        try
+        {
+            Check("building: a failed charge reaches the rollback", ChargeThrows(typeof(RemoteBuild), "ChargeHostForRemoteBuild", company, building, 100.0));
+            Check("track: a failed charge reaches the rollback", ChargeThrows(typeof(TrackSync), "ChargeHost", company, 100.0));
+        }
+        finally
+        {
+            SetCachedPtr(building, IntPtr.Zero);
+            RestoreFakeNet();
+        }
+    }
+
+    // Списание за рост города прошло и тут же упало: город не тронут, деньги обязаны вернуться.
+    private static void CityFund_ChargeFaultRefunds()
+    {
+        Cleanup();
+        InstallMoneyWorld(1.0, (1, "g", 5000.0));
+        var company = CompanyResolver.Resolve(1);
+        SetFakeNet(isHost: true, isActive: true);
+        try
+        {
+            MutationJournal.Reset();
+            MutationJournal.Open();
+            SetEvent(company, "BudgetChanged", (Action<double, BudgetItem>)((_, _) => throw new InvalidOperationException("fault injection: budget")));
+            bool threw = ChargeThrows(typeof(CityFundIntentSteps), "ChargeAndFund", null, null, company, 100.0);
+            SetEvent(company, "BudgetChanged", null);
+            bool rolledBack = MutationJournal.Rollback();
+            Check("city fund: the money of a failed charge comes back", threw && rolledBack && Math.Abs(company.Money - 5000.0) < 1e-6,
+                $"threw={threw} rolledBack={rolledBack} money={company.Money}");
+        }
+        finally
+        {
+            MutationJournal.Close();
+            RestoreFakeNet();
+        }
+    }
+
+    private static bool ChargeThrows(Type type, string method, params object[] args)
+    {
+        try
+        {
+            type.GetMethod(method, Any).Invoke(null, args);
+            return false;
+        }
+        catch (TargetInvocationException ex)
+        {
+            Console.WriteLine($"  {method}: {ex.InnerException?.Message}");
+            return ex.InnerException is InvalidOperationException;
+        }
+    }
+
     // ================= E-10: LabResearchIntent{ResearchId=0} =================
 
     // Прямая запись m_CachedPtr (не static-поле) через DynamicMethod: FieldInfo.SetValue
     // дёргает статический конструктор UnityEngine.Object и падает в plain dotnet.
-    private static void SetCachedPtr(object target, IntPtr pointer)
+    internal static void SetCachedPtr(object target, IntPtr pointer)
     {
         var field = typeof(UnityEngine.Object).GetField("m_CachedPtr", BindingFlags.Instance | BindingFlags.NonPublic);
         var dm = new DynamicMethod("EconRegionLabSetCachedPtr", typeof(void),
@@ -467,7 +617,7 @@ internal static partial class EconRegionLabTests
 
     // «Живая» Lab без Unity + BuildingManager с единственным зданием, чтобы
     // BuildCapture.FindByRef находил её по BuildingRefDto (приём из EconAuditTests).
-    private static Lab MakeLab(out BuildingRefDto labRef)
+    internal static Lab MakeLab(out BuildingRefDto labRef)
     {
         var lab = (Lab)RuntimeHelpers.GetUninitializedObject(typeof(Lab));
         SetInstanceField(Field(typeof(Lab), "_itemToRequiredCount"), lab, new Dictionary<Item, int>());

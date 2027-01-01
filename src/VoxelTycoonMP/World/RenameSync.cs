@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using HarmonyLib;
 using VoxelTycoon;
@@ -19,6 +20,16 @@ internal static class RenameSync
 	private const int MaxNameLength = 64;
 
 	private const int MaxRawNameLength = 512;
+
+	private const int MaxWaitingNames = 256;
+
+	private sealed class State
+	{
+		// гость: имя пришло раньше постройки; ждёт её до конца сессии, новое имя заменяет прежнее
+		public readonly Dictionary<(int AssetId, int X, int Y, int Z), string> Waiting = new();
+	}
+
+	private static readonly WorldSessionData<State> World = new();
 
 	/// <summary>Сеттер имени вызван из окна игры — диалогом переименования. Только это
 	/// действие игрока: загрузка мира читает имена через сеттер, постройка лаборатории
@@ -168,13 +179,73 @@ internal static class RenameSync
 	{
 		var building = msg.RenameBuilding == null ? null : BuildCapture.FindByRef(msg.RenameBuilding);
 		string name = CleanName(msg.RenameName);
-		if (Renameable(building) && name.Length > 0)
+		if (name.Length == 0)
+		{
+			return;
+		}
+		if (Renameable(building))
 		{
 			ApplyName(building, name);
-			// номера операций у каждого клиента свои — чужое эхо отсекают nonce и актёр
-			if (PendingCommands.IsOwnConfirmation(msg, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
+		}
+		else if (building == null && msg.RenameBuilding != null && !ModEntry.ReplayingJournal)
+		{
+			Wait(msg.RenameBuilding, name);
+		}
+		else
+		{
+			return;
+		}
+		// номера операций у каждого клиента свои — чужое эхо отсекают nonce и актёр
+		if (PendingCommands.IsOwnConfirmation(msg, MultiplayerState.ClientJoinNonce, MultiplayerState.MyPlayerId))
+		{
+			PendingCommands.OnConfirmed(msg.OpSeq, MsgType.Renamed);
+		}
+	}
+
+	private static void Wait(BuildingRefDto target, string name)
+	{
+		var waiting = World.Current.Waiting;
+		var key = (target.AssetId, target.X, target.Y, target.Z);
+		if (waiting.Count >= MaxWaitingNames && !waiting.ContainsKey(key))
+		{
+			MpLog.Error($"RENAME: too many names wait for their buildings, '{name}' is dropped");
+			return;
+		}
+		waiting[key] = name;
+		MpLog.Info($"RENAME: the building is not here yet, the name waits ({waiting.Count})");
+	}
+
+	/// <summary>Гость: постройка хоста появилась — поставить имя, которое пришло раньше неё.</summary>
+	internal static void OnBuildingAppeared(Building building)
+	{
+		if (building == null || World.Current.Waiting.Count == 0)
+		{
+			return;
+		}
+		var key = (building.AssetId, building.Position.X, building.Position.Y, building.Position.Z);
+		if (!World.Current.Waiting.TryGetValue(key, out string name))
+		{
+			return;
+		}
+		World.Current.Waiting.Remove(key);
+		if (Renameable(building))
+		{
+			ApplyName(building, name);
+		}
+	}
+
+	/// <summary>Гость: хост снёс постройку — её имя не должно достаться новой на том же месте.</summary>
+	internal static void ForgetRemoved(BuildingRefDto[] removed)
+	{
+		if (removed == null || World.Current.Waiting.Count == 0)
+		{
+			return;
+		}
+		foreach (var gone in removed)
+		{
+			if (gone != null)
 			{
-				PendingCommands.OnConfirmed(msg.OpSeq, MsgType.Renamed);
+				World.Current.Waiting.Remove((gone.AssetId, gone.X, gone.Y, gone.Z));
 			}
 		}
 	}

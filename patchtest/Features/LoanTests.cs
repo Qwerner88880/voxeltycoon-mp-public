@@ -35,6 +35,7 @@ internal static partial class LoanTests
         {
             Guard("rules", RulesMatrix);
             Guard("host", HostLoanIntents);
+            Guard("loan-fault", LoanFaultIsNotARefusal);
             Guard("moneysync", MoneySyncNegativeLoanCount);
         }
         finally
@@ -193,6 +194,32 @@ internal static partial class LoanTests
         finally
         {
             MpOpContext.EndOp();
+        }
+    }
+
+    // Игра упала между долгом и деньгами: гостю нельзя ответить простым отказом, долг уже изменён
+    private static void LoanFaultIsNotARefusal()
+    {
+        var company = InstallWorld(3, "sup", money: 50000.0, loanCount: 1, maxLoanCount: 10);
+        var budgetChanged = Field(typeof(Company), "BudgetChanged");
+        budgetChanged.SetValue(company, (Action<double, BudgetItem>)((_, _) => throw new InvalidOperationException("fault injection: budget")));
+        MutationJournal.Reset();
+        MutationJournal.Open();
+        MpOpContext.BeginApply();
+        MpOpContext.CurrentOpSeq = ++_nextOpSeq;
+        MpOpContext.ActorPlayerId = 42;
+        try
+        {
+            HandleLoanIntentMethod.Invoke(null, new object[] { new NetMessage { Type = MsgType.LoanIntent, BuildPrice = 1, ResearchId = 2, CompanyId = 3 }, 0 });
+            bool rejected = MpOpContext.RejectedThisOp;
+            var result = MpOpContext.ResolveResult(true);
+            Check("host: a loan broken halfway is a failure the host cannot undo, not a refusal",
+                company.LoanCount == 3 && !rejected && result == ApplyResult.Failed && !MutationJournal.Rollback(), $"rejected={rejected} result={result}");
+        }
+        finally
+        {
+            MpOpContext.EndOp();
+            MutationJournal.Close();
         }
     }
 

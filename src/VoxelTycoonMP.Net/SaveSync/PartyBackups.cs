@@ -168,8 +168,7 @@ public static class PartyBackups
 		}
 		string temp = target + TempSuffix;
 		File.Copy(source, temp, overwrite: true);
-		File.Delete(target);
-		File.Move(temp, target);
+		AtomicFile.Replace(temp, target);
 	}
 
 	// Уходит копия, без которой промежуток между её соседками растёт меньше всего относительно их

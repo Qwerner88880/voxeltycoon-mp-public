@@ -46,9 +46,7 @@ internal static class LinkCheckGuest
 
 		public readonly LinkConfirmations Confirmations = new();
 
-		public HashSet<string> Incoming;
-
-		public int ExpectedChunk;
+		public readonly ZoneAnswer Incoming = new();
 	}
 
 	private sealed class State
@@ -254,23 +252,11 @@ internal static class LinkCheckGuest
 		{
 			return;
 		}
-		if (msg.ChunkIndex == 0)
-		{
-			state.Incoming = new HashSet<string>();
-			state.ExpectedChunk = 0;
-		}
-		if (state.Incoming == null || msg.ChunkIndex != state.ExpectedChunk)
+		var host = state.Incoming.Add(msg);
+		if (host == null)
 		{
 			return;
 		}
-		state.Incoming.UnionWith(msg.BuildingRefs);
-		state.ExpectedChunk++;
-		if (state.ExpectedChunk < msg.ChunkCount)
-		{
-			return;
-		}
-		var host = state.Incoming;
-		state.Incoming = null;
 		Repair(state, host, state.Kind.ItemsIn(new HashSet<int>(msg.ZoneKeys)));
 	}
 

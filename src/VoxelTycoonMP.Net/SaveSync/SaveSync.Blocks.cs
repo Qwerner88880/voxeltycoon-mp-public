@@ -257,7 +257,7 @@ public partial class SaveSync
 			{
 				string path = LastWorldPath();
 				Directory.CreateDirectory(Path.GetDirectoryName(path));
-				WriteFileAtomically(path, file);
+				AtomicFile.Write(path, file);
 			}
 			catch (Exception ex)
 			{
