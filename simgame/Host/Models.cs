@@ -47,10 +47,24 @@ internal static class Models
 
     private static void Note(object[] __args) => _notes?.Add((object[])__args.Clone());
 
+    // Пока соседняя партия переименовывает свой черновик, файл не открыть: тогда модель разбираем сами, как в первый раз
+    private static byte[] Kept(string place)
+    {
+        if (!File.Exists(place)) return null;
+        try
+        {
+            return File.ReadAllBytes(place);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
     private static bool Load(VoxelTycoon.AssetLoading.AssetInfo assetInfo, ref object __result, out string __state)
     {
         string place = Place(assetInfo.FilePath);
-        if (!File.Exists(place))
+        if (Kept(place) is not { } kept)
         {
             // разбор идёт по настоящим координатам красок: от них зависит, качает ли модель ветер, а от ветра — её границы
             __state = place;
@@ -59,7 +73,7 @@ internal static class Models
             return true;
         }
         __state = null;
-        using var from = new BinaryReader(new MemoryStream(File.ReadAllBytes(place)));
+        using var from = new BinaryReader(new MemoryStream(kept));
         var points = new Vector3[from.ReadInt32()];
         for (int i = 0; i < points.Length; i++) points[i] = new Vector3(from.ReadSingle(), from.ReadSingle(), from.ReadSingle());
         var corners = new int[from.ReadInt32()];
