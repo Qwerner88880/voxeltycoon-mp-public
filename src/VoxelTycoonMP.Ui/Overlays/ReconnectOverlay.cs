@@ -19,16 +19,16 @@ public class ReconnectOverlay : RichWindow
 
 	private string _lastPhase;
 
-	private static ReconnectOverlay _current;
+	private static readonly WorldData<State> World = new();
 
 	// Unity-«мёртвый» объект (уничтожен сменой сцены без Closed) != null для C#:
 	// ReconnectOverlay.Current?.SetProgress(...) звал метод у уничтоженного окна
 	public static ReconnectOverlay Current
 	{
-		get => _current != null ? _current : null;
+		get => World.Current.Overlay != null ? World.Current.Overlay : null;
 		private set
 		{
-			_current = value;
+			World.Current.Overlay = value;
 		}
 	}
 
@@ -185,5 +185,11 @@ public class ReconnectOverlay : RichWindow
 	{
 		MpButtonFactory.AddWide(parent, label,
 			green ? new Color32(0x7c, 0xc5, 0x1f, 0xff) : new Color32(0x6b, 0x6b, 0x6b, 0xff), onClick);
+	}
+
+	// закрытое со сменой мира окно держало в памяти весь прежний мир
+	private sealed class State
+	{
+		internal ReconnectOverlay Overlay;
 	}
 }

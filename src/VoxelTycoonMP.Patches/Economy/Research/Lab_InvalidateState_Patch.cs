@@ -11,7 +11,7 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(Lab), "InvalidateState")]
 public static class Lab_InvalidateState_Patch
 {
-	internal static Company LastCompletingLabOwner;
+	internal static Company LastCompletingLabOwner { get => World.Current.LabOwner; set => World.Current.LabOwner = value; }
 
 	private static void Prefix(Lab __instance, ref IDisposable __state)
 	{
@@ -40,4 +40,12 @@ public static class Lab_InvalidateState_Patch
 			MpLog.Dbg($"Lab_InvalidateState_Patch.Finalizer: __state.Dispose failed: {ex.Message}");
 		}
 	}
+
+	// компания прошлого мира держала в памяти весь этот мир
+	private sealed class State
+	{
+		internal Company LabOwner;
+	}
+
+	private static readonly WorldData<State> World = new();
 }

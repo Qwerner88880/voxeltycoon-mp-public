@@ -178,7 +178,7 @@ public sealed partial class LiveTestScript
 			int other = 0;
 			var roads = new SortedDictionary<int, int>();
 			var rails = new SortedDictionary<int, int>();
-			var trackCells = new Dictionary<Xyz, int>();
+			var trackCells = new Dictionary<Xyz, int>(all.Count);
 			for (int i = 0; i < all.Count; i++)
 			{
 				var building = all[i];

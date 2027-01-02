@@ -106,7 +106,12 @@ public sealed partial class LiveTestScript
 			}
 			if (!occupied && warnedUntil <= Time.time - Time.deltaTime)
 			{
-				_crossingClosedSince.Remove(section);
+				// сигнал снят, но пока балка ещё внизу, переезд для машин закрыт: хвост поезда, дрогнувший на самом краю,
+				// — не новый въезд. Отсчёт начинается заново, только когда балка пошла вверх
+				if (barrier < 1f)
+				{
+					_crossingClosedSince.Remove(section);
+				}
 				_crossingOccupied.Remove(section);
 				continue;
 			}

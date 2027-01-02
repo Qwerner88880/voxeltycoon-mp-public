@@ -34,7 +34,10 @@ public static class LiveTest
 
 	public static bool Active => Role != null;
 
-	internal static string Role => Text("role");
+	private const string RoleKey = Prefix + "role";
+
+	// спрашивают по многу раз за кадр: имя слота готово заранее
+	internal static string Role => SharedState.Raw(RoleKey) as string;
 
 	internal static bool IsHost => Role == "host";
 

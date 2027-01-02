@@ -386,7 +386,10 @@ public static class BuildCapture
 		}
 		var found = Array.Find(standing, building => building != null && Matches(building, buildingRef))
 			?? Array.Find(standing, building => building is Track track && track != null && IsFlippedEquivalent(track, buildingRef));
-		if (BuildingIndex.ShouldVerify() && (ScanByRef(buildingRef) != null) != (found != null))
+		// найденное ссылке подходит: раз игра числит его построенным, обход всего мира тоже что-нибудь найдёт
+		if (BuildingIndex.ShouldVerify()
+			&& (found == null || LazyManager<BuildingManager>.Current.FindById(found.Id) != found)
+			&& (ScanByRef(buildingRef) != null) != (found != null))
 		{
 			MpLog.Error($"BUILD-INDEX: {buildingRef.AssetId}@{buildingRef.X},{buildingRef.Y},{buildingRef.Z} r{buildingRef.Rotation} "
 				+ $"found={found != null} differs from the world");
@@ -401,7 +404,8 @@ public static class BuildCapture
 		for (int i = 0; i < buildings.Count; i++)
 		{
 			var candidateBuilding = buildings[i];
-			if (candidateBuilding != null && Matches(candidateBuilding, buildingRef))
+			// сравнение Unity с null дороже всего остального: спрашиваем им одну найденную, а не каждую постройку мира
+			if (candidateBuilding is not null && Matches(candidateBuilding, buildingRef) && candidateBuilding != null)
 			{
 				return candidateBuilding;
 			}
@@ -657,10 +661,11 @@ public static class BuildCapture
 
 	private static bool Matches(Building building, BuildingRefDto buildingRef)
 	{
-		if (building.AssetId == buildingRef.AssetId
-			&& building.Position.X == buildingRef.X
-			&& building.Position.Y == buildingRef.Y
-			&& building.Position.Z == buildingRef.Z)
+		var position = building.Position;
+		if (position.X == buildingRef.X
+			&& position.Z == buildingRef.Z
+			&& position.Y == buildingRef.Y
+			&& building.AssetId == buildingRef.AssetId)
 		{
 			// поворот растения игра выбирает случайно, на каждой стороне свой, и на вид он не влияет
 			return ((int)building.Rotation == buildingRef.Rotation || building is Plant)
