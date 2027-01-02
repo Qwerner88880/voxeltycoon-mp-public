@@ -640,7 +640,7 @@ public static class Solids
         }
         Look(Large);
         int x1 = Floor(mine.Min.x), x2 = Floor(mine.Max.x), z1 = Floor(mine.Min.z), z2 = Floor(mine.Max.z);
-        for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++) 
+        for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++)
         {
             if (!Grid.TryGetValue((x, z), out var square)) continue;
             uint both = square.Taken & meets;

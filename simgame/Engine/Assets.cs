@@ -192,7 +192,7 @@ public static class MeshStub
         var wanted = channel == VertexAttribute.Color
             ? format == VertexAttributeFormat.UNorm8 ? typeof(Color32) : typeof(Color)
             : dim switch { 1 => typeof(float), 2 => typeof(Vector2), 3 => typeof(Vector3), _ => typeof(Vector4) };
-        if (!body.Channels.TryGetValue(channel, out var have)) 
+        if (!body.Channels.TryGetValue(channel, out var have))
         {
             var blank = Array.CreateInstance(wanted, body.Seen.Contains(channel) ? body.Count : 0);
             if (channel == VertexAttribute.Normal && blank is Vector3[] up) for (int i = 0; i < up.Length; i++) up[i] = Vector3.up;
