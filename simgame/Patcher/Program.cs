@@ -73,7 +73,7 @@ internal static class Program
             ["System.Threading.Thread::Sleep"] = "Sleep",
         };
         var quick = engine.GetType("SimGame.Engine.Quick").Methods.Where(m => m.IsPublic).ToDictionary(m => m.Name, m => module.ImportReference(m));
-        int clocks = 0, ports = 0, slots = 0, journals = 0;
+        int clocks = 0, ports = 0, slots = 0, journals = 0, waits = 0;
         foreach (var method in module.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody))
         {
             // чья ячейка, Quick не спрашивает: незачем и узнавать
@@ -91,6 +91,12 @@ internal static class Program
                 {
                     line.Operand = ours[name];
                     clocks++;
+                }
+                else if (method.DeclaringType.Name == "LagDelayer" && line.Operand is MethodReference { Name: "Wait", Parameters.Count: 1 } wait && wait.DeclaringType.Name == "ManualResetEventSlim")
+                {
+                    line.OpCode = OpCodes.Call;
+                    line.Operand = ours["Wait"];
+                    waits++;
                 }
                 else if (line.Operand is MethodReference slot && slot.DeclaringType.FullName == "System.AppDomain" && slot.Name is "GetData" or "SetData" && slot.Parameters.Count == (slot.Name == "GetData" ? 1 : 2))
                 {
@@ -110,7 +116,7 @@ internal static class Program
                 }
             }
         }
-        if (clocks == 0 || ports == 0 || slots == 0 || journals == 0) throw new InvalidOperationException("the mod has no clocks, ports, shared slots or journals to move");
+        if (clocks == 0 || ports == 0 || slots == 0 || journals == 0 || waits == 0) throw new InvalidOperationException("the mod has no clocks, ports, shared slots, journals or delay line to move");
         module.Write(output);
         Console.WriteLine($"{clocks} clocks, {ports} ports and {slots} shared slots of the mod are moved");
         return 0;

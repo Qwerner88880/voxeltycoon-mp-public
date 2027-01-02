@@ -89,6 +89,7 @@ public static class Clock
         Delta = seconds * Scale;
         Unscaled += seconds;
         Now += Delta;
+        Shifted.Ring();
     }
 }
 

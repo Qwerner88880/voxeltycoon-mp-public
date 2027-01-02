@@ -13,12 +13,15 @@ internal sealed class LagDelayer : IDisposable
 {
 	private readonly struct Due
 	{
+		public readonly long Came;
+
 		public readonly long At;
 
 		public readonly Action Deliver;
 
-		public Due(long at, Action deliver)
+		public Due(long came, long at, Action deliver)
 		{
+			Came = came;
 			At = at;
 			Deliver = deliver;
 		}
@@ -40,6 +43,15 @@ internal sealed class LagDelayer : IDisposable
 
 	private bool _stopping;
 
+	// сколько кадров доставлено, сколько им назначили ждать и сколько они прождали на деле
+	private int _frames;
+
+	private double _asked;
+
+	private double _was;
+
+	private double _most;
+
 	internal LagDelayer(float baseMilliseconds, float jitterMilliseconds)
 	{
 		_baseMilliseconds = Math.Max(0f, baseMilliseconds);
@@ -50,7 +62,8 @@ internal sealed class LagDelayer : IDisposable
 	internal void Schedule(Action deliver)
 	{
 		float jitter = (float)(_random.NextDouble() * 2.0 - 1.0) * _jitterMilliseconds;
-		long at = Stopwatch.GetTimestamp() + (long)((_baseMilliseconds + jitter) * Stopwatch.Frequency / 1000.0);
+		long came = Stopwatch.GetTimestamp();
+		long at = came + (long)((_baseMilliseconds + jitter) * Stopwatch.Frequency / 1000.0);
 		lock (_gate)
 		{
 			if (at < _lastAt)
@@ -58,7 +71,7 @@ internal sealed class LagDelayer : IDisposable
 				at = _lastAt;
 			}
 			_lastAt = at;
-			_pending.Add(new Due(at, deliver));
+			_pending.Add(new Due(came, at, deliver));
 		}
 		_wake.Set();
 	}
@@ -70,6 +83,18 @@ internal sealed class LagDelayer : IDisposable
 			_stopping = true;
 		}
 		_wake.Set();
+	}
+
+	private void Count(Due due, long now)
+	{
+		double was = (now - due.Came) * 1000.0 / Stopwatch.Frequency;
+		_asked += (due.At - due.Came) * 1000.0 / Stopwatch.Frequency;
+		_was += was;
+		_most = Math.Max(_most, was);
+		if (++_frames % 200 == 0)
+		{
+			MpLog.Info($"LIVETEST-LAG frames={_frames} asked={_asked / _frames:0} was={_was / _frames:0} most={_most:0}");
+		}
 	}
 
 	private void DeliverDue()
@@ -98,6 +123,7 @@ internal sealed class LagDelayer : IDisposable
 			}
 			for (int i = 0; i < ready.Count; i++)
 			{
+				Count(ready[i], now);
 				try
 				{
 					ready[i].Deliver();

@@ -295,7 +295,7 @@ sys.exit(int(os.environ.get("FAKE_" + role, "0")))
     world = os.path.join(folder, "world.sav")
     open(world, "w").close()
     stand.small = lambda *_: world
-    args = types.SimpleNamespace(line="0.90", game=folder, world="small", mode="full", deadline=60, profile=False, costs=False, time=None, garbage=False, spent=False)
+    args = types.SimpleNamespace(line="0.90", game=folder, world="small", mode="full", deadline=60, profile=False, costs=False, time=None, garbage=False, spent=False, lag=None)
     real = subprocess.run
 
     def judge(command, **options):

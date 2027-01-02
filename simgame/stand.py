@@ -430,6 +430,8 @@ class Run:
         self.scenario, self.args = scenario, args
         self.name = os.path.splitext(os.path.basename(scenario))[0]
         self.options = options_of(scenario)
+        if args.lag:
+            self.options.update(Lag=str(args.lag), Jitter=str(args.lag // 3))
         self.small = args.world == "small"
         if self.small and self.name in FRESH:
             self.options["Save"] = ""
@@ -642,6 +644,7 @@ def main():
     parser.add_argument("--deadline", type=int, default=900, help="сколько секунд живёт один процесс, не больше")
     parser.add_argument("--passed", help="файл, куда записать имена прошедших сценариев")
     parser.add_argument("--memory", type=float, help="сколько гигабайт памяти можно занять всеми партиями вместе; по умолчанию решает --load")
+    parser.add_argument("--lag", type=int, help="плохая связь: задержка сети в миллисекундах игры вместо сорока из сценария, дрожание — треть от неё")
     parser.add_argument("--load", default="auto", choices=["auto", "quiet", "full"],
                         help="auto — тихо, пока за компьютером кто-то есть (малые ядра, 5 ГБ), и на полную, когда никого (10 ГБ); quiet и full — всегда так")
     parser.add_argument("--keep", action="store_true")
