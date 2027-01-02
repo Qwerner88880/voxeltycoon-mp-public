@@ -94,6 +94,9 @@ public partial class VehiclePositionStream
 	// доля, на которую задержка отрисовки за один пакет подтягивается к целевой (сглаживание)
 	private const float RenderDelaySmoothing = 0.2f;
 
+	// на столько часы показа готовы постоять, чтобы не идти назад
+	private const float MaxClockHoldSeconds = 1f;
+
 	public const float ExtrapolationCapSeconds = 0.25f;
 
 	private const float ChangePosEpsilon = 0.02f;
@@ -133,6 +136,9 @@ public partial class VehiclePositionStream
 	private const float ZoneGraceSeconds = 3f;
 
 	private float _clockOffset = float.MaxValue;
+
+	// время хоста, на которое машины поставлены в прошлый раз: назад оно не идёт
+	private float _shownHostNow = float.MinValue;
 
 
 	private float _renderDelay = InterpolationDelaySeconds;

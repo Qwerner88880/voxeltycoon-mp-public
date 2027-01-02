@@ -35,7 +35,7 @@ internal sealed class MetricsAccumulator
 
 	public double SessionSeconds { get; private set; }
 
-	public double WindowElapsed { get; private set; }
+	private double WindowElapsed { get; set; }
 
 	public bool WindowReady => WindowElapsed >= WindowSeconds;
 

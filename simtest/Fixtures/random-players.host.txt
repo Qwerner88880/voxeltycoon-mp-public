@@ -1,0 +1,1071 @@
+company 1 2000
+company 2 2000
+join A 101 session-A-1 owner-A 1
+join B 102 session-B-2 owner-B 2
+join C 103 session-C-3 owner-C 1
+join D 104 session-D-4 owner-D 2
+command A 1 spend:350:0
+= A 1 ok 1
+command B 1 stale:1:0
+= B 1 needsRefresh 1
+command A 3 spend:150:0
+= A 3 ok 2
+command D 1 earn:450:0
+= D 1 ok 3
+command A 4 spend:400:0
+= A 4 ok 4
+command D 2 spend:300:0
+= D 2 ok 5
+command D 3 spend:100:0
+= D 3 ok 6
+command B 2 cell:16:6
+= B 2 ok 7
+command D 4 cell:27:48
+= D 4 ok 8
+command C 1 stale:1:0
+= C 1 needsRefresh 8
+command C 2 earn:250:0
+= C 2 ok 9
+command D 5 borrow:4:0
+= D 5 ok 10
+command C 3 repay:4:0
+= C 3 rejected 10
+command D 6 spend:450:0
+= D 6 ok 11
+leave C 103
+command A 2 spendLater:150:0
+command D 7 spendLater:500:0
+command B 3 stale:1:0
+= B 3 needsRefresh 11
+join C 105 session-C-3 owner-C 1
+command D 8 repay:3:0
+= D 8 ok 12
+command B 2 cell:16:6
+= B 2 ok 7
+command D 4 cell:27:48
+= D 4 ok 8
+command C 2 earn:250:0
+= C 2 ok 9
+command C 3 repay:4:0
+= C 3 rejected 12
+command C 4 repay:1:0
+= C 4 rejected 12
+command C 5 cell:15:32
+= C 5 ok 13
+retry A 101 session-A-1 2 spendLater:150:0
+= A 2 ok 14
+command D 9 spend:550:0
+= D 9 ok 15
+retry D 104 session-D-4 7 spendLater:500:0
+= D 7 ok 16
+command B 4 stale:1:0
+= B 4 needsRefresh 16
+command D 10 spend:200:0
+= D 10 ok 17
+command A 6 repay:4:0
+= A 6 rejected 17
+command C 2 earn:250:0
+= C 2 ok 9
+command C 6 spendLater:300:0
+command C 3 repay:4:0
+= C 3 rejected 17
+command B 5 spendLater:200:0
+leave A 101
+command C 7 cell:7:15
+= C 7 ok 18
+leave B 102
+join A 106 session-A-1 owner-A 1
+command A 5 spendLater:400:0
+command A 6 repay:4:0
+= A 6 rejected 18
+command A 7 spend:350:0
+= A 7 ok 19
+command A 8 cell:13:4
+= A 8 ok 20
+command D 11 spend:600:0
+= D 11 rejected 20
+retry C 105 session-C-3 6 spendLater:300:0
+= C 6 ok 21
+command D 12 spendLater:500:0
+retry B 102 session-B-2 5 spendLater:200:0
+command A 9 borrow:2:0
+= A 9 ok 22
+command A 5 spendLater:400:0
+join B 107 session-B-5 owner-B 2
+command D 13 borrow:1:0
+= D 13 ok 23
+command D 14 cell:15:63
+= D 14 ok 24
+retry A 106 session-A-1 5 spendLater:400:0
+= A 5 ok 25
+leave A 106
+command B 1 stale:1:0
+= B 1 needsRefresh 25
+command D 15 borrow:1:0
+= D 15 ok 26
+retry D 104 session-D-4 12 spendLater:500:0
+= D 12 ok 27
+join A 108 session-A-1 owner-A 1
+command C 8 repay:1:0
+= C 8 ok 28
+command A 5 spendLater:400:0
+= A 5 ok 25
+command D 16 cell:18:61
+= D 16 ok 29
+command A 10 spend:100:0
+= A 10 ok 30
+command A 11 spendLater:400:0
+command B 2 spend:600:0
+= B 2 rejected 30
+command D 17 borrow:3:0
+= D 17 ok 31
+command D 18 borrow:1:0
+= D 18 ok 32
+command C 9 earn:200:0
+= C 9 ok 33
+command C 10 spendLater:550:0
+retry A 108 session-A-1 11 spendLater:400:0
+= A 11 rejected 33
+command D 19 spend:300:0
+= D 19 ok 34
+command A 12 spend:200:0
+= A 12 ok 35
+command B 1 stale:1:0
+= B 1 needsRefresh 35
+command D 15 borrow:1:0
+= D 15 ok 26
+command A 13 stale:1:0
+= A 13 needsRefresh 35
+command C 11 earn:250:0
+= C 11 ok 36
+command B 3 stale:1:0
+= B 3 needsRefresh 36
+retry C 105 session-C-3 10 spendLater:550:0
+= C 10 rejected 36
+command B 4 spendLater:400:0
+command A 14 spend:300:0
+= A 14 ok 37
+command D 20 stale:1:0
+= D 20 needsRefresh 37
+command D 18 borrow:1:0
+= D 18 ok 32
+command D 21 cell:1:55
+= D 21 ok 38
+command A 15 spend:450:0
+= A 15 rejected 38
+command C 10 spendLater:550:0
+= C 10 rejected 38
+retry B 107 session-B-5 4 spendLater:400:0
+= B 4 rejected 38
+command A 16 cell:15:55
+= A 16 ok 39
+command D 19 spend:300:0
+= D 19 ok 34
+leave D 104
+command C 13 spendLater:500:0
+join D 109 session-D-4 owner-D 2
+command C 14 cell:11:44
+= C 14 ok 40
+command B 5 cell:6:30
+= B 5 ok 41
+command C 11 earn:250:0
+= C 11 ok 36
+command A 17 cell:25:13
+= A 17 ok 42
+command B 3 stale:1:0
+= B 3 needsRefresh 42
+command B 6 borrow:1:0
+= B 6 ok 43
+command D 22 spend:400:0
+= D 22 rejected 43
+command C 15 spend:250:0
+= C 15 rejected 43
+retry C 105 session-C-3 13 spendLater:500:0
+= C 13 rejected 43
+command D 15 borrow:1:0
+= D 15 ok 26
+command D 18 borrow:1:0
+= D 18 ok 32
+command D 19 spend:300:0
+= D 19 ok 34
+command D 20 stale:1:0
+= D 20 needsRefresh 43
+command D 21 cell:1:55
+= D 21 ok 38
+command D 22 spend:400:0
+= D 22 rejected 43
+command A 18 cell:3:19
+= A 18 ok 44
+command D 18 borrow:1:0
+= D 18 ok 32
+command D 21 cell:1:55
+= D 21 ok 38
+command D 1 earn:450:0
+= D 1 ok 3
+command C 12 spend:300:0
+= C 12 rejected 44
+command C 2 earn:251:0
+= C 2 ContentMismatch 44
+command C 10 spendLater:550:0
+= C 10 rejected 44
+command D 23 spendLater:200:0
+command A 19 spendLater:550:0
+command C 13 spendLater:500:0
+= C 13 rejected 44
+command D 24 spend:150:0
+= D 24 ok 45
+command C 16 spend:500:0
+= C 16 rejected 45
+command C 14 cell:11:44
+= C 14 ok 40
+command B 7 stale:1:0
+= B 7 needsRefresh 45
+leave B 107
+command C 11 earn:250:0
+= C 11 ok 36
+join B 110 session-B-5 owner-B 2
+command A 21 cell:8:14
+= A 21 ok 46
+command B 7 stale:1:0
+= B 7 needsRefresh 46
+retry D 109 session-D-4 23 spendLater:200:0
+= D 23 ok 47
+command C 15 spend:250:0
+= C 15 rejected 47
+retry A 108 session-A-1 19 spendLater:550:0
+= A 19 rejected 47
+command A 18 cell:3:19
+= A 18 ok 44
+command C 17 spend:150:0
+= C 17 rejected 47
+command C 18 stale:1:0
+= C 18 needsRefresh 47
+command A 22 repay:1:0
+= A 22 ok 48
+command C 12 spend:300:0
+= C 12 rejected 48
+command C 10 spendLater:550:0
+= C 10 rejected 48
+command A 23 repay:1:0
+= A 23 rejected 48
+command D 25 cell:9:8
+= D 25 ok 49
+command A 19 spendLater:550:0
+= A 19 rejected 49
+command C 13 spendLater:500:0
+= C 13 rejected 49
+command C 16 spend:500:0
+= C 16 rejected 49
+command D 26 repay:2:0
+= D 26 rejected 49
+command C 14 cell:11:44
+= C 14 ok 40
+command C 20 borrow:2:0
+= C 20 ok 50
+command B 8 borrow:3:0
+= B 8 rejected 50
+command C 11 earn:250:0
+= C 11 ok 36
+command A 20 earn:300:0
+= A 20 ok 51
+command D 27 spend:50:0
+= D 27 rejected 51
+command A 21 cell:8:14
+= A 21 ok 46
+command B 9 earn:300:0
+= B 9 ok 52
+command C 15 spend:250:0
+= C 15 rejected 52
+command A 18 cell:3:19
+= A 18 ok 44
+command B 10 stale:1:0
+= B 10 needsRefresh 52
+command C 17 spend:150:0
+= C 17 rejected 52
+command C 22 spend:250:0
+= C 22 ok 53
+command C 18 stale:1:0
+= C 18 needsRefresh 53
+command A 22 repay:1:0
+= A 22 ok 48
+command C 12 spend:300:0
+= C 12 rejected 53
+command C 19 spend:600:0
+= C 19 rejected 53
+command C 10 spendLater:550:0
+= C 10 rejected 53
+command C 23 repay:3:0
+= C 23 rejected 53
+command C 24 borrow:4:0
+= C 24 ok 54
+command A 23 repay:1:0
+= A 23 rejected 54
+command B 11 spend:500:0
+= B 11 rejected 54
+leave B 110
+command A 19 spendLater:550:0
+= A 19 rejected 54
+command A 24 spend:400:0
+= A 24 ok 55
+command C 13 spendLater:500:0
+= C 13 rejected 55
+command C 25 stale:1:0
+= C 25 needsRefresh 55
+command A 1 spend:350:0
+= A 1 ok 1
+command C 16 spend:500:0
+= C 16 rejected 55
+command C 14 cell:11:44
+= C 14 ok 40
+command C 20 borrow:2:0
+= C 20 ok 50
+command D 28 earn:550:0
+= D 28 ok 56
+join B 111 session-B-5 owner-B 2
+command C 11 earn:250:0
+= C 11 ok 36
+command D 29 earn:250:0
+= D 29 ok 57
+command B 11 spend:500:0
+= B 11 rejected 57
+command A 20 earn:300:0
+= A 20 ok 51
+command B 12 spend:200:0
+= B 12 ok 58
+command A 21 cell:8:14
+= A 21 ok 46
+command C 21 cell:14:39
+= C 21 ok 59
+command C 15 spend:250:0
+= C 15 rejected 59
+command A 1 spend:350:0
+= A 1 ok 1
+command A 18 cell:3:19
+= A 18 ok 44
+command D 30 stale:1:0
+= D 30 needsRefresh 59
+command C 17 spend:150:0
+= C 17 rejected 59
+command D 1 earn:451:0
+= D 1 ContentMismatch 59
+command C 22 spend:250:0
+= C 22 ok 53
+command C 18 stale:1:0
+= C 18 needsRefresh 59
+command A 22 repay:1:0
+= A 22 ok 48
+command C 12 spend:300:0
+= C 12 rejected 59
+command C 19 spend:600:0
+= C 19 rejected 59
+command C 10 spendLater:550:0
+= C 10 rejected 59
+command C 23 repay:3:0
+= C 23 rejected 59
+command B 13 spend:250:0
+= B 13 ok 60
+command C 24 borrow:4:0
+= C 24 ok 54
+command D 31 spend:150:0
+= D 31 ok 61
+command A 23 repay:1:0
+= A 23 rejected 61
+command A 25 spend:400:0
+= A 25 rejected 61
+command C 26 earn:550:0
+= C 26 ok 62
+command A 19 spendLater:550:0
+= A 19 rejected 62
+command A 24 spend:400:0
+= A 24 ok 55
+command C 13 spendLater:500:0
+= C 13 rejected 62
+command C 25 stale:1:0
+= C 25 needsRefresh 62
+command C 16 spend:500:0
+= C 16 rejected 62
+command C 14 cell:11:44
+= C 14 ok 40
+command C 20 borrow:2:0
+= C 20 ok 50
+command B 14 earn:550:0
+= B 14 ok 63
+command C 11 earn:250:0
+= C 11 ok 36
+command D 32 repay:3:0
+= D 32 ok 64
+leave C 105
+command A 20 earn:300:0
+= A 20 ok 51
+command A 21 cell:8:14
+= A 21 ok 46
+command A 26 repay:3:0
+= A 26 ok 65
+command D 33 spendLater:100:0
+command A 18 cell:3:19
+= A 18 ok 44
+join C 112 session-C-3 owner-C 1
+command B 15 spend:550:0
+= B 15 ok 66
+command B 16 spendLater:300:0
+command A 22 repay:1:0
+= A 22 ok 48
+command D 34 borrow:2:0
+= D 34 ok 67
+command A 23 repay:1:0
+= A 23 rejected 67
+command A 27 spend:50:0
+= A 27 ok 68
+command D 35 borrow:1:0
+= D 35 ok 69
+command C 10 spendLater:550:0
+= C 10 rejected 69
+command C 11 earn:250:0
+= C 11 ok 36
+command C 12 spend:300:0
+= C 12 rejected 69
+command C 13 spendLater:500:0
+= C 13 rejected 69
+command C 14 cell:11:44
+= C 14 ok 40
+command C 15 spend:250:0
+= C 15 rejected 69
+command C 16 spend:500:0
+= C 16 rejected 69
+command C 17 spend:150:0
+= C 17 rejected 69
+command C 18 stale:1:0
+= C 18 needsRefresh 69
+command C 19 spend:600:0
+= C 19 rejected 69
+command C 20 borrow:2:0
+= C 20 ok 50
+command C 21 cell:14:39
+= C 21 ok 59
+command C 22 spend:250:0
+= C 22 ok 53
+command C 23 repay:3:0
+= C 23 rejected 69
+command C 24 borrow:4:0
+= C 24 ok 54
+command C 25 stale:1:0
+= C 25 needsRefresh 69
+command C 26 earn:550:0
+= C 26 ok 62
+command C 27 repay:3:0
+= C 27 ok 70
+command A 25 spend:400:0
+= A 25 rejected 70
+command C 28 cell:24:18
+= C 28 ok 71
+command C 26 earn:550:0
+= C 26 ok 62
+retry D 109 session-D-4 33 spendLater:100:0
+= D 33 ok 72
+command A 19 spendLater:550:0
+= A 19 rejected 72
+command A 24 spend:400:0
+= A 24 ok 55
+command C 13 spendLater:500:0
+= C 13 rejected 72
+command C 25 stale:1:0
+= C 25 needsRefresh 72
+command A 28 spend:150:0
+= A 28 ok 73
+command C 16 spend:500:0
+= C 16 rejected 73
+leave C 112
+command B 17 cell:16:27
+= B 17 ok 74
+command B 14 earn:550:0
+= B 14 ok 63
+command D 36 spend:500:0
+= D 36 rejected 74
+retry B 111 session-B-5 16 spendLater:300:0
+= B 16 ok 75
+command A 29 borrow:1:0
+= A 29 ok 76
+command B 18 stale:1:0
+= B 18 needsRefresh 76
+command A 20 earn:300:0
+= A 20 ok 51
+command A 30 stale:1:0
+= A 30 needsRefresh 76
+join C 113 session-C-3 owner-C 1
+command A 21 cell:8:14
+= A 21 ok 46
+command A 26 repay:3:0
+= A 26 ok 65
+command A 31 borrow:4:0
+= A 31 ok 77
+command A 18 cell:3:19
+= A 18 ok 44
+command B 15 spend:550:0
+= B 15 ok 66
+command C 24 borrow:4:0
+= C 24 ok 54
+command C 28 cell:24:18
+= C 28 ok 71
+command C 29 spend:550:0
+= C 29 rejected 77
+command B 16 spendLater:300:0
+= B 16 ok 75
+command A 22 repay:1:0
+= A 22 ok 48
+command A 32 stale:1:0
+= A 32 needsRefresh 77
+command A 33 spendLater:500:0
+command C 30 repay:4:0
+= C 30 ok 78
+command D 37 spend:500:0
+= D 37 rejected 78
+command C 24 borrow:4:0
+= C 24 ok 54
+command A 23 repay:1:0
+= A 23 rejected 78
+command A 27 spend:50:0
+= A 27 ok 68
+command A 25 spend:400:0
+= A 25 rejected 78
+command C 28 cell:24:18
+= C 28 ok 71
+command A 19 spendLater:550:0
+= A 19 rejected 78
+command A 24 spend:400:0
+= A 24 ok 55
+command B 19 cell:3:53
+= B 19 ok 79
+command A 34 spend:200:0
+= A 34 rejected 79
+command A 28 spend:150:0
+= A 28 ok 73
+command B 17 cell:16:27
+= B 17 ok 74
+command B 14 earn:550:0
+= B 14 ok 63
+command B 20 borrow:1:0
+= B 20 ok 80
+command D 38 borrow:1:0
+= D 38 ok 81
+command A 29 borrow:1:0
+= A 29 ok 76
+command B 18 stale:1:0
+= B 18 needsRefresh 81
+retry A 108 session-A-1 33 spendLater:500:0
+= A 33 rejected 81
+command B 22 stale:1:0
+= B 22 needsRefresh 81
+command A 20 earn:300:0
+= A 20 ok 51
+command A 30 stale:1:0
+= A 30 needsRefresh 81
+command A 21 cell:8:14
+= A 21 ok 46
+command A 26 repay:3:0
+= A 26 ok 65
+command C 31 spend:150:0
+= C 31 rejected 81
+command A 35 earn:400:0
+= A 35 ok 82
+command A 31 borrow:4:0
+= A 31 ok 77
+command B 23 cell:24:0
+= B 23 ok 83
+command D 39 spend:300:0
+= D 39 ok 84
+command D 40 spend:300:0
+= D 40 rejected 84
+command A 36 spend:350:0
+= A 36 ok 85
+command D 41 cell:14:3
+= D 41 ok 86
+command D 42 spend:100:0
+= D 42 rejected 86
+command A 18 cell:3:19
+= A 18 ok 44
+command A 37 repay:2:0
+= A 37 rejected 86
+command B 15 spend:550:0
+= B 15 ok 66
+command B 16 spendLater:300:0
+= B 16 ok 75
+command A 22 repay:1:0
+= A 22 ok 48
+command B 2 spend:600:0
+= B 2 rejected 86
+command A 32 stale:1:0
+= A 32 needsRefresh 86
+command A 33 spendLater:500:0
+= A 33 rejected 86
+command C 30 repay:4:0
+= C 30 ok 78
+command A 23 repay:1:0
+= A 23 rejected 86
+command C 32 cell:22:30
+= C 32 ok 87
+command A 27 spend:50:0
+= A 27 ok 68
+command A 25 spend:400:0
+= A 25 rejected 87
+command A 19 spendLater:550:0
+= A 19 rejected 87
+command C 33 borrow:3:0
+= C 33 ok 88
+command A 24 spend:400:0
+= A 24 ok 55
+command B 19 cell:3:53
+= B 19 ok 79
+command A 34 spend:200:0
+= A 34 rejected 88
+command A 28 spend:150:0
+= A 28 ok 73
+command D 43 spendLater:400:0
+command B 17 cell:16:27
+= B 17 ok 74
+command B 14 earn:550:0
+= B 14 ok 63
+leave A 108
+command B 20 borrow:1:0
+= B 20 ok 80
+command D 44 spend:600:0
+= D 44 rejected 88
+command C 34 cell:13:56
+= C 34 ok 89
+command B 21 spend:500:0
+= B 21 rejected 89
+command B 18 stale:1:0
+= B 18 needsRefresh 89
+command B 22 stale:1:0
+= B 22 needsRefresh 89
+command B 24 spend:500:0
+= B 24 rejected 89
+join A 114 session-A-6 owner-A 1
+command D 45 borrow:1:0
+= D 45 rejected 89
+command B 23 cell:24:0
+= B 23 ok 83
+leave D 109
+command C 2 earn:250:0
+= C 2 ok 9
+command B 25 spendLater:300:0
+retry D 109 session-D-4 43 spendLater:400:0
+command B 15 spend:550:0
+= B 15 ok 66
+command A 1 cell:28:53
+= A 1 ok 90
+command B 16 spendLater:300:0
+= B 16 ok 75
+command C 33 borrow:3:0
+= C 33 ok 88
+command B 19 cell:3:53
+= B 19 ok 79
+command B 26 earn:300:0
+= B 26 ok 91
+retry B 111 session-B-5 25 spendLater:300:0
+= B 25 ok 92
+command B 17 cell:16:27
+= B 17 ok 74
+command A 2 spend:50:0
+= A 2 ok 93
+command B 14 earn:550:0
+= B 14 ok 63
+command C 36 spend:300:0
+= C 36 ok 94
+join D 115 session-D-4 owner-D 2
+command B 20 borrow:1:0
+= B 20 ok 80
+command B 21 spend:500:0
+= B 21 rejected 94
+command B 18 stale:1:0
+= B 18 needsRefresh 94
+command C 37 spend:500:0
+= C 37 rejected 94
+command B 22 stale:1:0
+= B 22 needsRefresh 94
+command B 24 spend:500:0
+= B 24 rejected 94
+command B 27 cell:13:9
+= B 27 ok 95
+command B 23 cell:24:0
+= B 23 ok 83
+command C 38 spend:550:0
+= C 38 rejected 95
+command B 25 spendLater:300:0
+= B 25 ok 92
+command B 15 spend:550:0
+= B 15 ok 66
+command B 28 spend:50:0
+= B 28 rejected 95
+command D 40 spend:300:0
+= D 40 rejected 95
+command D 43 spendLater:400:0
+= D 43 rejected 95
+command D 45 borrow:1:0
+= D 45 rejected 95
+command A 3 earn:150:0
+= A 3 ok 96
+command B 16 spendLater:300:0
+= B 16 ok 75
+command C 39 earn:100:0
+= C 39 ok 97
+command C 33 borrow:3:0
+= C 33 ok 88
+command D 46 spend:150:0
+= D 46 rejected 97
+command C 35 cell:3:52
+= C 35 ok 98
+command B 19 cell:3:53
+= B 19 ok 79
+command B 26 earn:300:0
+= B 26 ok 91
+command B 17 cell:16:27
+= B 17 ok 74
+command D 47 spend:400:0
+= D 47 rejected 98
+command B 14 earn:550:0
+= B 14 ok 63
+command D 48 spend:300:0
+= D 48 rejected 98
+command C 36 spend:300:0
+= C 36 ok 94
+command C 41 stale:1:0
+= C 41 needsRefresh 98
+command B 20 borrow:1:0
+= B 20 ok 80
+command B 21 spend:500:0
+= B 21 rejected 98
+command B 18 stale:1:0
+= B 18 needsRefresh 98
+command C 42 earn:500:0
+= C 42 ok 99
+command C 37 spend:500:0
+= C 37 rejected 99
+command C 43 spend:500:0
+= C 43 ok 100
+command B 22 stale:1:0
+= B 22 needsRefresh 100
+command B 24 spend:500:0
+= B 24 rejected 100
+command B 29 spend:600:0
+= B 29 rejected 100
+command B 27 cell:13:9
+= B 27 ok 95
+command D 49 spend:100:0
+= D 49 rejected 100
+command B 23 cell:24:0
+= B 23 ok 83
+command C 44 spend:500:0
+= C 44 rejected 100
+command C 38 spend:550:0
+= C 38 rejected 100
+command B 25 spendLater:300:0
+= B 25 ok 92
+command B 15 spend:550:0
+= B 15 ok 66
+command B 28 spend:50:0
+= B 28 rejected 100
+command C 45 cell:25:4
+= C 45 ok 101
+command A 3 earn:150:0
+= A 3 ok 96
+command B 16 spendLater:300:0
+= B 16 ok 75
+command B 30 spend:100:0
+= B 30 rejected 101
+command D 50 cell:15:46
+= D 50 ok 102
+command A 4 spend:600:0
+= A 4 rejected 102
+command A 5 cell:25:26
+= A 5 ok 103
+command A 6 earn:600:0
+= A 6 ok 104
+command C 46 spend:500:0
+= C 46 ok 105
+command B 19 cell:3:53
+= B 19 ok 79
+command B 26 earn:300:0
+= B 26 ok 91
+command C 40 cell:27:61
+= C 40 ok 106
+command A 7 repay:3:0
+= A 7 ok 107
+command B 17 cell:16:27
+= B 17 ok 74
+command B 14 earn:550:0
+= B 14 ok 63
+command D 51 earn:50:0
+= D 51 ok 108
+command B 20 borrow:1:0
+= B 20 ok 80
+command C 2 earn:251:0
+= C 2 ContentMismatch 108
+command A 8 cell:15:40
+= A 8 ok 109
+command B 21 spend:500:0
+= B 21 rejected 109
+command B 18 stale:1:0
+= B 18 needsRefresh 109
+command C 47 spend:400:0
+= C 47 rejected 109
+command B 22 stale:1:0
+= B 22 needsRefresh 109
+command B 24 spend:500:0
+= B 24 rejected 109
+command D 52 cell:16:35
+= D 52 ok 110
+command B 29 spend:600:0
+= B 29 rejected 110
+command B 27 cell:13:9
+= B 27 ok 95
+command B 31 spend:400:0
+= B 31 rejected 110
+command B 23 cell:24:0
+= B 23 ok 83
+command C 48 spendLater:450:0
+command B 25 spendLater:300:0
+= B 25 ok 92
+command B 15 spend:550:0
+= B 15 ok 66
+command B 28 spend:50:0
+= B 28 rejected 110
+command B 32 cell:24:22
+= B 32 ok 111
+command C 49 spendLater:150:0
+command D 53 earn:350:0
+= D 53 ok 112
+command B 16 spendLater:300:0
+= B 16 ok 75
+command B 30 spend:100:0
+= B 30 rejected 112
+command C 50 cell:17:5
+= C 50 ok 113
+command D 54 spend:450:0
+= D 54 rejected 113
+command B 19 cell:3:53
+= B 19 ok 79
+command B 33 spend:400:0
+= B 33 ok 114
+command C 51 stale:1:0
+= C 51 needsRefresh 114
+retry C 113 session-C-3 48 spendLater:450:0
+= C 48 rejected 114
+command B 26 earn:300:0
+= B 26 ok 91
+command B 17 cell:16:27
+= B 17 ok 74
+command B 14 earn:550:0
+= B 14 ok 63
+retry C 113 session-C-3 49 spendLater:150:0
+= C 49 ok 115
+command C 2 earn:250:0
+= C 2 ok 9
+command B 20 borrow:1:0
+= B 20 ok 80
+command B 21 spend:500:0
+= B 21 rejected 115
+command B 18 stale:1:0
+= B 18 needsRefresh 115
+command C 53 stale:1:0
+= C 53 needsRefresh 115
+command B 22 stale:1:0
+= B 22 needsRefresh 115
+command B 24 spend:500:0
+= B 24 rejected 115
+command D 52 cell:16:35
+= D 52 ok 110
+command B 29 spend:600:0
+= B 29 rejected 115
+command B 27 cell:13:9
+= B 27 ok 95
+command B 31 spend:400:0
+= B 31 rejected 115
+command D 55 spend:400:0
+= D 55 rejected 115
+command B 23 cell:24:0
+= B 23 ok 83
+command D 56 spend:50:0
+= D 56 rejected 115
+command A 10 cell:23:62
+= A 10 ok 116
+command B 34 spend:400:0
+= B 34 rejected 116
+command B 25 spendLater:300:0
+= B 25 ok 92
+command B 35 spend:300:0
+= B 35 rejected 116
+command D 57 borrow:3:0
+= D 57 rejected 116
+command B 15 spend:550:0
+= B 15 ok 66
+command B 28 spend:50:0
+= B 28 rejected 116
+command B 32 cell:24:22
+= B 32 ok 111
+command A 11 spend:200:0
+= A 11 rejected 116
+command B 16 spendLater:300:0
+= B 16 ok 75
+command B 30 spend:100:0
+= B 30 rejected 116
+command D 58 cell:12:28
+= D 58 ok 117
+command B 19 cell:3:53
+= B 19 ok 79
+command B 33 spend:400:0
+= B 33 ok 114
+command D 59 stale:1:0
+= D 59 needsRefresh 117
+command A 12 spend:500:0
+= A 12 rejected 117
+command B 26 earn:300:0
+= B 26 ok 91
+command A 9 repay:3:0
+= A 9 rejected 117
+command D 60 borrow:4:0
+= D 60 rejected 117
+command B 17 cell:16:27
+= B 17 ok 74
+command B 14 earn:550:0
+= B 14 ok 63
+command B 36 borrow:2:0
+= B 36 rejected 117
+command B 20 borrow:1:0
+= B 20 ok 80
+command B 21 spend:500:0
+= B 21 rejected 117
+command B 18 stale:1:0
+= B 18 needsRefresh 117
+command C 52 spend:250:0
+= C 52 rejected 117
+command B 22 stale:1:0
+= B 22 needsRefresh 117
+command B 24 spend:500:0
+= B 24 rejected 117
+command C 54 repay:3:0
+= C 54 rejected 117
+command D 61 borrow:4:0
+= D 61 rejected 117
+command B 29 spend:600:0
+= B 29 rejected 117
+command A 13 spend:50:0
+= A 13 rejected 117
+command B 27 cell:13:9
+= B 27 ok 95
+command B 31 spend:400:0
+= B 31 rejected 117
+command C 55 cell:8:19
+= C 55 ok 118
+command A 14 spend:400:0
+= A 14 rejected 118
+command B 23 cell:24:0
+= B 23 ok 83
+command B 34 spend:400:0
+= B 34 rejected 118
+command B 25 spendLater:300:0
+= B 25 ok 92
+command B 35 spend:300:0
+= B 35 rejected 118
+command D 57 borrow:3:0
+= D 57 rejected 118
+command B 15 spend:550:0
+= B 15 ok 66
+command B 28 spend:50:0
+= B 28 rejected 118
+command B 32 cell:24:22
+= B 32 ok 111
+command B 16 spendLater:300:0
+= B 16 ok 75
+command B 30 spend:100:0
+= B 30 rejected 118
+command C 56 earn:350:0
+= C 56 ok 119
+command A 15 repay:3:0
+= A 15 rejected 119
+command B 38 earn:550:0
+= B 38 ok 120
+command C 57 spend:500:0
+= C 57 rejected 120
+command D 62 spend:450:0
+= D 62 ok 121
+command B 19 cell:3:53
+= B 19 ok 79
+command B 33 spend:400:0
+= B 33 ok 114
+command D 59 stale:1:0
+= D 59 needsRefresh 121
+command B 26 earn:300:0
+= B 26 ok 91
+command D 63 repay:3:0
+= D 63 rejected 121
+command B 17 cell:16:27
+= B 17 ok 74
+command C 59 spendLater:50:0
+command B 14 earn:550:0
+= B 14 ok 63
+command B 36 borrow:2:0
+= B 36 rejected 121
+command B 20 borrow:1:0
+= B 20 ok 80
+command A 16 earn:450:0
+= A 16 ok 122
+command B 21 spend:500:0
+= B 21 rejected 122
+command B 18 stale:1:0
+= B 18 needsRefresh 122
+command B 37 spend:200:0
+= B 37 rejected 122
+command B 22 stale:1:0
+= B 22 needsRefresh 122
+command D 65 stale:1:0
+= D 65 needsRefresh 122
+command B 24 spend:500:0
+= B 24 rejected 122
+command D 66 spend:400:0
+= D 66 rejected 122
+retry C 113 session-C-3 59 spendLater:50:0
+= C 59 ok 123
+command C 56 earn:350:0
+= C 56 ok 119
+command C 58 spend:500:0
+= C 58 ok 124
+command D 64 cell:14:54
+= D 64 ok 125
+command D 67 earn:600:0
+= D 67 ok 126
+cell:0=24
+cell:13=25
+cell:14=8
+cell:15=7
+cell:18=24
+cell:19=8
+cell:22=24
+cell:26=25
+cell:27=16
+cell:28=12
+cell:3=14
+cell:30=22
+cell:32=15
+cell:35=16
+cell:39=14
+cell:4=25
+cell:40=15
+cell:44=11
+cell:46=15
+cell:48=27
+cell:5=17
+cell:52=3
+cell:53=28
+cell:54=14
+cell:55=15
+cell:56=13
+cell:6=16
+cell:61=27
+cell:62=23
+cell:63=15
+cell:8=9
+cell:9=13
+company:1:loans=1
+company:1:money=250
+company:2:loans=10
+company:2:money=700

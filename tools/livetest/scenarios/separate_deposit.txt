@@ -1,0 +1,4 @@
+# Место на месторождении в раздельном режиме: недостающие деньги гость берёт займом.
+# Запуск: LiveTest.ps1 -Save fixture-separate.sav -Scenario tools\livetest\scenarios\separate_deposit.txt -Duration 110
+t=2 kind=switch_mode name=separate
+t=25 kind=guest_deposit role=guest

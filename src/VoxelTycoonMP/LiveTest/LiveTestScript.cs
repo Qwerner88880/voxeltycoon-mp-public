@@ -178,7 +178,7 @@ public sealed partial class LiveTestScript
 			int other = 0;
 			var roads = new SortedDictionary<int, int>();
 			var rails = new SortedDictionary<int, int>();
-			var trackCells = new Dictionary<Xyz, int>();
+			var trackCells = new Dictionary<Xyz, int>(all.Count);
 			for (int i = 0; i < all.Count; i++)
 			{
 				var building = all[i];
@@ -302,7 +302,7 @@ public sealed partial class LiveTestScript
 			while (_nextIndex < _actions.Count && _actions[_nextIndex].AtSeconds <= elapsed)
 			{
 				ScriptAction action = _actions[_nextIndex];
-				if (action.Kind == "demolish_crossing" && RunsHere(action) && CrossingBusy())
+				if (RunsHere(action) && MustWait(action, elapsed))
 				{
 					break;
 				}
@@ -337,6 +337,14 @@ public sealed partial class LiveTestScript
 			if (_watchesCrossings)
 			{
 				TickCrossings(elapsed);
+			}
+			if (ScenarioHas("crash"))
+			{
+				TickWrecks(elapsed);
+			}
+			if (ScenarioHas("look_here") || ScenarioHas("preview"))
+			{
+				TickPresence();
 			}
 			if (_watchesShore)
 			{
@@ -451,11 +459,15 @@ public sealed partial class LiveTestScript
 
 	// «building:<assetId>@<x>,<y>,<z>» / «vehicle:<id>» / «route:<id>» → «<цель> found=0|1 [детали]»,
 	// null — цели нет или формат неизвестен (в строке снимка тогда нет probe= вообще)
-	private static string ProbeTarget(string target)
+	private string ProbeTarget(string target)
 	{
 		if (string.IsNullOrEmpty(target) || target == "?")
 		{
 			return null;
+		}
+		if (target.StartsWith(CommandPrefix, StringComparison.Ordinal))
+		{
+			return ProbeCommand(target);
 		}
 		if (target.StartsWith(EnabledPrefix, StringComparison.Ordinal))
 		{
@@ -2013,7 +2025,7 @@ public sealed partial class LiveTestScript
 		var transforms = window.GetComponentsInChildren<UnityEngine.Transform>(true);
 		for (int i = 0; i < transforms.Length && button == null; i++)
 		{
-			if (transforms[i].name == "PermissionRow_" + right)
+			if (transforms[i].name == "PermissionItem_" + right)
 			{
 				button = transforms[i].GetComponent<Button>();
 			}
@@ -3583,7 +3595,8 @@ public sealed partial class LiveTestScript
 		for (int i = 0; i < all.Count; i++)
 		{
 			var candidate = all[i];
-			if (candidate == null || candidate.Hidden || !candidate.IsUnlocked || !(candidate.Building is VehicleDepot))
+			if (candidate == null || candidate.Hidden || !candidate.IsUnlocked || !(candidate.Building is VehicleDepot)
+				|| action.Name == "car" && candidate.Building is not VoxelTycoon.Tracks.Roads.RoadDepot)
 			{
 				continue;
 			}

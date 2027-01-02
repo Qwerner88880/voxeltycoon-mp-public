@@ -14,9 +14,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\src\VoxelTycoonMP.Net\Dto\TrackRefDto.cs" />
     <Compile Include="..\src\VoxelTycoonMP.Net\Protocol\MessageClassification.cs" />
     <Compile Include="..\src\VoxelTycoonMP.Net\Protocol\MsgType.cs" />
     <Compile Include="..\src\VoxelTycoonMP.Net\Session\SessionState.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Wire\CargoBatchBinary.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Wire\PositionBinary.cs" />
+    <Compile Include="..\src\VoxelTycoonMP.Net\Wire\PositionEntry.cs" />
     <Compile Include="..\src\VoxelTycoonMP\Contracts\ContractMath.cs" />
     <Compile Include="..\src\VoxelTycoonMP\Core\Pipeline\OperationStreams.cs" />
     <Compile Include="..\src\VoxelTycoonMP\Core\Session\JoinWatch.cs" />

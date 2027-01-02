@@ -15,6 +15,7 @@ internal sealed class CaseContext
     public CaseContext(InputHeader header, IReadOnlyList<Input> recording, string directory, long stopAt)
     {
         Header = header;
+        Directory = directory;
         _recording = recording;
         Trace = new Trace(directory == null ? null : Path.Combine(directory, "trace.jsonl"));
         Loop = new EventLoop(Clock, Trace) { StopAt = stopAt };
@@ -27,6 +28,9 @@ internal sealed class CaseContext
     }
 
     public InputHeader Header { get; }
+
+    /// <summary>Куда случай пишет свои файлы; null — никуда.</summary>
+    public string Directory { get; }
 
     public VirtualClock Clock { get; } = new();
 
@@ -41,6 +45,9 @@ internal sealed class CaseContext
     public long Inputs { get; private set; }
 
     public long OwnChecks { get; private set; }
+
+    /// <summary>Вести список того, что дошло до хоста (SimWorld.HostScript).</summary>
+    public bool KeepHostScript { get; set; }
 
     /// <summary>Сокращённая запись проверяется только общими правилами: ожидания самого случая написаны под полную.</summary>
     public bool Minimized => Header.Minimized;
@@ -88,7 +95,7 @@ internal sealed class CaseContext
         {
             source = new ScriptSource(_recording);
         }
-        World = new SimWorld(Clock, Loop, Trace);
+        World = new SimWorld(Clock, Loop, Trace) { HostScript = KeepHostScript ? [] : null };
         while (source.NextAtMs is long at)
         {
             Loop.After(Math.Max(0, at - Clock.NowMs), "input", () => World.Do(Record(source.Take(World))));

@@ -275,7 +275,7 @@ internal sealed class MpRemovalConfirmWindow : RichWindow
 		MpButtonFactory.AddWide(_body, label, color, onClick);
 	}
 
-	private void OnCancel()
+	internal void OnCancel()
 	{
 		int planId = _planId;
 		int requestId = _requestId;
@@ -283,7 +283,7 @@ internal sealed class MpRemovalConfirmWindow : RichWindow
 		RemovalFlow.CancelPlan(planId, requestId);
 	}
 
-	private void OnConfirm()
+	internal void OnConfirm()
 	{
 		int planId = _planId;
 		int requestId = _requestId;

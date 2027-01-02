@@ -323,13 +323,38 @@ public static class MpDiagnostics
 				ModEntry.ShowNotification(error == null
 					? MpStrings.Get("mp_report_ready", System.IO.Path.GetFileName(path))
 					: MpStrings.Get("mp_report_failed", error));
-				if (error == null)
+				if (LiveTest.Active)
+				{
+					// стенд жмёт настоящую кнопку, но окна Проводника на компьютере открывать не должен: проверяет сам архив
+					MpLog.Info($"LIVETEST-REPORT entries={(error == null ? ReadableEntries(path) : 0)} file={System.IO.Path.GetFileName(path ?? "-")}");
+				}
+				else if (error == null)
 				{
 					OpenFolder(folder);
 				}
 				done?.Invoke();
 			});
 		});
+	}
+
+	// Сколько файлов архива читается до конца; 0 — архив испорчен или пуст
+	private static int ReadableEntries(string path)
+	{
+		try
+		{
+			using var zip = new System.IO.Compression.ZipArchive(File.OpenRead(path), System.IO.Compression.ZipArchiveMode.Read);
+			foreach (var entry in zip.Entries)
+			{
+				using var content = entry.Open();
+				content.CopyTo(Stream.Null);
+			}
+			return zip.Entries.Count;
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error($"REPORT: the archive can not be read: {ex.Message}");
+			return 0;
+		}
 	}
 
 	public static void OpenLogFolder()

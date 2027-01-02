@@ -29,6 +29,13 @@
     <Compile Remove="Features\UpdateCompat0901Tests.cs" />
   </ItemGroup>
 
+  <!-- маленькая модель мира симулятора: его записи идут через настоящий конвейер команд (SimulatorTests) -->
+  <ItemGroup>
+    <Compile Include="..\simtest\Model\MinimalWorld.cs" Link="Protocol\Simulator\MinimalWorld.cs" />
+    <Compile Include="..\simtest\Network\SimFrame.cs" Link="Protocol\Simulator\SimFrame.cs" />
+    <Compile Include="..\simtest\Runtime\SimFailure.cs" Link="Protocol\Simulator\SimFailure.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- не ссылкой: библиотеки игры собраны против разных её версий, загружает WorldBlocksTests -->
     <None Include="$(ManagedDir)\K4os.Hash.xxHash.dll" Link="K4os.Hash.xxHash.dll" CopyToOutputDirectory="PreserveNewest" />

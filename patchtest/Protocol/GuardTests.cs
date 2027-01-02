@@ -187,6 +187,9 @@ internal static class GuardTests
     private static void RequestThrottle()
     {
         Console.WriteLine("-- HostRequestThrottle --");
+        Check("ghost: the end of a building preview passes right after its last update, both stay limited",
+            HostRequestThrottle.Allow(777, HostRequestThrottle.BuildGhost, 0.05f) && HostRequestThrottle.Allow(777, HostRequestThrottle.BuildGhostEnd, 0.05f)
+            && !HostRequestThrottle.Allow(777, HostRequestThrottle.BuildGhost, 0.05f) && !HostRequestThrottle.Allow(777, HostRequestThrottle.BuildGhostEnd, 0.05f));
 
         // Рў1: РїРµСЂРІС‹Р№ Р·Р°РїСЂРѕСЃ РїСЂРѕС…РѕРґРёС‚, СЃР»РµРґСѓСЋС‰РёР№ СЂР°РЅСЊС€Рµ РёРЅС‚РµСЂРІР°Р»Р° вЂ” РЅРµС‚, РїРѕСЃР»Рµ вЂ” РґР°
         ResetAll();

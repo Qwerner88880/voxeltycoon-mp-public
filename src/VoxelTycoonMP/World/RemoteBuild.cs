@@ -339,6 +339,11 @@ internal sealed class RemoteBuild
 		}
 		MpLog.Error($"Remote build: unknown asset {msg.AssetId}");
 		ResyncDependencies.NoteUnrestorable(msg);
+		if (ModEntry.HostApplySide)
+		{
+			// у хоста нет такого здания (мод стоит только у гостя): мир не тронут, это отказ, а не сбой
+			MpOpContext.Reject("apply_error");
+		}
 		return null;
 	}
 

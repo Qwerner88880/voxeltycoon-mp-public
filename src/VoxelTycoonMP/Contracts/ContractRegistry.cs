@@ -736,6 +736,12 @@ public static class ContractRegistry
 		}
 		catch (Exception ex)
 		{
+			if (MpOpContext.CurrentOpSeq != 0)
+			{
+				// контракт уже закрыт, а неустойка не дошла: команда игрока не выполнена
+				MpOpContext.Fail("apply_error", "ContractRegistry.End penalty", ex);
+				return;
+			}
 			MpLog.Error($"ContractRegistry.End penalty failed: {ex.Message}");
 		}
 	}

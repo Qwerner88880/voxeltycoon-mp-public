@@ -31,6 +31,16 @@ internal static class PositionStreamTests
             Is(VehiclePositionStream.DrivenSeconds(11.2f, 11.5f, 10f, 11f), 0.3f));
     }
 
+    // оценка задержки растёт скачком, когда связь замедлилась: часы показа стоят, но назад не идут
+    private static void CheckShownTime()
+    {
+        Check("shown time: moves forward with the host", VehiclePositionStream.ShownTime(10.1f, 10f) == 10.1f);
+        Check("shown time: stands while the estimate falls back", VehiclePositionStream.ShownTime(9.97f, 10f) == 10f
+            && VehiclePositionStream.ShownTime(9.1f, 10f) == 10f);
+        Check("shown time: a long stall is shown as it is", VehiclePositionStream.ShownTime(8.5f, 10f) == 8.5f);
+        Check("shown time: nothing was shown yet", VehiclePositionStream.ShownTime(3f, float.MinValue) == 3f);
+    }
+
     public static int Run()
     {
         _failed = 0;
@@ -131,6 +141,7 @@ internal static class PositionStreamTests
         Check("no next sample → no direction guess (0)",
             VoxelTycoonMP.VehiclePositionStream.DirectionSign(prevSample, null) == 0);
         CheckHostPause();
+        CheckShownTime();
 
         // ревью3/5: экстраполяция в реальной шкале — v_real = v_game × gameSpeed
         Check("real-timeline extrapolation scales game velocity by GameSpeed",
@@ -311,6 +322,9 @@ internal static class PositionStreamTests
         Check("CU: a path that starts against it leads backward", !VoxelTycoonMP.VehiclePositionStream.LeadsForward(0.3f, 0f));
         Check("CU: at the front end of the connection a zero hop leads forward", VoxelTycoonMP.VehiclePositionStream.LeadsForward(1f, 1f));
         Check("CU: at the rear end of the connection a zero hop leads backward", !VoxelTycoonMP.VehiclePositionStream.LeadsForward(0f, 0f));
+        Check("CU: a train that reversed and left is nearer with its rear", VoxelTycoonMP.TrackUnitPaths.HostFacesAway(91f, 65f, 26f));
+        Check("CU: a host train merely behind the guest's is nearer with its front", !VoxelTycoonMP.TrackUnitPaths.HostFacesAway(65f, 91f, 26f));
+        Check("CU: a difference below half the length is not a reversal", !VoxelTycoonMP.TrackUnitPaths.HostFacesAway(40f, 30f, 26f));
         Check("BL: a 55 m train whose body path is 2.6 m shorter is still its body", VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(52.6f, 55.2f));
         Check("BL: a 15 m train keeps the 2.5 m slack", !VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(12f, 15f));
         Check("BL: a shortcut across a loop does not push the train forward",

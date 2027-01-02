@@ -7,6 +7,11 @@ public static class SessionController
 {
 	private static readonly string KeyRoleState = "VTMP.Session.RoleState";
 
+	// оба перечисления идут подряд с нуля
+	private static readonly int RoleCount = Enum.GetValues(typeof(SessionRole)).Length;
+
+	private static readonly int StateCount = Enum.GetValues(typeof(SessionState)).Length;
+
 	private static readonly string KeyGeneration = "VTMP.Session.Generation";
 
 	private static readonly string KeyIntentId = "VTMP.Session.HostIntentId";
@@ -30,11 +35,12 @@ public static class SessionController
 	{
 		if (SharedState.Raw(KeyRoleState) is int packed)
 		{
-			SessionRole role = (SessionRole)((packed >> 8) & 0xFF);
-			SessionState state = (SessionState)(packed & 0xFF);
-			if (Enum.IsDefined(typeof(SessionRole), role) && Enum.IsDefined(typeof(SessionState), state))
+			int role = (packed >> 8) & 0xFF;
+			int state = packed & 0xFF;
+			// спрашивают десятки раз за кадр: Enum.IsDefined каждый раз искал бы имя через отражение
+			if (role < RoleCount && state < StateCount)
 			{
-				return (role, state);
+				return ((SessionRole)role, (SessionState)state);
 			}
 		}
 		return (SessionRole.Off, SessionState.Solo);

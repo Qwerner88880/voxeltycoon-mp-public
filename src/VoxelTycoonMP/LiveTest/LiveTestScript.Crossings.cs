@@ -40,6 +40,11 @@ public sealed partial class LiveTestScript
 	// Клетки дороги последнего переезда этой стороны — их убирает demolish_crossing
 	private readonly List<Xyz> _crossingCells = new();
 
+	// Последние кадры поездов: срыв шлагбаума редкий, и без них причину в журнале не найти
+	private const int TraceFrames = 10;
+
+	private readonly Queue<(int Frame, float Time, int Id, Vector3 Front, Vector3 Rear, float Velocity, float Delay, float Offset, long Guessed, long Held)> _trainTrace = new();
+
 	private float _railTrafficDueAt;
 
 	private float _crossingListDueAt;
@@ -58,6 +63,7 @@ public sealed partial class LiveTestScript
 			_railTrafficDueAt = elapsed + RailTrafficInterval;
 			NoteRailTraffic();
 		}
+		TraceTrains();
 		WatchBarriers(elapsed);
 		var origins = new List<string>();
 		foreach (object section in LevelCrossings.Sections())
@@ -74,6 +80,33 @@ public sealed partial class LiveTestScript
 		_crossingList = list;
 		_crossingListDueAt = elapsed + CrossingListInterval;
 		MpLog.Info($"LIVETEST-CROSSINGS t={elapsed:0} role={LiveTest.Role} count={origins.Count} at={list}");
+	}
+
+	private void TraceTrains()
+	{
+		while (_trainTrace.Count > 0 && _trainTrace.Peek().Frame <= Time.frameCount - TraceFrames)
+		{
+			_trainTrace.Dequeue();
+		}
+		var stream = ModEntry.VehiclePositions;
+		var vehicles = LazyManager<VehicleManager>.Current.GetAll();
+		for (int i = 0; i < vehicles.Count; i++)
+		{
+			if (vehicles[i] is Train { FrontBound.Connection: not null, RearBound.Connection: not null } train)
+			{
+				_trainTrace.Enqueue((Time.frameCount, Time.time, train.Id, train.FrontBound.ToWorldPoint(), train.RearBound.ToWorldPoint(), train.Velocity,
+					stream?.ClientRenderDelayMs ?? 0f, stream?.ClientClockOffsetMs ?? 0f, stream?.ClientExtrapolated ?? 0, stream?.ClientAheadHolds ?? 0));
+			}
+		}
+	}
+
+	private void WriteTrace()
+	{
+		foreach (var row in _trainTrace)
+		{
+			MpLog.Info($"LIVETEST-CROSSING-TRACE frame={row.Frame} time={Invariant(row.Time)} vehicle={row.Id} front={Invariant(row.Front.x)},{Invariant(row.Front.z)} "
+				+ $"rear={Invariant(row.Rear.x)},{Invariant(row.Rear.z)} speed={Invariant(row.Velocity)} delay={Invariant(row.Delay)} offset={Invariant(row.Offset)} guessed={row.Guessed} held={row.Held}");
+		}
 	}
 
 	private void NoteRailTraffic()
@@ -124,6 +157,10 @@ public sealed partial class LiveTestScript
 			MpLog.Info($"LIVETEST-CROSSING-PASS t={elapsed:0} role={LiveTest.Role} at={road.Position.X},{road.Position.Y},{road.Position.Z} "
 				+ $"lead={Invariant(Time.time - since)} closed={Invariant(barrier)} vehicle={(train != null ? train.Id : 0)} "
 				+ $"speed={Invariant(train != null ? train.Velocity : 0f)} flipping={(train != null && train.IsFlipping ? 1 : 0)}");
+			if (Time.time <= since && !LiveTest.IsHost)
+			{
+				WriteTrace();
+			}
 		}
 	}
 

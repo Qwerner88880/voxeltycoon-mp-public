@@ -387,6 +387,7 @@ public partial class VehiclePositionStream
 		_clockSamples.Clear();
 		_arrivalGaps.Clear();
 		_clockOffset = float.MaxValue;
+		_shownHostNow = float.MinValue;
 		_lastAcceptedSeq = 0;
 		_lastWorldId = worldId ?? MultiplayerState.WorldInstanceId;
 		_lastArrivalAt = 0f;
@@ -396,6 +397,30 @@ public partial class VehiclePositionStream
 		_hostPaused = false;
 		ClientMedianArrivalGapMs = 0f;
 		MpLog.Info($"VehiclePositionStream: client state reset (world={_lastWorldId})");
+	}
+
+	// Поставить машину туда, где её последний раз видел хост
+	public void PlaceAtHost(Vehicle vehicle)
+	{
+		if (!vehicle.IsAttached || !_buffers.TryGetValue(vehicle.Id, out var samples) || samples.Count == 0)
+		{
+			return;
+		}
+		ClientSample last = null;
+		foreach (var sample in samples)
+		{
+			last = sample;
+		}
+		var connection = ResolveCached(last);
+		if (connection == null)
+		{
+			return;
+		}
+		ApplyRender(vehicle, connection, last.FrontPos, last, null);
+		for (int i = 0; i < vehicle.Units.Count; i++)
+		{
+			vehicle.Units[i].UpdatePosition();
+		}
 	}
 
 	public void UpdateClient(Func<int, Vehicle> findVehicle)
@@ -409,7 +434,8 @@ public partial class VehiclePositionStream
 		{
 			return;
 		}
-		float hostNow = Time.unscaledTime - _clockOffset - _renderDelay;
+		float hostNow = ShownTime(Time.unscaledTime - _clockOffset - _renderDelay, _shownHostNow);
+		_shownHostNow = hostNow;
 		TrackHostPause(TimeSyncState.HostForcedPause == true || TimeSyncState.HostTimeScale <= 0.01f, hostNow);
 		List<int> stale = null;
 		foreach (var buffer in _buffers)
@@ -587,6 +613,14 @@ public partial class VehiclePositionStream
 		}
 		SmoothTowardsTarget(vehicle, sample, nextSample, ref outConn, ref outPos);
 		ApplyRender(vehicle, outConn, outPos, sample, nextSample);
+	}
+
+	/// <summary>Время хоста, на которое ставить машины. Связь замедлилась, и оценка задержки выросла скачком: часы показа
+	/// ушли бы назад, а с ними на кадр дёрнулись бы задним ходом все машины. Поэтому ждём на месте, пока время догонит;
+	/// отстали сильно — связь стояла, показываем как есть. Чистая функция — покрыто PositionStreamTests.</summary>
+	public static float ShownTime(float hostNow, float shownBefore)
+	{
+		return hostNow < shownBefore && shownBefore - hostNow < MaxClockHoldSeconds ? shownBefore : hostNow;
 	}
 
 	public static int ClassifyPacketWorld(string packetWorld, string localWorld, string lastServedWorld)

@@ -91,6 +91,10 @@ public partial class BuildPreviewSync
 			}
 		}
 
+		public string PlayerName => _playerName;
+
+		public Vector3? At => _root == null ? null : _root.transform.position;
+
 		public RemotePreview(string playerName)
 		{
 			_playerName = playerName;

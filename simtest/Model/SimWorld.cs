@@ -39,6 +39,10 @@ internal sealed class SimWorld
     /// <summary>Ответы хоста по порядку: «гость номер исход мировой-номер».</summary>
     public readonly List<string> Answers = new();
 
+    /// <summary>Что и в каком порядке дошло до хоста и что он ответил. По этому списку ту же партию проводит
+    /// настоящий конвейер команд мода (patchtest --simulator). null — список не нужен.</summary>
+    public List<string> HostScript;
+
     public SimWorld(VirtualClock clock, EventLoop loop, Trace trace)
     {
         (_clock, _loop, _trace) = (clock, loop, trace);
@@ -64,6 +68,7 @@ internal sealed class SimWorld
                 Host.Set(MinimalWorld.Money(input.Company), input.Amount);
                 Host.Set(MinimalWorld.Loans(input.Company), 0);
                 Invariants.Start(input.Company, input.Amount);
+                HostScript?.Add($"company {input.Company} {input.Amount}");
                 break;
             case "connect":
                 if (_guests.ContainsKey(input.Guest))
@@ -83,6 +88,7 @@ internal sealed class SimWorld
                 break;
             case "disconnect":
                 NetSession.Connected.Remove(Guest(input).Peer);
+                HostScript?.Add($"leave {input.Guest} {Guest(input).Peer}");
                 _network.Disconnect(input.Guest);
                 break;
             case "stall":
@@ -163,6 +169,7 @@ internal sealed class SimWorld
         {
             throw new SimFailure("NOT_ADMITTED", guest.Name, session);
         }
+        HostScript?.Add($"join {guest.Name} {guest.Peer} {session} {guest.Owner} {guest.Company}");
         Count(input.Event);
         Send(new SimFrame("baseline", false, guest.Name, guest.Connection, session, 0)
         {
@@ -247,6 +254,7 @@ internal sealed class SimWorld
 
     private void HostTakes(SimFrame frame, GuestReplica guest)
     {
+        HostScript?.Add($"command {guest.Name} {frame.OpSeq} {frame.Content}");
         var verdict = _streams.Begin(guest.Peer, frame.Session, frame.OpSeq, frame.Content, out long worldSeq);
         Count(verdict.ToString());
         switch (verdict)
@@ -257,7 +265,8 @@ internal sealed class SimWorld
                 break;
             case OperationStreams.Verdict.Proceed when frame.Command.Op == "spendLater":
                 OperationStreams.Defer(guest.Peer, frame.Session, frame.OpSeq);
-                _loop.After(_deferMs, "deferred", () => RetryDeferred(frame, guest));
+                int peer = guest.Peer;
+                _loop.After(_deferMs, "deferred", () => RetryDeferred(frame, guest, peer));
                 break;
             case OperationStreams.Verdict.Proceed:
                 Execute(frame, guest);
@@ -276,8 +285,17 @@ internal sealed class SimWorld
         }
     }
 
-    private void RetryDeferred(SimFrame frame, GuestReplica guest)
+    // Как HostDeferredCommands.Retry: ждущая команда идёт за гостем, если он переподключился; ушёл совсем — отказ
+    private void RetryDeferred(SimFrame frame, GuestReplica guest, int peer)
     {
+        HostScript?.Add($"retry {guest.Name} {peer} {frame.Session} {frame.OpSeq} {frame.Content}");
+        peer = OperationStreams.PeerOf(frame.Session, peer);
+        if (!NetSession.Connected.Contains(peer))
+        {
+            _trace.Write("retryDeferred", ("session", frame.Session), ("opSeq", frame.OpSeq), ("again", "peer is gone"));
+            _streams.Complete(peer, frame.Session, frame.OpSeq, false, 0);
+            return;
+        }
         bool again = OperationStreams.RetryDeferred(guest.Peer, frame.Session, frame.OpSeq, OperationStreams.HashOf(frame.Content));
         _trace.Write("retryDeferred", ("session", frame.Session), ("opSeq", frame.OpSeq), ("again", again));
         // потока уже нет: игрок вошёл заново, и его прежняя отложенная команда не выполняется
@@ -313,6 +331,7 @@ internal sealed class SimWorld
     private void Answer(GuestReplica guest, string session, long opSeq, string result, long worldSeq, int reason)
     {
         Answers.Add($"{guest.Name} {opSeq} {result} {worldSeq}");
+        HostScript?.Add($"= {guest.Name} {opSeq} {result} {worldSeq}");
         Invariants.Answered(session, opSeq, result, worldSeq);
         Send(new SimFrame("ack", false, guest.Name, guest.Connection, session, opSeq) { Result = result, WorldSeq = worldSeq, Reason = reason });
     }

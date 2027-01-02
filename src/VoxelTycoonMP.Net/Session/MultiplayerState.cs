@@ -125,6 +125,7 @@ public static class MultiplayerState
 			// (гонка RouteEditSync-вспышки входа у гостя)
 		SharedState.Set("VTMP.SessionId", null);
 		SharedState.Set("VTMP.MyPlayerId", null);
+		SharedState.Set("VTMP.UnansweredBeforeRejoin", null);
 		SharedState.Set("VTMP.ClientJoinNonce", null);
 		// мир прошлого хоста: команды до первого TimeSync уходили бы новому хосту с чужим
 		// идентификатором, и он отклонял бы их как «команда из чужого мира»
@@ -327,6 +328,13 @@ public static class MultiplayerState
 	}
 
 	// Мир уже скачивался заново, потому что загрузился не таким, как у хоста
+	/// <summary>Гость: действия, на которые хост не успел ответить до обрыва связи.</summary>
+	public static int UnansweredBeforeRejoin
+	{
+		get => SharedState.Get<int>("VTMP.UnansweredBeforeRejoin");
+		set => SharedState.Set("VTMP.UnansweredBeforeRejoin", value);
+	}
+
 	public static bool WorldDownloadedAgain
 	{
 		get => SharedState.Get<bool>("VTMP.WorldDownloadedAgain");

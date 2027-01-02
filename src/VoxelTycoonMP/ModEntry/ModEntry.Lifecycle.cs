@@ -438,6 +438,7 @@ public partial class ModEntry
 		{
 			AnnounceClientReady();
 			WorldVersion.Remind();
+			PendingCommands.TellAboutAbandoned();
 		}
 	}
 

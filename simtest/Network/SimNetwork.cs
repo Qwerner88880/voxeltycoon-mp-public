@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace SimTest;
 
@@ -49,7 +50,7 @@ internal sealed class SimNetwork(EventLoop loop, VirtualClock clock, Trace trace
 
     public void Send(SimFrame frame)
     {
-        frame = frame with { Attempt = ++_attempts };
+        frame = frame with { Attempt = ++_attempts, Bytes = frame.Bytes?.ToArray() };
         var link = _links[frame.Guest];
         if (!link.Up || link.Connection != frame.Connection)
         {

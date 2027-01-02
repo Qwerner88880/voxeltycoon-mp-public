@@ -1,0 +1,9 @@
+# Аварии на рельсах: машина заглохла на переезде и её сбивает поезд, взрыв под поездом; обломки машины
+# убирает гость. Часы гостя G примерно равны H - 50.
+# Запуск: LiveTest.ps1 -Build -Scenario tools\livetest\scenarios\crash1.txt -Duration 260
+t=70 kind=build_crossing role=host
+t=78 kind=build_depot role=host name=car
+t=90 kind=buy_vehicle role=host
+t=100 kind=crash name=crossing role=host
+t=150 kind=remove_wreck role=guest
+t=225 kind=crash name=train role=host

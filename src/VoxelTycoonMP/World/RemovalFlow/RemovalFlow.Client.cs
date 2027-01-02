@@ -12,7 +12,7 @@ namespace VoxelTycoonMP;
 // Снос с подтверждением, клиент: запрос анализа, показ плана, подтверждение или отмена, таймауты.
 public static partial class RemovalFlow
 {
-	private static readonly List<Building> PendingRemovals = new();
+	internal static readonly List<Building> PendingRemovals = new();
 
 	// отложенные перестройки путей (сериализованные TrackBuildConfirmed): контур
 	// подтверждения был занят на момент постройки — раньше такие уходили хосту
@@ -231,6 +231,14 @@ public static partial class RemovalFlow
 			MpLog.Error($"SendStatusRequest failed: {ex.Message}");
 		}
 	}
+
+#if VTMP_LIVETEST
+	/// <summary>Стенд: переспросить исход последней операции, не дожидаясь двух минут молчания хоста.</summary>
+	internal static void AskLastStatus()
+	{
+		SendStatusRequest(ModEntry.Net, _nextRequestId);
+	}
+#endif
 
 	public static void ResetClient()
 	{

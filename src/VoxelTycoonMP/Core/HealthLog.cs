@@ -96,7 +96,7 @@ internal sealed class HealthLog
 					+ $"foreignWorld={positions.ClientForeignWorldDiscarded} interpolated={positions.ClientInterpolated} "
 					+ $"extrapolated={positions.ClientExtrapolated} chainFallbacks={positions.ClientChainFallbacks} tail={positions.ClientTailBad}/{positions.ClientTailChecks}:{positions.ClientTailWorst:0.0} headBad={positions.ClientHeadBad} headWorst={positions.ClientHeadWorst:0.0} headMean={positions.ClientHeadMean:0.00} catchups={positions.ClientCatchups}/{positions.ClientAheadHolds} "
 					+ $"forkStops={positions.ClientForkStops} hardCorrections={positions.ClientHardCorrections} "
-				+ $"reversalHolds={positions.ClientReversalHolds} jumps={positions.ClientJumps} maxJump={positions.ClientMaxJump:0.0}m "
+				+ $"reversalHolds={positions.ClientReversalHolds} turnedCatchups={positions.ClientTurnedCatchups} jumps={positions.ClientJumps} maxJump={positions.ClientMaxJump:0.0}m "
 					+ $"renderDelay={positions.ClientRenderDelayMs}ms clockOffset={positions.ClientClockOffsetMs}ms "
 					+ $"arrivalMedian={positions.ClientMedianArrivalGapMs:0}ms "
 					+ $"lastProc={positions.ClientLastProcessingMs:0.0}ms inboxPending={NetSession.PositionInbox.Count}");

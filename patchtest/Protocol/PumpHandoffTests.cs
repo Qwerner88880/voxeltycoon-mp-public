@@ -39,6 +39,7 @@ internal static class PumpHandoffTests
             CheckPumpOverflowCounter();
             CheckBinaryAndJsonQueuesIndependent();
             CheckReplayOverflowVisible();
+            CheckRefusalEndsTheJoin();
             return _failed == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -81,6 +82,33 @@ internal static class PumpHandoffTests
     {
         return NetSession.CurrentGeneration + "|" + Peer + "|"
             + MpJson.Serialize(new NetMessage { Type = MsgType.Chat, ChatText = "handoff-" + i });
+    }
+
+    // Отказ хоста заканчивает вход сразу: остановка сети помечает попытку отменённой, и больше убрать за ней некому
+    private static void CheckRefusalEndsTheJoin()
+    {
+        var (role, state, active, host) = (SessionController.Role, SessionController.State, SharedState.Raw("VTMP.IsActive"), SharedState.Raw("VTMP.IsHost"));
+        try
+        {
+            // текст отказа берётся у Unity, поэтому здесь сама уборка; весь путь проходит сценарий version_refused
+            SharedState.Set("VTMP.IsHost", false);
+            foreach (var joining in new[] { SessionState.Connecting, SessionState.ReceivingCheckpoint })
+            {
+                SessionController.Transition(SessionRole.Client, joining, "refusal-test");
+                Invoke(NewPump(), "EndRefusedJoin");
+                Check($"refused join: {joining} ends with the guest out of the session",
+                    SessionController.Role == SessionRole.Off && SessionController.State == SessionState.Solo);
+            }
+            SessionController.Transition(SessionRole.Client, SessionState.Reconnecting, "refusal-test");
+            Invoke(NewPump(), "EndRefusedJoin");
+            Check("refused join: an open world is left to the reconnect driver", SessionController.State == SessionState.Reconnecting);
+        }
+        finally
+        {
+            SessionController.Transition(role, state, "refusal-test-restore");
+            SharedState.Set("VTMP.IsActive", active);
+            SharedState.Set("VTMP.IsHost", host);
+        }
     }
 
     private static void CheckOrderAndNoLoss()

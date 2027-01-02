@@ -136,6 +136,12 @@ internal sealed class LiveTestWorld
 		bool hostTimeIsUp = LiveTest.IsHost && elapsed >= LiveTest.DurationSeconds;
 		if (guestTimeIsUp || hostTimeIsUp)
 		{
+			if (hostTimeIsUp && elapsed > _liveTestBeatAt)
+			{
+				// гость мог записать свой последний снимок только что, а у хоста до следующего ещё доли секунды:
+				// без этого последний снимок гостя сверялся бы со снимком хоста десятисекундной давности
+				_liveTestScript?.Snapshot(elapsed, "beat");
+			}
 			MpLog.Info($"LIVETEST: role={LiveTest.Role} time is up (t={elapsed:0}s) — quitting");
 			Application.Quit();
 		}

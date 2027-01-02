@@ -169,7 +169,7 @@ internal static class LateArrivalTests
         Check("rails: a missing rail stops the whole package", !MiscIntents.TryPickRails(new Building[] { one, null }, on, out _));
     }
 
-    private sealed class Node : IStorageNetworkNode
+    internal sealed class Node : IStorageNetworkNode
     {
         public int NodeId { get; }
 

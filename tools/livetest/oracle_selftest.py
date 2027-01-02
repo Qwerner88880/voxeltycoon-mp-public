@@ -408,6 +408,27 @@ def loan_case(root, name, role="guest", kind="loan", guest_ok=True, delivered=Tr
     return case
 
 
+def guest_purchase_case(root, name, answer="OP op=5 VehiclePurchaseIntent APPLIED", bought=1):
+    """Базовая пара + покупка машины гостем: answer — что записал хост, bought — на сколько машин у гостя стало больше."""
+    host_states, guest_states = copy_of(HOST_STATE), copy_of(GUEST_STATE)
+    case = os.path.join(root, name)
+    build_run(case, host_states, guest_states)
+    host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+    guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+    replace_in(host_log, "actions=4 role=host", "actions=5 role=host")
+    replace_in(guest_log, "actions=4 role=guest", "actions=5 role=guest")
+    write(os.path.join(case, "scenario.txt"),
+          ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] + ["t=115 kind=buy_vehicle role=guest"])
+    before = dict(guest_states[-1][2])
+    after = dict(before, vehicles=before["vehicles"] + bought)
+    last = dict(host_states[-1][2])
+    last["vehicles"] += bought
+    append_to(host_log, ([answer] if answer else []) + [state_line(130, "beat", last)])
+    append_to(guest_log, ["LIVETEST-ACTION t=115 id=5 kind=buy_vehicle role=guest target=vehicle:intent ok=1 reason=ok",
+                          state_line(115, "5", before), state_line(117, "5", after), state_line(130, "beat", after)])
+    return case
+
+
 def guest_build_case(root, name, guest_ok=True, applied="after", last_found=1, with_probe=True):
     """Базовая пара + пятое действие: постройка завода гостем (build_factory role=guest).
 
@@ -581,8 +602,8 @@ def storage_case(root, name, found=1, last_found=1, guest_item=-211991194, guest
     return case
 
 
-def host_local_case(root, name, done=True):
-    """Базовая пара + пятое действие, которое есть только у хоста (пауза): отклик гостя не нужен."""
+def host_local_case(root, name, done=True, heard=(0.1, 0)):
+    """Базовая пара + пятое действие — пауза хоста; heard — что гость записал о времени и через сколько секунд."""
     case = os.path.join(root, name)
     build_run(case, copy_of(HOST_STATE), copy_of(GUEST_STATE))
     host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
@@ -593,6 +614,9 @@ def host_local_case(root, name, done=True):
           ["t=115 kind=host_pause role=host name=on"])
     append_to(host_log, ["15:01:30.000 LIVETEST-ACTION t=115 id=5 kind=host_pause role=host target=on ok={} reason={}"
                          .format(1 if done else 0, "ok" if done else "no_session")])
+    if heard:
+        append_to(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
+                  ["15:01:{:06.3f} VERBOSE Client applying TimeSync: TimeScale={}, ForcedPause=False".format(30 + heard[0], heard[1])])
     return case
 
 
@@ -911,8 +935,11 @@ def main():
             replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "OP op=17 SignalSyncMsg APPLIED", line)
             cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
 
-    cases.append(("(а) пауза хоста: отклик гостя не нужен",
-                  host_local_case(root, "a-host-local"), (), 0, "ok id=5 host_pause"))
+    cases.append(("(а) пауза хоста дошла до гостя",
+                  host_local_case(root, "a-host-local"), (), 0, "гость встал на паузу через 0.1 с"))
+    for label, heard in (("не дошла", None), ("опоздала", (9, 0)), ("дошла снятой", (0.1, 8))):
+        cases.append(("(а) пауза хоста {}".format(label), host_local_case(root, "a-host-pause-%d" % len(cases), heard=heard),
+                      (), 1, "гость не встал на паузу"))
     cases.append(("(а) пауза хоста не сработала",
                   host_local_case(root, "a-host-local-fail", done=False), (), 1, "хост дал ok=0"))
     for label, kwargs, code, needle in (
@@ -1286,6 +1313,20 @@ def main():
                       [(122, {"buildings": 27}), (132, {"buildings": 24})])
     cases.append(("(б) хост строит в слепом окне пары снимков — допуск (шаг хоста 5), не ПРОВАЛ",
                   case, (), 0, "допуск = шаг застройки хоста 5"))
+    # хост ушёл вперёд: его снимок через 9 с после гостя уже другой, а за 3 с до гостя мир был тот же
+    case = noise_case("b-nearest-moment", [(119, {"buildings": 28}), (129, {"buildings": 28}), (141, {"buildings": 17})],
+                      [(132, {"buildings": 27})])
+    cases.append(("(б) гость сверяется с ближайшим по времени снимком хоста, а не с более поздним", case, (), 0, "Δ3 с"))
+    # на соседнем снимке построек поровну, но машины у гостя так и нет: расхождение обязано остаться видимым
+    case = noise_case("b-neighbour-hides-vehicle",
+                      [(124, {"trackedBuildings": 11, "vehicles": 17, "vehiclesWithRoute": 16}),
+                       (133, {"trackedBuildings": 12, "vehicles": 18, "vehiclesWithRoute": 17})],
+                      [(132, {"trackedBuildings": 11, "vehicles": 17, "vehiclesWithRoute": 16})])
+    cases.append(("(б) соседний снимок хоста не прячет машину, которой нет у гостя",
+                  case, (), 1, "vehicles: хост 18 против гостя 17"))
+    case = noise_case("b-built-between-snapshots", [(124, {"trackedBuildings": 11}), (133, {"trackedBuildings": 12})],
+                      [(132, {"trackedBuildings": 11})])
+    cases.append(("(б) хост построил между своими снимками, гость ещё не увидел — допуск в один шаг", case, (), 0, "допуск = шаг застройки хоста 1"))
     case = noise_case("b-noise-desync", [(120, {"buildings": 29}), (130, {"buildings": 28})],
                       [(122, {"buildings": 22}), (132, {"buildings": 20})])
     cases.append(("(б) расхождение зданий больше шага застройки хоста — ПРОВАЛ",
@@ -1799,6 +1840,15 @@ def main():
                   "последний снимок доставки её опровергает"))
 
 
+    rolled = "OPSTREAM op seq=1 rolled back — honest failure, nothing published"
+    for title, options, code, text in (
+            ("хост принял, машина у гостя", {}, 0, "хост принял покупку гостя"),
+            ("хост записал APPLIED, а машины нет", {"bought": 0}, 1, "хост принял покупку, а машин у гостя было"),
+            ("хост откатил, машин столько же", {"answer": rolled, "bought": 0}, 0, "хост откатил покупку гостя"),
+            ("хост откатил, а машина у гостя осталась", {"answer": rolled}, 1, "хост откатил покупку, а машин у гостя было"),
+            ("хост не ответил", {"answer": None, "bought": 0}, 1, "не принял и не откатил")):
+        cases.append(("(а) покупка гостя: " + title, guest_purchase_case(root, "gp-%d" % len(cases), **options), (), code, text))
+
     # прогон через полночь: часы журнала — время без даты; строки после полуночи обязаны быть
     # ПОЗЖЕ строк до неё, иначе снимки конца прогона попадают в базу «до действия». Метки — по
     # игровому t строки, отсчитанному от 23:58:10: последние снимки пары уходят за полночь.
@@ -1821,6 +1871,15 @@ def main():
     case = clone(base, os.path.join(root, "zh-midnight"))
     stamp_midnight(case)
     cases.append(("(а) прогон пересёк полночь: честная пара проходит", case, (), 0, "ИТОГ: ПРОЙДЕН"))
+    # сторона, запущенная заново уже после полуночи: её журнал начинается с 00:00, но началом прогона он не становится
+    case = clone(base, os.path.join(root, "zh-midnight-second-log"))
+    stamp_midnight(case)
+    first_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+    with open(first_log, encoding="utf-8") as handle:
+        whole = handle.read().splitlines()
+    write(first_log, [line for line in whole if line.startswith("23:")])
+    write(os.path.join(case, "guest", "mp-20261202-000000-3.log"), [line for line in whole if line.startswith("00:")])
+    cases.append(("(а) второй журнал гостя начат после полуночи: честная пара проходит", case, (), 0, "ИТОГ: ПРОЙДЕН"))
     case = clone(base, os.path.join(root, "zh-midnight-undelivered"))
     rows = copy_of(GUEST_STATE)
     for row in rows:
@@ -2222,6 +2281,55 @@ def main():
     cases.append(("(а) рельсы гостя: электрификация не возвращена", wired_case("a-wired-no-refund", refund="0.00", replacement="0.00"), (), 1, "за электрификацию хост списал 0"))
     cases.append(("(а) рельсы гостя: замена соседа взята за новую", wired_case("a-wired-replaced", replacement="150.00"), (), 1, "за электрификацию хост списал 60"))
     cases.append(("(а) рельсы гостя: у сторон разные", wired_case("a-wired-differs", guest_hash="dddd1111"), (), 1, "рельсы с электрификацией разные"))
+
+    # авария: машина разбита у обеих сторон и лежит в одном месте; обломки убираются у обеих
+    def wreck_case(name, kind="crash name=car", guest_at="7@100,1,200", host_after="7@100,1,200"):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=5 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=5 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] + ["t=150 kind={} role=host".format(kind)])
+        append_to(host_log, [
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind={} role=host target=vehicle:7 ok=1 reason=ok".format(kind.split()[0])),
+            stamped(201, "LIVETEST-WRECKS t=151 role=host count=1 at=" + host_after)])
+        append_to(guest_log, [stamped(202, "LIVETEST-WRECKS t=152 role=guest count=1 at=" + guest_at)])
+        return case
+
+    cases.append(("(а) авария видна обеим сторонам", wreck_case("a-wreck-pass"), (), 0, "разбита у обеих сторон"))
+    cases.append(("(а) авария: обломки у гостя в другом месте", wreck_case("a-wreck-apart", guest_at="7@100,1,223"), (), 1, "лежит у хоста"))
+    cases.append(("(а) авария: гость о ней не узнал", wreck_case("a-wreck-lost", guest_at="-"), (), 1, "у гостя машина 7 не разбита"))
+    cases.append(("(а) обломки убраны у обеих сторон", wreck_case("a-wreck-removed", "remove_wreck", "-", "-"), (), 0, "нет у обеих сторон"))
+    cases.append(("(а) обломки у гостя остались", wreck_case("a-wreck-stays", "remove_wreck", host_after="-"), (), 1, "у гостя машина 7 не убрана"))
+
+    # платный взрыв гостя: цена списана и хост его применил; земля после него одна
+    def tool_case(name, charged="900.00", applied="TNTIntent APPLIED", ground="aaaa1111", mode="5"):
+        case = clone(base, os.path.join(root, name))
+        host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+        guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+        replace_in(host_log, "actions=4 role=host", "actions=7 role=host")
+        replace_in(guest_log, "actions=4 role=guest", "actions=7 role=guest")
+        write(os.path.join(case, "scenario.txt"),
+              ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS]
+              + ["t=150 kind=tnt_tool name={} role=guest".format(mode), "t=160 kind=tool_state role=guest", "t=210 kind=tool_state role=host"])
+        def shot(role, number, digest):
+            return stamped(210, "LIVETEST-TOOLSTATE id={} role={} center=1,1 ground={} color=1 roads=1 others=1 crossings=0".format(number, role, digest))
+        append_to(guest_log, [
+            stamped(200, "LIVETEST-TNTTOOL t=150 role=guest at=1,1,1 asked=5 radius=5 price=100.00 extraRoads=0 allowed=True why=- paid=True "
+                         "before=1000.00 charged={} after=1000.00 ground=1".format(charged)),
+            stamped(200, "LIVETEST-ACTION t=150 id=5 kind=tnt_tool role=guest target=5 ok=1 reason=ok"),
+            shot("guest", 6, "aaaa1111"), stamped(210, "LIVETEST-ACTION t=160 id=6 kind=tool_state role=guest target=? ok=1 reason=ok")])
+        append_to(host_log, [
+            stamped(201, "OP op=1 " + applied),
+            shot("host", 7, ground), stamped(210, "LIVETEST-ACTION t=210 id=7 kind=tool_state role=host target=? ok=1 reason=ok")])
+        return case
+
+    cases.append(("(а) платный взрыв гостя", tool_case("a-tool-pass"), (), 0, "списано 100"))
+    cases.append(("(а) платный взрыв: списано не то", tool_case("a-tool-price", charged="950.00"), (), 1, "цена 100, было 1000, стало 950"))
+    cases.append(("(а) платный взрыв: хост его не применил", tool_case("a-tool-lost", applied="TNTIntent REJECTED"), (), 1, "у хоста нет «TNTIntent APPLIED»"))
+    cases.append(("(а) платный взрыв с чужой ценой не отклонён", tool_case("a-tool-refuse", mode="refuse"), (), 1, "у хоста нет «TNT-DENIED»"))
+    cases.append(("(а) после взрыва земля разная", tool_case("a-tool-ground", ground="bbbb1111"), (), 1, "у сторон разное — ground"))
 
     # вода 0.90: копание у берега обязано затопить клетку у обеих сторон одинаково
     def water_case(name, guest_wet=81, guest_hash="cccc1111"):

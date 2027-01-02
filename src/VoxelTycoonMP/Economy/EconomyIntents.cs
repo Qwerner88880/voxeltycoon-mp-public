@@ -27,9 +27,14 @@ public static class EconomyIntents
 	{
 		try
 		{
-			var unit = LazyManager<TrackUnitManager>.Current.FindById(msg.VehicleId);
-			var vehicle = unit as Vehicle;
-			if (vehicle == null || vehicle.Route == null)
+			var vehicle = VehicleSync.FindByIdSafe(msg.VehicleId);
+			if (vehicle == null)
+			{
+				// другой игрок успел продать машину: это отказ, а не сбой с откатом
+				MpOpContext.Reject("vehicle_not_found");
+				return;
+			}
+			if (vehicle.Route == null)
 			{
 				return;
 			}
@@ -438,6 +443,8 @@ public static class EconomyIntents
 		string companyGuid = CompanyRegistry.ByGameId(company.Id)?.Guid;
 		if (!string.IsNullOrEmpty(companyGuid))
 		{
+			// отката у лицензии нет: вернуть одни деньги значило бы отдать её даром
+			MutationJournal.NoteUncovered("second licence; not invertible");
 			CompanyRegions.Grant(companyGuid, msg.RegionId);
 		}
 		// в реплее Net отсутствует — бродкаст только живому хосту с аудиторией
@@ -585,6 +592,8 @@ public static class EconomyIntents
 			}
 			MutationJournal.NoteMoney(price, company.Id, 0);
 			company.AddMoney(0.0 - price, 0, false);
+			// отката у покупки нет: вернуть одни деньги значило бы отдать место даром
+			MutationJournal.NoteUncovered("deposit slot; not invertible");
 			DepositClaims.RecordPurchase(depositId, guid, price);
 			MpLog.Info($"DEPOSIT-SLOT bought: deposit {depositId} company {guid.Substring(0, 8)} price {price:F0}");
 			if (ModEntry.Net != null && ModEntry.Net.IsActive && ModEntry.Net.IsHost)

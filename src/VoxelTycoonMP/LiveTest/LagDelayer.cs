@@ -11,22 +11,10 @@ namespace VoxelTycoonMP;
 // канале, поэтому дрожание выглядит чередованием пачек и пауз, а не перестановкой
 internal sealed class LagDelayer : IDisposable
 {
-	private readonly struct Due
-	{
-		public readonly long At;
-
-		public readonly Action Deliver;
-
-		public Due(long at, Action deliver)
-		{
-			At = at;
-			Deliver = deliver;
-		}
-	}
-
 	private readonly object _gate = new();
 
-	private readonly List<Due> _pending = new();
+	// когда кадр пришёл, когда его доставить и чем
+	private readonly List<(long Came, long At, Action Deliver)> _pending = new();
 
 	private readonly ManualResetEventSlim _wake = new(false);
 
@@ -40,6 +28,15 @@ internal sealed class LagDelayer : IDisposable
 
 	private bool _stopping;
 
+	// сколько кадров доставлено, сколько им назначили ждать и сколько они прождали на деле
+	private int _frames;
+
+	private double _asked;
+
+	private double _was;
+
+	private double _most;
+
 	internal LagDelayer(float baseMilliseconds, float jitterMilliseconds)
 	{
 		_baseMilliseconds = Math.Max(0f, baseMilliseconds);
@@ -50,7 +47,8 @@ internal sealed class LagDelayer : IDisposable
 	internal void Schedule(Action deliver)
 	{
 		float jitter = (float)(_random.NextDouble() * 2.0 - 1.0) * _jitterMilliseconds;
-		long at = Stopwatch.GetTimestamp() + (long)((_baseMilliseconds + jitter) * Stopwatch.Frequency / 1000.0);
+		long came = Stopwatch.GetTimestamp();
+		long at = came + (long)((_baseMilliseconds + jitter) * Stopwatch.Frequency / 1000.0);
 		lock (_gate)
 		{
 			if (at < _lastAt)
@@ -58,7 +56,7 @@ internal sealed class LagDelayer : IDisposable
 				at = _lastAt;
 			}
 			_lastAt = at;
-			_pending.Add(new Due(at, deliver));
+			_pending.Add((came, at, deliver));
 		}
 		_wake.Set();
 	}
@@ -72,9 +70,21 @@ internal sealed class LagDelayer : IDisposable
 		_wake.Set();
 	}
 
+	private void Count((long Came, long At, Action Deliver) due, long now)
+	{
+		double was = (now - due.Came) * 1000.0 / Stopwatch.Frequency;
+		_asked += (due.At - due.Came) * 1000.0 / Stopwatch.Frequency;
+		_was += was;
+		_most = Math.Max(_most, was);
+		if (++_frames % 200 == 0)
+		{
+			MpLog.Info($"LIVETEST-LAG frames={_frames} asked={_asked / _frames:0} was={_was / _frames:0} most={_most:0}");
+		}
+	}
+
 	private void DeliverDue()
 	{
-		var ready = new List<Due>();
+		var ready = new List<(long Came, long At, Action Deliver)>();
 		while (true)
 		{
 			long now = Stopwatch.GetTimestamp();
@@ -98,6 +108,7 @@ internal sealed class LagDelayer : IDisposable
 			}
 			for (int i = 0; i < ready.Count; i++)
 			{
+				Count(ready[i], now);
 				try
 				{
 					ready[i].Deliver();

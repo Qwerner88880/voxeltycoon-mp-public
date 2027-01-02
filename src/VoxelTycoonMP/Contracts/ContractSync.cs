@@ -234,6 +234,8 @@ public static class ContractSync
 			MpOpContext.Reject("no_company_assignment");
 			return;
 		}
+		// отката у контрактов нет; отказ до изменений эта пометка не затрагивает
+		MutationJournal.NoteUncovered("contract; not invertible");
 		string reason = Execute(msg.ContractAction, msg.ContractId, msg.ContractItemId, msg.ContractCustomerGuid, guid);
 		if (reason != null)
 		{

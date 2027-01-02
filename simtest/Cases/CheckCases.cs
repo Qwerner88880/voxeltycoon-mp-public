@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using VoxelTycoonMP.Net;
 
 namespace SimTest;
@@ -78,11 +79,14 @@ internal static class CheckCases
 
     private sealed record Handler(string File, string Call);
 
-    private sealed record CommandRow(string Type, string From, string Permission, string[] Rules, Handler[] Handler, string[] Scenarios, string[] Limits);
+    /// <summary>Последняя партия на стенде, где хост применил эту команду гостя, и версия мода в ней.</summary>
+    private sealed record Live(string Run, string Sha);
+
+    private sealed record CommandRow(string Type, string From, string Permission, string[] Rules, Handler[] Handler, string[] Scenarios, Live Live, string[] Limits);
 
     /// <summary>Поток команд (повторы, номера) общий для всех типов, поэтому в таблице его нет. rules — случай здесь,
     /// handler — место в patchtest, где вызван настоящий обработчик, scenarios — готовый сценарий для игры: он
-    /// говорит, чем проверять, а не что проверено. Имена, стороны и права сверяются с настоящей таблицей мода.</summary>
+    /// говорит, чем проверять, а не что проверено; проверенное — live. Имена, стороны и права сверяются с настоящей таблицей мода.</summary>
     private static void Commands(CaseContext context)
     {
         string path = Path.Combine(Repository.Root, "simtest", "Coverage", "commands.json");
@@ -111,10 +115,17 @@ internal static class CheckCases
                 context.Check(File.Exists(file) && File.ReadAllText(file).Contains(handler.Call, StringComparison.Ordinal), row.Type, $"{handler.File} has no {handler.Call}");
             }
         }
+        foreach (var row in rows)
+        {
+            context.Check(row.Live == null || Regex.IsMatch(row.Live.Run, @"^\d{8}-\d{6}$") && Regex.IsMatch(row.Live.Sha, "^[0-9a-f]{7,40}$"), row.Type, "live: run and version");
+            // у слоя без проверки обязана быть названа причина
+            context.Check(row.Handler.Length > 0 && row.Live != null || row.Limits.Length > 0, row.Type, "no reason for the gap");
+        }
         foreach (var (layer, count) in new[]
         {
             ("rules", rows.Count(row => row.Rules.Length > 0)),
             ("handler", rows.Count(row => row.Handler.Length > 0)),
+            ("live", rows.Count(row => row.Live != null)),
             ("scenario", rows.Count(row => row.Scenarios.Length > 0))
         })
         {

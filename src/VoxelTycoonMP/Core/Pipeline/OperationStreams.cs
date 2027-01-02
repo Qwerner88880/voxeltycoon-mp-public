@@ -553,6 +553,34 @@ public static class OperationStreams
 		}
 	}
 
+	/// <summary>Подключение, которому поток принадлежит сейчас: после переподключения гостя оно другое.
+	/// Потока нет — прежнее.</summary>
+	public static int PeerOf(string nonce, int peerKey)
+	{
+		lock (_gate)
+		{
+			if (!string.IsNullOrEmpty(nonce) && _byNonce.TryGetValue(nonce, out var stream))
+			{
+				foreach (var entry in _peerStream)
+				{
+					if (ReferenceEquals(entry.Value, stream))
+					{
+						return entry.Key;
+					}
+				}
+			}
+			return peerKey;
+		}
+	}
+
+	public static bool HasStream(string nonce)
+	{
+		lock (_gate)
+		{
+			return !string.IsNullOrEmpty(nonce) && _byNonce.ContainsKey(nonce);
+		}
+	}
+
 	/// <summary>Канонический nonce потока, привязанного к пиру (null — потока нет).</summary>
 	public static string NonceOfPeer(int peerKey)
 	{

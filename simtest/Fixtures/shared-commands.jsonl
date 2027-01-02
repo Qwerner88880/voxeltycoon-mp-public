@@ -1,4 +1,4 @@
-{"v":1,"case":"fixture.shared-commands","seed":1,"steps":1,"guests":2,"rng":1,"note":"та же последовательность идёт в patchtest --operation-faults через настоящий конвейер команд мода"}
+{"v":1,"case":"fixture.shared-commands","seed":1,"steps":1,"guests":2,"rng":1,"note":"та же последовательность идёт в patchtest --simulator через настоящий конвейер команд мода"}
 {"index":1,"event":"company","company":1,"amount":100}
 {"index":2,"event":"connect","guest":"A","peer":11,"session":"session-A","owner":"owner-A","company":1}
 {"index":3,"event":"connect","guest":"B","peer":12,"session":"session-B","owner":"owner-B","company":1}

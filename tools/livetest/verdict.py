@@ -25,6 +25,7 @@ kind probe судит наличие цели в мире стороны.
 _livetest\\metrics.csv; регрессия судится медианой тех же сценария, режима камеры и режима
 прогона. Синтетические пары самопроверки оракула живут в temp и базу не касаются.
 """
+import math
 import os
 import re
 import statistics
@@ -85,7 +86,16 @@ STATE_KINDS = {"build_signal": "SignalSyncMsg", "remove_signal": "SignalSyncMsg"
                "recipe_clear": "DeviceRecipeIntent", "recipe_set": "DeviceRecipeIntent",
                "research_set": "LabResearchIntent", "warehouse_item": "StorageItemIntent",
                "contract_sign": "ContractIntent", "contract_end": "ContractIntent",
-               "region_license": "RegionUnlockIntent", "own_route": "RouteEditIntent"}
+               "region_license": "RegionUnlockIntent", "own_route": "RouteEditIntent",
+               "guest_refit": "VehicleUnitStorageIntent", "guest_replace": "ReplacementSettingsIntent",
+               "guest_swap": "DeviceSwapIntent", "guest_unlink": "RouteUnlinkIntent",
+               "guest_tow": "VehicleTowIntent", "guest_edit": "VehicleEditIntent", "guest_flip": "ConveyorFlipIntent", "guest_deposit": "DepositSlotIntent",
+               "guest_electrify": "RailElectrificationIntent", "guest_filter": "FilterIntent",
+               "guest_stop": "VehicleSetEnabledIntent", "guest_start": "VehicleSetEnabledIntent",
+               "guest_link_off": "StorageLinkIntent", "guest_link_on": "StorageLinkIntent",
+               "guest_fund": "CityFundIntent", "guest_hq": "HqUpgradeIntent",
+               "guest_removal_ask": "RemovalAnalysisRequest", "guest_removal_cancel": "RemovalCancel",
+               "guest_removal_confirm": "RemovalConfirm", "guest_removal_status": "RemovalStatusRequest"}
 # Гость трогает чужое в раздельном режиме: хост обязан отказать. Значение — строка отказа хоста и
 # found последнего снимка гостя (чужое здание стоит, чужая лаборатория не исследует выбранное)
 FOREIGN_KINDS = {"foreign_demolish": (re.compile(r"REMOVAL-DENIED|OWNERSHIP-DENIED demolish"), 1),
@@ -101,12 +111,15 @@ PROBE_ONLY_KINDS = {"storage_set", "contract_seed", "research_finish"}
 # Ответ всё равно обязателен, а задержка печатается заметкой
 SLOW_REPLY_KINDS = {"region_license"}
 RENAME_UNKNOWN = re.compile(r"PENDING seq=\d+ \(RenameIntent\) -> UNKNOWN")
-ACTION_KINDS = ("build_factory", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
+ACTION_KINDS = ("build_factory", "build_hq", "build_depot", "build_road", "build_rail", "buy_vehicle", "buy_train",
                 "assign_route", "add_train_stops", "demolish", "build_signal", "remove_signal", "mine_off", "mine_on", "device_off", "device_on", "recipe_clear", "recipe_set", "storage_set", "switch_mode", "research_set", "foreign_demolish", "foreign_research", "rename", "loan", "repay", "sell_vehicle", "open_window", "chat", "read_chat",
-                "build_crossing", "demolish_crossing", "stale_flip", "water_dig",
+                "build_crossing", "demolish_crossing", "stale_flip", "water_dig", "crash", "remove_wreck",
                 "build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # Шаги переключения мира: не доставка действия хоста, а выход в меню / загрузка другого сейва.
 WORLD_CONTROL_KINDS = {"to_menu", "load_save"}
+# за сколько секунд пауза хоста обязана дойти до гостя: сообщение уходит сразу и повторяется раз в 3 секунды
+PAUSE_WINDOW = 7.0
+GUEST_TIME_RE = re.compile(r"Client applying TimeSync: TimeScale=([\d.,]+), ForcedPause=(True|False)")
 # действия, которые есть только у хоста: у гостя им ответить нечем, доказательство — ok=1 хоста
 HOST_LOCAL_KINDS = {"host_pause", "host_save", "grant", "report", "mods_window"}
 # Тестовый взвод осиротевшего ModManager; с auto=... после сироты сопрограмма загружает ещё один мир.
@@ -136,12 +149,6 @@ STATE_TOLERANCE = {"buildings": 0, "routes": 0, "vehicles": 0, "vehiclesWithRout
 # а склады зависят от грузов в пути и от момента снимка. Их расхождение сверх допуска — ЗАМЕТКА,
 # а не ПРОВАЛ (подменённое --expect поле снова становится строгим).
 NOTE_FIELDS = {"moneyTotal", "warehouseItems"}
-# Запас watermark для сверки (б): у хоста берём последний снимок не новее чем на столько
-# секунд опережающий снимок гостя. Раньше T_g хост берёт только снимок на целую засветку
-# раньше (10-сек цикл), и гость успевает принять от хоста здания, которых в том снимке нет;
-# позже, чем на PAIR_SNAPSHOT_LAG_SECONDS, брать нельзя — хвост после T_g хост строит уже
-# без гостя.
-PAIR_SNAPSHOT_LAG_SECONDS = 12.0
 # Окно шага застройки хоста для допуска (б): соседние сдвиги счётчика зданий хоста
 # считаются только в этом окне перед парой снимков — постройки старше уже в обоих снимках
 BUILDINGS_NOISE_LOOKBACK_SECONDS = 60.0
@@ -150,11 +157,15 @@ BUILDINGS_NOISE_LOOKBACK_SECONDS = 60.0
 # Часы t в строках STATE/ACTION для этого не годятся: t отсчитывается от старта мира каждой
 # стороны, а гость входит в мир на полминуты позже хоста.
 DELIVERY_WINDOW = 30.0
+# Архив отчёта собирается в фоне, а часы simgame бегут быстрее настоящих
+REPORT_WINDOW = 120.0
 # Настенная метка строки журнала Unity: «19:10:23.257 …» — секунды суток с миллисекундами
 WALL = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.(\d{3})")
 
 
-# Время суток первой строки самого раннего журнала прогона (set_day_epoch). Часы журнала —
+# Время суток первой строки самого раннего журнала прогона (set_day_epoch). Самый ранний — по дате в имени файла:
+# сторона, запущенная заново после полуночи, пишет журнал с 00:03, и наименьшее время суток отправило бы
+# весь вечер до полуночи в завтра. Часы журнала —
 # время без даты: прогон через полночь начинал бы счёт заново, и строки после неё выглядели бы
 # раньше всех (прогон 20261203-005001 пересёк полночь UTC: снимки конца второй жизни гостя
 # попали в базу «до действия»). Метка меньше эпохи — уже следующие сутки.
@@ -173,7 +184,7 @@ def wall_seconds(line):
 
 
 def set_day_epoch(run):
-    """Эпоха суток прогона: время суток первой строки с меткой среди журналов всех ролей."""
+    """Эпоха суток прогона: время суток первой строки с меткой в самом раннем журнале всех ролей."""
     global _DAY_EPOCH
     earliest = None
     for role in ["host"] + guest_roles_of(run):
@@ -184,9 +195,11 @@ def set_day_epoch(run):
                     if match:
                         hours, minutes, seconds, milliseconds = (int(part) for part in match.groups())
                         value = hours * 3600 + minutes * 60 + seconds + milliseconds / 1000.0
-                        earliest = value if earliest is None else min(earliest, value)
+                        named = re.match(r"mp-(\d{8}-\d{6})", os.path.basename(path))
+                        found = (named.group(1) if named else "", value)
+                        earliest = found if earliest is None else min(earliest, found)
                         break
-    _DAY_EPOCH = earliest
+    _DAY_EPOCH = earliest[1] if earliest else None
 
 
 
@@ -1281,21 +1294,37 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
         judge_guest_refusal(step_id, step, guest, say, fail)
         return
     if kind == "buy_vehicle":
-        # T-7 fault-injection guest purchase: intent is asynchronous; acceptance is
-        # evidenced by the host either rolling back the injected failure or applying it.
+        # хост либо принял покупку, и у гостя на машину больше, либо откатил, и машин столько же. Одной строки APPLIED мало:
+        # она говорит, что команда разобрана, а не что машина куплена и дошла
         actions = guest["actions"].get(step_id, [])
         ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
         if ok is None:
             fail("ПРОВАЛ (а): действие id={} buy_vehicle: гость не отправил intent".format(step_id))
             return
+        bought_at = ok.get("wall")
+
+        def answers(line):
+            at = wall_seconds(line)
+            return bought_at is None or at is None or bought_at - 1.0 <= at <= bought_at + DELIVERY_WINDOW
+
         evidence = [line for line in host_lines
-                    if "VehiclePurchaseIntent) rolled back" in line
-                    or "VehiclePurchaseIntent APPLIED" in line]
+                    if (re.search(r"OPSTREAM op seq=\d+ rolled back", line)
+                        or "VehiclePurchaseIntent APPLIED" in line) and answers(line)]
         if not evidence:
-            fail("ПРОВАЛ (а): действие id={} buy_vehicle: у хоста нет ни APPLIED, ни rolled back VehiclePurchaseIntent".format(step_id))
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: хост покупку не принял и не откатил".format(step_id))
             return
-        say("  ok id={} buy_vehicle: гость отправил реальный intent; хост-свидетельств: {}".format(
-            step_id, len(evidence)))
+        accepted = "APPLIED" in evidence[0]
+        seen = [s["counters"]["vehicles"] for s in guest["by_trigger"].get(str(step_id), []) if "vehicles" in s["counters"]]
+        if len(seen) < 2:
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: у гостя нет снимков машин до и после покупки — судить нечем".format(step_id))
+            return
+        # первый снимок сделан в момент нажатия, до ответа хоста
+        if seen[-1] - seen[0] != (1 if accepted else 0):
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: хост {} покупку, а машин у гостя было {}, стало {}".format(
+                step_id, "принял" if accepted else "откатил", num(seen[0]), num(seen[-1])))
+            return
+        say("  ok id={} buy_vehicle: хост {} покупку гостя, машин у него {}→{}".format(
+            step_id, "принял" if accepted else "откатил", num(seen[0]), num(seen[-1])))
         return
     actions = guest["actions"].get(step_id, [])
     ok = next((a for a in actions if a.get("ok") == "1"), None)
@@ -1982,6 +2011,15 @@ def judge_newgame(run, host, host_lines):
 # Переезды и вода 0.90. Шаг любой стороны судят самописцы обеих (LIVETEST-CROSSINGS, LIVETEST-WATER)
 CROSSING_KINDS = ("build_crossing", "demolish_crossing", "stale_flip")
 WATER_KINDS = ("water_dig",)
+WRECK_KINDS = ("crash", "remove_wreck")
+# поезда до заглохшей на переезде машины ждём столько
+COLLISION_WINDOW = 90.0
+# обломки разлетаются у каждой стороны по-своему, но лежать обязаны рядом
+WRECK_APART = 12.0
+TOOL_KINDS = ("tnt_tool", "tool_state", "game_menu", "settings_tab")
+PRESENCE_KINDS = ("look_here", "preview")
+# чужой призрак без обновлений гаснет сам через 2,5 секунды: отмена обязана дойти раньше
+PREVIEW_GONE = 2.0
 WIRED_KINDS = ("build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # деньги за шаг гостя обязаны пройти у хоста за столько секунд
 CROSSING_MONEY_WINDOW = 15.0
@@ -2016,6 +2054,73 @@ def step_done(step_id, step, contract, fail):
             step_id, step["kind"], step["role"], reasons or "в её логе нет LIVETEST-ACTION"))
         return None
     return ok
+
+
+def judge_presence(step_id, step, contract, sides, say, fail):
+    """Метку и призрак стройки видят все остальные, на том же месте и под именем показавшего; убранный призрак исчезает."""
+    ok = step_done(step_id, step, contract, fail)
+    if ok is None:
+        return
+    actor, kind = step["role"], step["kind"]
+    name = "LT-Host" if actor == "host" else "LT-Guest" + actor[5:]
+    hide = step.get("name") == "hide"
+    field = "marks" if kind == "look_here" else "previews"
+    for side, lines in sides.items():
+        if side == actor:
+            continue
+        until = ok["wall"] + (PREVIEW_GONE if hide else DELIVERY_WINDOW)
+        seen = [[entry.split("@") for entry in fields[field].split(";") if "@" in entry]
+                for _, fields in marked(lines, "LIVETEST-PRESENCE", None if hide else ok["wall"] - 0.5, until)]
+        mine = [[at for who, at in entries if who == name] for entries in seen]
+        if hide:
+            if not any(mine):
+                fail("ПРОВАЛ (а): действие id={} preview hide: {} призрака и не видел".format(step_id, side))
+                return
+            if mine[-1]:
+                fail("ПРОВАЛ (а): действие id={} preview hide: через {:.0f} с у {} призрак ещё виден".format(step_id, PREVIEW_GONE, side))
+                return
+            continue
+        want = [float(c) for c in ok["target"].split(",")]
+        places = [[float(c) for c in at.split(",")] for entries in mine for at in entries]
+        if not any(math.dist(want, place) < 0.5 for place in places):
+            fail("ПРОВАЛ (а): действие id={} {}: {} не видит показанного {} в {} (видел: {})".format(
+                step_id, kind, side, name, ok["target"], places[:3] or "ничего"))
+            return
+    say("  ok id={} {}{}: {} у всех остальных ({})".format(step_id, kind, " hide" if hide else "", "исчез" if hide else "видно",
+                                                          ", ".join(s for s in sides if s != actor)))
+
+
+def judge_refused(host, host_lines, guest_lines):
+    """Гость с другой сборкой мода: хост его не пускает и играет дальше, гость остаётся в меню и видит почему."""
+    report, fails = ["-- вход с другой сборкой мода --"], []
+    for good, text in (
+            (any("Hello with mismatched version/build" in line for line in host_lines), "хост заметил другую сборку"),
+            (not any("Client ready" in line or "Save requested" in line for line in host_lines), "хост не пустил гостя и мир ему не отдал"),
+            (any("Host rejected: version/build mismatch" in line for line in guest_lines), "гость получил отказ с версиями"),
+            (any("CONFIRM: VersionMismatch" in line for line in guest_lines), "гость увидел окно с объяснением"),
+            (not any("LIVETEST: world role=guest" in line for line in guest_lines), "мир у гостя не открывался"),
+            (any("SESSION_TRANSITION Client/Connecting -> Off/Solo" in line for line in guest_lines), "вход у гостя закончен, меню свободно"),
+            (any("LIVETEST-ACTION" in line and "ok=1" in line for line in host_lines), "хост после отказа играет дальше")):
+        report.append("  {} {}".format("ok" if good else "НЕТ", text))
+        if not good:
+            fails.append("ПРОВАЛ (отказ): не выполнено — " + text)
+    return report, fails
+
+
+def judge_pause(step_id, action, guest_lines, say, fail):
+    """Пауза хоста и её снятие доходят до гостя: иначе его мир едет, пока мир хоста стоит."""
+    wanted = action.get("target") == "on"
+    began = action.get("wall")
+    applied = [(wall_seconds(line), match) for line in guest_lines for match in [GUEST_TIME_RE.search(line)] if match]
+    for wall, match in applied:
+        if began is None or wall is None or not began - 1 <= wall <= began + PAUSE_WINDOW:
+            continue
+        if (float(match[1].replace(",", ".")) == 0 or match[2] == "True") == wanted:
+            say("  ok id={} host_pause: гость {} через {:.1f} с".format(
+                step_id, "встал на паузу" if wanted else "снял паузу", max(wall - began, 0)))
+            return
+    fail("ПРОВАЛ (а): действие id={} host_pause: гость не {} за {:.0f} с после хоста".format(
+        step_id, "встал на паузу" if wanted else "снял паузу", PAUSE_WINDOW))
 
 
 def judge_crossing(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
@@ -2060,6 +2165,109 @@ def judge_crossing(step_id, step, contract, actor_lines, host_lines, guest_lines
     say("  ok id={} {}: переезд {} {} у обеих сторон; хост {} {} (из них надбавка {})".format(
         step_id, kind, site["at"], "стоит" if built else "убран", "списал" if built else "вернул",
         num(paid), num(surcharge)))
+
+
+def judge_wreck(step_id, step, contract, host_lines, guest_lines, say, fail):
+    """Разбитая машина разбита у обеих сторон и лежит примерно там же; убранная исчезла у обеих."""
+    ok = step_done(step_id, step, contract, fail)
+    if ok is None:
+        return
+    vehicle = (ok.get("target") or "").split(":")[-1]
+    gone = step["kind"] == "remove_wreck"
+    if step.get("name") == "track" and step["role"].startswith("guest"):
+        # игра не даёт снести дорогу под машиной; вернулась ли дорога гостю, видно по сверке построек
+        denied = any("DEMOLISH-DENIED: track_occupied" in line and ok["wall"] - 0.5 <= (wall_seconds(line) or 0.0) <= ok["wall"] + DELIVERY_WINDOW
+                     for line in host_lines)
+        wrecked = any(vehicle in [entry.split("@")[0] for entry in fields["at"].split(";")]
+                      for lines in (host_lines, guest_lines) for _, fields in marked(lines, "LIVETEST-WRECKS", ok["wall"]))
+        if not denied or wrecked:
+            fail("ПРОВАЛ (а): действие id={} crash track: {}".format(
+                step_id, "машина {} разбилась".format(vehicle) if wrecked else "хост не отказал в сносе занятой дороги"))
+            return
+        say("  ok id={} crash track: хост не дал снести дорогу под машиной {}, она цела".format(step_id, vehicle))
+        return
+    window = COLLISION_WINDOW if step.get("name") == "crossing" else DELIVERY_WINDOW
+    places = []
+    for side, lines in (("хоста", host_lines), ("гостя", guest_lines)):
+        seen = [dict(entry.split("@") for entry in fields["at"].split(";") if "@" in entry)
+                for _, fields in marked(lines, "LIVETEST-WRECKS", ok["wall"] - 0.5, ok["wall"] + window)]
+        hits = [wrecks for wrecks in seen if (vehicle in wrecks) != gone]
+        if not hits or gone and vehicle in seen[-1]:
+            fail("ПРОВАЛ (а): действие id={} {}: через {:.0f} с у {} машина {} {}".format(
+                step_id, step["kind"], window, side, vehicle, "не убрана" if gone else "не разбита"))
+            return
+        places.append(hits[0].get(vehicle))
+    if gone:
+        say("  ok id={} remove_wreck: обломков машины {} нет у обеих сторон".format(step_id, vehicle))
+        return
+    here, there = ([float(c) for c in place.split(",")] for place in places)
+    apart = math.hypot(here[0] - there[0], here[2] - there[2])
+    if apart > WRECK_APART:
+        fail("ПРОВАЛ (а): действие id={} crash: машина {} лежит у хоста в {}, у гостя в {}".format(step_id, vehicle, *places))
+        return
+    if step.get("name") == "water" and not any(
+            vehicle in fields.get("wet", "-").split(";") for _, fields in marked(guest_lines, "LIVETEST-WRECKS", ok["wall"] - 0.5, ok["wall"] + window)):
+        fail("ПРОВАЛ (а): действие id={} crash water: у гостя рядом с машиной {} воды нет".format(step_id, vehicle))
+        return
+    say("  ok id={} crash {}: машина {} разбита у обеих сторон, место расходится на {:.0f}".format(step_id, step.get("name"), vehicle, apart))
+
+
+def close_colors(run, mine, other):
+    """Отпечаток цвета меняет и единица из 255 у одной клетки: сверить сами клетки (последний столбец снимка земли)."""
+    try:
+        sides = [[line.split()[4] for line in open(os.path.join(run, s["role"], "heights-{}.txt".format(s["id"])), encoding="utf-8")]
+                 for s in (mine, other)]
+    except (OSError, IndexError, TypeError):
+        return False
+    return len(sides[0]) == len(sides[1]) and all(
+        a == b or all(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) <= 2 for i in (0, 2, 4)) for a, b in zip(*sides))
+
+
+def judge_tool(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
+    """Платный взрыв, сверка земли у сторон и окна игры: судят строки, которые пишет сам шаг."""
+    kind, name = step["kind"], step.get("name")
+    actions = [a for a in contract["actions"].get(step_id, []) if a.get("kind") == kind and a.get("wall") is not None]
+    if not actions:
+        fail("ПРОВАЛ (а): действие id={} {}: в логе стороны {} шага нет".format(step_id, kind, step["role"]))
+        return
+    done = actions[0]
+    if kind == "tnt_tool":
+        shots = marked(actor_lines, "LIVETEST-TNTTOOL", done["wall"] - 1.0, done["wall"] + 0.5)
+        if not shots:
+            fail("ПРОВАЛ (а): действие id={} tnt_tool {}: {}".format(step_id, name, done.get("reason")))
+            return
+        shot = shots[-1][1]
+        price, before, charged = float(shot["price"]), float(shot["before"]), float(shot["charged"])
+        paid = shot["paid"] == "True"
+        if paid != (shot["allowed"] == "True" and before >= price) or before < 1e15 and abs(before - charged - (price if paid else 0.0)) > 0.02:
+            fail("ПРОВАЛ (а): действие id={} tnt_tool {}: цена {}, было {}, стало {}, взорвано: {}".format(
+                step_id, name, num(price), num(before), num(charged), "да" if paid else "нет"))
+            return
+        if paid and step["role"].startswith("guest"):
+            # хост обязан применить взрыв гостя, а с чужой ценой — отказать
+            wanted = "TNT-DENIED" if name == "refuse" else "TNTIntent APPLIED"
+            if not any(wanted in line and done["wall"] - 1.0 <= (wall_seconds(line) or 0.0) <= done["wall"] + DELIVERY_WINDOW for line in host_lines):
+                fail("ПРОВАЛ (а): действие id={} tnt_tool {}: у хоста нет «{}»".format(step_id, name, wanted))
+                return
+        say("  ok id={} tnt_tool {}: {}".format(step_id, name, "списано " + num(price) if paid else "не взорвано: " + str(done.get("reason"))))
+        return
+    if step_done(step_id, step, contract, fail) is None:
+        return
+    if kind != "tool_state":
+        say("  ok id={} {} {}".format(step_id, kind, name))
+        return
+    mine = marked(actor_lines, "LIVETEST-TOOLSTATE", done["wall"] - 1.0, done["wall"] + 0.5)
+    other = marked(host_lines if step["role"].startswith("guest") else guest_lines, "LIVETEST-TOOLSTATE", done["wall"] - 3.0, done["wall"] + 3.0)
+    if not mine:
+        fail("ПРОВАЛ (а): действие id={} tool_state: строки снимка нет".format(step_id))
+        return
+    apart = [key for key in ("ground", "color", "crossings") if other and mine[-1][1][key] != other[-1][1][key]]
+    if apart == ["color"] and close_colors(contract.get("run"), mine[-1][1], other[-1][1]):
+        apart = []
+    if apart:
+        fail("ПРОВАЛ (а): действие id={} tool_state: у сторон разное — {}".format(step_id, ", ".join(apart)))
+        return
+    say("  ok id={} tool_state: {}".format(step_id, "земля и переезды у сторон совпали" if other else "снимок без пары"))
 
 
 def judge_wired_rail(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
@@ -2216,7 +2424,12 @@ def judge_backup_restore(lines, say, fail):
     tracked = lambda part: [state["counters"].get("trackedBuildings") for state in map(parse_state, part) if state]
     before, after = tracked(lines[made:restored]), tracked(lines[restored:])
     built = sum(1 for line in lines[made:restored] if "LIVETEST-ACTION" in line and "kind=build_" in line and "ok=1" in line)
-    if not before or not after or not built or after[0] != before[-1] - built:
+    # первый снимок после возврата снят через 10 с, и город успевает перестроиться: точнее — сколько построек прочитано из файла
+    build = next((i for i, line in enumerate(lines[made:restored]) if "kind=build_" in line and "ok=1" in line), 0)
+    saved = [state["counters"].get("buildings") for state in map(parse_state, lines[made:made + build]) if state]
+    loaded = next((float(m.group(1)) for m in (re.search(r"BuildingRegistry: rebuilt ([1-9]\d*) buildings", line) for line in lines[restored:]) if m), None)
+    exact = bool(saved) and loaded == saved[-1]
+    if not before or not after or not built or after[0] != before[-1] - built and not exact:
         fail("ПРОВАЛ (е5): после копии построено {}, было построек {}, после возврата {} — это не мир из копии".format(
             built, before[-1:], after[:1]))
         return
@@ -2224,7 +2437,7 @@ def judge_backup_restore(lines, say, fail):
         before[-1], after[0], built))
 
 
-def judge_world_cycles(role, lines, steps, mode, say, fail):
+def judge_world_cycles(role, lines, steps, mode, say, fail, killed=False):
     """Критерии многократных загрузок в одном процессе: на каждую жизнь ровно один
     ModEntry initialized, нет EXT read failed, компании загружены; у гостя в сетевом мире —
     WORLD-CHECK без отличий. Локальный мир после load_save WORLD-CHECK не пишет."""
@@ -2234,7 +2447,8 @@ def judge_world_cycles(role, lines, steps, mode, say, fail):
     orphan_steps = [step for step in own_steps if step["kind"] in ORPHAN_KINDS]
     # orphan_manager сам мир не переключает, но с auto=... сопрограмма следующего мира
     # загружает ещё один — это отдельная жизнь в журнале.
-    expected_lives = 1 + len(expected_actions) + sum(1 for step in orphan_steps if step.get("auto"))
+    # Убитого хоста поднимают заново, и мир после этого ещё раз грузят обе стороны.
+    expected_lives = 1 + len(expected_actions) + sum(1 for step in orphan_steps if step.get("auto")) + killed
     # Гость после load_save попадает в одиночный мир: следующая жизнь без хоста и без WORLD-CHECK.
     local_lives = {step.get("life", 1) + 1 for step in expected_actions
                    if is_guest and step["kind"] == "load_save"}
@@ -2329,6 +2543,7 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
     fails = []
     host = read_contract(host_lines)
     guest = read_contract(guest_lines)
+    host["run"] = guest["run"] = run
     # договоры всех гостей прогона (host первым, гости по номеру): шаг одного гостя читает показанное
     # у другого — чат отправителя, имя строителя; guest_logs — журналы остальных гостей
     logs = dict(guest_logs or {})
@@ -2447,14 +2662,30 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             continue
         # Шаг гостя судится по логу гостя: он отправляет намерение, а хост применяет —
         # доставкой считает возвращённое хостом имя в пробе
-        if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS + WIRED_KINDS:
+        if step_def is not None and step_def["kind"] in PRESENCE_KINDS:
+            actor = step_def["role"]
+            judge_presence(step_id, step_def, side_by_role(host, guest, step_def, contracts),
+                           dict(logs, host=host_lines), say, fail)
+            continue
+        if step_def is not None and step_def["kind"] in CROSSING_KINDS + WATER_KINDS + WIRED_KINDS + WRECK_KINDS + TOOL_KINDS:
             by_guest = step_def.get("role", "host").startswith("guest")
             if step_def["kind"] in WATER_KINDS:
                 judge_water_dig(step_id, step_def, guest if by_guest else host, host_lines, guest_lines, say, fail)
+            elif step_def["kind"] in WRECK_KINDS:
+                judge_wreck(step_id, step_def, guest if by_guest else host, host_lines, guest_lines, say, fail)
             else:
-                judge = judge_wired_rail if step_def["kind"] in WIRED_KINDS else judge_crossing
+                judge = judge_tool if step_def["kind"] in TOOL_KINDS else judge_wired_rail if step_def["kind"] in WIRED_KINDS else judge_crossing
                 judge(step_id, step_def, guest if by_guest else host, guest_lines if by_guest else host_lines,
                       host_lines, guest_lines, say, fail)
+            continue
+        if step_def is not None and step_def["kind"] == "report" and step_def["role"].startswith("guest"):
+            done = step_done(step_id, step_def, guest, fail)
+            if done is not None:
+                made = [int(fields["entries"]) for _, fields in marked(guest_lines, "LIVETEST-REPORT", done["wall"] - 0.5, done["wall"] + REPORT_WINDOW)]
+                if not made or not made[0]:
+                    fail("ПРОВАЛ (а): действие id={} report: {}".format(step_id, "архив отчёта не читается" if made else "отчёт не собрался"))
+                else:
+                    say("  ok id={} report: окно открылось, в архиве отчёта читаются все файлы ({})".format(step_id, made[0]))
             continue
         if step_def is not None and step_def.get("role", "host").startswith("guest"):
             judge_guest_action(step_id, step_def, guest, say, fail, host_lines, host, guest_lines,
@@ -2490,6 +2721,9 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             fail("ПРОВАЛ (а): действие id={} {}: хост дал ok=0 (ожидался ok=1), причины: {}".format(step_id, kind, reasons))
             continue
 
+        if kind == "host_pause" and mode != "hostonly":
+            judge_pause(step_id, ok_host, guest_lines, say, fail)
+            continue
         if kind in HOST_LOCAL_KINDS or mode == "hostonly":
             say("  ok id={} {}: выполнено хостом, {}".format(
                 step_id, kind, "у гостя отклика не бывает" if kind in HOST_LOCAL_KINDS else "гостя в прогоне нет"))
@@ -2783,18 +3017,15 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
         judge_barriers(host_lines, guest_lines, say, fail)
 
     if steps is not None and any(step["kind"] in WORLD_CONTROL_KINDS or step["kind"] in ORPHAN_KINDS for step in steps):
+        killed = os.path.exists(os.path.join(run, "hostkill.txt"))
         say("-- (е2) загрузки мира в одном процессе: один ModEntry initialized на жизнь, "
             "нет EXT read failed, компании загружены, у гостя WORLD-CHECK без отличий")
-        judge_world_cycles("host", host_lines, steps, mode, say, fail)
+        judge_world_cycles("host", host_lines, steps, mode, say, fail, killed)
         if mode != "hostonly":
-            judge_world_cycles(guest_role, guest_lines, steps, mode, say, fail)
+            judge_world_cycles(guest_role, guest_lines, steps, mode, say, fail, killed)
 
-    # (б) РАВЕНСТВО СТОРОН: последние LIVETEST-STATE сторон, сверенные по общему watermark.
-    # Хост живёт дольше гостя и в этот хвост сам строит свой мир (городская стройка): сверять
-    # последний снимок гостя с последним снимком хоста нельзя — хост успевает отстроиться вперёд.
-    # Watermark: снимок гостя в момент T_g донёс всё, что хост построил до T_g − доставка
-    # (подтверждения доставки в (а) укладываются в ~2,5 с), поэтому у хоста берём последний
-    # снимок не новее T_g − PAIR_SNAPSHOT_LAG_SECONDS. Структура мира (здания, маршруты,
+    # (б) РАВЕНСТВО СТОРОН: последний LIVETEST-STATE гостя и снимок хоста того же момента. Хост живёт дольше и за этот
+    # хвост сам меняет мир (города, снос), поэтому его последний снимок не годится. Структура мира (здания, маршруты,
     # машины, компании) — строго; деньги и склады — ЗАМЕТКА: каждая половина сама считает свою
     # экономику, содержимое складов зависит от грузов в пути (см. NOTE_FIELDS)
     say("-- (б) равенство последних LIVETEST-STATE сторон (строго: {}; деньги и склады — ЗАМЕТКА)".format(
@@ -2805,6 +3036,12 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
 
     host_state = last_state(host)
     guest_state = last_state(guest)
+    # гость, который последним шагом ушёл в свой мир, сверяется по последнему снимку до ухода
+    leaving = [i for i, step in enumerate(steps or [], start=1) if step.get("role") == guest_role and step["kind"] in WORLD_CONTROL_KINDS]
+    if leaving and steps[leaving[-1] - 1]["kind"] == "load_save":
+        gone = next((a["wall"] for a in guest["actions"].get(leaving[-1], []) if a.get("ok") == "1" and a.get("wall") is not None), None)
+        together = [state for state in guest["states"] if gone is not None and state.get("wall") is not None and state["wall"] < gone - 0.5]
+        guest_state = together[-1] if together else guest_state
     state_expect = expect_for(expect)
     if mode != "hostonly":
         if not host_state:
@@ -2817,15 +3054,11 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             if guest_wall is not None:
                 timed_host = [s for s in host["states"] if s["counters"] and s.get("wall") is not None]
                 if timed_host:
-                    # снимок гостя в T_g донёс всё, что хост построил до T_g − доставка
-                    # (~2,5 с); берём самый свежий снимок хоста, опережающий T_g не более чем
-                    # на PAIR_SNAPSHOT_LAG_SECONDS — весь хвост после него хост строит без гостя
-                    watermark = guest_wall + PAIR_SNAPSHOT_LAG_SECONDS
-                    within = [s for s in timed_host if s["wall"] <= watermark]
-                    picked = max(within, key=lambda s: s["wall"]) if within else min(
-                        timed_host, key=lambda s: abs(s["wall"] - watermark))
+                    # миры меняются на ходу, поэтому сверяем за один момент: ближайший по времени снимок хоста.
+                    # По совпадению чисел снимок не выбирается: так пряталось бы настоящее расхождение
+                    picked = min(timed_host, key=lambda s: abs(s["wall"] - guest_wall))
                     if picked is not host_state:
-                        pairing_note = "хост сверен снимком на watermark гостя: Δ{:.0f} с вместо Δ{:.0f} с у последнего".format(
+                        pairing_note = "хост сверен снимком того же момента: Δ{:.0f} с вместо Δ{:.0f} с у последнего".format(
                             abs(picked["wall"] - guest_wall), abs(host_state["wall"] - guest_wall))
                         host_state = picked
             # адаптивный допуск buildings: города растут только на хосте (City_Grow_Patch,
@@ -2857,7 +3090,8 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             burst_key = "trackedBuildings" if use_tracked else "buildings"
             hb = host_state["counters"].get(burst_key)
             if hb is not None:
-                wall_hi = guest_wall if guest_wall is not None else host_state.get("wall")
+                # снимок хоста чуть позже гостевого: шаг до него гость мог ещё не увидеть
+                wall_hi = max((w for w in (guest_wall, host_state.get("wall")) if w is not None), default=None)
                 if wall_hi is not None:
                     tail_delta_buildings = city_burst(host["states"], wall_hi, burst_key)
                     if use_tracked:
@@ -2902,6 +3136,9 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
                 deviation = abs(hv - gv)
                 lines_side.append("{} х={} г={}".format(label, num(hv), num(gv)))
                 overridden = want is not None
+                if overridden:
+                    # названо, на сколько у хоста больше: другое число, и ноль тоже, — провал
+                    deviation = abs(hv - gv - want)
                 limit = tolerance if not overridden else 0.0
                 if deviation > limit + 1e-9:
                     if field in NOTE_FIELDS and not overridden:
@@ -3016,6 +3253,7 @@ EXPECTED_DELTA = {
     "build_road": {"buildings": 3},
     # Рельсы — та же линия из трёх прямых кусков на свободных клетках: счётчик тоже +3
     "build_rail": {"buildings": 3},
+    "build_hq": {"buildings": 1},
     # Покупка машины: buy_vehicle — что депо обслуживает, buy_train — только поезд (депо под него);
     # счётчик один и тот же
     "buy_vehicle": {"vehicles": 1},
@@ -3054,13 +3292,18 @@ EXPECTED_DELTA = {
 # доказывает, что батч TrackBuildConfirmed дошёл до гостя
 # Виды-линии пути: цель — первый кусок, второй и третий едут пробами probe2=/probe3=
 TRACK_LINE_KINDS = {"build_road", "build_rail"}
-EXPECTED_PROBE = {"build_factory": 1, "build_depot": 1, "build_road": 1, "build_rail": 1,
+EXPECTED_PROBE = {"build_factory": 1, "build_hq": 1, "build_depot": 1, "build_road": 1, "build_rail": 1,
                   "buy_vehicle": 1, "buy_train": 1, "assign_route": 1, "add_train_stops": 1, "demolish": 0,
                   "rename": 1, "sell_vehicle": 0, "build_signal": 1, "remove_signal": 0, "mine_off": 0, "mine_on": 1,
                   "device_off": 0, "device_on": 1, "recipe_clear": 0, "recipe_set": 1, "storage_set": 1,
                   "switch_mode": 1, "research_set": 1, "research_finish": 1, "build_warehouse": 1, "warehouse_item": 1,
                   # поставка контракта не создаёт: после contract_seed договора ещё нет
-                  "contract_seed": 0, "contract_sign": 1, "contract_end": 0, "region_license": 1, "own_route": 1}
+                  "contract_seed": 0, "contract_sign": 1, "contract_end": 0, "region_license": 1, "own_route": 1,
+                  "guest_refit": 1, "guest_replace": 1, "guest_swap": 1,
+                  "guest_electrify": 1, "guest_filter": 1, "guest_stop": 1, "guest_start": 1,
+                  "guest_link_off": 1, "guest_link_on": 1, "guest_fund": 1, "guest_hq": 1,
+                  "guest_unlink": 1, "guest_tow": 1, "guest_edit": 1, "guest_flip": 1, "guest_deposit": 1, "guest_removal_ask": 1,
+                  "guest_removal_cancel": 1, "guest_removal_confirm": 1, "guest_removal_status": 1}
 
 
 def expect_for(expect):
@@ -3343,7 +3586,7 @@ def main():
     say()
     if host.get("log") and not host.get("world"):
         verdict.append("ПРОВАЛ: хост не дошёл до мира")
-    if guest.get("log"):
+    if guest.get("log") and mode != "refused":
         if not guest.get("world"):
             verdict.append("ПРОВАЛ: гость не вошёл в мир")
         elif not guest.get("ready"):
@@ -3387,7 +3630,13 @@ def main():
         other_reports[other] = role_report(run, other)
         if other_reports[other].get("log"):
             other_logs[other] = other_reports[other].get("lines", [])
-    if mode == "newgame":
+    if mode == "refused":
+        refused_lines, refused_fails = judge_refused(host, host_lines, guest_lines)
+        say()
+        for line in refused_lines:
+            say(line)
+        verdict.extend(refused_fails)
+    elif mode == "newgame":
         newgame_lines, newgame_fails = judge_newgame(run, host, host_lines)
         say()
         for line in newgame_lines:

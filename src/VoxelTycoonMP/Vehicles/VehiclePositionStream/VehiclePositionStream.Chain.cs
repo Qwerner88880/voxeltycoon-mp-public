@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using VoxelTycoon;
 using VoxelTycoon.Tracks;
 using VoxelTycoonMP.Net;
 
@@ -213,11 +214,16 @@ public partial class VehiclePositionStream
 		total = 0f;
 		try
 		{
-			var nodes = new List<ChainNode>(32);
-			var open = new List<int>(16);
-			var settled = new HashSet<(TrackConnection, bool)>();
+			// путь ищется на каждый снимок каждой машины: списки берём из запаса игры, а не создаём заново
+			using var nodes = PooledList<ChainNode>.Take();
+			using var open = PooledList<int>.Take();
+			using var candidates = PooledList<TrackConnection>.Take();
+			using var sides = PooledList<float>.Take();
+			using var settled = PooledHashSet<(TrackConnection, bool)>.Take();
 			nodes.Add(new ChainNode { Conn = connA, EntryPos = posA, Dist = 0f, Parent = -1 });
 			open.Add(0);
+			var goalStart = connB.Evaluate(0f);
+			var goalEnd = connB.Evaluate(1f);
 			while (open.Count > 0 && nodes.Count < MaxChainNodes)
 			{
 				int bestSlot = 0;
@@ -241,7 +247,9 @@ public partial class VehiclePositionStream
 					continue;
 				}
 				float length = Math.Max(0.0001f, node.Conn.Length);
-				if (index != 0 && TryGoalNode(node, index, connB, posB, out var goal))
+				// цель на том же куске — прямо по нему. Раньше путь выезжал за ближний край и возвращался: машина
+				// у начала куска принимала цель впереди за цель позади и стояла до полутора секунд
+				if ((index != 0 || connA == connB) && TryGoalNode(node, index, connB, posB, out var goal))
 				{
 					nodes.Add(goal);
 					open.Add(nodes.Count - 1);
@@ -255,16 +263,25 @@ public partial class VehiclePositionStream
 						continue;
 					}
 					var point = node.Conn.Evaluate(end);
-					foreach (var next in NextCandidates(node.Conn, point))
+					// по прямой до цели дальше, чем осталось метров: любой путь отсюда ещё длиннее (запас — на щели между кусками)
+					float straight = Math.Min((point - goalStart).magnitude, (point - goalEnd).magnitude);
+					if (atEnd + straight * 0.9f - 1f > maxMeters)
 					{
-						if (next == null || next.Track == null)
+						continue;
+					}
+					CollectNext(node.Conn, point, candidates, sides);
+					for (int i = 0; i < candidates.Count; i++)
+					{
+						var next = candidates[i];
+						// сюда с этого конца уже доехали короче
+						if (settled.Contains((next, sides[i] >= 0.5f)))
 						{
 							continue;
 						}
 						nodes.Add(new ChainNode
 						{
 							Conn = next,
-							EntryPos = EntrySideOf(next, point),
+							EntryPos = sides[i],
 							Dist = atEnd,
 							Parent = index,
 							ParentExit = end
@@ -341,9 +358,12 @@ public partial class VehiclePositionStream
 		return chain;
 	}
 
-	private static IEnumerable<TrackConnection> NextCandidates(TrackConnection cur, Vector3 exitPoint)
+	// куда можно ехать дальше из точки exitPoint и каким концом (0 или 1) каждый сосед к ней обращён;
+	// прежнее содержимое обоих списков стирается
+	private static void CollectNext(TrackConnection cur, Vector3 exitPoint, List<TrackConnection> candidates, List<float> sides)
 	{
-		List<TrackConnection> candidates = null;
+		candidates.Clear();
+		sides.Clear();
 		try
 		{
 			// оба конца секции (cur и его InnerConnection) перебираются без массива:
@@ -358,50 +378,29 @@ public partial class VehiclePositionStream
 				for (int i = 0; i < neighbor.OuterConnectionCount; i++)
 				{
 					var outerConnection = neighbor.GetOuterConnection(i);
-					if (outerConnection != null
-						&& outerConnection.Track != null
-						&& outerConnection.Track.IsBuilt
-						&& (Near(outerConnection.Evaluate(0f), exitPoint) || Near(outerConnection.Evaluate(1f), exitPoint)))
+					if (outerConnection == null || candidates.Contains(outerConnection))
 					{
-						candidates ??= new List<TrackConnection>(2);
-						if (!candidates.Contains(outerConnection))
-						{
-							candidates.Add(outerConnection);
-						}
+						continue;
+					}
+					var track = outerConnection.Track;
+					if (track == null || !track.IsBuilt)
+					{
+						continue;
+					}
+					float toStart = (outerConnection.Evaluate(0f) - exitPoint).sqrMagnitude;
+					float toEnd = (outerConnection.Evaluate(1f) - exitPoint).sqrMagnitude;
+					if (toStart < 0.25f || toEnd < 0.25f)
+					{
+						candidates.Add(outerConnection);
+						sides.Add(toStart > toEnd ? 1f : 0f);
 					}
 				}
 			}
 		}
 		catch (Exception ex)
 		{
-			MpLog.Dbg($"VehiclePositionStream.NextCandidates failed: {ex.Message}");
+			MpLog.Dbg($"VehiclePositionStream.CollectNext failed: {ex.Message}");
 		}
-		if (candidates == null)
-		{
-			yield break;
-		}
-		foreach (var candidate in candidates)
-		{
-			yield return candidate;
-		}
-	}
-
-	private static bool Near(Vector3 a, Vector3 b)
-	{
-		var delta = a - b;
-		return delta.sqrMagnitude < 0.25f;
-	}
-
-	private static float EntrySideOf(TrackConnection candidate, Vector3 entryPoint)
-	{
-		var toStart = candidate.Evaluate(0f) - entryPoint;
-		float sqrDistance = toStart.sqrMagnitude;
-		toStart = candidate.Evaluate(1f) - entryPoint;
-		if (sqrDistance > toStart.sqrMagnitude)
-		{
-			return 1f;
-		}
-		return 0f;
 	}
 
 	// раскладка цепочки в плоские массивы для WalkChainPure — один раз на пару
@@ -491,6 +490,8 @@ public partial class VehiclePositionStream
 			{
 				dirSign = 1;
 			}
+			using var candidates = PooledList<TrackConnection>.Take();
+			using var sides = PooledList<float>.Take();
 			float remaining = distance;
 			var current = conn;
 			float currentPos = pos;
@@ -512,22 +513,19 @@ public partial class VehiclePositionStream
 				}
 				remaining -= distanceToEnd;
 				var endPoint = current.Evaluate(endPos);
-				TrackConnection next = null;
-				foreach (var candidate in NextCandidates(current, endPoint))
+				CollectNext(current, endPoint, candidates, sides);
+				if (candidates.Count > 1)
 				{
-					if (next != null)
-					{
-						return false;
-					}
-					next = candidate;
+					return false;
 				}
+				var next = candidates.Count == 1 ? candidates[0] : null;
 				if (next == null)
 				{
 					outConn = current;
 					outPos = endPos;
 					return true;
 				}
-				float nextEntryPos = EntrySideOf(next, endPoint);
+				float nextEntryPos = sides[0];
 				direction = (nextEntryPos < 0.5f) ? 1f : (-1f);
 				current = next;
 				currentPos = nextEntryPos;

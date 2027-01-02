@@ -26,6 +26,7 @@ multiplayer_poc/
 # Local test runs, logs, backups and scratch files
 mp_logs/
 _livetest/
+_simgame/
 _ilcheck/
 backups/
 _old/

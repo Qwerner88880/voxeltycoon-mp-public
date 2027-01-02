@@ -1,0 +1,10 @@
+# Что игроки показывают друг другу: метка «посмотри сюда» и призрак стройки, пока её примеряют. Третий игрок нужен,
+# чтобы хост пересылал показанное одним гостем другому. Часы гостя примерно H - 46, второго гостя H - 91.
+# Запуск: LiveTest.ps1 -Save fixture-livetest.sav -Scenario tools\livetest\scenarios\presence.txt -Guests 2 -Duration 160
+t=100 kind=look_here role=host
+t=110 kind=preview name=show role=host
+t=116 kind=preview name=hide role=host
+t=80 kind=look_here role=guest
+t=90 kind=preview name=show role=guest
+t=96 kind=preview name=hide role=guest
+t=60 kind=look_here role=guest2

@@ -171,7 +171,7 @@ internal static partial class EconRegionLabTests
         _netSaved = false;
     }
 
-    private static void InstallMoneyWorld(double inflation, params (byte Id, string Guid, double Money)[] companies)
+    internal static void InstallMoneyWorld(double inflation, params (byte Id, string Guid, double Money)[] companies)
     {
         var records = new List<CompanyRecord>();
         var byId = new Dictionary<byte, Company>();
@@ -197,14 +197,14 @@ internal static partial class EconRegionLabTests
         Inject(Field(typeof(LazyManager<InflationManager>), "_current"), inflationManager);
     }
 
-    private static void InstallRegionManager(params Region[] regions)
+    internal static void InstallRegionManager(params Region[] regions)
     {
         var manager = (RegionManager)RuntimeHelpers.GetUninitializedObject(typeof(RegionManager));
         SetInstanceField(Field(typeof(RegionManager), "_regions"), manager, new List<Region>(regions));
         Inject(Field(typeof(Manager<RegionManager>), "<Current>k__BackingField"), manager);
     }
 
-    private static Region MakeRegion(int id, RegionState state, int areaCount, int tier)
+    internal static Region MakeRegion(int id, RegionState state, int areaCount, int tier)
     {
         var region = (Region)RuntimeHelpers.GetUninitializedObject(typeof(Region));
         SetInstanceField(Field(typeof(Region), "<Id>k__BackingField"), region, id);
@@ -452,7 +452,7 @@ internal static partial class EconRegionLabTests
 
     // ================= сбой посреди оплаты =================
 
-    private static void SetEvent(object target, string name, Delegate handler)
+    internal static void SetEvent(object target, string name, Delegate handler)
     {
         SetInstanceField(Field(target.GetType(), name), target, handler);
     }

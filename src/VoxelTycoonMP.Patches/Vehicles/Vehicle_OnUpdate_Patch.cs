@@ -15,18 +15,23 @@ namespace VoxelTycoonMP.Patches;
 [HarmonyPatch(typeof(Vehicle), "OnUpdate")]
 public static class Vehicle_OnUpdate_Patch
 {
-	private static readonly MethodInfo UnitOnUpdateMethod = typeof(VehicleUnit).GetMethod("OnUpdate",
-		BindingFlags.Instance | BindingFlags.NonPublic);
+	// Делегаты, а не MethodInfo.Invoke: у гостя это каждый вагон каждой машины каждый кадр, и вызов через
+	// рефлексию стоил дороже самой анимации. У виртуального метода делегат тоже зовёт метод наследника
+	private static readonly Action<VehicleUnit> UnitOnUpdate = CallOf<VehicleUnit>("OnUpdate");
 
-	private static readonly MethodInfo UpdateWarningIndicatorMethod = typeof(Vehicle).GetMethod("UpdateWarningIndicator",
-		BindingFlags.Instance | BindingFlags.NonPublic);
+	private static readonly Action<Vehicle> UpdateWarningIndicator = CallOf<Vehicle>("UpdateWarningIndicator");
 
-	private static readonly MethodInfo PushNotificationsMethod = typeof(Vehicle).GetMethod("PushNotifications",
-		BindingFlags.Instance | BindingFlags.NonPublic);
+	private static readonly Action<Vehicle> PushNotifications = CallOf<Vehicle>("PushNotifications");
+
+	private static Action<T> CallOf<T>(string method) where T : class
+	{
+		return typeof(T).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)
+			?.CreateDelegate(typeof(Action<T>)) as Action<T>;
+	}
 
 	internal static void RefreshWarningIndicator(Vehicle vehicle)
 	{
-		UpdateWarningIndicatorMethod?.Invoke(vehicle, null);
+		UpdateWarningIndicator?.Invoke(vehicle);
 	}
 
 	// Наработку машины клиент копит тем же выражением, что и хост (RunningTime += deltaTime,
@@ -85,7 +90,7 @@ public static class Vehicle_OnUpdate_Patch
 			var units = vehicle.Units;
 			for (int i = 0; i < units.Count; i++)
 			{
-				UnitOnUpdateMethod?.Invoke(units[i], null);
+				UnitOnUpdate?.Invoke(units[i]);
 			}
 			if (vehicle.IsEnabled && !vehicle.IsWrecked && RunningTimeGetter != null && RunningTimeSetter != null)
 			{
@@ -95,8 +100,8 @@ public static class Vehicle_OnUpdate_Patch
 			{
 				LevelCrossings.WarnAhead(train);
 			}
-			UpdateWarningIndicatorMethod?.Invoke(vehicle, null);
-			PushNotificationsMethod?.Invoke(vehicle, null);
+			UpdateWarningIndicator?.Invoke(vehicle);
+			PushNotifications?.Invoke(vehicle);
 		}
 		catch (Exception ex)
 		{

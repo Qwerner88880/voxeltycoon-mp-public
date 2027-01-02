@@ -1,0 +1,13 @@
+# Остальные команды гостя: электрификация рельсов, стоп и пуск машины, фильтр конвейера, связь складов, помощь городу,
+# улучшение штаб-квартиры. Каждый шаг зовёт то же, что кнопка игры; судят по миру гостя и ответу хоста.
+# Запуск: LiveTest.ps1 -Scenario tools\livetest\scenarios\guest_commands2.txt -Duration 150
+t=60 kind=build_hq
+t=20 kind=guest_electrify role=guest
+t=30 kind=guest_stop role=guest
+t=42 kind=guest_start role=guest
+t=52 kind=guest_filter role=guest
+t=62 kind=guest_link_off role=guest
+t=74 kind=guest_link_on role=guest
+t=86 kind=guest_fund role=guest
+t=98 kind=guest_hq role=guest
+t=110 kind=guest_flip role=guest

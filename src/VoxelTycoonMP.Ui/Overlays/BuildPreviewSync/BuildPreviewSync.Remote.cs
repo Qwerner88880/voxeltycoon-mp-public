@@ -43,6 +43,27 @@ public partial class BuildPreviewSync
 		return preview;
 	}
 
+	// Чьи призраки зданий видны сейчас и где: читает самописец стенда
+	internal List<(string Author, Vector3 At)> Shown()
+	{
+		var shown = new List<(string, Vector3)>();
+		foreach (var preview in _remoteById.Values)
+		{
+			if (preview?.At != null)
+			{
+				shown.Add((preview.PlayerName, preview.At.Value));
+			}
+		}
+		foreach (var preview in _remoteByName.Values)
+		{
+			if (preview?.At != null)
+			{
+				shown.Add((preview.PlayerName, preview.At.Value));
+			}
+		}
+		return shown;
+	}
+
 	public void Tick()
 	{
 		try

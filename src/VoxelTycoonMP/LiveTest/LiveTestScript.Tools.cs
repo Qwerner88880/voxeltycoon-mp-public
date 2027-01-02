@@ -29,6 +29,7 @@ namespace VoxelTycoonMP;
 //   host_save  хост сохраняет мир
 //   grant  хост добавляет денег компании гостя
 //   report  нажать «Собрать отчёт» в окне настроек мода; архив ложится в папку логов стороны
+//   look_here  метка «посмотри сюда»; preview  name=show|hide  призрак стройки (LiveTestScript.Presence.cs)
 //   settings_tab  name=show|hide  последняя вкладка окна настроек
 public sealed partial class LiveTestScript
 {
@@ -41,7 +42,7 @@ public sealed partial class LiveTestScript
 	private static bool IsToolKind(string kind)
 	{
 		return kind == "tnt_tool" || kind == "tool_state" || kind == "game_menu" || kind == "settings_tab" || kind == "report" || kind == "grant"
-			|| kind == "host_pause" || kind == "host_save" || kind == "mods_window";
+			|| kind == "look_here" || kind == "preview" || kind == "host_pause" || kind == "host_save" || kind == "mods_window";
 	}
 
 	private bool RunToolAction(ScriptAction action, out string reason)
@@ -52,6 +53,10 @@ public sealed partial class LiveTestScript
 		{
 			case "tnt_tool":
 				return UseTntTool(action.Name, out reason);
+			case "look_here":
+				return ShareLook(out reason);
+			case "preview":
+				return HoldPreview(action.Name == "show", out reason);
 			case "game_menu":
 				return ShowGameMenu(action.Name == "show", out reason);
 			case "settings_tab":
@@ -186,9 +191,9 @@ public sealed partial class LiveTestScript
 		return owner.GetField(name, AnyMember);
 	}
 
-	private static object CallTool(TNTTool tool, string method, params object[] arguments)
+	private static object CallTool(object tool, string method, params object[] arguments)
 	{
-		return typeof(TNTTool).GetMethod(method, AnyMember).Invoke(tool, arguments);
+		return tool.GetType().GetMethod(method, AnyMember).Invoke(tool, arguments);
 	}
 
 	private static void LogToolState(int id)
@@ -205,7 +210,7 @@ public sealed partial class LiveTestScript
 				int height = world.GetGroundHeight(new Xz(x, z));
 				Color32 shade = world.GetVoxel(new Xyz(x, height, z)).Color;
 				ground = Mix(ground, height);
-				heights.Append($"{x} {z} {height} {world.GetHeight(new Xz(x, z))}\n");
+				heights.Append($"{x} {z} {height} {world.GetHeight(new Xz(x, z))} {shade.r:x2}{shade.g:x2}{shade.b:x2}\n");
 				color = Mix(color, shade.r | shade.g << 8 | shade.b << 16);
 			}
 		}

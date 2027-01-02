@@ -503,7 +503,8 @@ public partial class VehiclePositionStream
 		// Mathf.Max не выбрасывает (аудит 094-F9); гипотетический сбой WorldVelocity
 		// поймал бы пер-машинный catch в CaptureHostScratch, пометив полный пакет
 		// неполным — честнее, чем молча отправить «стоит» с velocity=0
-		float velocity = Mathf.Max(vehicle.WorldVelocity, 0f);
+		// у разбитой машины игра оставляет последнюю скорость, и гость угадывал бы её путь дальше
+		float velocity = vehicle.IsWrecked ? 0f : Mathf.Max(vehicle.WorldVelocity, 0f);
 		try
 		{
 			var rearBound = vehicle.RearBound;

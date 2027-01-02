@@ -51,6 +51,13 @@ public sealed partial class LiveTestScript
 				return RunTnt(action, actor, guest, out reason);
 			case "build_crossing":
 				return BuildCrossing(actor, guest, out reason);
+			case "build_hq":
+				var office = LazyManager<BuildingRecipeManager>.Current.GetAll().ToList().Find(recipe => recipe?.Building is Headquarters);
+				return PlaceBuilding(action, actor, office, out _, out reason);
+			case "crash":
+				return Crash(action.Name, guest, out reason);
+			case "remove_wreck":
+				return RemoveWreck(guest, out reason);
 			case "stale_flip":
 				return KeepTrainsFlipping(out reason);
 			case "demolish_crossing":
@@ -62,6 +69,8 @@ public sealed partial class LiveTestScript
 				return RemoveWiredRail(action.Kind == "cut_wired_rail", guest, out reason);
 			case "water_dig":
 				return DigWater(actor, guest, out reason);
+			case var command when command.StartsWith("guest_", StringComparison.Ordinal):
+				return RunCommandAction(action, actor, guest, out reason);
 			default:
 				return RunContractAction(action, actor, guest, out reason);
 		}
