@@ -1291,21 +1291,37 @@ def judge_guest_action(step_id, step, guest, say, fail, host_lines=None, host=No
         judge_guest_refusal(step_id, step, guest, say, fail)
         return
     if kind == "buy_vehicle":
-        # T-7 fault-injection guest purchase: intent is asynchronous; acceptance is
-        # evidenced by the host either rolling back the injected failure or applying it.
+        # хост либо принял покупку, и у гостя на машину больше, либо откатил, и машин столько же. Одной строки APPLIED мало:
+        # она говорит, что команда разобрана, а не что машина куплена и дошла
         actions = guest["actions"].get(step_id, [])
         ok = next((a for a in actions if a.get("ok") == "1" and a.get("kind") == kind), None)
         if ok is None:
             fail("ПРОВАЛ (а): действие id={} buy_vehicle: гость не отправил intent".format(step_id))
             return
+        bought_at = ok.get("wall")
+
+        def answers(line):
+            at = wall_seconds(line)
+            return bought_at is None or at is None or bought_at - 1.0 <= at <= bought_at + DELIVERY_WINDOW
+
         evidence = [line for line in host_lines
-                    if "VehiclePurchaseIntent) rolled back" in line
-                    or "VehiclePurchaseIntent APPLIED" in line]
+                    if (re.search(r"OPSTREAM op seq=\d+ rolled back", line)
+                        or "VehiclePurchaseIntent APPLIED" in line) and answers(line)]
         if not evidence:
-            fail("ПРОВАЛ (а): действие id={} buy_vehicle: у хоста нет ни APPLIED, ни rolled back VehiclePurchaseIntent".format(step_id))
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: хост покупку не принял и не откатил".format(step_id))
             return
-        say("  ok id={} buy_vehicle: гость отправил реальный intent; хост-свидетельств: {}".format(
-            step_id, len(evidence)))
+        accepted = "APPLIED" in evidence[0]
+        seen = [s["counters"]["vehicles"] for s in guest["by_trigger"].get(str(step_id), []) if "vehicles" in s["counters"]]
+        if len(seen) < 2:
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: у гостя нет снимков машин до и после покупки — судить нечем".format(step_id))
+            return
+        # первый снимок сделан в момент нажатия, до ответа хоста
+        if seen[-1] - seen[0] != (1 if accepted else 0):
+            fail("ПРОВАЛ (а): действие id={} buy_vehicle: хост {} покупку, а машин у гостя было {}, стало {}".format(
+                step_id, "принял" if accepted else "откатил", num(seen[0]), num(seen[-1])))
+            return
+        say("  ok id={} buy_vehicle: хост {} покупку гостя, машин у него {}→{}".format(
+            step_id, "принял" if accepted else "откатил", num(seen[0]), num(seen[-1])))
         return
     actions = guest["actions"].get(step_id, [])
     ok = next((a for a in actions if a.get("ok") == "1"), None)

@@ -5,6 +5,7 @@
   python simgame/check.py --again          то же, но пройденное переигрывается
   python simgame/check.py аварии склады    только названные темы
   python simgame/check.py --all            все сценарии
+  python simgame/check.py --together       все сценарии, но кому не нужен свой мир — общими партиями: процессора на четверть меньше; перед слиянием нужен --all
   python simgame/check.py --list           темы и их сценарии
 Код выхода 0 — всё прошло."""
 import argparse
@@ -103,6 +104,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("topics", nargs="*", help="темы, можно началом слова")
     parser.add_argument("--all", action="store_true")
+    parser.add_argument("--together", action="store_true", help="все сценарии, часть — общими партиями (stand.py --together)")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--no-build", action="store_true", help="мод уже собран")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
@@ -114,6 +116,9 @@ def main():
     parser.add_argument("--dry", action="store_true", help="только показать, что будет проверено")
     parser.add_argument("--big", action="store_true", help="на больших сохранениях с полными ожиданиями, как на стенде: долго и много памяти")
     args = parser.parse_args()
+    if args.together and (args.topics or args.big or args.mode not in (None, "full")):
+        raise SystemExit("--together играет все сценарии в режиме full: темы, --big и другой --mode с ним не сочетаются")
+    args.all = args.all or args.together
     args.mode = args.mode or ("full" if args.all else "fast")
     if args.list:
         for name, (scenarios, _) in TOPICS.items():
@@ -166,7 +171,7 @@ def main():
     # до конца прогона прежний успех не в счёт: провал или обрыв не должны прятаться за ним
     if not args.big:
         stand.forget(args.line, names)
-    code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--load", args.load, "--line", args.line, "--passed", passed,
+    code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--load", args.load, "--line", args.line, "--passed", passed, *(["--together"] if args.together else []),
                            *(["--world", "big", "--mode", "strict"] if args.big else ["--mode", args.mode])]).returncode
     # файлы могли измениться, пока шли партии, а с --no-build сборка может быть от других файлов: тогда записывать нечего
     # успех на больших сохранениях не запоминается: на маленьких, где идёт обычная проверка, он ничего не доказывает

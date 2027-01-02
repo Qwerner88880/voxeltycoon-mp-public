@@ -29,6 +29,7 @@ import uuid
 
 import manners
 import packing
+import together
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -38,6 +39,7 @@ OWN = os.path.join(HERE, "scenarios")
 SAVES = os.path.join(os.path.expanduser("~"), "AppData", "LocalLow", "VoxelTycoon", "VoxelTycoon", "Saves")
 TEST_SAVE = "vtmp-livetest.sav"
 SLOTS = 8
+TOGETHER = os.path.join(HERE, "bin", "together")
 # Сценарии, которые сами строят всё, что проверяют: им хватает новой игры с одним регионом, это быстрее всего.
 # Остальным нужны шахты, станции и едущие поезда, у них обрезанная копия сохранения
 FRESH = {"basic", "bankruptcy", "bankruptcy_coop", "city1", "fault_vehicle_purchase", "game0901_separate", "guest_route", "guestbuild1", "guestbuild2",
@@ -135,6 +137,25 @@ TAIL = {"full": 45, "fast": 25}
 HOST_READY, GUEST_READY = 30, 76
 # сколько после падения хоста гость ждёт его, переподключается и загружает мир (в шапке hostkill_guest: 75–96 секунд)
 GUEST_RETURNS = 96
+
+
+def entered(role, gap=45):
+    """Когда сторона в мире по общим часам."""
+    return HOST_READY if role == "host" else GUEST_READY + gap * (int(role[5:] or 1) - 1)
+
+
+def combine(name, members, known):
+    """Сложить сценарии группы в один файл. Группа новой игры тоже начинает с новой игры."""
+    options = {s: options_of(known[s]) for s in members}
+    fresh = {s in FRESH for s in members}
+    if len(fresh) > 1:
+        raise SystemExit("группа %s смешивает новую игру и сохранение" % name)
+    if fresh == {True}:
+        FRESH.add(name)
+        for o in options.values():
+            o["Save"] = ""
+    gap = float(options[members[0]]["GuestGap"])
+    return together.write(TOGETHER, name, together.join(members, options, {s: read(known[s]) for s in members}, lambda role: entered(role, gap)))
 
 
 # сколько секунд fast оставляет между соседними шагами: на доставку, ответ и замер; по сценарию больше — в STEADY
@@ -639,6 +660,8 @@ def main():
     parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом, не больше; предел памяти (--memory) действует и с ним")
     parser.add_argument("--mode", default="full", choices=["fast", "full", "strict"],
                         help="full — уходить после последнего шага и сверки; fast — ещё короче и 15 кадров в секунде игры вместо 30; strict — как настоящий стенд, с полными ожиданиями")
+    parser.add_argument("--together", action="store_true",
+                        help="общие партии: сценарии, которым не нужен свой мир, идут подряд в одном (together.py); красную группу переиграть по одному")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
     parser.add_argument("--game", help="папка игры; по умолчанию та же, что у build.sh")
     parser.add_argument("--deadline", type=int, default=900, help="сколько секунд живёт один процесс, не больше")
@@ -668,6 +691,8 @@ def main():
     wrong = [n for n in args.names if args.line == "0.89" and n in ONLY_090]
     if wrong:
         raise SystemExit("в игре 0.89 этого нет: " + ", ".join(wrong))
+    if args.together and (args.mode != "full" or args.world != "small"):
+        raise SystemExit("--together только с --mode full и --world small: в сжатых сроках соседи по партии мешают друг другу")
     if not args.keep and os.path.isdir(RUNS):
         shutil.rmtree(RUNS, ignore_errors=True)
     os.makedirs(RUNS, exist_ok=True)
@@ -675,7 +700,9 @@ def main():
     ctypes.windll.kernel32.SetFileAttributesW(RUNS, 0x2010)
     began, bad = time.time(), 0
     names = args.names or [n for n in known if n != "fixture_mint" and not (args.line == "0.89" and n in ONLY_090)]
-    runs = [Run(known[name], args) for name in names]
+    groups = together.groups(names) if args.together else {}
+    shared = {s for members in groups.values() for s in members}
+    runs = [Run(combine(name, members, known), args) for name, members in groups.items()] + [Run(known[name], args) for name in names if name not in shared]
     curves = packing.Curves(CURVES)
 
     def known_as(run):
@@ -713,7 +740,7 @@ def main():
                 if len(jobs) < most and place.fits(run.ahead, taken):
                     queue.remove(run)
                     # пока партия не пройдена, прежний успех не в счёт: прогон могут прервать
-                    held.update(forget(args.line, [run.name]))
+                    held.update(forget(args.line, groups.get(run.name, [run.name])))
                     jobs[pool.submit(run.play)] = run
                     place.enter(run, run.ahead)
                     taken = place.load(300)
@@ -728,22 +755,29 @@ def main():
             place.leave(jobs.pop(job))
             run, code, took, fails = job.result()
             # короткая партия может кончиться, пока изменение ещё в пути: решает такая же, но с полными сроками
-            replay = code != 0 and args.mode != "strict" and not run.again and not run.crashed
+            replay = code != 0 and args.mode != "strict" and not run.again and not run.crashed and run.name not in groups
             bad += code != 0 and not replay
             if code == 0:
-                passed.append(run.name)
+                if run.name not in groups:
+                    passed.append(run.name)
                 # в одиночку партия идёт быстрее, чем в полном наборе: такую кривую берём, только пока другой нет
                 # в тихом режиме партия идёт дольше обычного: такая кривая тоже годится только для незнакомой
                 if run.curve and (len(runs) >= 20 and not load.quiet or not run.ahead.took):
                     curves.put({known_as(run): run.curve})
-                key = args.line + " " + run.name
-                if key in held:
-                    remember({key: held[key]})
+                for key in [args.line + " " + name for name in groups.get(run.name, [run.name])]:
+                    if key in held:
+                        remember({key: held[key]})
             word = "ЕЩЁ РАЗ" if replay else "ПРОВАЛ " if code else "ОК     "
             print("%s %-22s %4.0f с  %s%s" % (word, run.name, took, "(с полными сроками) " if run.again else "", os.path.relpath(run.folder, REPO) if code else ""))
             if replay:
                 flaky[run.name] = (fails or ["причина не названа"])[0]
                 queue.insert(0, plan(Run(run.scenario, args, again=True)))
+            if run.name in groups:
+                print("         вместе: " + ", ".join(groups[run.name]))
+                if code:
+                    # виноват один из них или их соседство: покажут отдельные партии, а эта остаётся красной
+                    alone = [plan(Run(known[name], args)) for name in groups[run.name]]
+                    queue[:0], runs[len(runs):] = alone, alone
             if args.costs or args.profile or args.spent:
                 print("         " + ", ".join("%s: процессор %.0f с, память %.2f ГБ" % c for c in run.cost))
             for line in fails[:6]:
@@ -753,7 +787,7 @@ def main():
     for name, why in flaky.items():
         print("не с первого раза: %s — %s" % (name, why[:220]))
     gauge.done.set()
-    print("сценариев %d, провалов %d, %.0f с; память всех партий сразу — до %.1f ГБ, свободной оставалось от %.0f ГБ"
+    print(("партий" if groups else "сценариев") + " %d, провалов %d, %.0f с; память всех партий сразу — до %.1f ГБ, свободной оставалось от %.0f ГБ"
           % (len(runs), bad, time.time() - began, gauge.most, min(gauge.least, free_memory())))
     return 1 if bad else 0
 

@@ -408,6 +408,27 @@ def loan_case(root, name, role="guest", kind="loan", guest_ok=True, delivered=Tr
     return case
 
 
+def guest_purchase_case(root, name, answer="OP op=5 VehiclePurchaseIntent APPLIED", bought=1):
+    """Базовая пара + покупка машины гостем: answer — что записал хост, bought — на сколько машин у гостя стало больше."""
+    host_states, guest_states = copy_of(HOST_STATE), copy_of(GUEST_STATE)
+    case = os.path.join(root, name)
+    build_run(case, host_states, guest_states)
+    host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
+    guest_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+    replace_in(host_log, "actions=4 role=host", "actions=5 role=host")
+    replace_in(guest_log, "actions=4 role=guest", "actions=5 role=guest")
+    write(os.path.join(case, "scenario.txt"),
+          ["t={} kind={}".format(action[0], action[2]) for action in HOST_ACTIONS] + ["t=115 kind=buy_vehicle role=guest"])
+    before = dict(guest_states[-1][2])
+    after = dict(before, vehicles=before["vehicles"] + bought)
+    last = dict(host_states[-1][2])
+    last["vehicles"] += bought
+    append_to(host_log, ([answer] if answer else []) + [state_line(130, "beat", last)])
+    append_to(guest_log, ["LIVETEST-ACTION t=115 id=5 kind=buy_vehicle role=guest target=vehicle:intent ok=1 reason=ok",
+                          state_line(115, "5", before), state_line(117, "5", after), state_line(130, "beat", after)])
+    return case
+
+
 def guest_build_case(root, name, guest_ok=True, applied="after", last_found=1, with_probe=True):
     """Базовая пара + пятое действие: постройка завода гостем (build_factory role=guest).
 
@@ -1812,6 +1833,15 @@ def main():
     cases.append(("(ж) машины у вернувшегося гостя нет, а продажа хоста не удалась", case, (), 1,
                   "последний снимок доставки её опровергает"))
 
+
+    rolled = "OPSTREAM op seq=1 rolled back — honest failure, nothing published"
+    for title, options, code, text in (
+            ("хост принял, машина у гостя", {}, 0, "хост принял покупку гостя"),
+            ("хост записал APPLIED, а машины нет", {"bought": 0}, 1, "хост принял покупку, а машин у гостя было"),
+            ("хост откатил, машин столько же", {"answer": rolled, "bought": 0}, 0, "хост откатил покупку гостя"),
+            ("хост откатил, а машина у гостя осталась", {"answer": rolled}, 1, "хост откатил покупку, а машин у гостя было"),
+            ("хост не ответил", {"answer": None, "bought": 0}, 1, "не принял и не откатил")):
+        cases.append(("(а) покупка гостя: " + title, guest_purchase_case(root, "gp-%d" % len(cases), **options), (), code, text))
 
     # прогон через полночь: часы журнала — время без даты; строки после полуночи обязаны быть
     # ПОЗЖЕ строк до неё, иначе снимки конца прогона попадают в базу «до действия». Метки — по

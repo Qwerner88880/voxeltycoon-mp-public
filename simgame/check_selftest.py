@@ -3,6 +3,7 @@
 import contextlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import check
 import manners
 import packing
 import stand
+import together
 
 failed = 0
 
@@ -51,7 +53,7 @@ def run(*arguments, red=(), crash=False, during=None):
     return (played[0] if played else None), code
 
 
-def direct(*arguments, outcome=0, first=None, crashed=False, weight=1):
+def direct(*arguments, outcome=0, red=(), log=None, first=None, crashed=False, weight=1):
     """Запустить stand.py с подменёнными партиями: outcome — чем кончается каждая, исключение — прогон прерван; first — чем первая
     попытка, crashed — что она кончилась падением."""
     class Party:
@@ -72,6 +74,10 @@ def direct(*arguments, outcome=0, first=None, crashed=False, weight=1):
         def play(self):
             if isinstance(outcome, BaseException):
                 raise outcome
+            if log is not None:
+                log.append(self.name)
+            if self.name in red:
+                return self, 1, 0, []
             return self, outcome if first is None or self.again else first, 0, []
 
     real, argv, runs = stand.Run, sys.argv, stand.RUNS
@@ -135,6 +141,7 @@ def main():
         expect("stand.py не играет на 0.89 сценарий версии 0.90", isinstance(direct("crash1", "--line", "0.89"), SystemExit))
         refused = direct("late5", "--memory", "3", weight=4)
         expect("партия больше предела памяти не начинается, даже если она одна", isinstance(refused, SystemExit) and "4.0" in str(refused) and "3.0" in str(refused))
+        common(folder)
         polite()
         packed(folder)
 
@@ -207,6 +214,55 @@ def main():
         os.cpu_count = count
         processes(folder, real_mint)
     return 1 if failed else 0
+
+
+def common(folder):
+    """Общие партии (stand.py --together): ничего не потеряно, а красная группа красной и остаётся."""
+    stand.TOGETHER = os.path.join(folder, "together")
+    known = stand.scenarios()
+    everything = [n for n in known if n != "fixture_mint"]
+    groups = together.groups(everything)
+    members = [s for found in groups.values() for s in found]
+    expect("каждый сценарий групп существует и стоит в одной группе", sorted(members) == sorted({s for s in members if s in known}) and len(members) == sum(map(len, together.GROUPS.values())))
+    alone = {s for s in known if re.search(r"(?m)^\s*t=.*(?:life=[2-9]|kind=(?:to_menu|load_save|switch_mode|orphan_manager|debt))", stand.read(known[s]))} | stand.STRANGERS | set(stand.EXPECTED)
+    expect("в группах нет тех, кому нужен свой мир", not alone & set(members))
+    whole = True
+    for name, found in groups.items():
+        text = stand.read(stand.combine(name, found, known))
+        at, place = list(together.steps_of(text, stand.entered)), 0
+        for s in found:
+            own = list(together.steps_of(stand.read(known[s]), stand.entered))
+            mine, place = at[place:place + len(own)], place + len(own)
+            whole &= [step[1:] for step in mine] == [step[1:] for step in own]
+            whole &= s != found[0] or mine[0][0] == own[0][0]
+            whole &= len({round(a[0] - b[0], 3) for a, b in zip(mine, own)}) == 1
+            whole &= place == len(at) or min(step[0] for step in at[place:]) >= max(step[0] for step in mine) + together.TAIL - 0.01
+        whole &= place == len(at)
+    expect("в общей партии те же шаги с теми же паузами и хвостом между сценариями", whole)
+    refused = None
+    try:
+        stand.combine("together_wrong", ["late5", "mods_window"], known)
+    except SystemExit as stop:
+        refused = str(stop)
+    stand.FRESH.discard("together_wrong")
+    expect("шаг до входа гостя не сдвигается молча", refused and "mods_window" in refused)
+    log = []
+    expect("все прошли — код 0", direct("--together", log=log) == 0)
+    expect("сыграны все: группы и остальные по одному", sorted(log) == sorted(list(groups) + [n for n in everything if n not in members]))
+    log = []
+    expect("красная группа красная, даже если по одному всё прошло", direct("--together", red=["together_rights"], log=log) == 1)
+    expect("и её сценарии переиграны по одному", set(groups["together_rights"]) <= set(log))
+    log = []
+    direct("--together", "--line", "0.89", log=log)
+    expect("на 0.89 группа без сценариев 0.90 распадается", "together_crash" not in log and "crash2" in log and "crash1" not in log)
+    expect("со сжатыми сроками общих партий нет", isinstance(direct("--together", "--mode", "fast"), SystemExit))
+    run("права", "--again")
+    direct("rights1", "pause_save", "--together", red=["together_rights", "rights1"])
+    expect("провал отменяет прежний успех сценария", run("права")[0] == ["rights1"])
+    passed = os.path.join(folder, "together.txt")
+    direct("--together", "--passed", passed)
+    alone = stand.read(passed).split()
+    expect("успех общей партии за отдельный прогон не считается", sorted(alone) == sorted(n for n in everything if n not in members))
 
 
 def polite():
