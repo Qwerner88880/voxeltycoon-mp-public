@@ -49,6 +49,13 @@ internal sealed class SessionMessages
 	// MsgType.TimeSync
 	internal void HandleCase_TimeSync(NetMessage msg, int senderPeerKey)
 	{
+		// хост отправил это до обрыва, а очередь дошла после: он не вернулся. Иначе гость снял бы паузу, закрыл окно
+		// переподключения и остался в мире без хоста
+		if (MultiplayerState.ClientFrozen && SessionContext.Net is { IsConnected: false })
+		{
+			MpLog.Dbg("TimeSync of the lost connection - ignored");
+			return;
+		}
 		LostHostPause.UnfreezeAfterHostReturn(ModEntry.Reconnect);
 		MpLog.Dbg($"Client applying TimeSync: TimeScale={msg.TimeScale}, ForcedPause={msg.ForcedPause}");
 		if (!string.IsNullOrEmpty(msg.WorldInstanceId) && msg.WorldInstanceId != MultiplayerState.ClientWorldInstanceId)
