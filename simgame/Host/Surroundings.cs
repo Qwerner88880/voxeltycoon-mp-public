@@ -26,9 +26,9 @@ internal static class Surroundings
     // Накладываются один раз: наша копия Harmony снимает вместе с миром только чужие правки (Patcher, Hasten)
     public static void Silence()
     {
-        var harmony = new Harmony("simgame.silence");
         if (_silenced) return;
         _silenced = true;
+        var harmony = new Harmony("simgame.silence");
         var game = typeof(VoxelTycoon.Company).Assembly;
         foreach (string name in new[] { "VoxelTycoon.Analytics.AnalyticsManager", "VoxelTycoon.Integrations.Steam.SteamManager", "VoxelTycoon.AssetManagement.SteamWorkshopHelper" })
         {

@@ -11,6 +11,7 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check
+import manners
 import packing
 import stand
 
@@ -134,6 +135,7 @@ def main():
         expect("stand.py не играет на 0.89 сценарий версии 0.90", isinstance(direct("crash1", "--line", "0.89"), SystemExit))
         refused = direct("late5", "--memory", "3", weight=4)
         expect("партия больше предела памяти не начинается, даже если она одна", isinstance(refused, SystemExit) and "4.0" in str(refused) and "3.0" in str(refused))
+        polite()
         packed(folder)
 
         # сценарии и игры — копии во временной папке: настоящие файлы не меняются
@@ -205,6 +207,28 @@ def main():
         os.cpu_count = count
         processes(folder, real_mint)
     return 1 if failed else 0
+
+
+def polite():
+    """Сколько компьютера берём: тихо, пока за ним кто-то есть, и всё, когда никого."""
+    somebody, affinity = manners.somebody, manners.affinity
+    given, here = [], [True]
+    manners.somebody, manners.affinity = lambda: here[0], lambda handle, mask: given.append((handle, mask))
+    try:
+        auto = manners.Manners(say=lambda line: None)
+        quiet = auto.settle()
+        expect("за компьютером кто-то есть — половина памяти и меньше партий", quiet[0] == 5 and quiet[1] <= 8)
+        here[0], auto.asked = False, 0
+        given.clear()
+        full = auto.settle([types.SimpleNamespace(_handle=7)])
+        expect("все ушли — полная память", full[0] == 10 and full[1] >= quiet[1])
+        expect("ядра меняются и у идущих сторон", not manners.NT or [handle for handle, _ in given] == [-1, 7])
+        expect("--load quiet тихий и без людей", manners.Manners("quiet", say=lambda line: None).settle()[0] == 5)
+        expect("--memory и --jobs сильнее --load", manners.Manners("quiet", 7, 3, say=lambda line: None).settle() == (7, 3))
+        small = manners.small_cores() if manners.NT else 1
+        expect("малые ядра — часть всех, но не все", 0 < small < (1 << (os.cpu_count() or 1)) or os.cpu_count() == 1)
+    finally:
+        manners.somebody, manners.affinity = somebody, affinity
 
 
 def packed(folder):

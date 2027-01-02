@@ -27,6 +27,7 @@ import threading
 import time
 import uuid
 
+import manners
 import packing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,9 +49,8 @@ SMOOTH = {"crash1", "crash_water", "crossing_water", "game0901"}
 FRESH_STEPS = ["build_hq", "build_factory", "build_depot name=car", "buy_vehicle", "own_route", "build_rail", "build_depot", "buy_train", "assign_route",
                "build_wired_rail", "research_set"]
 WORLDS = os.path.join(HERE, "bin", "worlds")
-# Память: сколько гигабайт берёт одна сторона партии и сколько можно занять всем прогонам вместе
+# Память: сколько гигабайт берёт одна сторона партии. Сколько можно занять всем вместе, решает manners.py
 SIDE = {"fresh": 0.43, "small": 0.66, "big": 2.4}
-BUDGET = 10
 CURVES = os.path.join(HERE, "bin", "curves2.json")
 # чего нет в шапке сценария
 EXTRA = {
@@ -641,7 +641,9 @@ def main():
     parser.add_argument("--game", help="папка игры; по умолчанию та же, что у build.sh")
     parser.add_argument("--deadline", type=int, default=900, help="сколько секунд живёт один процесс, не больше")
     parser.add_argument("--passed", help="файл, куда записать имена прошедших сценариев")
-    parser.add_argument("--memory", type=float, default=BUDGET, help="сколько гигабайт памяти можно занять всеми партиями вместе")
+    parser.add_argument("--memory", type=float, help="сколько гигабайт памяти можно занять всеми партиями вместе; по умолчанию решает --load")
+    parser.add_argument("--load", default="auto", choices=["auto", "quiet", "full"],
+                        help="auto — тихо, пока за компьютером кто-то есть (малые ядра, 5 ГБ), и на полную, когда никого (10 ГБ); quiet и full — всегда так")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--world", default="small", choices=["small", "big"], help="small — лёгкие копии сохранений: только регионы с постройками игроков; big — сохранения целиком")
     parser.add_argument("--profile", action="store_true", help="то же по методам, снимками стека; игра под ним может упасть")
@@ -653,6 +655,8 @@ def main():
     args.game = args.game or game_folder(args.line)
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
     full_speed()
+    load = manners.Manners(args.load, args.memory, args.jobs)
+    budget, _ = load.settle()
     # fixture_mint не проверяет, а готовит сохранение
     known = scenarios()
     wrong = [n for n in args.names if n not in known]
@@ -686,32 +690,33 @@ def main():
     runs = sorted(map(plan, runs), key=seconds, reverse=True)
     if args.world == "small":
         # обрезка держит в памяти большой мир целиком: рядом столько, сколько помещается
-        with concurrent.futures.ThreadPoolExecutor(max(1, int(room(args.memory) / SIDE["big"]))) as pool:
+        with concurrent.futures.ThreadPoolExecutor(max(1, int(room(budget) / SIDE["big"]))) as pool:
             list(pool.map(lambda save: small(save, args), sorted(set().union(*(r.saves() for r in runs)))))
-    most, place = args.jobs or max(1, (os.cpu_count() or 4) * 5 // 7), packing.Room(0)
+    place = packing.Room(0)
     flaky, passed, queue, jobs, held, before = {}, [], runs[:], {}, {}, time.time()
     gauge = Gauge()
     gauge.log = open(os.path.join(RUNS, "gauge.txt"), "w", encoding="utf-8") if args.spent else None
     gauge.start()
-    with concurrent.futures.ThreadPoolExecutor(most) as pool:
+    with concurrent.futures.ThreadPoolExecutor(args.jobs or manners.FULL[1]) as pool:
         while queue or jobs:
-            now, place.limit = time.time(), room(args.memory)
+            budget, most = load.settle(gauge.sides)
+            now, place.limit = time.time(), room(budget)
             for run in jobs.values():
                 size, hour = run.curve[-1] if run.curve else (0.0, 0.0)
                 place.seen(run, now - before, hour, size)
-            before, load = now, place.load(300)
+            before, taken = now, place.load(300)
             # первая по списку, которой хватает места до самого её конца
             for run in queue[:]:
-                if len(jobs) < most and place.fits(run.ahead, load):
+                if len(jobs) < most and place.fits(run.ahead, taken):
                     queue.remove(run)
                     # пока партия не пройдена, прежний успех не в счёт: прогон могут прервать
                     held.update(forget(args.line, [run.name]))
                     jobs[pool.submit(run.play)] = run
                     place.enter(run, run.ahead)
-                    load = place.load(300)
+                    taken = place.load(300)
             if not jobs:
                 raise SystemExit("не хватает памяти: партии %s нужно %.1f ГБ, можно занять %.1f (предел %.1f, свободно %.1f, из них 8 остаются игроку)"
-                                 % (queue[0].name, queue[0].ahead.peak, place.limit, args.memory, free_memory()))
+                                 % (queue[0].name, queue[0].ahead.peak, place.limit, budget, free_memory()))
             # место освобождается и без конца партий: спрашиваем дважды в секунду
             done, _ = concurrent.futures.wait(jobs, timeout=0.5, return_when=concurrent.futures.FIRST_COMPLETED)
             if not done:
@@ -725,7 +730,8 @@ def main():
             if code == 0:
                 passed.append(run.name)
                 # в одиночку партия идёт быстрее, чем в полном наборе: такую кривую берём, только пока другой нет
-                if run.curve and (len(runs) >= 20 or not run.ahead.took):
+                # в тихом режиме партия идёт дольше обычного: такая кривая тоже годится только для незнакомой
+                if run.curve and (len(runs) >= 20 and not load.quiet or not run.ahead.took):
                     curves.put({known_as(run): run.curve})
                 key = args.line + " " + run.name
                 if key in held:

@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 
+import manners
 import stand
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -106,6 +107,8 @@ def main():
     parser.add_argument("--no-build", action="store_true", help="мод уже собран")
     parser.add_argument("--line", default="0.90", choices=["0.89", "0.90"])
     parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом; по умолчанию решает stand.py по памяти")
+    parser.add_argument("--load", default="auto", choices=["auto", "quiet", "full"],
+                        help="auto — тихо, пока за компьютером кто-то есть, и на полную, когда никого; quiet и full — всегда так")
     parser.add_argument("--mode", choices=MODES, help="сам выбирает fast, а с --all — full")
     parser.add_argument("--again", action="store_true", help="переиграть и то, что на этих же файлах уже прошло")
     parser.add_argument("--dry", action="store_true", help="только показать, что будет проверено")
@@ -149,6 +152,7 @@ def main():
     if args.dry:
         return 0
     if not args.no_build:
+        manners.Manners(args.load, say=lambda line: None).settle()
         bash = next((p for p in (r"C:\Program Files\Git\bin\bash.exe",) if os.path.exists(p)), shutil.which("bash"))
         # с этой переменной build.sh оставил бы прежнюю сборку мода
         clean = {key: value for key, value in os.environ.items() if key != "SIMGAME_KEEP_MOD"}
@@ -162,7 +166,7 @@ def main():
     # до конца прогона прежний успех не в счёт: провал или обрыв не должны прятаться за ним
     if not args.big:
         stand.forget(args.line, names)
-    code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--line", args.line, "--passed", passed,
+    code = subprocess.run([sys.executable, os.path.join(HERE, "stand.py"), *names, "--jobs", str(args.jobs), "--load", args.load, "--line", args.line, "--passed", passed,
                            *(["--world", "big", "--mode", "strict"] if args.big else ["--mode", args.mode])]).returncode
     # файлы могли измениться, пока шли партии, а с --no-build сборка может быть от других файлов: тогда записывать нечего
     # успех на больших сохранениях не запоминается: на маленьких, где идёт обычная проверка, он ничего не доказывает
