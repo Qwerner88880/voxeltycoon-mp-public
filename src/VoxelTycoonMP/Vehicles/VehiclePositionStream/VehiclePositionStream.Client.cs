@@ -387,6 +387,7 @@ public partial class VehiclePositionStream
 		_clockSamples.Clear();
 		_arrivalGaps.Clear();
 		_clockOffset = float.MaxValue;
+		_shownHostNow = float.MinValue;
 		_lastAcceptedSeq = 0;
 		_lastWorldId = worldId ?? MultiplayerState.WorldInstanceId;
 		_lastArrivalAt = 0f;
@@ -433,7 +434,8 @@ public partial class VehiclePositionStream
 		{
 			return;
 		}
-		float hostNow = Time.unscaledTime - _clockOffset - _renderDelay;
+		float hostNow = ShownTime(Time.unscaledTime - _clockOffset - _renderDelay, _shownHostNow);
+		_shownHostNow = hostNow;
 		TrackHostPause(TimeSyncState.HostForcedPause == true || TimeSyncState.HostTimeScale <= 0.01f, hostNow);
 		List<int> stale = null;
 		foreach (var buffer in _buffers)
@@ -611,6 +613,14 @@ public partial class VehiclePositionStream
 		}
 		SmoothTowardsTarget(vehicle, sample, nextSample, ref outConn, ref outPos);
 		ApplyRender(vehicle, outConn, outPos, sample, nextSample);
+	}
+
+	/// <summary>Время хоста, на которое ставить машины. Связь замедлилась, и оценка задержки выросла скачком: часы показа
+	/// ушли бы назад, а с ними на кадр дёрнулись бы задним ходом все машины. Поэтому ждём на месте, пока время догонит;
+	/// отстали сильно — связь стояла, показываем как есть. Чистая функция — покрыто PositionStreamTests.</summary>
+	public static float ShownTime(float hostNow, float shownBefore)
+	{
+		return hostNow < shownBefore && shownBefore - hostNow < MaxClockHoldSeconds ? shownBefore : hostNow;
 	}
 
 	public static int ClassifyPacketWorld(string packetWorld, string localWorld, string lastServedWorld)

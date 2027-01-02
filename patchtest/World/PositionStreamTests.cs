@@ -31,6 +31,16 @@ internal static class PositionStreamTests
             Is(VehiclePositionStream.DrivenSeconds(11.2f, 11.5f, 10f, 11f), 0.3f));
     }
 
+    // оценка задержки растёт скачком, когда связь замедлилась: часы показа стоят, но назад не идут
+    private static void CheckShownTime()
+    {
+        Check("shown time: moves forward with the host", VehiclePositionStream.ShownTime(10.1f, 10f) == 10.1f);
+        Check("shown time: stands while the estimate falls back", VehiclePositionStream.ShownTime(9.97f, 10f) == 10f
+            && VehiclePositionStream.ShownTime(9.1f, 10f) == 10f);
+        Check("shown time: a long stall is shown as it is", VehiclePositionStream.ShownTime(8.5f, 10f) == 8.5f);
+        Check("shown time: nothing was shown yet", VehiclePositionStream.ShownTime(3f, float.MinValue) == 3f);
+    }
+
     public static int Run()
     {
         _failed = 0;
@@ -131,6 +141,7 @@ internal static class PositionStreamTests
         Check("no next sample → no direction guess (0)",
             VoxelTycoonMP.VehiclePositionStream.DirectionSign(prevSample, null) == 0);
         CheckHostPause();
+        CheckShownTime();
 
         // ревью3/5: экстраполяция в реальной шкале — v_real = v_game × gameSpeed
         Check("real-timeline extrapolation scales game velocity by GameSpeed",
