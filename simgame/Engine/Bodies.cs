@@ -16,9 +16,26 @@ public class Body
     public string Name = "";
     public int Id;
     public HideFlags Flags;
-    public Dictionary<string, object> Values;
+    public Bag Values;
 
-    public static readonly Dictionary<int, Object> ById = new();
+    // номера выдаются подряд: место в массиве втрое меньше строки словаря
+    private static Object[] _byId = new Object[1 << 16];
+    private static readonly object Gate = new();
+
+    public static Object ById(int id)
+    {
+        var all = _byId;
+        return id > 0 && id < all.Length ? all[id] : null;
+    }
+
+    public static void Know(int id, Object owner)
+    {
+        lock (Gate)
+        {
+            if (id >= _byId.Length) Array.Resize(ref _byId, Math.Max(id + 1, _byId.Length * 3 / 2));
+            _byId[id] = owner;
+        }
+    }
 
     public static T Attach<T>(Object owner, T body) where T : Body
     {
@@ -26,7 +43,7 @@ public class Body
         body.Id = System.Threading.Interlocked.Increment(ref _last);
         owner.__sim = body;
         owner.m_CachedPtr = (IntPtr)body.Id;
-        lock (ById) ById[body.Id] = owner;
+        Know(body.Id, owner);
         return body;
     }
 
@@ -45,19 +62,42 @@ public class Body
             System.Runtime.InteropServices.Marshal.FreeHGlobal(memory);
             body.Values.Remove(MemoryKey);
         }
-        lock (ById) ById.Remove(body.Id);
+        Know(body.Id, null);
+    }
+
+    // Со сменой сцены Unity выгружает картинки, модели и материалы, на которые больше никто не ссылается.
+    // Список по номерам сам держит всех: на время уборки отпускаем, кто выжил — возвращаем
+    public static void Unload()
+    {
+        var loose = new List<(int Id, System.Runtime.InteropServices.GCHandle Handle, IntPtr Memory)>();
+        lock (Gate)
+        {
+            for (int i = 0; i < _byId.Length; i++)
+            {
+                if (_byId[i] is not { } one || one.__sim is not Body body || body is Node or Part || body.Flags != HideFlags.None) continue;
+                loose.Add((i, System.Runtime.InteropServices.GCHandle.Alloc(one, System.Runtime.InteropServices.GCHandleType.Weak), body.Get<IntPtr>(MemoryKey)));
+                _byId[i] = null;
+            }
+        }
+        GC.Collect();
+        foreach (var (id, handle, memory) in loose)
+        {
+            if (handle.Target is Object alive) Know(id, alive);
+            else if (memory != IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeHGlobal(memory);
+            handle.Free();
+        }
     }
 
     public T Get<T>(string key, T otherwise = default) => Values != null && Values.TryGetValue(key, out object value) && value is T typed ? typed : otherwise;
 
-    public void Set(string key, object value) => (Values ??= new Dictionary<string, object>())[key] = value;
+    public void Set(string key, object value) => (Values ??= new Bag())[key] = value;
 
     public virtual Body Copy()
     {
         var copy = (Body)MemberwiseClone();
         if (Values != null)
         {
-            copy.Values = new Dictionary<string, object>(Values);
+            copy.Values = new Bag(Values);
             copy.Values.Remove(MemoryKey);
         }
         return copy;
@@ -70,6 +110,78 @@ public class Body
     }
 
     public static bool Alive(Object o) => o is not null && o.m_CachedPtr != IntPtr.Zero;
+}
+
+// Свойства объекта: их два-три, а объектов с ними под семьдесят тысяч. Словарь на каждого весил втрое больше самих свойств
+public sealed class Bag : IEnumerable<KeyValuePair<string, object>>
+{
+    private KeyValuePair<string, object>[] _items;
+    private int _count;
+
+    public Bag() => _items = new KeyValuePair<string, object>[2];
+
+    public Bag(Bag from)
+    {
+        _count = from._count;
+        _items = new KeyValuePair<string, object>[Math.Max(1, _count)];
+        Array.Copy(from._items, _items, _count);
+    }
+
+    private int Find(string key)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            string have = _items[i].Key;
+            if (ReferenceEquals(have, key) || have.Length == key.Length && string.Equals(have, key)) return i;
+        }
+        return -1;
+    }
+
+    public bool TryGetValue(string key, out object value)
+    {
+        int at = Find(key);
+        value = at < 0 ? null : _items[at].Value;
+        return at >= 0;
+    }
+
+    public object this[string key]
+    {
+        set
+        {
+            int at = Find(key);
+            if (at < 0)
+            {
+                if (_count == _items.Length) Array.Resize(ref _items, _count * 2);
+                at = _count++;
+            }
+            _items[at] = new KeyValuePair<string, object>(key, value);
+        }
+    }
+
+    public void Remove(string key)
+    {
+        int at = Find(key);
+        if (at < 0) return;
+        _count--;
+        Array.Copy(_items, at + 1, _items, at, _count - at);
+        _items[_count] = default;
+    }
+
+    // ссылки на размноженные объекты ведут к их копиям
+    public void Swap(Dictionary<Object, Object> map)
+    {
+        for (int i = 0; i < _count; i++)
+        {
+            if (_items[i].Value is Object o && map.TryGetValue(o, out var other)) _items[i] = new KeyValuePair<string, object>(_items[i].Key, other);
+        }
+    }
+
+    public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
+    {
+        for (int i = 0; i < _count; i++) yield return _items[i];
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }
 
 public sealed class Node : Body
@@ -137,6 +249,8 @@ public sealed class Place : Part
         get => _position;
         set
         {
+            // стоящим машинам игра каждый кадр пишет прежнее место
+            if (_position.Equals(value)) return;
             _position = value;
             if (Solids != 0) Engine.Solids.Moved(this);
         }
@@ -147,6 +261,7 @@ public sealed class Place : Part
         get => _rotation;
         set
         {
+            if (_rotation.Equals(value)) return;
             _rotation = value;
             if (Solids != 0) Engine.Solids.Moved(this);
         }
@@ -157,6 +272,7 @@ public sealed class Place : Part
         get => _scale;
         set
         {
+            if (_scale.Equals(value)) return;
             _scale = value;
             if (Solids != 0) Engine.Solids.Moved(this);
         }

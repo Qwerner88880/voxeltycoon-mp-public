@@ -160,7 +160,9 @@ REPORT_WINDOW = 120.0
 WALL = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.(\d{3})")
 
 
-# Время суток первой строки самого раннего журнала прогона (set_day_epoch). Часы журнала —
+# Время суток первой строки самого раннего журнала прогона (set_day_epoch). Самый ранний — по дате в имени файла:
+# сторона, запущенная заново после полуночи, пишет журнал с 00:03, и наименьшее время суток отправило бы
+# весь вечер до полуночи в завтра. Часы журнала —
 # время без даты: прогон через полночь начинал бы счёт заново, и строки после неё выглядели бы
 # раньше всех (прогон 20261203-005001 пересёк полночь UTC: снимки конца второй жизни гостя
 # попали в базу «до действия»). Метка меньше эпохи — уже следующие сутки.
@@ -179,7 +181,7 @@ def wall_seconds(line):
 
 
 def set_day_epoch(run):
-    """Эпоха суток прогона: время суток первой строки с меткой среди журналов всех ролей."""
+    """Эпоха суток прогона: время суток первой строки с меткой в самом раннем журнале всех ролей."""
     global _DAY_EPOCH
     earliest = None
     for role in ["host"] + guest_roles_of(run):
@@ -190,9 +192,11 @@ def set_day_epoch(run):
                     if match:
                         hours, minutes, seconds, milliseconds = (int(part) for part in match.groups())
                         value = hours * 3600 + minutes * 60 + seconds + milliseconds / 1000.0
-                        earliest = value if earliest is None else min(earliest, value)
+                        named = re.match(r"mp-(\d{8}-\d{6})", os.path.basename(path))
+                        found = (named.group(1) if named else "", value)
+                        earliest = found if earliest is None else min(earliest, found)
                         break
-    _DAY_EPOCH = earliest
+    _DAY_EPOCH = earliest[1] if earliest else None
 
 
 

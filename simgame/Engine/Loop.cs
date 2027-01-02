@@ -24,11 +24,23 @@ public static class Loop
         public bool Busy;
     }
 
-    private static readonly List<Part> Fixed = new(), Each = new(), Late = new();
+    // кого и чем звать: метод лежит рядом, чтобы не искать его у тысяч построек каждый кадр
+    private struct Turn
+    {
+        public Part Part;
+        public Action Act;
+        // Update из одного условия «если этот список не пуст» (так у каждого дома в городе, а их семьсот): пока он пуст, звать незачем.
+        // Пустые на месте помечены (Empty), чтобы не заглядывать в память к каждому: пометки обновляет Rouse
+        public ICollection Quiet;
+        public bool Empty;
+    }
+
+    private static readonly List<Turn> Fixed = new(), Each = new(), Late = new();
     private static readonly List<Part> Fresh = new();
     private static readonly List<Routine> Routines = new();
     private static readonly ConditionalWeakTable<Coroutine, Routine> ByHandle = new();
-    private static bool _sorted = true, _gone;
+    // ждёт ли кто-нибудь шага физики: их по тринадцать на кадр, а таких корутин почти не бывает
+    private static bool _sorted = true, _gone, _afterFixed;
 
     public static Action BeforeFrame;
 
@@ -38,13 +50,61 @@ public static class Loop
     public static void Join(Part part)
     {
         if (!part.Started || part.Messages.Start != null && !part.Started) Fresh.Add(part);
-        if (part.Messages.Update == null && part.Messages.LateUpdate == null && part.Messages.FixedUpdate == null) return;
+        var (step, each, late) = (part.Messages.EachFixed, part.Messages.Each, part.Messages.EachLate);
+        if (each == null && late == null && step == null) return;
         if (part.Listed) return;
         part.Listed = true;
-        if (part.Messages.FixedUpdate != null) Fixed.Add(part);
-        if (part.Messages.Update != null) Each.Add(part);
-        if (part.Messages.LateUpdate != null) Late.Add(part);
+        if (step != null) Fixed.Add(new Turn { Part = part, Act = Of(part, step) });
+        if (each != null) _roused = true;
+        if (each != null) Each.Add(new Turn { Part = part, Act = Of(part, each), Quiet = Condition(each)?.GetValue(part.Owner) as ICollection });
+        if (late != null) Late.Add(new Turn { Part = part, Act = Of(part, late) });
         if (part.Messages.Order != 0) _sorted = false;
+    }
+
+    private static Action Of(Part part, System.Reflection.MethodInfo method) => (Action)Delegate.CreateDelegate(typeof(Action), part.Owner, method);
+
+    private static readonly Dictionary<System.Reflection.MethodInfo, System.Reflection.FieldInfo> Conditions = new();
+
+    // правит ли кто-то этот метод на лету
+    public static Func<System.Reflection.MethodInfo, bool> Altered = _ => true;
+
+    public static void Forget() => Conditions.Clear();
+
+    // В одном из таких списков прибавилось: пометки пересчитает ближайший же вызов
+    private static bool _roused = true;
+
+    public static void Rouse() => _roused = true;
+
+    private static void Mark(List<Turn> list)
+    {
+        bool told = _roused;
+        _roused = false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var turn = list[i];
+            // первый раз зовём всегда, как положено
+            if (turn.Quiet == null || turn.Empty == (turn.Part.Started && turn.Quiet.Count == 0)) continue;
+            if (!told && turn.Empty) Output.Write("Error", $"{turn.Part.Owner.GetType().Name} is no longer idle, and nobody called Loop.Rouse");
+            turn.Empty = !turn.Empty;
+            list[i] = turn;
+        }
+    }
+
+    // Список, от которого зависит весь метод: «if (_список.Count > 0) { … }» и больше ничего, сам список не подменяют. Смотрим на команды
+    // метода, а не на его имя: изменится он в новой версии игры — перестанет подходить, и его станут звать каждый кадр
+    private static System.Reflection.FieldInfo Condition(System.Reflection.MethodInfo method)
+    {
+        if (Conditions.TryGetValue(method, out var field)) return field;
+        byte[] code = Altered(method) ? null : method.GetMethodBody()?.GetILAsByteArray();
+        // ldarg.0, ldfld, callvirt get_Count, ldc.i4.0, ble — и прыжок ровно на последний ret
+        if (code is { Length: > 14 } && code[0] == 0x02 && code[1] == 0x7B && code[6] == 0x6F && code[11] == 0x16 && code[code.Length - 1] == 0x2A
+            && (code[12] == 0x31 ? 14 + (sbyte)code[13] : code[12] == 0x3E ? 17 + BitConverter.ToInt32(code, 13) : -1) == code.Length - 1)
+        {
+            var asked = method.Module.ResolveField(BitConverter.ToInt32(code, 2));
+            var count = method.Module.ResolveMethod(BitConverter.ToInt32(code, 7));
+            if (asked.IsInitOnly && typeof(ICollection).IsAssignableFrom(asked.FieldType) && count.Name == "get_Count" && count.DeclaringType == asked.FieldType) field = asked;
+        }
+        return Conditions[method] = field;
     }
 
     private static void StartFresh()
@@ -65,34 +125,50 @@ public static class Loop
         Fresh.Clear();
     }
 
-    private static void Tidy(List<Part> list, bool sort)
+    private static void Tidy(List<Turn> list, bool sort)
     {
-        if (_gone) list.RemoveAll(p => !p.Listed);
+        if (_gone) list.RemoveAll(t => !t.Part.Listed);
         if (!sort) return;
-        var ordered = list.OrderBy(p => p.Messages.Order).ToList();
+        var ordered = list.OrderBy(t => t.Part.Messages.Order).ToList();
         list.Clear();
         list.AddRange(ordered);
     }
 
-    private static void Unlist(List<Part> list)
+    private static void Unlist(List<Turn> list)
     {
-        foreach (var part in list) if (!part.Running || !Body.Alive(part.Component)) part.Listed = false;
+        foreach (var turn in list) if (!turn.Part.Running || !Body.Alive(turn.Part.Owner)) turn.Part.Listed = false;
     }
 
-    private static void Call(List<Part> list, Func<Messages, Action<object>> pick)
+    private static void Call(List<Turn> list)
     {
-        int count = list.Count;
-        for (int i = 0; i < count && i < list.Count; i++)
+        int count = list.Count, i = 0;
+        // ошибка одного не мешает остальным: записываем и идём дальше со следующего
+        while (i < count)
         {
-            var part = list[i];
-            if (!part.Running || !Body.Alive(part.Component)) continue;
-            if (!part.Started)
+            try
             {
-                part.Started = true;
-                World.Run(part, part.Messages.Start);
-                if (!part.Running || !Body.Alive(part.Component)) continue;
+                for (; i < count; i++)
+                {
+                    if (_roused && list == Each) Mark(list);
+                    var turn = list[i];
+                    if (turn.Empty) continue;
+                    var part = turn.Part;
+                    // уничтоженный уже не Running: перед этим его усыпили (World.Farewell)
+                    if (!part.Running) continue;
+                    if (!part.Started)
+                    {
+                        part.Started = true;
+                        World.Run(part, part.Messages.Start);
+                        if (!part.Running) continue;
+                    }
+                    if (Costs.On) World.Timed(part, turn.Act);
+                    else turn.Act();
+                }
             }
-            World.Run(part, pick(part.Messages));
+            catch (Exception error)
+            {
+                Output.Exception(error, list[i++].Part.Component);
+            }
         }
     }
 
@@ -119,15 +195,20 @@ public static class Loop
         for (int guard = 0; Clock.Fixed + Clock.FixedDelta <= Clock.Now && guard < 20; guard++)
         {
             Clock.Fixed += Clock.FixedDelta;
-            Call(Fixed, m => m.FixedUpdate);
+            Call(Fixed);
             Costs.Measure("# Solids.Step", Solids.Step);
+            if (!_afterFixed) continue;
+            _afterFixed = false;
             Resume(r => r.AfterFixed);
+            _afterFixed |= Routines.Exists(r => r.AfterFixed);
         }
         if (Clock.Now - Clock.Fixed > 1.0) Clock.Fixed = Clock.Now;
-        Call(Each, m => m.Update);
+        // сверка: вдруг в новой версии игры список пополняет кто-то ещё
+        if (Clock.Frame % 256 == 0) Mark(Each);
+        Call(Each);
         Resume(r => !r.EndOfFrame && !r.AfterFixed);
         Costs.Measure("# tasks", UnitySynchronizationContext.ExecuteTasks);
-        Call(Late, m => m.LateUpdate);
+        Call(Late);
         Resume(r => r.EndOfFrame);
         Costs.Measure("# Sweep", World.Sweep);
     }
@@ -214,7 +295,7 @@ public static class Loop
                         routine.EndOfFrame = true;
                         return;
                     case WaitForFixedUpdate:
-                        routine.AfterFixed = true;
+                        routine.AfterFixed = _afterFixed = true;
                         return;
                     case Coroutine other:
                         if (!ByHandle.TryGetValue(other, out var target) || target.Done) return;
@@ -271,6 +352,9 @@ public static class Scenes
     public static string Name = "";
     public static readonly Dictionary<string, Action> Builders = new();
 
+    // прежняя сцена убрана, новая ещё не построена
+    public static Action Left;
+
     private static (string Name, AsyncOperation Operation)? _next;
 
     public static AsyncOperation Load(string name)
@@ -285,6 +369,8 @@ public static class Scenes
         if (_next is not { } next) return;
         _next = null;
         foreach (var node in World.Roots.Where(n => !n.Persistent && !n.Template).ToArray()) World.DestroyNow(node.Object);
+        Left?.Invoke();
+        if (Name != "") Body.Unload();
         var old = new Scene { m_Handle = Active };
         Active++;
         Name = next.Name;

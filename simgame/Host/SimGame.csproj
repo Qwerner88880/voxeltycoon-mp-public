@@ -17,9 +17,13 @@
   <ItemGroup>
     <ProjectReference Include="..\Engine\Engine.csproj" />
     <Reference Include="$(OpenDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(OpenDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
     <Reference Include="$(ManagedDir)\VoxelTycoon.dll" Private="false" />
     <Reference Include="$(ManagedDir)\Unity.Services.Analytics.dll" Private="false" />
     <Reference Include="$(ManagedDir)\0Harmony.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\K4os.Compression.LZ4.Streams.dll" Private="false" />
     <Reference Include="$(ManagedDir)\UnityEngine.UI.dll" Private="false" />
   </ItemGroup>
 

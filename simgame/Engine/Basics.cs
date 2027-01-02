@@ -66,7 +66,7 @@ public static class Memory
     private static Body Live(IntPtr self)
     {
         if (self == IntPtr.Zero) return null;
-        lock (Body.ById) return Body.ById.TryGetValue((int)self, out var owner) ? owner.__sim as Body : null;
+        return Body.ById((int)self)?.__sim as Body;
     }
 }
 

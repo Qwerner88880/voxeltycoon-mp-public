@@ -1835,6 +1835,15 @@ def main():
     case = clone(base, os.path.join(root, "zh-midnight"))
     stamp_midnight(case)
     cases.append(("(а) прогон пересёк полночь: честная пара проходит", case, (), 0, "ИТОГ: ПРОЙДЕН"))
+    # сторона, запущенная заново уже после полуночи: её журнал начинается с 00:00, но началом прогона он не становится
+    case = clone(base, os.path.join(root, "zh-midnight-second-log"))
+    stamp_midnight(case)
+    first_log = os.path.join(case, "guest", "mp-20261201-010000-2.log")
+    with open(first_log, encoding="utf-8") as handle:
+        whole = handle.read().splitlines()
+    write(first_log, [line for line in whole if line.startswith("23:")])
+    write(os.path.join(case, "guest", "mp-20261202-000000-3.log"), [line for line in whole if line.startswith("00:")])
+    cases.append(("(а) второй журнал гостя начат после полуночи: честная пара проходит", case, (), 0, "ИТОГ: ПРОЙДЕН"))
     case = clone(base, os.path.join(root, "zh-midnight-undelivered"))
     rows = copy_of(GUEST_STATE)
     for row in rows:

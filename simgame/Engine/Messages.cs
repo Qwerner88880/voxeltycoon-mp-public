@@ -11,9 +11,11 @@ public sealed class Messages
 {
     private static readonly Dictionary<Type, Messages> All = new();
 
-    public Action<object> Awake, OnEnable, Start, FixedUpdate, Update, LateUpdate, OnDisable, OnDestroy, OnApplicationQuit, OnParentChanged, OnChildrenChanged;
+    public Action<object> Awake, OnEnable, Start, OnDisable, OnDestroy, OnApplicationQuit, OnParentChanged, OnChildrenChanged;
     public int Order;
     public Type[] Requires;
+    // то, что зовётся каждый кадр у тысяч построек: сам метод, чтобы привязать его к объекту один раз
+    public MethodInfo EachFixed, Each, EachLate;
 
     public static Messages For(Type type)
     {
@@ -24,9 +26,9 @@ public sealed class Messages
             Awake = Find(type, "Awake"),
             OnEnable = Find(type, "OnEnable"),
             Start = Find(type, "Start"),
-            FixedUpdate = Find(type, "FixedUpdate"),
-            Update = Find(type, "Update"),
-            LateUpdate = Find(type, "LateUpdate"),
+            EachFixed = Named(type, "FixedUpdate"),
+            Each = Named(type, "Update"),
+            EachLate = Named(type, "LateUpdate"),
             OnDisable = Find(type, "OnDisable"),
             OnDestroy = Find(type, "OnDestroy"),
             OnApplicationQuit = Find(type, "OnApplicationQuit"),
@@ -38,17 +40,23 @@ public sealed class Messages
         return All[type] = found;
     }
 
-    private static Action<object> Find(Type type, string name)
+    private static MethodInfo Named(Type type, string name)
     {
         for (var at = type; at != null && at != typeof(MonoBehaviour); at = at.BaseType)
         {
             var method = at.GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null);
-            if (method == null) continue;
-            if (method.ReturnType == typeof(void)) return (Action<object>)typeof(Messages).GetMethod(nameof(Bind), BindingFlags.Static | BindingFlags.NonPublic).MakeGenericMethod(at).Invoke(null, new object[] { method });
-            // Start может быть корутиной
-            return target => ((MonoBehaviour)target).StartCoroutine((System.Collections.IEnumerator)method.Invoke(target, null));
+            if (method != null) return method;
         }
         return null;
+    }
+
+    private static Action<object> Find(Type type, string name)
+    {
+        var method = Named(type, name);
+        if (method == null) return null;
+        if (method.ReturnType == typeof(void)) return (Action<object>)typeof(Messages).GetMethod(nameof(Bind), BindingFlags.Static | BindingFlags.NonPublic).MakeGenericMethod(method.DeclaringType).Invoke(null, new object[] { method });
+        // Start может быть корутиной
+        return target => ((MonoBehaviour)target).StartCoroutine((System.Collections.IEnumerator)method.Invoke(target, null));
     }
 
     private static Action<object> Bind<T>(MethodInfo method) where T : class

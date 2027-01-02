@@ -55,7 +55,7 @@ public static class Cloner
             {
                 var transform = (Transform)FormatterServices.GetUninitializedObject(part.Owner.GetType());
                 var place = Body.Attach(transform, new Place { Node = node, Position = from.Position, Rotation = from.Rotation, Scale = from.Scale });
-                place.Values = part.Values == null ? null : new Dictionary<string, object>(part.Values);
+                place.Values = part.Values == null ? null : new Bag(part.Values);
                 node.Place = place;
                 node.Parts.Add(place);
                 map[part.Owner] = transform;
@@ -67,7 +67,7 @@ public static class Cloner
             map[part.Owner] = made.Owner;
             if (part.Values != null)
             {
-                made.Values = new Dictionary<string, object>(part.Values);
+                made.Values = new Bag(part.Values);
             }
         }
         foreach (var child in source.Place.Children)
@@ -83,13 +83,7 @@ public static class Cloner
     private static void CopyFields(Object from, Object to, Dictionary<Object, Object> map)
     {
         var body = (Body)to.__sim;
-        if (body.Values != null)
-        {
-            foreach (string key in new List<string>(body.Values.Keys))
-            {
-                if (body.Values[key] is Object o && map.TryGetValue(o, out var other)) body.Values[key] = other;
-            }
-        }
+        body.Values?.Swap(map);
         foreach (var field in Of(from.GetType())) field.SetValue(to, Value(field.GetValue(from), field.FieldType, map, 0));
     }
 

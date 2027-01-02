@@ -11,6 +11,7 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check
+import packing
 import stand
 
 failed = 0
@@ -49,20 +50,20 @@ def run(*arguments, red=(), crash=False, during=None):
     return (played[0] if played else None), code
 
 
-def direct(*arguments, outcome=0, first=None, crashed=False):
+def direct(*arguments, outcome=0, first=None, crashed=False, weight=1):
     """Запустить stand.py с подменёнными партиями: outcome — чем кончается каждая, исключение — прогон прерван; first — чем первая
     попытка, crashed — что она кончилась падением."""
     class Party:
         def __init__(self, scenario, args, again=False):
             self.name, self.scenario, self.again = os.path.splitext(os.path.basename(scenario))[0], scenario, again
             self.crashed = crashed and not again
-            self.folder, self.options, self.cost = stand.REPO, {}, []
+            self.folder, self.options, self.cost, self.curve = stand.REPO, {}, [], [[0.1, 0.0]]
 
         def number_of(self, _):
             return 0
 
         def weight(self):
-            return 1
+            return weight
 
         def saves(self):
             return set()
@@ -92,6 +93,7 @@ def main():
     os.makedirs(os.path.join(stand.HERE, "bin"), exist_ok=True)
     with tempfile.TemporaryDirectory(dir=os.path.join(stand.HERE, "bin")) as folder:
         stand.GREEN = os.path.join(folder, "green.json")
+        stand.CURVES = os.path.join(folder, "curves0.json")
         check.PASSED = os.path.join(folder, "passed.txt")
         played, _ = run("права")
         expect("первый раз сценарий играется", played == ["rights1"])
@@ -130,6 +132,9 @@ def main():
         direct("rights1", outcome=KeyboardInterrupt())
         expect("прерванный stand.py отменяет", run("права")[0] == ["rights1"])
         expect("stand.py не играет на 0.89 сценарий версии 0.90", isinstance(direct("crash1", "--line", "0.89"), SystemExit))
+        refused = direct("late5", "--memory", "3", weight=4)
+        expect("партия больше предела памяти не начинается, даже если она одна", isinstance(refused, SystemExit) and "4.0" in str(refused) and "3.0" in str(refused))
+        packed(folder)
 
         # сценарии и игры — копии во временной папке: настоящие файлы не меняются
         stand.SCENARIOS = shutil.copytree(stand.SCENARIOS, os.path.join(folder, "scenarios"))
@@ -202,6 +207,53 @@ def main():
     return 1 if failed else 0
 
 
+def packed(folder):
+    """Расстановка по памяти: две партии, которые растут в разное время, помещаются рядом, в одно время — нет."""
+    def most(parties, limit):
+        """Сыграть расписание на бумаге: наибольшая память сразу, время, сколько шло рядом."""
+        queue, room, now, peak, side, began = list(parties), packing.Room(limit), 0, 0.0, 0, {}
+        while queue or room.live:
+            for name in list(room.live):
+                if now - began[name] >= len(parties[name]):
+                    room.leave(name)
+                else:
+                    room.seen(name, 1, *reversed(parties[name][now - began[name]]))
+            load = room.load(300)
+            for name in queue[:]:
+                ahead = packing.Ahead(parties[name], 9)
+                if room.fits(ahead, load):
+                    queue.remove(name)
+                    room.enter(name, ahead)
+                    began[name], load = now, room.load(300)
+            peak = max(peak, sum(parties[n][now - began[n]][0] for n in room.live))
+            side, now = max(side, len(room.live)), now + 1
+        return peak, now, side
+
+    def curve(*sizes):
+        """По десять секунд на каждый размер, час игры идёт в десять раз быстрее."""
+        return [[size, 10.0 * second] for second, size in enumerate(s for s in sizes for _ in range(10))]
+
+    rising = {name: curve(0.1, 0.5, 1.0) for name in "abcdefgh"}
+    peak, took, side = most(rising, 4)
+    expect("предел памяти держится всё время", peak <= 4)
+    expect("растущих партий рядом больше, чем поместилось бы по наибольшему размеру", side > 3 and took < 90)
+    room = packing.Room(2)
+    room.enter("a", packing.Ahead(curve(1.0, 1.0), 9))
+    room.seen("a", 5, 50.0, 1.0)
+    expect("до конца первой второй такой же места нет", not room.fits(packing.Ahead(curve(1.0, 1.0), 9), room.load(300)))
+    room.seen("a", 100, 60.0, 1.0)
+    expect("партия, которая идёт дольше прежнего, место не отдаёт", sum(room.load(300)) >= 12)
+    room.seen("a", 1, 150.0, 1.0)
+    expect("партия, которая идёт быстрее прежнего, освободит место раньше", 4 <= sum(size > 0 for size in room.load(300)) <= 8)
+    room.seen("a", 1, 160.0, 2.1)
+    expect("заняла вдвое больше прежнего — ждём вдвое больше и дальше", room.load(1)[0] >= 2)
+    room.enter("b", packing.Ahead(None, 1.5))
+    expect("незнакомая считается по наибольшему размеру, пока не кончится", room.load(300)[-1] == 1.5)
+    curves = packing.Curves(os.path.join(folder, "curves.json"))
+    curves.put({"0.90 full small basic": [[0.1, 0.0], [0.2, 9.0]]})
+    expect("измеренное помнится до следующего прогона", packing.Curves(curves.path).get("0.90 full small basic") == [[0.1, 0.0], [0.2, 9.0]])
+
+
 def processes(folder, mint):
     """Чем кончились процессы партии и генератора мира: вместо игры короткая программа с нужным кодом выхода."""
     fake = os.path.join(folder, "fake.py")
@@ -219,7 +271,7 @@ sys.exit(int(os.environ.get("FAKE_" + role, "0")))
     world = os.path.join(folder, "world.sav")
     open(world, "w").close()
     stand.small = lambda *_: world
-    args = types.SimpleNamespace(line="0.90", game=folder, world="small", mode="full", deadline=60, profile=False, costs=False, time=None)
+    args = types.SimpleNamespace(line="0.90", game=folder, world="small", mode="full", deadline=60, profile=False, costs=False, time=None, garbage=False, spent=False)
     real = subprocess.run
 
     def judge(command, **options):

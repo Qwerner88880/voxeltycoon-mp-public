@@ -40,16 +40,20 @@ internal static class Session
         UnitySynchronizationContext.InitializeSynchronizationContext();
         Scenes.Builders["MainMenuScene"] = Scenes.Builders["#0"] = () => Open("level0");
         Scenes.Builders["GameScene"] = Scenes.Builders["#1"] = () => Open("level1");
+        Scenes.Left = Surroundings.Forget;
+        // о пополнении такого списка игра должна сказать (Surroundings.Silence), а это известно только про здания с лентами
+        Loop.Altered = method => method.DeclaringType != typeof(VoxelTycoon.Buildings.StorageNetworkBuilding) || HarmonyLib.Harmony.GetPatchInfo(method) != null;
         Scenes.Load("MainMenuScene");
 
         var watch = Stopwatch.StartNew();
         string scene = "";
         double due = 0, linger = Number(options, "linger", 0f), crop = Number(options, "crop", 0f);
+        double paced = 0;
+        string state = null;
         double until = Number(options, "until", 0f), offset = Number(options, "offset", 0f);
-        if (options.TryGetValue("profile", out string profile)) Sampler.Start(profile);
         Costs.On = options.TryGetValue("costs", out string costs);
         if (options.TryGetValue("time", out string timed)) Surroundings.Timed = timed.Split(',');
-        Surroundings.Around = (int)Number(options, "around", 0f);
+        Smaller.Around = (int)Number(options, "around", 0f);
         bool played = false;
         double close = double.PositiveInfinity;
         Watch(Number(options, "stuck", 60f), Number(options, "deadline", 600f));
@@ -78,10 +82,11 @@ internal static class Session
                 played = true;
                 Costs.Report(costs, $"{watch.Elapsed.TotalSeconds:0.0} s, {Clock.Unscaled:0} s of the game, world is loaded");
             }
-            if (crop > 0 && Clock.Unscaled > crop)
+            // сохранение читается настоящее время, а часы игры тем временем бегут: мира к этому часу может ещё не быть
+            if (crop > 0 && Clock.Unscaled > crop && state == "Hosting")
             {
                 crop = 0;
-                Surroundings.Crop();
+                Smaller.Crop();
             }
             if (scene != Scenes.Name)
             {
@@ -90,18 +95,25 @@ internal static class Session
                 Console.WriteLine($"[{watch.Elapsed.TotalSeconds:0.0}] scene {scene}");
             }
             // вход в мир держится на настоящей работе с диском и сетью: там часы идут обычным ходом
+            if (_state?.Invoke() is { } now && now != state)
+            {
+                Console.WriteLine($"[{watch.Elapsed.TotalSeconds:0.00}] {state} -> {now}, {Clock.Unscaled + offset:0.00} s of the game, waited {meeting?.Waited:0.00} s in {meeting?.Waits}, paced {paced:0.00} s");
+                state = now;
+            }
             float speed = pace > 0f ? pace : Joining() ? 1f : 0f;
             if (speed > 0f)
             {
                 // долгий кадр не навёрстываем: в игре после заминки время тоже не ускоряется
                 due = Math.Max(due + step / speed, watch.Elapsed.TotalSeconds);
                 double ahead = due - watch.Elapsed.TotalSeconds;
+                if (ahead > 0.001) paced += ahead;
                 if (ahead > 0.001) Costs.Measure("# real-time pace", () => Thread.Sleep((int)(ahead * 1000)));
             }
         }
         meeting?.Leave();
+        Console.WriteLine($"waited {meeting?.Waited:0.0} s in {meeting?.Waits} waits, paced {paced:0.0} s");
         if (Costs.On) Costs.Report(costs, $"{watch.Elapsed.TotalSeconds:0.0} s, end");
-        Console.WriteLine($"{Clock.Frame} frames, {Clock.Unscaled:0.0} s of the game in {watch.Elapsed.TotalSeconds:0.0} s, {Output.Errors} errors");
+        Console.WriteLine($"{Clock.Frame} frames, {Clock.Unscaled:0.0} s of the game in {watch.Elapsed.TotalSeconds:0.0} s, {Output.Errors} errors, memory tidied {GC.CollectionCount(0)} times");
         if (options.TryGetValue("missing", out string names))
         {
             foreach (var (name, count) in Missing.Report(names).Take(60)) Console.WriteLine($"{count,9} {name}");
@@ -128,10 +140,31 @@ internal static class Session
             {
                 _mod = mod;
                 var state = mod.GetType("VoxelTycoonMP.Net.SessionController").GetProperty("State", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                _state = () => state.GetValue(null).ToString();
+                _state = (Func<string>)typeof(Session).GetMethod(nameof(Named), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).MakeGenericMethod(state.PropertyType)
+                    .Invoke(null, new[] { state.GetGetMethod(true), mod.GetType("VoxelTycoonMP.Net.SessionController").GetField("KeyRoleState", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null) });
             }
         }
         return _state?.Invoke() is "Connecting" or "ReceivingCheckpoint" or "LoadingWorld";
+    }
+
+    // спрашиваем каждый кадр, а меняется состояние раз десять за партию: имя ищем, только когда оно другое
+    private static Func<string> Named<T>(System.Reflection.MethodInfo getter, string slot) where T : struct
+    {
+        var get = (Func<T>)Delegate.CreateDelegate(typeof(Func<T>), getter);
+        var last = get();
+        string name = last.ToString();
+        object kept = null;
+        return () =>
+        {
+            // слот, где мод держит состояние: пока в нём тот же объект, сменить его никто не мог
+            object raw = slot == null ? null : AppDomain.CurrentDomain.GetData(slot);
+            if (raw != null && ReferenceEquals(raw, kept)) return name;
+            kept = raw;
+            var now = get();
+            if (EqualityComparer<T>.Default.Equals(now, last)) return name;
+            last = now;
+            return name = now.ToString();
+        };
     }
 
     // время прогона вышло: закрывает игру сам мод, как и без спешки

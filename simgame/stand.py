@@ -15,6 +15,7 @@ import glob
 import hashlib
 import inspect
 import json
+import mmap
 import os
 import re
 import shutil
@@ -25,6 +26,8 @@ import sys
 import threading
 import time
 import uuid
+
+import packing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -46,8 +49,9 @@ FRESH_STEPS = ["build_hq", "build_factory", "build_depot name=car", "buy_vehicle
                "build_wired_rail", "research_set"]
 WORLDS = os.path.join(HERE, "bin", "worlds")
 # Память: сколько гигабайт берёт одна сторона партии и сколько можно занять всем прогонам вместе
-SIDE = {"fresh": 0.55, "small": 0.85, "big": 2.4}
+SIDE = {"fresh": 0.43, "small": 0.66, "big": 2.4}
 BUDGET = 10
+CURVES = os.path.join(HERE, "bin", "curves2.json")
 # чего нет в шапке сценария
 EXTRA = {
     "separate_rejoin": {"KillHostAt": "285"},
@@ -222,19 +226,25 @@ def full_speed():
         kernel.SetProcessInformation(ctypes.c_void_p(-1), 4, (ctypes.c_uint32 * 3)(1, 1, 0), 12)
 
 
+class Memory(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [(n, ctypes.c_uint64) for n in ("total", "free", "a", "b", "c", "d", "e")]
+
+
+def free_memory():
+    """Сколько гигабайт памяти компьютера сейчас свободно."""
+    if os.name != "nt":
+        return 24
+    memory = Memory(size=ctypes.sizeof(Memory))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory))
+    return memory.free / 2 ** 30
+
+
 def room(budget):
-    """Сколько гигабайт можно занять партиями: не больше заданного, и 8 свободных остаётся игроку."""
-    free = 16
-    if os.name == "nt":
-        class Memory(ctypes.Structure):
-            _fields_ = [("size", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [(n, ctypes.c_uint64) for n in ("total", "free", "a", "b", "c", "d", "e")]
-        memory = Memory(size=ctypes.sizeof(Memory))
-        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory))
-        free = memory.free / 2 ** 30
-    return min(budget, free - 8)
+    """Сколько гигабайт можно занять партиями вместе с уже идущими: не больше заданного, и 8 свободных остаётся игроку."""
+    return min(budget, free_memory() + gauge.now - 8)
 
 
-_taken = set()
+_taken, _ports = set(), threading.Lock()
 
 
 def ports():
@@ -242,8 +252,11 @@ def ports():
     shift = 500 + os.getpid() % 200 * 100
     while True:
         shift = shift + 10 if shift < 23000 else 500
-        if shift in _taken:
-            continue
+        # миры готовятся по нескольку сразу
+        with _ports:
+            if shift in _taken:
+                continue
+            _taken.add(shift)
         try:
             for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
                 for port in (25566, 25567):
@@ -251,7 +264,6 @@ def ports():
                         probe.bind(("0.0.0.0", port + shift))
         except OSError:
             continue
-        _taken.add(shift)
         return shift
 
 
@@ -331,13 +343,18 @@ def mint(name, args, steps, source=None):
     return made
 
 
+@functools.lru_cache(None)
+def maker():
+    """Чем делается лёгкая копия. Один ответ на весь прогон: правка посреди него не должна менять миры у ещё не начатых партий."""
+    return inspect.getsource(mint) + repr(FRESH_STEPS) + read(os.path.join(HERE, "Host", "Smaller.cs"))
+
+
 def small(save, args):
     """Лёгкая копия сохранения: регионы с постройками игроков, один соседний и часть поездов. Без имени — новая игра."""
     source = os.path.join(SAVES, save) if save else None
     kind = "%s-%s-" % (save[:-4] if save else "fresh", args.line)
     # копия годится, пока прежние само сохранение, игра и то, чем копию делают
-    maker = inspect.getsource(mint) + repr(FRESH_STEPS) + read(os.path.join(HERE, "Host", "Surroundings.cs"))
-    name = kind + brief((maker + game_print(args.game) + (save_print(source) if save else "")).encode())
+    name = kind + brief((maker() + game_print(args.game) + (save_print(source) if save else "")).encode())
     made = os.path.join(WORLDS, name + ".sav")
     if not os.path.exists(made):
         mint(name, args, [] if save else FRESH_STEPS, source)
@@ -351,18 +368,57 @@ def read(path):
     return open(path, encoding="utf-8-sig").read()
 
 
+class Counters(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("faults", ctypes.c_uint32)] + [(n, ctypes.c_size_t) for n in ("peak", "now", "a", "b", "c", "d", "private", "most")]
+
+
+def memory_of(process):
+    """Своя память процесса, гигабайты: сейчас и наибольшая за его жизнь."""
+    memory = Counters(size=ctypes.sizeof(Counters))
+    ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(int(process._handle)), ctypes.byref(memory), memory.size)
+    return memory.private / 2 ** 30, memory.most / 2 ** 30
+
+
 def spent(process):
-    """Сколько секунд процессора и гигабайт памяти (пик) взял завершённый процесс."""
+    """Сколько секунд процессора и гигабайт своей памяти (пик) взял завершённый процесс."""
     if os.name != "nt":
         return 0.0, 0.0
     times = (ctypes.c_uint64 * 4)()
     ctypes.windll.kernel32.GetProcessTimes(ctypes.c_void_p(int(process._handle)), *[ctypes.byref(times, 8 * i) for i in range(4)])
+    return (times[3] + times[2]) / 1e7, memory_of(process)[1]
 
-    class Memory(ctypes.Structure):
-        _fields_ = [("size", ctypes.c_uint32), ("faults", ctypes.c_uint32)] + [(n, ctypes.c_size_t) for n in ("peak", "now", "a", "b", "c", "d", "e", "f")]
-    memory = Memory(size=ctypes.sizeof(Memory))
-    ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(int(process._handle)), ctypes.byref(memory), memory.size)
-    return (times[3] + times[2]) / 1e7, memory.peak / 2 ** 30
+
+def processor():
+    """Сколько времени процессор компьютера работал и сколько всего прошло, в сумме по ядрам."""
+    idle, kernel, user = ctypes.c_uint64(), ctypes.c_uint64(), ctypes.c_uint64()
+    ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
+    return kernel.value + user.value - idle.value, kernel.value + user.value
+
+
+class Gauge(threading.Thread):
+    """Сколько памяти партии занимают на самом деле все вместе: сумма пиков по одному этого не говорит."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.sides, self.now, self.most, self.least, self.done = [], 0.0, 0.0, float("inf"), threading.Event()
+        # с --spent: как шёл прогон по четвертям секунды
+        self.log = None
+
+    def run(self):
+        began, before = time.time(), processor()
+        while os.name == "nt" and not self.done.wait(0.25):
+            self.sides = [p for p in self.sides if p.poll() is None]
+            self.now = now = sum(memory_of(p)[0] for p in self.sides)
+            self.most = max(self.most, now)
+            self.least = min(self.least, free_memory())
+            if self.log:
+                after = processor()
+                busy = 100 * (after[0] - before[0]) / max(1, after[1] - before[1])
+                before = after
+                self.log.write("%.1f с: сторон %d, память %.2f ГБ, процессор %.0f%%\n" % (time.time() - began, len(self.sides), now, busy))
+
+
+gauge = Gauge()
 
 
 class Run:
@@ -394,6 +450,8 @@ class Run:
         self.outs, self.stopped = {}, set()
         # игра упала: это не «не успели дождаться», повтором не проверяется
         self.crashed = False
+        # сколько гигабайт партия занимала на каждой секунде и какой был час игры
+        self.curve = []
 
     def weight(self):
         """Сколько гигабайт возьмёт партия."""
@@ -410,13 +468,10 @@ class Run:
         return saves_of(self.name, self.options, self.text, self.args.world)
 
     def write_clock(self, slot, value):
-        with open(self.clock, "r+b", buffering=0) as handle:
-            handle.seek(slot * 8)
-            handle.write(struct.pack("<d", value))
+        self.times[slot * 8:slot * 8 + 8] = struct.pack("<d", value)
 
     def read_clock(self, slot):
-        with open(self.clock, "rb", buffering=0) as handle:
-            return struct.unpack("<%dd" % SLOTS, handle.read(SLOTS * 8))[slot]
+        return struct.unpack("<d", self.times[slot * 8:slot * 8 + 8])[0]
 
     def start(self, role, slot, offset, duration, life=1, save=TEST_SAVE):
         home = os.path.join(self.folder, "home-" + role)
@@ -455,8 +510,10 @@ class Run:
             command[command.index("--mods") + 1] = stranger(command[command.index("--mods") + 1])
         if self.args.mode == "fast" and self.name not in SMOOTH:
             command[3:3] = ["--step", str(1 / 15)]
-        if self.args.profile:
+        if self.args.profile or self.args.garbage:
             command[3:3] = ["--profile", os.path.join(self.folder, role, "profile%d.txt" % life)]
+        if self.args.garbage:
+            command[3:3] = ["--garbage", "1"]
         if self.args.costs:
             command[3:3] = ["--costs", os.path.join(self.folder, role, "costs%d.txt" % life)]
             if self.args.time:
@@ -467,6 +524,7 @@ class Run:
         flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0
         # рабочая папка — сама игра: предметы мира она читает из Content/base
         self.processes[slot] = (role, subprocess.Popen(command, cwd=self.args.game, stdout=out, stderr=subprocess.STDOUT, creationflags=flags))
+        gauge.sides = gauge.sides + [self.processes[slot][1]]
 
     def stop(self, slot):
         role, process = self.processes[slot]
@@ -490,7 +548,17 @@ class Run:
         os.makedirs(os.path.join(self.folder, "shots"), exist_ok=True)
         open(self.script, "w", encoding="utf-8").write(self.text)
         with open(self.clock, "wb") as handle:
-            handle.write(struct.pack("<%dd" % SLOTS, *[float("inf")] * SLOTS))
+            # время каждой стороны и следом — до какого часа она ждёт остальных (Meeting.cs)
+            handle.write(struct.pack("<%dd" % (SLOTS * 2), *[float("inf")] * SLOTS * 2))
+        # часы открыты всю партию: спрашиваем их десятки раз в секунду, а каждое открытие файла проверяет антивирус
+        with open(self.clock, "r+b") as handle:
+            self.times = mmap.mmap(handle.fileno(), 0)
+        try:
+            return self.party(began, o)
+        finally:
+            self.times.close()
+
+    def party(self, began, o):
         duration, guests, join = self.number_of("Duration"), self.number_of("Guests"), self.number_of("JoinDelay")
         only = "HostOnly" in o
         mode = "hostonly" if only else "refused" if self.name in STRANGERS else "party%d" % guests if guests > 1 else "pair"
@@ -505,12 +573,22 @@ class Run:
             for i in range(guests):
                 self.start("guest" if i == 0 else "guest%d" % (i + 1), i + 1, join + i * self.number_of("GuestGap"), duration)
         guest_back = host_back = None
+        # какой час партии наступил на какой секунде: видно, где она стоит
+        pace = open(os.path.join(self.folder, "pace.txt"), "w") if self.args.spent else None
         while any(p.poll() is None for _, p in self.processes.values()) or guest_back or host_back:
             for slot, (_, process) in self.processes.items():
                 if process.poll() is not None:
                     self.write_clock(slot, float("inf"))
             alive = [self.read_clock(s) for s, (_, p) in self.processes.items() if p.poll() is None]
             now = min(alive) if alive else 1e9
+            size = sum(memory_of(p)[0] for _, p in self.processes.values() if p.poll() is None)
+            while len(self.curve) <= time.time() - began:
+                self.curve.append(self.curve[-1] if self.curve else [0.0, 0.0])
+            most, hour = self.curve[-1]
+            self.curve[-1] = [round(max(most, size), 3), round(max(hour, now if now < 1e9 else 0.0), 2)]
+            if pace:
+                pace.write("%.1f %s\n" % (time.time() - began, " ".join("%d:%.1f:%.2f" % (s, self.read_clock(s), memory_of(p)[0] if p.poll() is None else 0)
+                                                                     for s, (_, p) in self.processes.items())))
             if kill_guest and now >= join + kill_guest:
                 self.stop(1)
                 open(os.path.join(self.folder, "rejoin.txt"), "w").write("kill guest at %d" % now)
@@ -527,6 +605,8 @@ class Run:
                     open(os.path.join(self.folder, "hostkill.txt"), "w").write("host not killed: no checkpoint")
                 kill_host = 0
             time.sleep(0.1)
+        if pace:
+            pace.close()
         self.cost = [(role, *spent(p)) for role, p in self.processes.values()]
         for role in {r for r, _ in self.processes.values()}:
             log = os.path.join(self.folder, "home-" + role, "Player.log")
@@ -551,6 +631,7 @@ class Run:
 
 
 def main():
+    global gauge
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*")
     parser.add_argument("--jobs", type=int, default=0, help="сколько партий рядом, не больше; предел памяти (--memory) действует и с ним")
@@ -564,7 +645,9 @@ def main():
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--world", default="small", choices=["small", "big"], help="small — лёгкие копии сохранений: только регионы с постройками игроков; big — сохранения целиком")
     parser.add_argument("--profile", action="store_true", help="то же по методам, снимками стека; игра под ним может упасть")
+    parser.add_argument("--garbage", action="store_true", help="--profile не по времени, а по созданным объектам: строка стека на каждые 64 КБ")
     parser.add_argument("--time", help="вместе с --costs: какие методы замерить отдельно, Тип.Метод через запятую")
+    parser.add_argument("--spent", action="store_true", help="показать процессорное время и память каждой стороны")
     parser.add_argument("--costs", action="store_true", help="записать, на что ушло время: costs1.txt у каждой стороны")
     args = parser.parse_args()
     args.game = args.game or game_folder(args.line)
@@ -581,33 +664,69 @@ def main():
     if not args.keep and os.path.isdir(RUNS):
         shutil.rmtree(RUNS, ignore_errors=True)
     os.makedirs(RUNS, exist_ok=True)
+    # поиск Windows читает каждый новый файл прогона и занимает этим половину ядра: просим его эту папку пропускать
+    ctypes.windll.kernel32.SetFileAttributesW(RUNS, 0x2010)
     began, bad = time.time(), 0
     names = args.names or [n for n in known if n != "fixture_mint" and not (args.line == "0.89" and n in ONLY_090)]
     runs = [Run(known[name], args) for name in names]
+    curves = packing.Curves(CURVES)
+
+    def known_as(run):
+        return " ".join((args.line, "strict" if run.again else args.mode, args.world, run.name))
+
+    def plan(run):
+        run.ahead = packing.Ahead(curves.get(known_as(run)), run.weight())
+        return run
+
+    def seconds(run):
+        """Сколько партия продлится: как в прошлый раз, у незнакомой — по часам сценария, они идут раз в десять быстрее."""
+        return run.ahead.took or ((run.number_of("KillHostAt") + run.number_of("KillGuestAt")) * 2
+                                  + (0 if "HostOnly" in run.options else run.number_of("Duration") + 100 * run.number_of("Guests"))) / 10
     # длинные вперёд: иначе в конце все ждут одну
-    runs.sort(key=lambda r: -(r.number_of("KillHostAt") + r.number_of("KillGuestAt")) * 2 - (0 if "HostOnly" in r.options else r.number_of("Duration") + 100 * r.number_of("Guests")))
+    runs = sorted(map(plan, runs), key=seconds, reverse=True)
     if args.world == "small":
-        for save in sorted(set().union(*(r.saves() for r in runs))):
-            small(save, args)
-    # пускаем первую по списку партию, которой хватает места: рядом с тяжёлой помещаются две лёгкие
-    most, limit = args.jobs or max(1, (os.cpu_count() or 4) * 2 // 5), room(args.memory)
-    flaky, passed, queue, jobs, held = {}, [], runs[:], {}, {}
+        # обрезка держит в памяти большой мир целиком: рядом столько, сколько помещается
+        with concurrent.futures.ThreadPoolExecutor(max(1, int(room(args.memory) / SIDE["big"]))) as pool:
+            list(pool.map(lambda save: small(save, args), sorted(set().union(*(r.saves() for r in runs)))))
+    most, place = args.jobs or max(1, (os.cpu_count() or 4) * 5 // 7), packing.Room(0)
+    flaky, passed, queue, jobs, held, before = {}, [], runs[:], {}, {}, time.time()
+    gauge = Gauge()
+    gauge.log = open(os.path.join(RUNS, "gauge.txt"), "w", encoding="utf-8") if args.spent else None
+    gauge.start()
     with concurrent.futures.ThreadPoolExecutor(most) as pool:
         while queue or jobs:
+            now, place.limit = time.time(), room(args.memory)
+            for run in jobs.values():
+                size, hour = run.curve[-1] if run.curve else (0.0, 0.0)
+                place.seen(run, now - before, hour, size)
+            before, load = now, place.load(300)
+            # первая по списку, которой хватает места до самого её конца
             for run in queue[:]:
-                if len(jobs) < most and (not jobs or sum(r.weight() for r in jobs.values()) + run.weight() <= limit):
+                if len(jobs) < most and place.fits(run.ahead, load):
                     queue.remove(run)
                     # пока партия не пройдена, прежний успех не в счёт: прогон могут прервать
                     held.update(forget(args.line, [run.name]))
                     jobs[pool.submit(run.play)] = run
-            job = next(concurrent.futures.as_completed(jobs))
-            del jobs[job]
+                    place.enter(run, run.ahead)
+                    load = place.load(300)
+            if not jobs:
+                raise SystemExit("не хватает памяти: партии %s нужно %.1f ГБ, можно занять %.1f (предел %.1f, свободно %.1f, из них 8 остаются игроку)"
+                                 % (queue[0].name, queue[0].ahead.peak, place.limit, args.memory, free_memory()))
+            # место освобождается и без конца партий: спрашиваем дважды в секунду
+            done, _ = concurrent.futures.wait(jobs, timeout=0.5, return_when=concurrent.futures.FIRST_COMPLETED)
+            if not done:
+                continue
+            job = done.pop()
+            place.leave(jobs.pop(job))
             run, code, took, fails = job.result()
             # короткая партия может кончиться, пока изменение ещё в пути: решает такая же, но с полными сроками
             replay = code != 0 and args.mode != "strict" and not run.again and not run.crashed
             bad += code != 0 and not replay
             if code == 0:
                 passed.append(run.name)
+                # в одиночку партия идёт быстрее, чем в полном наборе: такую кривую берём, только пока другой нет
+                if run.curve and (len(runs) >= 20 or not run.ahead.took):
+                    curves.put({known_as(run): run.curve})
                 key = args.line + " " + run.name
                 if key in held:
                     remember({key: held[key]})
@@ -615,8 +734,8 @@ def main():
             print("%s %-22s %4.0f с  %s%s" % (word, run.name, took, "(с полными сроками) " if run.again else "", os.path.relpath(run.folder, REPO) if code else ""))
             if replay:
                 flaky[run.name] = (fails or ["причина не названа"])[0]
-                queue.insert(0, Run(run.scenario, args, again=True))
-            if args.costs:
+                queue.insert(0, plan(Run(run.scenario, args, again=True)))
+            if args.costs or args.profile or args.spent:
                 print("         " + ", ".join("%s: процессор %.0f с, память %.2f ГБ" % c for c in run.cost))
             for line in fails[:6]:
                 print("         " + line[:260])
@@ -624,7 +743,9 @@ def main():
         open(args.passed, "w", encoding="utf-8").write("\n".join(passed))
     for name, why in flaky.items():
         print("не с первого раза: %s — %s" % (name, why[:220]))
-    print("сценариев %d, провалов %d, %.0f с" % (len(runs), bad, time.time() - began))
+    gauge.done.set()
+    print("сценариев %d, провалов %d, %.0f с; память всех партий сразу — до %.1f ГБ, свободной оставалось от %.0f ГБ"
+          % (len(runs), bad, time.time() - began, gauge.most, min(gauge.least, free_memory())))
     return 1 if bad else 0
 
 

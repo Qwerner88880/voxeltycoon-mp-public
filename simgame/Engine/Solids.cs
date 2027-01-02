@@ -16,6 +16,7 @@ public sealed class Solid
     // ящик в мире: середина, половины сторон, поворот
     public Vector3 Center, Half, Min, Max;
     public Quaternion Turn;
+    public Axes Axes;
     public bool Dirty = true;
     public readonly List<(int, int)> Cells = new();
     public int Mark;
@@ -25,6 +26,67 @@ public sealed class Solid
     public bool Trigger;
     // клетки сетки, в которых он записан
     public int X1, X2, Z1, Z2;
+    // слой, под которым он в сетке
+    public int Layer;
+    // тело с Rigidbody на том же объекте: касания бывают только у таких и с такими
+    public Part Mover;
+    // сдвинулся или появился после прошлого шага физики
+    public bool Shifted;
+    // размеры и середина в осях самого объекта: при переезде они прежние, читаем их заново, только когда сменили (Changed)
+    public Vector3 LocalCenter, LocalSize;
+    public bool Resized = true;
+    // сетка ещё не посчитана (MeshBody.Later): стороны ящика известны, а высота — нет
+    public bool Rough;
+}
+
+// Направления сторон повёрнутого ящика
+public readonly struct Axes
+{
+    public readonly Vector3 X, Y, Z;
+
+    public Axes(Quaternion turn)
+    {
+        X = turn * Vector3.right;
+        Y = turn * Vector3.up;
+        Z = turn * Vector3.forward;
+    }
+
+    public Vector3 this[int i] => i == 0 ? X : i == 1 ? Y : Z;
+}
+
+// Клетка сетки: все тела подряд и они же по слоям. Машина касается двух-трёх слоёв из тридцати двух, а тел в клетке сотни
+public sealed class Square
+{
+    public readonly List<Solid> All = new();
+    public readonly List<Solid>[] Layers = new List<Solid>[32];
+    // в каких слоях кто-то есть
+    public uint Taken;
+
+    public void Add(Solid solid)
+    {
+        All.Add(solid);
+        (Layers[solid.Layer] ??= new List<Solid>()).Add(solid);
+        Taken |= 1u << solid.Layer;
+    }
+
+    public void Remove(Solid solid)
+    {
+        Out(All, solid);
+        var layer = Layers[solid.Layer];
+        Out(layer, solid);
+        if (layer.Count == 0) Taken &= ~(1u << solid.Layer);
+    }
+
+    // сравнение по ссылке: общий List.Remove спрашивает об этом через три вызова на каждого
+    private static void Out(List<Solid> list, Solid solid)
+    {
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            if (!ReferenceEquals(list[i], solid)) continue;
+            list.RemoveAt(i);
+            return;
+        }
+    }
 }
 
 public static class Solids
@@ -33,11 +95,12 @@ public static class Solids
     private const int Many = 64;
 
     private static readonly Dictionary<Part, Solid> All = new();
-    private static readonly Dictionary<(int, int), List<Solid>> Grid = new();
+    private static readonly Dictionary<(int, int), Square> Grid = new();
     private static readonly List<Solid> Large = new();
     private static readonly List<Solid> Changed = new();
-    private static readonly HashSet<(Solid, Solid)> Ignored = new();
-    private static Dictionary<(Solid, Solid), int> _touching = new();
+    // пара тел — их номера одним числом
+    private static readonly HashSet<long> Ignored = new();
+    private static Dictionary<long, (Solid, Solid)> _touching = new(), _spare = new();
     private static uint[] _layers;
     private static int _mark;
 
@@ -45,10 +108,33 @@ public static class Solids
 
     public static Solid Of(Collider collider) => All[(Part)Body.Of(collider)];
 
+    // Включилось, выключилось или пропало что-нибудь с прошлого шага: тогда касания считаются заново у всех. Если тела только
+    // двигались, заново — лишь у сдвинувшихся: едут два десятка машин из трёхсот, остальные касаются тех же, что и были
+    private static bool _stirred = true;
+    private static readonly List<Solid> Shifted = new();
+    private static readonly List<Solid> Moving = new();
+
+    // у объекта появилось или пропало тело, которое может двигаться
+    public static void Movable(Part body, bool can)
+    {
+        foreach (var part in body.Node.Parts)
+        {
+            if (!All.TryGetValue(part, out var solid) || solid.Mover != null == can) continue;
+            solid.Mover = can ? body : null;
+            if (can) Moving.Add(solid);
+            else Moving.Remove(solid);
+        }
+        Stir();
+    }
+
+    public static void Stir() => _stirred = true;
+
     public static void Add(Part part)
     {
         if (part.Owner is not Collider) return;
         var solid = All[part] = new Solid { Part = part, Place = part.Node.Place };
+        foreach (var near in part.Node.Parts) if (near.Owner is Rigidbody) solid.Mover = near;
+        if (solid.Mover != null) Moving.Add(solid);
         Changed.Add(solid);
         Count(part.Node.Place, 1);
     }
@@ -57,9 +143,11 @@ public static class Solids
     {
         if (part.Owner is not Collider || !All.TryGetValue(part, out var solid)) return;
         All.Remove(part);
+        if (solid.Mover != null) Moving.Remove(solid);
+        Stir();
         Leave(solid);
         Count(part.Node.Place, -1);
-        Ignored.RemoveWhere(p => p.Item1 == solid || p.Item2 == solid);
+        if (Ignored.Count > 0) Ignored.RemoveWhere(p => (int)(p >> 32) == part.Id || (int)p == part.Id);
     }
 
     public static void Count(Place place, int change)
@@ -70,13 +158,20 @@ public static class Solids
     public static void Moved(Place place)
     {
         if (place.Solids == 0) return;
-        foreach (var part in place.Node.Parts) if (part.Owner is Collider) Spoil(part);
+        foreach (var part in place.Node.Parts) if (part.Owner is Collider && All.TryGetValue(part, out var solid)) Spoil(solid);
         foreach (var child in place.Children) Moved(child);
     }
 
     public static void Spoil(Part part)
     {
-        if (!All.TryGetValue(part, out var solid) || solid.Dirty) return;
+        if (!All.TryGetValue(part, out var solid)) return;
+        solid.Resized = true;
+        Spoil(solid);
+    }
+
+    private static void Spoil(Solid solid)
+    {
+        if (solid.Dirty) return;
         solid.Dirty = true;
         Changed.Add(solid);
     }
@@ -95,11 +190,18 @@ public static class Solids
         {
             solid.Dirty = false;
             if (!All.ContainsKey(solid.Part)) continue;
+            // о сдвиге должен узнать и ближайший шаг, даже если раньше него кто-то спросил, кто рядом
+            if (!solid.Shifted)
+            {
+                solid.Shifted = true;
+                Shifted.Add(solid);
+            }
             Measure(solid);
             int x1 = Floor(solid.Min.x), x2 = Floor(solid.Max.x), z1 = Floor(solid.Min.z), z2 = Floor(solid.Max.z);
             // машина почти всегда остаётся в тех же клетках
-            if (solid.Cells.Count > 0 && solid.X1 == x1 && solid.X2 == x2 && solid.Z1 == z1 && solid.Z2 == z2) continue;
+            if (solid.Cells.Count > 0 && solid.X1 == x1 && solid.X2 == x2 && solid.Z1 == z1 && solid.Z2 == z2 && solid.Layer == solid.Part.Node.Layer) continue;
             Leave(solid);
+            solid.Layer = solid.Part.Node.Layer;
             (solid.X1, solid.X2, solid.Z1, solid.Z2) = (x1, x2, z1, z2);
             if ((long)(x2 - x1 + 1) * (z2 - z1 + 1) > Many)
             {
@@ -110,8 +212,8 @@ public static class Solids
             {
                 for (int z = z1; z <= z2; z++)
                 {
-                    if (!Grid.TryGetValue((x, z), out var list)) Grid[(x, z)] = list = new List<Solid>();
-                    list.Add(solid);
+                    if (!Grid.TryGetValue((x, z), out var square)) Grid[(x, z)] = square = new Square();
+                    square.Add(solid);
                     solid.Cells.Add((x, z));
                 }
             }
@@ -123,6 +225,20 @@ public static class Solids
 
     private static void Measure(Solid solid)
     {
+        if (solid.Resized) Sized(solid);
+        solid.Place.World(out _, out solid.Turn, out var scale);
+        solid.Axes = new Axes(solid.Turn);
+        solid.Center = solid.Place.ToWorld(solid.LocalCenter);
+        var half = Vector3.Scale(solid.LocalSize, scale) * 0.5f;
+        solid.Half = new Vector3(Mathf.Abs(half.x), Mathf.Abs(half.y), Mathf.Abs(half.z));
+        var reach = Reach(solid.Half, solid.Turn);
+        solid.Min = solid.Center - reach;
+        solid.Max = solid.Center + reach;
+    }
+
+    private static void Sized(Solid solid)
+    {
+        solid.Resized = false;
         solid.Trigger = solid.Part.Get("trigger", false);
         Vector3 center, size;
         switch (solid.Collider)
@@ -133,7 +249,8 @@ public static class Solids
                 break;
             case MeshCollider:
                 var mesh = solid.Part.Get<Mesh>("mesh");
-                var bounds = Body.Alive(mesh) ? mesh.bounds : default;
+                solid.Rough = Body.Alive(mesh) && ((MeshBody)mesh.__sim).Later != null;
+                var bounds = solid.Rough ? ((MeshBody)mesh.__sim).Ground : Body.Alive(mesh) ? mesh.bounds : default;
                 center = bounds.center;
                 size = bounds.size;
                 break;
@@ -147,13 +264,15 @@ public static class Solids
                 size = Vector3.one * (solid.Part.Get("radius", 0.5f) * 2f);
                 break;
         }
-        solid.Place.World(out _, out solid.Turn, out var scale);
-        solid.Center = solid.Place.ToWorld(center);
-        var half = Vector3.Scale(size, scale) * 0.5f;
-        solid.Half = new Vector3(Mathf.Abs(half.x), Mathf.Abs(half.y), Mathf.Abs(half.z));
-        var reach = Reach(solid.Half, solid.Turn);
-        solid.Min = solid.Center - reach;
-        solid.Max = solid.Center + reach;
+        (solid.LocalCenter, solid.LocalSize) = (center, size);
+    }
+
+    // До сетки, которую отложили, дошла очередь: считаем её и мерим ящик заново. Клетки прежние: стороны были верны сразу
+    private static void Settled(Solid solid)
+    {
+        MeshBody.Of(solid.Part.Get<Mesh>("mesh"));
+        solid.Resized = true;
+        Measure(solid);
     }
 
     private static Vector3 Reach(Vector3 half, Quaternion turn)
@@ -166,60 +285,113 @@ public static class Solids
     {
         var solid = Of(collider);
         if (solid.Dirty) Measure(solid);
+        if (solid.Rough) Settled(solid);
         return new Bounds(solid.Center, solid.Max - solid.Min);
     }
 
-    // Все, чей ящик задевает область
-    private static IEnumerable<Solid> Near(Vector3 min, Vector3 max, int mask, QueryTriggerInteraction triggers)
+    // Один список на все вопросы «кто рядом»: ответ читают сразу, до следующего вопроса. Вопросов тысячи в секунду
+    private static readonly List<Solid> Found = new();
+
+    private static void Look(List<Solid> list, int mark, Vector3 min, Vector3 max, QueryTriggerInteraction triggers)
     {
-        Settle();
-        int mark = ++_mark;
-        int x1 = Floor(min.x), x2 = Floor(max.x), z1 = Floor(min.z), z2 = Floor(max.z);
-        IEnumerable<Solid> candidates = Large;
-        if ((long)(x2 - x1 + 1) * (z2 - z1 + 1) > 4096) candidates = All.Values;
-        else
+        for (int i = 0; i < list.Count; i++)
         {
-            var found = new List<Solid>(Large);
-            for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++) if (Grid.TryGetValue((x, z), out var list)) found.AddRange(list);
-            candidates = found;
-        }
-        foreach (var solid in candidates)
-        {
+            var solid = list[i];
             if (solid.Mark == mark) continue;
             solid.Mark = mark;
-            if ((mask & (1 << solid.Part.Node.Layer)) == 0 || triggers == QueryTriggerInteraction.Ignore && solid.Trigger) continue;
-            if (solid.Min.x > max.x || solid.Max.x < min.x || solid.Min.y > max.y || solid.Max.y < min.y || solid.Min.z > max.z || solid.Max.z < min.z) continue;
-            if (solid.On) yield return solid;
+            if (triggers == QueryTriggerInteraction.Ignore && solid.Trigger) continue;
+            if (solid.Min.x > max.x || solid.Max.x < min.x || solid.Min.y > max.y || solid.Max.y < min.y || solid.Min.z > max.z || solid.Max.z < min.z || !solid.On) continue;
+            if (solid.Rough)
+            {
+                Settled(solid);
+                if (solid.Min.y > max.y || solid.Max.y < min.y) continue;
+            }
+            Found.Add(solid);
         }
+    }
+
+    // Все, чей ящик задевает область
+    private static List<Solid> Near(Vector3 min, Vector3 max, int mask, QueryTriggerInteraction triggers)
+    {
+        Settle();
+        Found.Clear();
+        int mark = ++_mark;
+        foreach (var solid in Large) if ((mask & 1 << solid.Layer) == 0) solid.Mark = mark;
+        Look(Large, mark, min, max, triggers);
+        int x1 = Floor(min.x), x2 = Floor(max.x), z1 = Floor(min.z), z2 = Floor(max.z);
+        if ((long)(x2 - x1 + 1) * (z2 - z1 + 1) > 4096)
+        {
+            foreach (var square in Grid.Values) Look(square, mark, min, max, mask, triggers);
+            return Found;
+        }
+        for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++) if (Grid.TryGetValue((x, z), out var square)) Look(square, mark, min, max, mask, triggers);
+        return Found;
+    }
+
+    private static void Look(Square square, int mark, Vector3 min, Vector3 max, int mask, QueryTriggerInteraction triggers)
+    {
+        uint both = square.Taken & (uint)mask;
+        if (both == square.Taken)
+        {
+            Look(square.All, mark, min, max, triggers);
+            return;
+        }
+        for (int layer = 0; both != 0; layer++, both >>= 1) if ((both & 1) != 0) Look(square.Layers[layer], mark, min, max, triggers);
     }
 
     public static int OverlapBox(Vector3 center, Vector3 half, Quaternion turn, Collider[] results, int mask, QueryTriggerInteraction triggers)
     {
         half = new Vector3(Mathf.Abs(half.x), Mathf.Abs(half.y), Mathf.Abs(half.z));
         var reach = Reach(half, turn);
-        return Fill(Near(center - reach, center + reach, mask, triggers).Where(s => Cross(center, half, turn, s.Center, s.Half, s.Turn)), results);
+        int count = 0;
+        Axes axes = new(turn);
+        foreach (var solid in Near(center - reach, center + reach, mask, triggers))
+        {
+            if (count == results.Length) break;
+            if (Cross(center, half, axes, solid.Center, solid.Half, solid.Axes)) results[count++] = solid.Collider;
+        }
+        return count;
     }
 
     public static int OverlapSphere(Vector3 center, float radius, Collider[] results, int mask, QueryTriggerInteraction triggers)
     {
         var reach = Vector3.one * radius;
-        return Fill(Near(center - reach, center + reach, mask, triggers).Where(s => (Closest(s, center) - center).sqrMagnitude <= radius * radius), results);
+        int count = 0;
+        foreach (var solid in Near(center - reach, center + reach, mask, triggers))
+        {
+            if (count == results.Length) break;
+            if ((Closest(solid, center) - center).sqrMagnitude <= radius * radius) results[count++] = solid.Collider;
+        }
+        return count;
     }
 
     public static int OverlapCapsule(Vector3 a, Vector3 b, float radius, Collider[] results, int mask, QueryTriggerInteraction triggers)
     {
         var reach = Vector3.one * radius;
-        return Fill(Near(Vector3.Min(a, b) - reach, Vector3.Max(a, b) + reach, mask, triggers).Where(s => Distance(s, a, b) <= radius), results);
+        int count = 0;
+        foreach (var solid in Near(Vector3.Min(a, b) - reach, Vector3.Max(a, b) + reach, mask, triggers))
+        {
+            if (count == results.Length) break;
+            if (Distance(solid, a, b) <= radius) results[count++] = solid.Collider;
+        }
+        return count;
     }
 
     private static float Distance(Solid solid, Vector3 a, Vector3 b)
     {
+        // в осях самого ящика: поворот считается дважды, а не на каждую из полусотни проб
+        var back = Quaternion.Inverse(solid.Turn);
+        var half = solid.Half;
+        Vector3 first = back * (a - solid.Center), along = back * (b - solid.Center) - first;
         // расстояние вдоль отрезка выпукло: достаточно сужать его с двух сторон
         float from = 0f, to = 1f;
         float At(float t)
         {
-            var point = Vector3.Lerp(a, b, t);
-            return (Closest(solid, point) - point).magnitude;
+            float x = Math.Abs(first.x + along.x * t) - half.x, y = Math.Abs(first.y + along.y * t) - half.y, z = Math.Abs(first.z + along.z * t) - half.z;
+            if (x < 0f) x = 0f;
+            if (y < 0f) y = 0f;
+            if (z < 0f) z = 0f;
+            return (float)Math.Sqrt(x * x + y * y + z * z);
         }
         for (int i = 0; i < 24; i++)
         {
@@ -230,70 +402,110 @@ public static class Solids
         return At((from + to) / 2f);
     }
 
-    private static int Fill(IEnumerable<Solid> found, Collider[] results)
-    {
-        int count = 0;
-        foreach (var solid in found)
-        {
-            if (count == results.Length) break;
-            results[count++] = solid.Collider;
-        }
-        return count;
-    }
-
     public static Vector3 Closest(Solid solid, Vector3 point)
     {
         if (solid.Dirty) Measure(solid);
+        if (solid.Rough) Settled(solid);
         var local = Quaternion.Inverse(solid.Turn) * (point - solid.Center);
         local = new Vector3(Mathf.Clamp(local.x, -solid.Half.x, solid.Half.x), Mathf.Clamp(local.y, -solid.Half.y, solid.Half.y), Mathf.Clamp(local.z, -solid.Half.z, solid.Half.z));
         return solid.Center + solid.Turn * local;
     }
 
     // Пересекаются ли два повёрнутых ящика: ищем ось, вдоль которой между ними есть просвет
-    private static bool Cross(Vector3 c1, Vector3 h1, Quaternion q1, Vector3 c2, Vector3 h2, Quaternion q2)
+    private static bool Cross(Vector3 c1, Vector3 h1, in Axes a, Vector3 c2, Vector3 h2, in Axes b)
     {
-        var a = new[] { q1 * Vector3.right, q1 * Vector3.up, q1 * Vector3.forward };
-        var b = new[] { q2 * Vector3.right, q2 * Vector3.up, q2 * Vector3.forward };
         var between = c2 - c1;
-        bool Apart(Vector3 axis)
-        {
-            if (axis.sqrMagnitude < 1e-6f) return false;
-            float r1 = Mathf.Abs(Vector3.Dot(a[0], axis)) * h1.x + Mathf.Abs(Vector3.Dot(a[1], axis)) * h1.y + Mathf.Abs(Vector3.Dot(a[2], axis)) * h1.z;
-            float r2 = Mathf.Abs(Vector3.Dot(b[0], axis)) * h2.x + Mathf.Abs(Vector3.Dot(b[1], axis)) * h2.y + Mathf.Abs(Vector3.Dot(b[2], axis)) * h2.z;
-            return Mathf.Abs(Vector3.Dot(between, axis)) > r1 + r2;
-        }
-        for (int i = 0; i < 3; i++) if (Apart(a[i]) || Apart(b[i])) return false;
-        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) if (Apart(Vector3.Cross(a[i], b[j]))) return false;
+        if (Apart(a.X, between, h1, a, h2, b) || Apart(b.X, between, h1, a, h2, b)) return false;
+        if (Apart(a.Y, between, h1, a, h2, b) || Apart(b.Y, between, h1, a, h2, b)) return false;
+        if (Apart(a.Z, between, h1, a, h2, b) || Apart(b.Z, between, h1, a, h2, b)) return false;
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) if (Apart(Vector3.Cross(a[i], b[j]), between, h1, a, h2, b)) return false;
         return true;
     }
 
-    // Луч (с радиусом — шар, летящий по лучу): все попадания, ближние первыми
+    private static bool Apart(Vector3 axis, Vector3 between, Vector3 h1, in Axes a, Vector3 h2, in Axes b)
+    {
+        if (axis.sqrMagnitude < 1e-6f) return false;
+        float r1 = Mathf.Abs(Vector3.Dot(a.X, axis)) * h1.x + Mathf.Abs(Vector3.Dot(a.Y, axis)) * h1.y + Mathf.Abs(Vector3.Dot(a.Z, axis)) * h1.z;
+        float r2 = Mathf.Abs(Vector3.Dot(b.X, axis)) * h2.x + Mathf.Abs(Vector3.Dot(b.Y, axis)) * h2.y + Mathf.Abs(Vector3.Dot(b.Z, axis)) * h2.z;
+        return Mathf.Abs(Vector3.Dot(between, axis)) > r1 + r2;
+    }
+
+    private static readonly List<RaycastHit> Hits = new();
+    private static readonly Comparison<RaycastHit> Nearest = (x, y) => x.distance.CompareTo(y.distance);
+
+    // Луч (с радиусом — шар, летящий по лучу): все попадания, ближние первыми. Список живёт до следующего луча
     public static List<RaycastHit> Cast(Ray ray, float radius, float distance, int mask, QueryTriggerInteraction triggers)
     {
         distance = Mathf.Min(distance, 10000f);
-        Vector3 a = ray.origin, b = ray.origin + ray.direction * distance, reach = Vector3.one * radius;
-        var hits = new List<RaycastHit>();
-        foreach (var solid in Along(a, b, reach, mask, triggers)) if (Hit(solid, ray, radius, distance, out var hit)) hits.Add(hit);
-        hits.Sort((x, y) => x.distance.CompareTo(y.distance));
-        return hits;
+        Vector3 a = ray.origin, b = ray.origin + ray.direction * distance;
+        Hits.Clear();
+        Settle();
+        int mark = ++_mark;
+        Try(Large, mark, a, b, ray, radius, distance, mask, triggers);
+        // лучу игры 500 метров: идём не по всей области под ним, а только по клеткам, над которыми он проходит
+        int x1 = Floor(Mathf.Min(a.x, b.x) - radius), x2 = Floor(Mathf.Max(a.x, b.x) + radius);
+        for (int x = x1; x <= x2; x++)
+        {
+            float from = 0f, to = 1f;
+            if (Mathf.Abs(b.x - a.x) > 1e-4f)
+            {
+                from = Mathf.Clamp01((x * Cell - radius - a.x) / (b.x - a.x));
+                to = Mathf.Clamp01(((x + 1) * Cell + radius - a.x) / (b.x - a.x));
+            }
+            float one = Mathf.Lerp(a.z, b.z, from), two = Mathf.Lerp(a.z, b.z, to);
+            int z2 = Floor(Mathf.Max(one, two) + radius + 0.05f);
+            for (int z = Floor(Mathf.Min(one, two) - radius - 0.05f); z <= z2; z++)
+            {
+                if (!Grid.TryGetValue((x, z), out var square)) continue;
+                uint both = square.Taken & (uint)mask;
+                if (both == square.Taken) Try(square.All, mark, a, b, ray, radius, distance, mask, triggers);
+                else for (int layer = 0; both != 0; layer++, both >>= 1) if ((both & 1) != 0) Try(square.Layers[layer], mark, a, b, ray, radius, distance, mask, triggers);
+            }
+        }
+        if (Hits.Count > 1) Hits.Sort(Nearest);
+        return Hits;
     }
 
-    // Длинный косой луч задевает слишком большую область, поэтому идём по нему кусками
-    private static IEnumerable<Solid> Along(Vector3 a, Vector3 b, Vector3 reach, int mask, QueryTriggerInteraction triggers)
+    private static void Try(List<Solid> list, int mark, Vector3 a, Vector3 b, Ray ray, float radius, float distance, int mask, QueryTriggerInteraction triggers)
     {
-        var seen = new HashSet<Solid>();
-        int steps = Math.Max(1, (int)(new Vector2(b.x - a.x, b.z - a.z).magnitude / (Cell * 4f)));
-        for (int i = 0; i < steps; i++)
+        for (int i = 0; i < list.Count; i++)
         {
-            Vector3 from = Vector3.Lerp(a, b, i / (float)steps), to = Vector3.Lerp(a, b, (i + 1) / (float)steps);
-            foreach (var solid in Near(Vector3.Min(from, to) - reach, Vector3.Max(from, to) + reach, mask, triggers).ToList()) if (seen.Add(solid)) yield return solid;
+            var solid = list[i];
+            if (solid.Mark == mark) continue;
+            solid.Mark = mark;
+            if ((mask & 1 << solid.Layer) == 0 || triggers == QueryTriggerInteraction.Ignore && solid.Trigger) continue;
+            // сначала грубо: отрезок мимо прямого ящика
+            float from = 0f, to = 1f;
+            if (!Slab(a.x, b.x, solid.Min.x - radius, solid.Max.x + radius, ref from, ref to) || !Slab(a.z, b.z, solid.Min.z - radius, solid.Max.z + radius, ref from, ref to)
+                || !Slab(a.y, b.y, solid.Min.y - radius, solid.Max.y + radius, ref from, ref to)) continue;
+            if (!solid.On) continue;
+            if (solid.Rough)
+            {
+                Settled(solid);
+                if (!Slab(a.y, b.y, solid.Min.y - radius, solid.Max.y + radius, ref from, ref to)) continue;
+            }
+            if (Hit(solid, ray, radius, distance, out var hit)) Hits.Add(hit);
         }
+    }
+
+    // какой кусок отрезка a–b проходит между min и max, с запасом на округление
+    private static bool Slab(float a, float b, float min, float max, ref float from, ref float to)
+    {
+        const float spare = 0.01f;
+        float along = b - a;
+        if (along < 1e-6f && along > -1e-6f) return a >= min - spare && a <= max + spare;
+        float one = (min - spare - a) / along, two = (max + spare - a) / along;
+        if (one > two) (one, two) = (two, one);
+        if (one > from) from = one;
+        if (two < to) to = two;
+        return from <= to;
     }
 
     public static bool Hit(Solid solid, Ray ray, float radius, float distance, out RaycastHit hit)
     {
         hit = default;
         if (solid.Dirty) Measure(solid);
+        if (solid.Rough) Settled(solid);
         var back = Quaternion.Inverse(solid.Turn);
         Vector3 origin = back * (ray.origin - solid.Center), direction = back * ray.direction, half = solid.Half + Vector3.one * radius;
         float enter = float.NegativeInfinity, leave = float.PositiveInfinity;
@@ -341,8 +553,10 @@ public static class Solids
         normal = Vector3.up;
         bool found = false;
         var mesh = solid.Part.Get<Mesh>("mesh");
-        var points = mesh.vertices;
-        int[] corners = mesh.triangles;
+        var body = MeshBody.Of(mesh);
+        // сами данные сетки, а не их копии
+        var points = body.Channels.TryGetValue(UnityEngine.Rendering.VertexAttribute.Position, out var have) && have is Vector3[] own ? own : mesh.vertices;
+        int[] corners = body.Parts.Count == 1 ? body.Parts[0] : mesh.triangles;
         Vector3 origin = solid.Place.ToLocal(ray.origin), along = solid.Place.ToLocal(ray.origin + ray.direction) - origin;
         for (int i = 0; i + 2 < corners.Length; i += 3)
         {
@@ -371,9 +585,10 @@ public static class Solids
         var pair = Pair(Of(one), Of(two));
         if (ignore) Ignored.Add(pair);
         else Ignored.Remove(pair);
+        Stir();
     }
 
-    private static (Solid, Solid) Pair(Solid a, Solid b) => a.Part.Id < b.Part.Id ? (a, b) : (b, a);
+    private static long Pair(Solid a, Solid b) => a.Part.Id < b.Part.Id ? (long)a.Part.Id << 32 | (uint)b.Part.Id : (long)b.Part.Id << 32 | (uint)a.Part.Id;
 
     public static Part BodyOver(Place place)
     {
@@ -407,48 +622,84 @@ public static class Solids
         uint meets = (_layers ??= ReadLayers())[mine.Part.Node.Layer];
         void Look(List<Solid> list)
         {
-            foreach (var solid in list)
+            for (int i = 0; i < list.Count; i++)
             {
+                var solid = list[i];
                 if (solid.Mark == mark) continue;
                 solid.Mark = mark;
                 if (solid == mine || !(mine.Trigger || solid.Trigger) || (meets >> solid.Part.Node.Layer & 1) == 0) continue;
                 if (solid.Min.x > mine.Max.x || solid.Max.x < mine.Min.x || solid.Min.y > mine.Max.y || solid.Max.y < mine.Min.y || solid.Min.z > mine.Max.z || solid.Max.z < mine.Min.z) continue;
-                if (solid.On) into.Add(solid);
+                if (!solid.On) continue;
+                if (solid.Rough)
+                {
+                    Settled(solid);
+                    if (solid.Min.y > mine.Max.y || solid.Max.y < mine.Min.y) continue;
+                }
+                into.Add(solid);
             }
         }
         Look(Large);
         int x1 = Floor(mine.Min.x), x2 = Floor(mine.Max.x), z1 = Floor(mine.Min.z), z2 = Floor(mine.Max.z);
-        for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++) if (Grid.TryGetValue((x, z), out var list)) Look(list);
+        for (int x = x1; x <= x2; x++) for (int z = z1; z <= z2; z++) 
+        {
+            if (!Grid.TryGetValue((x, z), out var square)) continue;
+            uint both = square.Taken & meets;
+            for (int layer = 0; both != 0; layer++, both >>= 1) if ((both & 1) != 0) Look(square.Layers[layer]);
+        }
     }
 
     // Один шаг: кто кого коснулся с прошлого раза. Зовётся после FixedUpdate, как в Unity
     public static void Step()
     {
-        if (Movers.Count == 0) return;
         Settle();
-        var now = new Dictionary<(Solid, Solid), int>();
-        foreach (var body in Movers)
+        if (!_stirred && Shifted.Count == 0)
         {
-            foreach (var part in body.Node.Parts)
-            {
-                if (part.Owner is not Collider || !All.TryGetValue(part, out var mine) || !mine.On) continue;
-                Close.Clear();
-                Gather(mine, Close);
-                foreach (var other in Close)
-                {
-                    var pair = Pair(mine, other);
-                    if (now.ContainsKey(pair) || BodyOver(other.Place) == body || Ignored.Contains(pair)) continue;
-                    if (Cross(mine.Center, mine.Half, mine.Turn, other.Center, other.Half, other.Turn)) now[pair] = 0;
-                }
-            }
+            foreach (var pair in _touching) Tell(pair.Value, "OnTriggerStay");
+            return;
         }
+        var now = _spare;
+        now.Clear();
+        if (_stirred)
+        {
+            foreach (var mine in Moving) Touch(mine, now);
+        }
+        else
+        {
+            foreach (var pair in _touching) if (!pair.Value.Item1.Shifted && !pair.Value.Item2.Shifted) now[pair.Key] = pair.Value;
+            foreach (var mine in Shifted) Touch(mine, now);
+        }
+        foreach (var solid in Shifted) solid.Shifted = false;
+        Shifted.Clear();
+        _stirred = false;
         var before = _touching;
         _touching = now;
-        foreach (var pair in now.Keys) Tell(pair, before.ContainsKey(pair) ? "OnTriggerStay" : "OnTriggerEnter");
-        foreach (var pair in before.Keys) if (!now.ContainsKey(pair) && All.ContainsKey(pair.Item1.Part) && All.ContainsKey(pair.Item2.Part)) Tell(pair, "OnTriggerExit");
+        _spare = before;
+        foreach (var pair in now) Tell(pair.Value, before.ContainsKey(pair.Key) ? "OnTriggerStay" : "OnTriggerEnter");
+        foreach (var pair in before) if (!now.ContainsKey(pair.Key) && All.ContainsKey(pair.Value.Item1.Part) && All.ContainsKey(pair.Value.Item2.Part)) Tell(pair.Value, "OnTriggerExit");
     }
 
-    public static readonly List<Part> Movers = new();
+    // кого сейчас касается это тело. Само оно двигаться не умеет — считаются только те, кто умеет
+    private static void Touch(Solid mine, Dictionary<long, (Solid, Solid)> now)
+    {
+        if (!mine.On) return;
+        Close.Clear();
+        Gather(mine, Close);
+        if (mine.Rough && Close.Count > 0)
+        {
+            Settled(mine);
+            Close.Clear();
+            Gather(mine, Close);
+        }
+        foreach (var other in Close)
+        {
+            if (mine.Mover == null && other.Mover == null) continue;
+            long pair = Pair(mine, other);
+            if (now.ContainsKey(pair) || Ignored.Contains(pair)) continue;
+            // части одной машины друг друга не касаются
+            if (mine.Mover != null && BodyOver(other.Place) == mine.Mover || other.Mover != null && BodyOver(mine.Place) == other.Mover) continue;
+            if (Cross(mine.Center, mine.Half, mine.Axes, other.Center, other.Half, other.Axes)) now[pair] = mine.Part.Id < other.Part.Id ? (mine, other) : (other, mine);
+        }
+    }
 
     private static readonly Dictionary<(Type, string), MethodInfo> Methods = new();
 
@@ -488,7 +739,11 @@ public static class ColliderStub
 {
     public static bool get_enabled(Collider self) => ((Part)Body.Of(self)).Enabled;
 
-    public static void set_enabled(Collider self, bool value) => ((Part)Body.Of(self)).Enabled = value;
+    public static void set_enabled(Collider self, bool value)
+    {
+        ((Part)Body.Of(self)).Enabled = value;
+        Solids.Stir();
+    }
 
     public static bool get_isTrigger(Collider self) => Body.Of(self).Get("trigger", false);
 
@@ -496,6 +751,7 @@ public static class ColliderStub
     {
         Body.Of(self).Set("trigger", value);
         Solids.Of(self).Trigger = value;
+        Solids.Stir();
     }
 
     public static Rigidbody get_attachedRigidbody(Collider self) => Solids.BodyOver(Node.Of(self).Place)?.Owner as Rigidbody;

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
+using Mono.Cecil.Rocks;
 
 // Готовит библиотеки Unity к работе без движка. Файлы игры не меняются: результат лежит в папке сборки.
 //   open <Managed> <out>             копии, где видно внутренние члены: против них собирается Engine
@@ -71,16 +72,36 @@ internal static class Program
             ["System.Environment::get_TickCount"] = "TickCount",
             ["System.Threading.Thread::Sleep"] = "Sleep",
         };
-        int clocks = 0, ports = 0;
+        var quick = engine.GetType("SimGame.Engine.Quick").Methods.Where(m => m.IsPublic).ToDictionary(m => m.Name, m => module.ImportReference(m));
+        int clocks = 0, ports = 0, slots = 0, journals = 0;
         foreach (var method in module.GetTypes().SelectMany(t => t.Methods).Where(m => m.HasBody))
         {
+            // чья ячейка, Quick не спрашивает: незачем и узнавать
+            bool plain = method.DeclaringType.Name == "SharedState" && method.Name is "Get" or "Raw" or "Set";
             foreach (var line in method.Body.Instructions.ToArray())
             {
+                if (plain && line.Operand is MethodReference { Name: "get_CurrentDomain" })
+                {
+                    line.OpCode = OpCodes.Ldnull;
+                    line.Operand = null;
+                    continue;
+                }
                 if (line.Operand is MethodReference called && calls.TryGetValue(called.DeclaringType.FullName + "::" + called.Name, out string name)
                     && called.Parameters.All(p => p.ParameterType.MetadataType == MetadataType.Int32))
                 {
                     line.Operand = ours[name];
                     clocks++;
+                }
+                else if (line.Operand is MethodReference slot && slot.DeclaringType.FullName == "System.AppDomain" && slot.Name is "GetData" or "SetData" && slot.Parameters.Count == (slot.Name == "GetData" ? 1 : 2))
+                {
+                    line.OpCode = OpCodes.Call;
+                    line.Operand = quick[slot.Name];
+                    slots++;
+                }
+                else if (line.Operand is MethodReference { Name: "AppendAllText", Parameters.Count: 2 } append && append.DeclaringType.FullName == "System.IO.File")
+                {
+                    line.Operand = quick[append.Name];
+                    journals++;
                 }
                 else if (line.OpCode == OpCodes.Ldc_I4 && line.Operand is 25566 or 25567)
                 {
@@ -89,9 +110,9 @@ internal static class Program
                 }
             }
         }
-        if (clocks == 0 || ports == 0) throw new InvalidOperationException("the mod has no clocks or ports to move");
+        if (clocks == 0 || ports == 0 || slots == 0 || journals == 0) throw new InvalidOperationException("the mod has no clocks, ports, shared slots or journals to move");
         module.Write(output);
-        Console.WriteLine($"{clocks} clocks and {ports} ports of the mod are moved");
+        Console.WriteLine($"{clocks} clocks, {ports} ports and {slots} shared slots of the mod are moved");
         return 0;
     }
 
@@ -164,8 +185,71 @@ internal static class Program
             return 1;
         }
         File.WriteAllLines(Path.Combine(output, "missing.txt"), missing);
+        Hasten(managed, engine, output);
         Console.WriteLine($"{linked} calls of the engine are replaced, {missing.Count} return nothing");
         return 0;
+    }
+
+    // Harmony ищет цель каждого вызова перебором всех методов класса и у каждого сначала разбирает тип с его параметрами, а имя
+    // сравнивает последним. В копии имя идёт первым: ответ тот же, а накладывание патчей мода вдвое быстрее
+    private static void Hasten(string managed, ModuleDefinition engine, string output)
+    {
+        using var module = ModuleDefinition.ReadModule(Path.Combine(managed, "0Harmony.dll"), Reader(managed));
+        TypeDefinition Cecil(string name) => module.GetType("Mono.Cecil." + name) ?? throw new InvalidOperationException("no Mono.Cecil." + name + " in Harmony");
+        var same = module.GetType("MonoMod.Utils.Extensions").Methods.Single(m => m.Name == "Is" && m.Parameters[0].ParameterType.Name == "MemberReference" && m.Parameters[1].ParameterType.Name == "MemberInfo");
+        var infoName = module.GetTypeReferences().Single(t => t.FullName == "System.Reflection.MemberInfo").Resolve().Properties.Single(p => p.Name == "Name").GetMethod;
+        var equal = module.TypeSystem.String.Resolve().Methods.Single(m => m.Name == "op_Inequality");
+        var il = same.Body.GetILProcessor();
+        var first = same.Body.Instructions[0];
+        void Add(Instruction line) => il.InsertBefore(first, line);
+        foreach (var skip in new[] { null, Cecil("GenericParameter"), Cecil("TypeSpecification"), Cecil("GenericInstanceMethod") })
+        {
+            // пустая ссылка, параметр и составной тип именем не сравниваются: им прежний путь
+            Add(il.Create(OpCodes.Ldarg_0));
+            if (skip != null) Add(il.Create(OpCodes.Isinst, skip));
+            Add(il.Create(skip == null ? OpCodes.Brfalse : OpCodes.Brtrue, first));
+        }
+        Add(il.Create(OpCodes.Ldarg_0));
+        Add(il.Create(OpCodes.Callvirt, Cecil("MemberReference").Properties.Single(p => p.Name == "Name").GetMethod));
+        Add(il.Create(OpCodes.Ldarg_1));
+        Add(il.Create(OpCodes.Callvirt, module.ImportReference(infoName)));
+        Add(il.Create(OpCodes.Call, module.ImportReference(equal)));
+        Add(il.Create(OpCodes.Brfalse, first));
+        Add(il.Create(OpCodes.Ldc_I4_0));
+        Add(il.Create(OpCodes.Ret));
+
+        var byName = module.GetType("HarmonyLib.AccessTools").Methods.Single(m => m.Name == "TypeByName");
+        il = byName.Body.GetILProcessor();
+        first = byName.Body.Instructions[0];
+        byName.Body.SimplifyMacros();
+        var found = new VariableDefinition(module.ImportReference(module.TypeSystem.Object.Resolve().Module.GetType("System.Type")));
+        byName.Body.Variables.Add(found);
+        Add(il.Create(OpCodes.Ldarg_0));
+        Add(il.Create(OpCodes.Call, module.ImportReference(engine.GetType("SimGame.Engine.Quick").Methods.Single(m => m.Name == "TypeByName"))));
+        Add(il.Create(OpCodes.Stloc, found));
+        Add(il.Create(OpCodes.Ldloc, found));
+        Add(il.Create(OpCodes.Brfalse, first));
+        Add(il.Create(OpCodes.Ldloc, found));
+        Add(il.Create(OpCodes.Ret));
+        byName.Body.OptimizeMacros();
+
+        // Уходя из мира, игра снимает все правки Harmony без разбора. Правки самого симулятора остаются: накладывать их на каждый
+        // мир заново стоило пятой доли секунды работы на сторону
+        var owner = module.GetType("HarmonyLib.Patch").Fields.Single(f => f.Name == "owner");
+        var equals = module.TypeSystem.String.Resolve().Methods.Single(m => m.Name == "op_Equality");
+        var checks = module.GetType("HarmonyLib.Harmony").NestedTypes.SelectMany(t => t.Methods).Concat(module.GetType("HarmonyLib.Harmony").Methods)
+            .Where(m => m.Name.StartsWith("<UnpatchAll>", StringComparison.Ordinal) && m.ReturnType.MetadataType == MetadataType.Boolean).ToList();
+        if (checks.Count != 1) throw new InvalidOperationException("Harmony unpatches in a new way: " + string.Join(", ", checks.Select(m => m.FullName)));
+        il = checks[0].Body.GetILProcessor();
+        first = checks[0].Body.Instructions[0];
+        Add(il.Create(OpCodes.Ldarg, checks[0].Parameters.Single(p => p.ParameterType.Name == "Patch")));
+        Add(il.Create(OpCodes.Ldfld, owner));
+        Add(il.Create(OpCodes.Ldstr, "simgame.silence"));
+        Add(il.Create(OpCodes.Call, module.ImportReference(equals)));
+        Add(il.Create(OpCodes.Brfalse, first));
+        Add(il.Create(OpCodes.Ldc_I4_0));
+        Add(il.Create(OpCodes.Ret));
+        module.Write(Path.Combine(output, "0Harmony.dll"));
     }
 
     private static void Call(ModuleDefinition module, MethodDefinition method, MethodDefinition mine, ILProcessor il)

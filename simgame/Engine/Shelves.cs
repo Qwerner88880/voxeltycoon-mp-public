@@ -58,7 +58,7 @@ public static class Shelves
     {
         if (Open.TryGetValue(name, out var shelf)) return shelf;
         string file = Game.DataPath + "/" + name;
-        return Open[name] = File.Exists(file) ? new Shelf(name, File.ReadAllBytes(file)) : null;
+        return Open[name] = File.Exists(file) ? new Shelf(name, file) : null;
     }
 
     private static void ReadPaths()
@@ -337,24 +337,33 @@ public struct Item
     public int Size;
 }
 
-public sealed class Shelf
+// Файл читается прямо из общей памяти Windows: он один на все стороны всех партий, а не по копии у каждой
+public sealed unsafe class Shelf
 {
     public readonly string Name;
     public readonly Dictionary<long, Item> Items = new();
     public readonly Dictionary<long, Object> Made = new();
     public readonly Dictionary<long, Type> Scripts = new();
     public readonly List<string> Links = new();
-    private readonly byte[] _bytes;
+    private readonly byte* _bytes;
+    private readonly System.IO.MemoryMappedFiles.MemoryMappedViewAccessor _view;
 
-    public Shelf(string name, byte[] bytes)
+    public Shelf(string name, string file)
     {
         Name = name;
+        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            _view = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateFromFile(stream, null, 0, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read, HandleInheritability.None, true)
+                .CreateViewAccessor(0, 0, System.IO.MemoryMappedFiles.MemoryMappedFileAccess.Read);
+        }
+        byte* bytes = null;
+        _view.SafeMemoryMappedViewHandle.AcquirePointer(ref bytes);
         _bytes = bytes;
         int version = (bytes[8] << 24) | (bytes[9] << 16) | (bytes[10] << 8) | bytes[11];
         if (version != 22 || bytes[16] != 0) throw new InvalidDataException($"{name}: format {version} is unknown");
         long start = 0;
         for (int i = 32; i < 40; i++) start = (start << 8) | bytes[i];
-        var from = new Input(this, bytes, 48, bytes.Length - 48);
+        var from = new Input(this, bytes, 48, (int)new FileInfo(file).Length - 48);
         from.Line();
         from.Int();
         if (from.Byte() != 0) throw new InvalidDataException(name + ": descriptions of fields are not expected");
@@ -391,15 +400,15 @@ public sealed class Shelf
     }
 }
 
-public sealed class Input
+public sealed unsafe class Input
 {
     private readonly Shelf _shelf;
-    private readonly byte[] _bytes;
+    private readonly byte* _bytes;
     private readonly int _start;
     private readonly int _end;
     private int _at;
 
-    public Input(Shelf shelf, byte[] bytes, int start, int size)
+    public Input(Shelf shelf, byte* bytes, int start, int size)
     {
         _shelf = shelf;
         _bytes = bytes;
@@ -425,25 +434,25 @@ public sealed class Input
 
     public byte Byte() => _bytes[Take(1)];
 
-    public int Short() => BitConverter.ToUInt16(_bytes, Take(2));
+    public int Short() => *(ushort*)(_bytes + Take(2));
 
-    public int Int() => BitConverter.ToInt32(_bytes, Take(4));
+    public int Int() => *(int*)(_bytes + Take(4));
 
-    public long Long() => BitConverter.ToInt64(_bytes, Take(8));
+    public long Long() => *(long*)(_bytes + Take(8));
 
-    public float Float() => BitConverter.ToSingle(_bytes, Take(4));
+    public float Float() => *(float*)(_bytes + Take(4));
 
     public string Line()
     {
         int at = _at;
         while (_bytes[_at] != 0) _at++;
-        return Encoding.UTF8.GetString(_bytes, at, _at++ - at);
+        return Encoding.UTF8.GetString(_bytes + at, _at++ - at);
     }
 
     public string Text()
     {
         int size = Int();
-        string text = Encoding.UTF8.GetString(_bytes, Take(size), size);
+        string text = Encoding.UTF8.GetString(_bytes + Take(size), size);
         Align();
         return text;
     }
@@ -473,7 +482,7 @@ public sealed class Input
                 TypeCode.Int64 => Long(),
                 TypeCode.UInt64 => (ulong)Long(),
                 TypeCode.Single => Float(),
-                TypeCode.Double => BitConverter.ToDouble(_bytes, Take(8)),
+                TypeCode.Double => *(double*)(_bytes + Take(8)),
                 _ => throw new NotSupportedException(type.Name),
             };
             if (!packed) Align();

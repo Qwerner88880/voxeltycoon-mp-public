@@ -36,37 +36,89 @@ public static class Assets
 
 public sealed class MeshBody : Body
 {
+    // Точки настоящие: по ним идут лучи и касания. Нормали, цвета и координаты картинок видны только на экране, а весили
+    // четверть памяти стороны, поэтому помним лишь, что они есть (Seen); прочитавший получит нули, а нормаль — вверх
     public Dictionary<VertexAttribute, Array> Channels = new();
+    public HashSet<VertexAttribute> Seen = new();
+    // пока модель разбирается впервые (Models), помним всё: игра смотрит на координаты её красок
+    public static bool Full;
+    // сами списки точек и углов после записи не меняются, поэтому у копий сетки они общие
     public List<int[]> Parts = new() { Array.Empty<int>() };
-    public Bounds Bounds;
+    // границы нужны не всякой сетке: меряем, когда спросили
+    private Bounds _bounds;
+    private bool _stale;
+
+    public Bounds Bounds
+    {
+        get
+        {
+            if (_stale) Measured();
+            return _bounds;
+        }
+        set
+        {
+            _bounds = value;
+            _stale = false;
+        }
+    }
+
     public int Extra;
+
+    // Сетка, которую посчитают, когда спросят: до тех пор известно только, над какой землёй она лежит (Ground)
+    public Action Later;
+    public Bounds Ground;
 
     public int Count => Channels.TryGetValue(VertexAttribute.Position, out var points) ? points.Length : Extra;
 
     public override Body Copy()
     {
         var copy = (MeshBody)base.Copy();
-        copy.Channels = Channels.ToDictionary(p => p.Key, p => (Array)p.Value.Clone());
-        copy.Parts = Parts.Select(p => (int[])p.Clone()).ToList();
+        copy.Channels = new Dictionary<VertexAttribute, Array>(Channels);
+        copy.Seen = new HashSet<VertexAttribute>(Seen);
+        copy.Parts = new List<int[]>(Parts);
         return copy;
     }
 
-    public static MeshBody Of(Mesh mesh) => (MeshBody)Body.Of(mesh);
-
-    public void Measure()
+    public static MeshBody Of(Mesh mesh)
     {
+        var body = (MeshBody)Body.Of(mesh);
+        if (body.Later is { } fill)
+        {
+            body.Later = null;
+            fill();
+        }
+        return body;
+    }
+
+    public static void Put(Mesh mesh, Bounds ground, Action fill)
+    {
+        MeshStub.ClearImpl(mesh, true);
+        var body = (MeshBody)Body.Of(mesh);
+        (body.Ground, body.Later) = (ground, fill);
+    }
+
+    public void Measure() => _stale = true;
+
+    private void Measured()
+    {
+        _stale = false;
         if (!Channels.TryGetValue(VertexAttribute.Position, out var array) || array is not Vector3[] { Length: > 0 } points)
         {
-            Bounds = default;
+            _bounds = default;
             return;
         }
         Vector3 min = points[0], max = points[0];
-        foreach (var point in points)
+        for (int i = 1; i < points.Length; i++)
         {
-            min = Vector3.Min(min, point);
-            max = Vector3.Max(max, point);
+            ref var point = ref points[i];
+            if (point.x < min.x) min.x = point.x;
+            if (point.y < min.y) min.y = point.y;
+            if (point.z < min.z) min.z = point.z;
+            if (point.x > max.x) max.x = point.x;
+            if (point.y > max.y) max.y = point.y;
+            if (point.z > max.z) max.z = point.z;
         }
-        Bounds.SetMinMax(min, max);
+        _bounds.SetMinMax(min, max);
     }
 }
 
@@ -90,7 +142,7 @@ public static class MeshStub
         while (parts.Count < value) parts.Add(Array.Empty<int>());
     }
 
-    public static bool HasVertexAttribute(Mesh self, VertexAttribute attr) => MeshBody.Of(self).Channels.ContainsKey(attr);
+    public static bool HasVertexAttribute(Mesh self, VertexAttribute attr) => MeshBody.Of(self) is var body && (body.Channels.ContainsKey(attr) || body.Seen.Contains(attr));
 
     public static Bounds get_bounds(Mesh self) => MeshBody.Of(self).Bounds;
 
@@ -98,8 +150,10 @@ public static class MeshStub
 
     public static void ClearImpl(Mesh self, bool keepVertexLayout)
     {
-        var body = MeshBody.Of(self);
+        var body = (MeshBody)Body.Of(self);
+        body.Later = null;
         body.Channels.Clear();
+        body.Seen.Clear();
         body.Parts = new List<int[]> { Array.Empty<int>() };
         body.Bounds = default;
         body.Extra = 0;
@@ -113,17 +167,23 @@ public static class MeshStub
         if (values == null || valuesCount == 0)
         {
             body.Channels.Remove(channel);
+            body.Seen.Remove(channel);
             return;
         }
-        var copy = Array.CreateInstance(values.GetType().GetElementType()!, valuesCount);
-        Array.Copy(values, valuesStart, copy, 0, valuesCount);
-        bool resized = body.Count != valuesCount;
-        body.Channels[channel] = copy;
-        if (channel == VertexAttribute.Position)
+        if (channel != VertexAttribute.Position && !MeshBody.Full)
         {
-            if (resized) foreach (var key in body.Channels.Keys.Where(k => body.Channels[k].Length != valuesCount).ToArray()) body.Channels.Remove(key);
-            body.Measure();
+            body.Seen.Add(channel);
+            return;
         }
+        var copy = values is Vector3[] ? new Vector3[valuesCount] : Array.CreateInstance(values.GetType().GetElementType()!, valuesCount);
+        Array.Copy(values, valuesStart, copy, 0, valuesCount);
+        if (channel == VertexAttribute.Position && body.Count != valuesCount)
+        {
+            body.Seen.Clear();
+            foreach (var other in body.Channels.Keys.ToArray()) if (body.Channels[other].Length != valuesCount) body.Channels.Remove(other);
+        }
+        body.Channels[channel] = copy;
+        if (channel == VertexAttribute.Position) body.Measure();
     }
 
     public static Array GetAllocArrayFromChannelImpl(Mesh self, VertexAttribute channel, VertexAttributeFormat format, int dim)
@@ -132,7 +192,12 @@ public static class MeshStub
         var wanted = channel == VertexAttribute.Color
             ? format == VertexAttributeFormat.UNorm8 ? typeof(Color32) : typeof(Color)
             : dim switch { 1 => typeof(float), 2 => typeof(Vector2), 3 => typeof(Vector3), _ => typeof(Vector4) };
-        if (!body.Channels.TryGetValue(channel, out var have)) return Array.CreateInstance(wanted, 0);
+        if (!body.Channels.TryGetValue(channel, out var have)) 
+        {
+            var blank = Array.CreateInstance(wanted, body.Seen.Contains(channel) ? body.Count : 0);
+            if (channel == VertexAttribute.Normal && blank is Vector3[] up) for (int i = 0; i < up.Length; i++) up[i] = Vector3.up;
+            return blank;
+        }
         var result = Array.CreateInstance(wanted, have.Length);
         Convert(have, result);
         return result;
@@ -140,7 +205,9 @@ public static class MeshStub
 
     public static void GetArrayFromChannelImpl(Mesh self, VertexAttribute channel, VertexAttributeFormat format, int dim, Array values)
     {
-        if (MeshBody.Of(self).Channels.TryGetValue(channel, out var have)) Convert(have, values);
+        var body = MeshBody.Of(self);
+        if (body.Channels.TryGetValue(channel, out var have)) Convert(have, values);
+        else if (body.Seen.Contains(channel)) Array.Clear(values, 0, Math.Min(body.Count, values.Length));
     }
 
     private static void Convert(Array from, Array to)
@@ -186,10 +253,39 @@ public static class MeshStub
             body.Parts.Clear();
         }
         while (body.Parts.Count <= submesh) body.Parts.Add(Array.Empty<int>());
+        if (indices is int[] all && baseVertex == 0 && Squares(all, arrayStart, arraySize))
+        {
+            body.Parts[submesh] = Shared(arraySize);
+            if (calculateBounds) body.Measure();
+            return;
+        }
         var copy = new int[indices == null ? 0 : arraySize];
-        for (int i = 0; i < copy.Length; i++) copy[i] = baseVertex + (indices is int[] ints ? ints[arrayStart + i] : ((ushort[])indices)[arrayStart + i]);
+        if (indices is int[] && baseVertex == 0) Array.Copy(indices, arrayStart, copy, 0, copy.Length);
+        else for (int i = 0; i < copy.Length; i++) copy[i] = baseVertex + (indices is int[] ints ? ints[arrayStart + i] : ((ushort[])indices)[arrayStart + i]);
         body.Parts[submesh] = copy;
         if (calculateBounds) body.Measure();
+    }
+
+    // Земля сложена из квадратов, и углы у них всегда по одному порядку: 0 1 2 0 2 3, 4 5 6 4 6 7… Одного списка хватает всем
+    private static readonly int[] Square = { 0, 1, 2, 0, 2, 3 };
+    private static readonly Dictionary<int, int[]> Lists = new();
+
+    private static bool Squares(int[] corners, int start, int count)
+    {
+        if (count == 0 || count % 6 != 0) return false;
+        for (int i = 0, first = 0; i < count; i += 6, first += 4)
+        {
+            for (int j = 0; j < 6; j++) if (corners[start + i + j] != first + Square[j]) return false;
+        }
+        return true;
+    }
+
+    private static int[] Shared(int count)
+    {
+        if (Lists.TryGetValue(count, out var list)) return list;
+        list = new int[count];
+        for (int i = 0; i < count; i++) list[i] = i / 6 * 4 + Square[i % 6];
+        return Lists[count] = list;
     }
 
     public static int[] GetTrianglesImpl(Mesh self, int submesh, bool applyBaseVertex) => submesh < 0 ? MeshBody.Of(self).Parts.SelectMany(p => p).ToArray() : (int[])MeshBody.Of(self).Parts[submesh].Clone();
@@ -202,29 +298,11 @@ public static class MeshStub
 
     public static uint GetIndexCountImpl(Mesh self, int submesh) => (uint)MeshBody.Of(self).Parts[submesh].Length;
 
-    public static void RecalculateNormalsImpl(Mesh self, MeshUpdateFlags flags)
-    {
-        var body = MeshBody.Of(self);
-        if (!body.Channels.TryGetValue(VertexAttribute.Position, out var array) || array is not Vector3[] points) return;
-        var normals = new Vector3[points.Length];
-        foreach (var part in body.Parts)
-        {
-            for (int i = 0; i + 2 < part.Length; i += 3)
-            {
-                var normal = Vector3.Cross(points[part[i + 1]] - points[part[i]], points[part[i + 2]] - points[part[i]]);
-                for (int j = 0; j < 3; j++) normals[part[i + j]] += normal;
-            }
-        }
-        for (int i = 0; i < normals.Length; i++) normals[i] = normals[i].normalized;
-        body.Channels[VertexAttribute.Normal] = normals;
-    }
+    public static void RecalculateNormalsImpl(Mesh self, MeshUpdateFlags flags) => MeshBody.Of(self).Seen.Add(VertexAttribute.Normal);
 
     public static void CombineMeshesImpl(Mesh self, CombineInstance[] combine, bool mergeSubMeshes, bool useMatrices, bool hasLightmapData)
     {
         var points = new List<Vector3>();
-        var normals = new List<Vector3>();
-        var colors = new List<Color>();
-        var coords = new List<Vector2>();
         var parts = new List<int[]>();
         foreach (var item in combine)
         {
@@ -233,25 +311,13 @@ public static class MeshStub
             int start = points.Count;
             var vertices = item.mesh.vertices;
             points.AddRange(useMatrices ? vertices.Select(v => item.transform.MultiplyPoint3x4(v)) : vertices);
-            Pad(normals, useMatrices ? item.mesh.normals.Select(n => item.transform.MultiplyVector(n).normalized).ToArray() : item.mesh.normals, vertices.Length);
-            Pad(colors, item.mesh.colors, vertices.Length);
-            Pad(coords, item.mesh.uv, vertices.Length);
             parts.Add(from.Parts[Math.Min(item.subMeshIndex, from.Parts.Count - 1)].Select(i => i + start).ToArray());
         }
         var body = MeshBody.Of(self);
-        body.Channels = new Dictionary<VertexAttribute, Array>
-        {
-            [VertexAttribute.Position] = points.ToArray(), [VertexAttribute.Normal] = normals.ToArray(),
-            [VertexAttribute.Color] = colors.ToArray(), [VertexAttribute.TexCoord0] = coords.ToArray(),
-        };
+        body.Channels = new Dictionary<VertexAttribute, Array> { [VertexAttribute.Position] = points.ToArray() };
+        body.Seen = new HashSet<VertexAttribute> { VertexAttribute.Normal, VertexAttribute.Color, VertexAttribute.TexCoord0 };
         body.Parts = mergeSubMeshes ? new List<int[]> { parts.SelectMany(p => p).ToArray() } : parts;
         body.Measure();
-    }
-
-    private static void Pad<T>(List<T> list, T[] values, int count)
-    {
-        list.AddRange(values);
-        for (int i = values.Length; i < count; i++) list.Add(default);
     }
 }
 
@@ -292,7 +358,12 @@ public static class RendererStub
 
     public static Material GetMaterial(Renderer self) => Of(self).FirstOrDefault();
 
-    public static void SetMaterial(Renderer self, Material m) => Body.Of(self).Set("materials", new[] { m });
+    public static void SetMaterial(Renderer self, Material m)
+    {
+        // игра ставит рельсам тот же цвет каждый кадр
+        if (Body.Of(self).Get<Material[]>("materials") is { Length: 1 } same && ReferenceEquals(same[0], m)) return;
+        Body.Of(self).Set("materials", new[] { m });
+    }
 
     public static int GetMaterialCount(Renderer self) => Of(self).Length;
 
@@ -333,21 +404,29 @@ public static class MaterialStub
 
     public static bool HasFloatImpl(Material self, int name) => true;
 
-    public static void SetFloatImpl(Material self, int name, float value) => Body.Of(self).Set("f" + name, value);
+    // имя свойства с приставкой вида: меняют их каждый кадр, поэтому строка делается один раз
+    private static readonly Dictionary<(char, int), string> Keys = new();
 
-    public static float GetFloatImpl(Material self, int name) => Body.Of(self).Get<float>("f" + name);
+    private static string Key(char kind, int name) => Keys.TryGetValue((kind, name), out string key) ? key : Keys[(kind, name)] = kind.ToString() + name;
 
-    public static void SetColorImpl(Material self, int name, Color value) => Body.Of(self).Set("c" + name, value);
+    public static void SetFloatImpl(Material self, int name, float value)
+    {
+        if (!Body.Of(self).Get(Key('f', name), float.NaN).Equals(value)) Body.Of(self).Set(Key('f', name), value);
+    }
 
-    public static Color GetColorImpl(Material self, int name) => Body.Of(self).Get("c" + name, Color.white);
+    public static float GetFloatImpl(Material self, int name) => Body.Of(self).Get<float>(Key('f', name));
 
-    public static void SetTextureImpl(Material self, int name, Texture value) => Body.Of(self).Set("t" + name, value);
+    public static void SetColorImpl(Material self, int name, Color value) => Body.Of(self).Set(Key('c', name), value);
 
-    public static Texture GetTextureImpl(Material self, int name) => Body.Of(self).Get<Texture>("t" + name);
+    public static Color GetColorImpl(Material self, int name) => Body.Of(self).Get(Key('c', name), Color.white);
+
+    public static void SetTextureImpl(Material self, int name, Texture value) => Body.Of(self).Set(Key('t', name), value);
+
+    public static Texture GetTextureImpl(Material self, int name) => Body.Of(self).Get<Texture>(Key('t', name));
 
     public static void CopyPropertiesFromMaterial(Material self, Material mat)
     {
-        foreach (var pair in Body.Of(mat).Values ?? new Dictionary<string, object>()) if (pair.Key != "shader") Body.Of(self).Set(pair.Key, pair.Value);
+        foreach (var pair in Body.Of(mat).Values ?? new Bag()) if (pair.Key != "shader") Body.Of(self).Set(pair.Key, pair.Value);
     }
 
     public static int ComputeCRC(Material self) => Body.Of(self).Id;
@@ -762,7 +841,16 @@ public static class SystemInfoStub
 [StandsFor("UnityEngine.Camera")]
 public static class CameraStub
 {
-    public static Camera get_main() => World.Everything().Where(n => n.Tag == "MainCamera" && n.ActiveInHierarchy).Select(n => World.Find(n, typeof(Camera))).FirstOrDefault(c => c is not null) as Camera;
+    private static Camera _main;
+
+    // главная камера меняется раз за сцену, а спрашивают её на каждую пылинку: прежний ответ годится, пока она на месте
+    public static Camera get_main()
+    {
+        if (Body.Alive(_main) && Node.Of(_main) is { Tag: "MainCamera", ActiveInHierarchy: true }) return _main;
+        return _main = Search();
+    }
+
+    private static Camera Search() => World.Everything().Where(n => n.Tag == "MainCamera" && n.ActiveInHierarchy).Select(n => World.Find(n, typeof(Camera))).FirstOrDefault(c => c is not null) as Camera;
 
     public static float[] get_layerCullDistances(Camera self) => new float[32];
 

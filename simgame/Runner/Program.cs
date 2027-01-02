@@ -23,7 +23,7 @@ internal static class Program
     [DllImport("kernel32")] private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32")] private static extern bool SetProcessInformation(IntPtr process, int kind, uint[] throttling, int size);
 
-    private static int Main(string[] args)
+    private static unsafe int Main(string[] args)
     {
         // программу без окна Windows держит в экономном режиме, на медленных ядрах: вдвое дольше. Отказываемся для своего процесса
         // (4 — ProcessPowerThrottling: версия 1, управляем скоростью исполнения, экономия выключена); приоритет остаётся ниже обычного
@@ -39,23 +39,31 @@ internal static class Program
         NativeLibrary.SetDllImportResolver(Assembly.GetExecutingAssembly(), (name, _, _) => name == Mono ? NativeLibrary.Load(Path.Combine(mono, "EmbedRuntime", Mono + ".dll")) : IntPtr.Zero);
         // без неё в среде игры нет сжатия: мод сжимает сохранение для гостя
         NativeLibrary.Load(Path.Combine(mono, "EmbedRuntime", "MonoPosixHelper.dll"));
+        // к каждой сборке из памяти Mono ищет готовый машинный код по всем папкам PATH: там его нет, а поиск занимает полсекунды
+        Environment.SetEnvironmentVariable("PATH", "");
         int code = 3;
         // у среды игры свой запас стека больше обычного
         var thread = new Thread(() =>
         {
-            mono_set_dirs(managed, Path.Combine(mono, "etc"));
+            mono_set_dirs(File.Exists(Path.Combine(engine, "mscorlib.dll")) ? engine : managed, Path.Combine(mono, "etc"));
             mono_set_assemblies_path(engine + ";" + managed);
             mono_config_parse(IntPtr.Zero);
             mono_debug_init(1);
+            if (args.Contains("--garbage")) Sampler.WatchGarbage();
+            var table = Unwind.Hide(NativeLibrary.Load(Path.Combine(mono, "EmbedRuntime", Mono + ".dll")));
             var domain = mono_jit_init_version("SimGame", "v4.0.30319");
+            Unwind.Restore(table);
             var assembly = mono_domain_assembly_open(domain, program);
             if (assembly == IntPtr.Zero)
             {
                 Console.Error.WriteLine("can not open " + program);
                 return;
             }
+            int sample = Array.IndexOf(args, "--profile");
+            if (sample > 0) Sampler.Start();
             var list = new List<IntPtr>(args.Select(Marshal.StringToCoTaskMemUTF8)) { IntPtr.Zero };
             code = mono_jit_exec(domain, assembly, args.Length, list.ToArray());
+            if (sample > 0) Sampler.Write(args[sample + 1]);
         }, 64 << 20);
         thread.Start();
         thread.Join();

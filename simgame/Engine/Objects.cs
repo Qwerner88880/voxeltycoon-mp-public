@@ -43,7 +43,7 @@ public static class World
         node.Parts.Add(part);
         Solids.Add(part);
         Flat.Add(part);
-        if (component is Rigidbody) Solids.Movers.Add(part);
+        if (component is Rigidbody) Solids.Movable(part, true);
         Construct(component, type);
         return part;
     }
@@ -72,7 +72,7 @@ public static class World
         place.Owner = transform;
         // прямоугольник бывает только у интерфейса
         node.Wild = true;
-        lock (Body.ById) Body.ById[place.Id] = transform;
+        Body.Know(place.Id, transform);
         return place;
     }
 
@@ -115,7 +115,7 @@ public static class World
         if (message == null) return;
         try
         {
-            if (Costs.On) Timed(part, message);
+            if (Costs.On) Timed(part, () => message(part.Component));
             else message(part.Component);
         }
         catch (Exception error)
@@ -125,10 +125,10 @@ public static class World
     }
 
     // отдельно: замыкание внутри Run выделяло бы память на каждый вызов и без замеров
-    private static void Timed(Part part, Action<object> message)
+    public static void Timed(Part part, Action message)
     {
         string name = part.Component.GetType().Name;
-        Costs.Measure(name == "UpdateBehaviour" ? part.Node.Name : name, () => message(part.Component));
+        Costs.Measure(name == "UpdateBehaviour" ? part.Node.Name : name, message);
     }
 
     public static void WakeTree(Node node)
@@ -150,6 +150,7 @@ public static class World
     public static void SetActive(Node node, bool active)
     {
         if (node.Active == active) return;
+        if (node.Place.Solids != 0) Solids.Stir();
         bool before = node.ActiveInHierarchy;
         if (!active && before)
         {
@@ -276,7 +277,7 @@ public static class World
     {
         Solids.Drop(part);
         Flat.Drop(part);
-        if (part.Owner is Rigidbody) Solids.Movers.Remove(part);
+        if (part.Owner is Rigidbody) Solids.Movable(part, false);
         Body.Detach(part.Owner);
     }
 
@@ -301,6 +302,10 @@ public static class World
         foreach (var part in node.Parts.ToArray()) Gone(part);
         foreach (var child in node.Place.Children.ToArray()) Kill(child.Node);
         Body.Detach(node.Owner);
+        // исчезнувший не держит соседей: одной забытой ссылки на кнопку хватало, чтобы в памяти остался весь прежний мир
+        node.Parts.Clear();
+        node.Place.Children.Clear();
+        node.Place.Values = null;
     }
 
     private static void Detach(Place place)
@@ -412,7 +417,7 @@ public static class ObjectStub
 
     public static Object FindObjectFromInstanceID(int instanceID)
     {
-        lock (Body.ById) return Body.ById.TryGetValue(instanceID, out var found) ? found : null;
+        return Body.ById(instanceID);
     }
 
     public static Object Internal_CloneSingle(Object data) => Cloner.Clone(data);
@@ -508,7 +513,14 @@ public static class GameObjectStub
 
     public static int get_layer(GameObject self) => Node.Of(self).Layer;
 
-    public static void set_layer(GameObject self, int value) => Node.Of(self).Layer = value;
+    public static void set_layer(GameObject self, int value)
+    {
+        var node = Node.Of(self);
+        if (node.Layer == value) return;
+        node.Layer = value;
+        // в сетке столкновений тела разложены по слоям
+        foreach (var part in node.Parts) if (part.Owner is Collider) Solids.Spoil(part);
+    }
 
     public static void SetActive(GameObject self, bool value) => World.SetActive(Node.Of(self), value);
 
@@ -604,7 +616,7 @@ public static class UnmarshalStub
     // адрес объекта у нас — его номер
     public static T UnmarshalUnityObject<T>(IntPtr gcHandlePtr) where T : Object
     {
-        lock (Body.ById) return Body.ById.TryGetValue((int)gcHandlePtr, out var found) ? found as T : null;
+        return Body.ById((int)gcHandlePtr) as T;
     }
 }
 
