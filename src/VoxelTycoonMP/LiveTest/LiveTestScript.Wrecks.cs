@@ -82,23 +82,43 @@ public sealed partial class LiveTestScript
 		};
 	}
 
+	private const float StandingCarWait = 20f;
+
 	// Дорога исчезла из-под машины: у хоста машина разбивается. Гостю хост обязан отказать, как бульдозеру игры;
 	// машину берём стоящую — едущая покинула бы кусок, пока просьба идёт
 	private bool RemoveRoadUnder(bool guest, out string reason)
 	{
-		foreach (Vehicle vehicle in LazyManager<VehicleManager>.Current.GetAll().ToList())
+		Vehicle vehicle = CarOnOwnRoad(standing: guest);
+		if (vehicle == null)
 		{
-			if (vehicle is Car && vehicle.CanWreck && !vehicle.IsInDepot && guest == vehicle.Velocity < 0.05f && vehicle.Company == Company.Current
-				&& vehicle.FrontBound.Connection?.Track is Road road && road.IsBuilt && road.Parent == null && road.Company == vehicle.Company)
-			{
-				_actionTarget = $"vehicle:{vehicle.Id}";
-				road.Remove(true);
-				reason = guest ? "sent" : vehicle.IsWrecked ? "ok" : "road_removed_vehicle_intact";
-				return guest || vehicle.IsWrecked;
-			}
+			reason = "nobody_on_own_road";
+			return false;
 		}
-		reason = "nobody_on_own_road";
-		return false;
+		_actionTarget = $"vehicle:{vehicle.Id}";
+		((Road)vehicle.FrontBound.Connection.Track).Remove(true);
+		reason = guest ? "sent" : vehicle.IsWrecked ? "ok" : "road_removed_vehicle_intact";
+		return guest || vehicle.IsWrecked;
+	}
+
+	private static Vehicle CarOnOwnRoad(bool standing)
+	{
+		return LazyManager<VehicleManager>.Current.GetAll().ToList().Find(vehicle => vehicle is Car && vehicle.CanWreck && !vehicle.IsInDepot
+			&& standing == vehicle.Velocity < 0.05f && vehicle.Company == Company.Current
+			&& vehicle.FrontBound.Connection?.Track is Road { IsBuilt: true } road && road.Parent == null && road.Company == vehicle.Company);
+	}
+
+	// Шагу пора, но мир ещё не в том виде. Стоит ли машина на своей дороге именно в этот миг — случай:
+	// снос дороги под ней ждёт такую машину, а не проваливается сразу
+	private bool MustWait(ScriptAction action, float elapsed)
+	{
+		return action.Kind switch
+		{
+			"demolish_crossing" => CrossingBusy(),
+			"guest_removal_confirm" => TrainAtAskedStation(),
+			"crash" => action.Name == "track" && action.Guest && elapsed < action.AtSeconds + StandingCarWait
+				&& CarOnOwnRoad(standing: true) == null,
+			_ => false
+		};
 	}
 
 	// Вода поднялась над дорогой: её заливает тот же метод, которым игра растекает воду, а разбивает машину сама игра

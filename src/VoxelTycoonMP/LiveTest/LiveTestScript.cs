@@ -302,11 +302,7 @@ public sealed partial class LiveTestScript
 			while (_nextIndex < _actions.Count && _actions[_nextIndex].AtSeconds <= elapsed)
 			{
 				ScriptAction action = _actions[_nextIndex];
-				if (action.Kind == "demolish_crossing" && RunsHere(action) && CrossingBusy())
-				{
-					break;
-				}
-				if (action.Kind == "guest_removal_confirm" && RunsHere(action) && TrainAtAskedStation())
+				if (RunsHere(action) && MustWait(action, elapsed))
 				{
 					break;
 				}
