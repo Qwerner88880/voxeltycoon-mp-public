@@ -247,7 +247,9 @@ public partial class VehiclePositionStream
 					continue;
 				}
 				float length = Math.Max(0.0001f, node.Conn.Length);
-				if (index != 0 && TryGoalNode(node, index, connB, posB, out var goal))
+				// цель на том же куске — прямо по нему. Раньше путь выезжал за ближний край и возвращался: машина
+				// у начала куска принимала цель впереди за цель позади и стояла до полутора секунд
+				if ((index != 0 || connA == connB) && TryGoalNode(node, index, connB, posB, out var goal))
 				{
 					nodes.Add(goal);
 					open.Add(nodes.Count - 1);

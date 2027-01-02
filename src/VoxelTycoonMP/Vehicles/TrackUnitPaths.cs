@@ -42,6 +42,13 @@ internal static class TrackUnitPaths
 	{
 		return method != null ? (TrackPathSpanMethod)Delegate.CreateDelegate(typeof(TrackPathSpanMethod), method) : null;
 	}
+
+	/// <summary>Путь от головы гостя до хвоста хоста короче пути до его головы — хост смотрит в другую
+	/// сторону. Половина длины машины — запас на разницу снимков. Чистая функция — покрыто PositionStreamTests.</summary>
+	public static bool HostFacesAway(float toHostFront, float toHostRear, float length)
+	{
+		return toHostRear + length * 0.5f < toHostFront;
+	}
 }
 
 // protected-метод реестра юнита: диапазон соединений его списка Path

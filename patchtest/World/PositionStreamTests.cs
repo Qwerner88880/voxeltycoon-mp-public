@@ -322,6 +322,9 @@ internal static class PositionStreamTests
         Check("CU: a path that starts against it leads backward", !VoxelTycoonMP.VehiclePositionStream.LeadsForward(0.3f, 0f));
         Check("CU: at the front end of the connection a zero hop leads forward", VoxelTycoonMP.VehiclePositionStream.LeadsForward(1f, 1f));
         Check("CU: at the rear end of the connection a zero hop leads backward", !VoxelTycoonMP.VehiclePositionStream.LeadsForward(0f, 0f));
+        Check("CU: a train that reversed and left is nearer with its rear", VoxelTycoonMP.TrackUnitPaths.HostFacesAway(91f, 65f, 26f));
+        Check("CU: a host train merely behind the guest's is nearer with its front", !VoxelTycoonMP.TrackUnitPaths.HostFacesAway(65f, 91f, 26f));
+        Check("CU: a difference below half the length is not a reversal", !VoxelTycoonMP.TrackUnitPaths.HostFacesAway(40f, 30f, 26f));
         Check("BL: a 55 m train whose body path is 2.6 m shorter is still its body", VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(52.6f, 55.2f));
         Check("BL: a 15 m train keeps the 2.5 m slack", !VoxelTycoonMP.VehiclePositionStream.BodyLengthMatches(12f, 15f));
         Check("BL: a shortcut across a loop does not push the train forward",

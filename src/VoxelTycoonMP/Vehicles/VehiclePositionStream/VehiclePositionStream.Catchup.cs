@@ -37,6 +37,9 @@ public partial class VehiclePositionStream
 
 	public long ClientAheadHolds;
 
+	// хост развернулся незаметно для гостя: догон начат от хвоста
+	public long ClientTurnedCatchups;
+
 	/// <summary>Цель кадра (conn, pos) заменяется ближайшей к машине точкой на пути к ней, если
 	/// машина за кадр иначе прыгнула бы. Перемещения (разворот, смена концов, депо, далёкая
 	/// цель, нет пути) остаются мгновенными.</summary>
@@ -73,11 +76,7 @@ public partial class VehiclePositionStream
 			{
 				_aheadHoldSince[vehicle.Id] = Time.unscaledTime;
 			}
-			if (HoldWhileAhead(vehicle.Id, currentConn, currentPos, ref conn, ref pos))
-			{
-				return;
-			}
-			RewindTowards(currentConn, currentPos, CatchupStep(speed, frame), ref conn, ref pos);
+			FollowTargetBehind(vehicle, TurnedAway(vehicle, a, total), CatchupStep(speed, frame), ref conn, ref pos);
 			return;
 		}
 		_aheadHoldSince.Remove(vehicle.Id);
@@ -94,6 +93,66 @@ public partial class VehiclePositionStream
 			pos = stepPos;
 			ClientCatchups++;
 		}
+	}
+
+	// путь к цели ведёт назад: либо хост развернулся, либо гость уехал вперёд
+	private void FollowTargetBehind(Vehicle vehicle, bool turned, float step, ref TrackConnection conn, ref float pos)
+	{
+		if (turned)
+		{
+			_aheadHoldSince.Remove(vehicle.Id);
+			ClientTurnedCatchups++;
+			FollowFromRear(vehicle.RearBound, step, ref conn, ref pos);
+			return;
+		}
+		var front = vehicle.FrontBound;
+		float frontPos = Mathf.Clamp01(front.Position);
+		if (!HoldWhileAhead(vehicle.Id, front.Connection, frontPos, ref conn, ref pos))
+		{
+			RewindTowards(front.Connection, frontPos, step, ref conn, ref pos);
+		}
+	}
+
+	// Хост развернулся и уехал, а гость разворота не увидел (снимки рядом с ним не дошли): цель позади,
+	// и хвост хоста к голове гостя ближе его головы. Это не «гость уехал вперёд»: ждать нечего, а откат
+	// вёл поезд хвостом вперёд — у переезда ещё и без предупреждения, шлагбаум закрывался под поездом
+	private static bool TurnedAway(Vehicle vehicle, ClientSample a, float toTarget)
+	{
+		var hostRear = a.Tail == null ? null : ResolveCached(a.Tail);
+		var front = vehicle.FrontBound;
+		if (hostRear == null || vehicle.RearBound.Connection == null)
+		{
+			return false;
+		}
+		var toRear = BuildChain(front.Connection, Mathf.Clamp01(front.Position), hostRear, a.Tail.FrontPos, toTarget, out float total);
+		return toRear != null && !LeadsForward(toRear[0]) && TrackUnitPaths.HostFacesAway(toTarget, total, vehicle.Length);
+	}
+
+	// разворот на месте, как у игры (TrackUnit.FlipImmediately): голова встаёт на место хвоста, тело
+	// остаётся где было, — и отсюда обычный догон
+	private static void FollowFromRear(TrackPosition rear, float step, ref TrackConnection conn, ref float pos)
+	{
+		var turned = rear.Connection.InnerConnection;
+		float turnedPos = Mathf.Clamp01(1f - rear.Position);
+		float gap = (conn.Evaluate(Mathf.Clamp01(pos)) - turned.Evaluate(turnedPos)).magnitude;
+		var chain = BuildChain(turned, turnedPos, conn, Mathf.Clamp01(pos), gap * 1.5f + 10f, out float total);
+		if (chain != null && chain.Count > 0 && LeadsForward(chain[0]))
+		{
+			if (step >= total)
+			{
+				return;
+			}
+			var walk = new ClientSample { Chain = chain, ChainTotal = total };
+			PackChain(walk);
+			if (WalkChain(chain, walk.ChainEntries, walk.ChainExits, walk.ChainLengths, step, out var stepConn, out float stepPos))
+			{
+				conn = stepConn;
+				pos = stepPos;
+				return;
+			}
+		}
+		conn = turned;
+		pos = turnedPos;
 	}
 
 	// долгий кадр (подвисание игры) не превращает догон в рывок: шаг не больше удвоенного хода

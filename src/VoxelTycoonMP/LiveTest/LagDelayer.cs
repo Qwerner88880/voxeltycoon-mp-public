@@ -11,25 +11,10 @@ namespace VoxelTycoonMP;
 // канале, поэтому дрожание выглядит чередованием пачек и пауз, а не перестановкой
 internal sealed class LagDelayer : IDisposable
 {
-	private readonly struct Due
-	{
-		public readonly long Came;
-
-		public readonly long At;
-
-		public readonly Action Deliver;
-
-		public Due(long came, long at, Action deliver)
-		{
-			Came = came;
-			At = at;
-			Deliver = deliver;
-		}
-	}
-
 	private readonly object _gate = new();
 
-	private readonly List<Due> _pending = new();
+	// когда кадр пришёл, когда его доставить и чем
+	private readonly List<(long Came, long At, Action Deliver)> _pending = new();
 
 	private readonly ManualResetEventSlim _wake = new(false);
 
@@ -71,7 +56,7 @@ internal sealed class LagDelayer : IDisposable
 				at = _lastAt;
 			}
 			_lastAt = at;
-			_pending.Add(new Due(came, at, deliver));
+			_pending.Add((came, at, deliver));
 		}
 		_wake.Set();
 	}
@@ -85,7 +70,7 @@ internal sealed class LagDelayer : IDisposable
 		_wake.Set();
 	}
 
-	private void Count(Due due, long now)
+	private void Count((long Came, long At, Action Deliver) due, long now)
 	{
 		double was = (now - due.Came) * 1000.0 / Stopwatch.Frequency;
 		_asked += (due.At - due.Came) * 1000.0 / Stopwatch.Frequency;
@@ -99,7 +84,7 @@ internal sealed class LagDelayer : IDisposable
 
 	private void DeliverDue()
 	{
-		var ready = new List<Due>();
+		var ready = new List<(long Came, long At, Action Deliver)>();
 		while (true)
 		{
 			long now = Stopwatch.GetTimestamp();
