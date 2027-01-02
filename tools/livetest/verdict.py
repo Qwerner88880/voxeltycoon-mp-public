@@ -117,6 +117,9 @@ ACTION_KINDS = ("build_factory", "build_hq", "build_depot", "build_road", "build
                 "build_wired_rail", "cut_wired_rail", "demolish_wired_rail")
 # Шаги переключения мира: не доставка действия хоста, а выход в меню / загрузка другого сейва.
 WORLD_CONTROL_KINDS = {"to_menu", "load_save"}
+# за сколько секунд пауза хоста обязана дойти до гостя: сообщение уходит сразу и повторяется раз в 3 секунды
+PAUSE_WINDOW = 7.0
+GUEST_TIME_RE = re.compile(r"Client applying TimeSync: TimeScale=([\d.,]+), ForcedPause=(True|False)")
 # действия, которые есть только у хоста: у гостя им ответить нечем, доказательство — ok=1 хоста
 HOST_LOCAL_KINDS = {"host_pause", "host_save", "grant", "report", "mods_window"}
 # Тестовый взвод осиротевшего ModManager; с auto=... после сироты сопрограмма загружает ещё один мир.
@@ -2104,6 +2107,22 @@ def judge_refused(host, host_lines, guest_lines):
     return report, fails
 
 
+def judge_pause(step_id, action, guest_lines, say, fail):
+    """Пауза хоста и её снятие доходят до гостя: иначе его мир едет, пока мир хоста стоит."""
+    wanted = action.get("target") == "on"
+    began = action.get("wall")
+    applied = [(wall_seconds(line), match) for line in guest_lines for match in [GUEST_TIME_RE.search(line)] if match]
+    for wall, match in applied:
+        if began is None or wall is None or not began - 1 <= wall <= began + PAUSE_WINDOW:
+            continue
+        if (float(match[1].replace(",", ".")) == 0 or match[2] == "True") == wanted:
+            say("  ok id={} host_pause: гость {} через {:.1f} с".format(
+                step_id, "встал на паузу" if wanted else "снял паузу", max(wall - began, 0)))
+            return
+    fail("ПРОВАЛ (а): действие id={} host_pause: гость не {} за {:.0f} с после хоста".format(
+        step_id, "встал на паузу" if wanted else "снял паузу", PAUSE_WINDOW))
+
+
 def judge_crossing(step_id, step, contract, actor_lines, host_lines, guest_lines, say, fail):
     """Переезд появился (исчез) у обеих сторон и удержался; за шаг гостя хост взял (вернул) ровно
     столько, сколько игра показала гостю, вместе с надбавкой за переезд."""
@@ -2702,6 +2721,9 @@ def run_assertions(run, host_lines, guest_lines, mode, expect, guest_role="guest
             fail("ПРОВАЛ (а): действие id={} {}: хост дал ok=0 (ожидался ok=1), причины: {}".format(step_id, kind, reasons))
             continue
 
+        if kind == "host_pause" and mode != "hostonly":
+            judge_pause(step_id, ok_host, guest_lines, say, fail)
+            continue
         if kind in HOST_LOCAL_KINDS or mode == "hostonly":
             say("  ok id={} {}: выполнено хостом, {}".format(
                 step_id, kind, "у гостя отклика не бывает" if kind in HOST_LOCAL_KINDS else "гостя в прогоне нет"))

@@ -602,8 +602,8 @@ def storage_case(root, name, found=1, last_found=1, guest_item=-211991194, guest
     return case
 
 
-def host_local_case(root, name, done=True):
-    """Базовая пара + пятое действие, которое есть только у хоста (пауза): отклик гостя не нужен."""
+def host_local_case(root, name, done=True, heard=(0.1, 0)):
+    """Базовая пара + пятое действие — пауза хоста; heard — что гость записал о времени и через сколько секунд."""
     case = os.path.join(root, name)
     build_run(case, copy_of(HOST_STATE), copy_of(GUEST_STATE))
     host_log = os.path.join(case, "host", "mp-20261201-010000-1.log")
@@ -614,6 +614,9 @@ def host_local_case(root, name, done=True):
           ["t=115 kind=host_pause role=host name=on"])
     append_to(host_log, ["15:01:30.000 LIVETEST-ACTION t=115 id=5 kind=host_pause role=host target=on ok={} reason={}"
                          .format(1 if done else 0, "ok" if done else "no_session")])
+    if heard:
+        append_to(os.path.join(case, "guest", "mp-20261201-010000-2.log"),
+                  ["15:01:{:06.3f} VERBOSE Client applying TimeSync: TimeScale={}, ForcedPause=False".format(30 + heard[0], heard[1])])
     return case
 
 
@@ -932,8 +935,11 @@ def main():
             replace_in(os.path.join(case, "host", "mp-20261201-010000-1.log"), "OP op=17 SignalSyncMsg APPLIED", line)
             cases.append(("(а) {}: {}".format(kind, label), case, (), code, needle))
 
-    cases.append(("(а) пауза хоста: отклик гостя не нужен",
-                  host_local_case(root, "a-host-local"), (), 0, "ok id=5 host_pause"))
+    cases.append(("(а) пауза хоста дошла до гостя",
+                  host_local_case(root, "a-host-local"), (), 0, "гость встал на паузу через 0.1 с"))
+    for label, heard in (("не дошла", None), ("опоздала", (9, 0)), ("дошла снятой", (0.1, 8))):
+        cases.append(("(а) пауза хоста {}".format(label), host_local_case(root, "a-host-pause-%d" % len(cases), heard=heard),
+                      (), 1, "гость не встал на паузу"))
     cases.append(("(а) пауза хоста не сработала",
                   host_local_case(root, "a-host-local-fail", done=False), (), 1, "хост дал ok=0"))
     for label, kwargs, code, needle in (
